@@ -15,13 +15,14 @@ namespace Entities.Entities.ProviderField
         public bool Active { get; set; }
         public bool Approved { get; set; }
         public bool Deleted { get; set; }
+        public bool ConsultationOnline { get; set; }
+        public DateTime? ConsultationOnlineExpiresAt { get; set; }
         public DateTime CreateDate { get; set; }
         public string Note { get; set; }
 
         public User User { get; set; }
         public ICollection<ProviderRoleAssignment> RoleAssignments { get; set; }
         public ICollection<ProviderSubscription> Subscriptions { get; set; }
-        public ICollection<Companion> Companions { get; set; }
         public ICollection<Store> Stores { get; set; }
         public ICollection<GroomerField.Groomer> Groomers { get; set; }
         public ICollection<ClinicField.Clinic> Clinics { get; set; }

@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Interface;
 using Application.Services.PansionSrvs.PansionCommentSrv.Dto;
 using Entities.Entities;
@@ -14,7 +14,7 @@ namespace Application.Services.PansionSrvs.PansionCommentSrv.Iface
     public interface IPansionCommentService : ICommonSrv<PansionComment, PansionCommentDto>
     {
         Task<BaseResultDto> UpdateDtoAsync(PansionCommentDto dto);
-        // پاسخ مالک مرکز به یک نظر (فقط Answer؛ وضعیت تأیید دست‌نخورده می‌ماند). companionId = نمایندگیِ مالک.
+        // پاسخ مالک مرکز به یک نظر (فقط Answer؛ وضعیت تأیید دست‌نخورده می‌ماند). providerId = نمایندگیِ مالک.
         Task<BaseResultDto> ReplyAsync(long commentId, string answer, long ownerUserId);
         PansionCommentSearchDto Search(PansionCommentInputDto baseSearchDto);
         Task UpdatePansionCommentRateAsync(long Id);

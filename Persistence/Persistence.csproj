@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Entities\Entities.csproj" />
+    <EmbeddedResource Include="..\scripts\database\SeedClubPublicRewardTemplates.sql" LogicalName="PastilClub.PolicyCatalog.sql" />
+    <EmbeddedResource Include="..\scripts\database\RetireLegacyCompanion.sql" LogicalName="Pastil.RetireLegacyCompanion.sql" />
   </ItemGroup>
 
 </Project>

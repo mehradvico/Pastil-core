@@ -1,4 +1,4 @@
-﻿using AngleSharp.Dom;
+using AngleSharp.Dom;
 using Application.Common.Dto.Result;
 using Application.Common.Helpers;
 using Application.Common.Service;
@@ -83,35 +83,26 @@ namespace Application.Services.Accounting.UserPerRecordSrv
 
         public async Task<bool> CanOperateOnPetAsync(long userPetId, long operatorUserId)
         {
-            var viaReserve = await _context.CompanionReserves.AsNoTracking().AnyAsync(r =>
-                r.IsReserved && !r.IsCancel &&
-                r.UserPets.Any(p => p.Id == userPetId) &&
-                ((r.CompanionAssistanceUser != null &&
-                  r.CompanionAssistanceUser.Active && !r.CompanionAssistanceUser.Deleted &&
-                  r.CompanionAssistanceUser.UserId == operatorUserId) ||
-                 r.CompanionAssistance.Companion.OwnerId == operatorUserId));
-            if (viaReserve)
-                return true;
+            var viaReserve = await _context.ClinicReserves.AsNoTracking().AnyAsync(reserve =>
+                reserve.UserPetId == userPetId && reserve.IsReserved && !reserve.IsCancel && !reserve.Clinic.Deleted &&
+                (reserve.Clinic.OwnerId == operatorUserId ||
+                 (reserve.AssigneeUserId == operatorUserId && reserve.Clinic.ClinicUsers.Any(member =>
+                    member.UserId == operatorUserId && !member.Deleted && member.Active && member.UserAccept == true))));
+            if (viaReserve) return true;
 
-            // مشاوره‌ی آنلاین هیچ شناسه‌ی پتی ندارد (طراحی: ONLINE_CONSULTATION_APP_FA.md)، پس نمی‌شود پرونده را
-            // به یک پت مشخص محدود کرد. به‌جایش: اگر صاحب همین پت با همین کلینیک یک مشاوره‌ی معتبر
-            // (پرداخت‌شده/در جریان/پایان‌یافته) داشته و درخواست‌دهنده همان نماینده‌ی شروع‌کننده یا مالک کلینیک
-            // باشد، نوشتن سابقه برای این پت مجاز است — نماینده خودش تشخیص می‌دهد سابقه مال کدام پت است.
-            var consultationStatuses = new[]
+            var statuses = new[]
             {
                 (int)Common.Enumerable.ConsultationPurchaseStatusEnum.Paid,
                 (int)Common.Enumerable.ConsultationPurchaseStatusEnum.Active,
                 (int)Common.Enumerable.ConsultationPurchaseStatusEnum.Completed
             };
-            return await (
-                from purchase in _context.ConsultationPurchases.AsNoTracking()
-                join pet in _context.UserPets.AsNoTracking() on purchase.UserId equals pet.UserId
-                where pet.Id == userPetId
-                   && consultationStatuses.Contains(purchase.Status)
-                   && ((purchase.AgentUserId.HasValue && purchase.AgentUserId == operatorUserId) ||
-                       purchase.Companion.OwnerId == operatorUserId)
-                select purchase.Id
-            ).AnyAsync();
+            return await _context.ConsultationPurchasePets.AsNoTracking().AnyAsync(link =>
+                link.UserPetId == userPetId && link.UserPet.UserId == link.ConsultationPurchase.UserId &&
+                statuses.Contains(link.ConsultationPurchase.Status) && link.ConsultationPurchase.ClinicId != null &&
+                !link.ConsultationPurchase.Clinic.Deleted &&
+                (link.ConsultationPurchase.Clinic.OwnerId == operatorUserId ||
+                 link.ConsultationPurchase.Clinic.ClinicUsers.Any(member => member.UserId == operatorUserId &&
+                    !member.Deleted && member.Active && member.UserAccept == true)));
         }
 
         public override async Task<BaseResultDto<UserPetRecordDto>> InsertAsyncDto(UserPetRecordDto dto)

@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
@@ -115,14 +115,13 @@ namespace Application.Services.TripSrv.TripSrv
 
         public async Task<BaseResultDto<TripVDto>> FindAsyncVDto(long id)
         {
-            var item = await _context.Trips.Include(s => s.FromCity).Include(s => s.TripStop).Include(s => s.TripOptions).Include(s => s.User).Include(s => s.UserPet).ThenInclude(s => s.Pet).Include(s => s.UserPet).ThenInclude(s => s.User).Include(s => s.DriverStatus).Include(s => s.TripStatus).Include(s => s.CancelReasonCode)
-                .Include(s => s.Driver).ThenInclude(d => d.ProfilePicture)
-                .Include(s => s.Driver).ThenInclude(d => d.CertificatePicture)
-                .Include(s => s.Driver).ThenInclude(d => d.VehicleCardPicture)
-                .Include(s => s.TripPets).ThenInclude(tp => tp.UserPet).ThenInclude(up => up.Pet).FirstOrDefaultAsync(s => s.Id == id);
+            var item = await TripDetailQueries.WithDetails(_context.Trips)
+                .AsNoTracking().AsSplitQuery().FirstOrDefaultAsync(s => s.Id == id);
             if (item != null)
             {
-                return new BaseResultDto<TripVDto>(true, mapper.Map<TripVDto>(item));
+                var detail = mapper.Map<TripVDto>(item);
+                await AttachServiceInfoAsync(new[] { detail });
+                return new BaseResultDto<TripVDto>(true, detail);
             }
             return new BaseResultDto<TripVDto>(false, mapper.Map<TripVDto>(item));
         }
@@ -196,22 +195,22 @@ namespace Application.Services.TripSrv.TripSrv
             }
             if (baseSearchDto.ScheduledOrServiceOnly == true)
             {
-                model = model.Where(s => s.CompanionReserveId != null || s.ClinicReserveId != null || s.GroomerReserveId != null || s.CoachReserveId != null || s.PansionReserveId != null || s.SchoolReserveId != null
+                model = model.Where(s => s.ClinicReserveId != null || s.GroomerReserveId != null || s.CoachReserveId != null || s.PansionReserveId != null || s.SchoolReserveId != null
                     || s.ScheduledDepartureAt != null || s.PetResanServiceScheduleId != null);
             }
             switch (baseSearchDto.TripKind?.Trim().ToLowerInvariant())
             {
                 case "instant":
-                    model = model.Where(s => s.CompanionReserveId == null && s.ClinicReserveId == null && s.GroomerReserveId == null && s.CoachReserveId == null && s.PansionReserveId == null && s.SchoolReserveId == null
+                    model = model.Where(s => s.ClinicReserveId == null && s.GroomerReserveId == null && s.CoachReserveId == null && s.PansionReserveId == null && s.SchoolReserveId == null
                         && s.PetResanServiceScheduleId == null && s.ScheduledDepartureAt == null);
                     break;
                 case "reserve":
-                    model = model.Where(s => s.CompanionReserveId != null || s.ClinicReserveId != null || s.GroomerReserveId != null || s.CoachReserveId != null || s.PansionReserveId != null || s.SchoolReserveId != null
+                    model = model.Where(s => s.ClinicReserveId != null || s.GroomerReserveId != null || s.CoachReserveId != null || s.PansionReserveId != null || s.SchoolReserveId != null
                         || (s.PetResanServiceScheduleId == null && s.ScheduledDepartureAt != null));
                     break;
                 case "service":
                     model = model.Where(s => s.PetResanServiceScheduleId != null
-                        && s.CompanionReserveId == null && s.ClinicReserveId == null && s.GroomerReserveId == null && s.CoachReserveId == null && s.PansionReserveId == null && s.SchoolReserveId == null);
+                        && s.ClinicReserveId == null && s.GroomerReserveId == null && s.CoachReserveId == null && s.PansionReserveId == null && s.SchoolReserveId == null);
                     break;
             }
             if (!string.IsNullOrEmpty(baseSearchDto.Q))
@@ -268,6 +267,7 @@ namespace Application.Services.TripSrv.TripSrv
                     ApplyTripPets(item, dto.UserPetIds, dto.UserPetId);
                     await _context.Trips.AddAsync(item);
                     await _context.SaveChangesAsync();
+                    await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, item.Id);
                     var driver = await _context.Drivers.FindAsync(item.DriverId);
                     var userPet = await _context.UserPets.Include(s => s.Pet).FirstOrDefaultAsync(s => s.Id == item.UserPetId);
                     await _messageSender.SendMessageAsync(messageType: MessageTypeEnum.DriverRequest, mobileReceptor: driver.Phone, emailReceptor: null, token1: userPet.Pet.Name);
@@ -334,7 +334,6 @@ namespace Application.Services.TripSrv.TripSrv
             {
                 return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetDestination, dto);
             }
-
 
             bool isUpdate = dto.Id > 0;
 
@@ -427,6 +426,9 @@ namespace Application.Services.TripSrv.TripSrv
                                        .Include(t => t.UserPet).Include(t => t.DriverStatus)
                                        .Include(t => t.TripStatus).Include(t => t.TripStop).Include(t => t.TripOptions).FirstOrDefaultAsync(t => t.Id == trip.Id);
 
+            if (!isUpdate)
+                await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
+
             if (!isUpdate && trip.IsOnline)
             {
                 if (dto.PreviousTripId.HasValue)
@@ -448,7 +450,6 @@ namespace Application.Services.TripSrv.TripSrv
 
             return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
         }
-
 
         public async Task<BaseResultDto<TripVDto>> GetUserCurrentTrip(long userId)
         {
@@ -488,10 +489,10 @@ namespace Application.Services.TripSrv.TripSrv
                 && (s.TripStatusId == requested || s.TripStatusId == accepted)
                 && (!s.PaidWithReserve || s.IsPaid)
                 && (
-                    s.CompanionReserveId != null || s.ClinicReserveId != null || s.GroomerReserveId != null || s.CoachReserveId != null || s.PansionReserveId != null || s.SchoolReserveId != null
+                    s.ClinicReserveId != null || s.GroomerReserveId != null || s.CoachReserveId != null || s.PansionReserveId != null || s.SchoolReserveId != null
                     || (s.ScheduledDepartureAt != null && s.PetResanServiceScheduleId == null)
                     || (s.PetResanServiceScheduleId != null && s.ProgressStageId >= petPickedUp)
-                    || ((s.CompanionReserveId == null && s.ClinicReserveId == null && s.GroomerReserveId == null && s.CoachReserveId == null && s.PansionReserveId == null && s.SchoolReserveId == null
+                    || ((s.ClinicReserveId == null && s.GroomerReserveId == null && s.CoachReserveId == null && s.PansionReserveId == null && s.SchoolReserveId == null
                          && s.PetResanServiceScheduleId == null && s.ScheduledDepartureAt == null)
                         && (s.TripStartDateTime == null || s.TripStartDateTime <= soon))
                 );
@@ -519,7 +520,6 @@ namespace Application.Services.TripSrv.TripSrv
             var result = await FindAsyncVDto(id);
             if (!result.IsSuccess || result.Data == null || result.Data.DriverId != driverId)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.AccessDenied, null);
-            await AttachServiceInfoAsync(new[] { result.Data });
             return result;
         }
 
@@ -647,6 +647,8 @@ namespace Application.Services.TripSrv.TripSrv
 
             if (dto.DriverStatusId == (long)DriverStatusEnum.DriverStatus_Accepted)
             {
+                if (driver.OnlineExpiresAtUtc.HasValue && driver.OnlineExpiresAtUtc.Value <= DateTime.UtcNow)
+                    return new BaseResultDto<TripDriverChangeStatusDto>(false, "برای دریافت سفر دوباره آنلاین شوید.", dto);
                 // راننده‌ای که یک سفر رزروشده/سرویسِ پذیرفته‌شده‌ی دیگر دارد و کمتر از ۱ ساعت تا حرکتش مانده،
                 // نمی‌تواند چیز جدیدی Accept کند — باید برای همان سفر آماده بماند.
                 if (await DriverIsInUpcomingBusyWindowAsync(dto.DriverId, dto.Id))
@@ -721,7 +723,6 @@ namespace Application.Services.TripSrv.TripSrv
 
             return new BaseResultDto<TripDriverChangeStatusDto>(true, Resource.Notification.Success, dto);
         }
-
 
         public async Task<BaseResultDto<TripUserChangeStatusDto>> UpdateTripUserStatusAsync(TripUserChangeStatusDto dto)
         {
@@ -1115,8 +1116,6 @@ namespace Application.Services.TripSrv.TripSrv
 
         // لغو خودکار سفر پت‌رسانِ متصل، وقتی خودِ رزرو (خدمت/پانسیون/مدرسه) لغو می‌شود؛ بی‌صدا نادیده می‌گیرد اگر
         // سفری نبود یا قبلاً تمام/لغو شده بود — چیزی نباید لغوِ خودِ رزرو را متوقف کند.
-        public Task CancelLinkedTripForCompanionReserveAsync(long companionReserveId) =>
-            CancelLinkedTripAsync(t => t.CompanionReserveId == companionReserveId);
 
         public Task CancelLinkedTripForClinicReserveAsync(long clinicReserveId) =>
             CancelLinkedTripAsync(t => t.ClinicReserveId == clinicReserveId);
@@ -1179,6 +1178,7 @@ namespace Application.Services.TripSrv.TripSrv
         // اعلام سفر به راننده‌ها + اعلان «درخواست راننده» برای ادمین.
         private async Task AnnounceLinkedTripAsync(Trip trip)
         {
+            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
             await BroadcastTripAvailableAsync(trip.Id);
             try
             {
@@ -1322,7 +1322,7 @@ namespace Application.Services.TripSrv.TripSrv
                     var tripIdToken = trip.Id.ToString();
                     var alreadyNotified = await _context.PushNotifications
                         .AnyAsync(p => p.UserId == trip.UserId
-                            && p.PushPattern.PushTypeId == (long)PushTypeEnum.PushTripNoDriverAdminNotified
+                            && p.PushPattern.PushType.Label == nameof(PushTypeEnum.PushTripNoDriverAdminNotified)
                             && p.Token1 == tripIdToken);
                     if (!alreadyNotified)
                         await _pushNotificationService.SendPushAsync(PushTypeEnum.PushTripNoDriverAdminNotified, trip.UserId, token1: tripIdToken);
@@ -1594,6 +1594,10 @@ namespace Application.Services.TripSrv.TripSrv
         /// </summary>
         public async Task<BaseResultDto<List<TripVDto>>> GetAvailableTripsForDriverAsync(long driverId)
         {
+            var onlineUntil = await _context.Drivers.AsNoTracking().Where(d => d.Id == driverId)
+                .Select(d => d.OnlineExpiresAtUtc).FirstOrDefaultAsync();
+            if (onlineUntil.HasValue && onlineUntil.Value <= DateTime.UtcNow)
+                return new BaseResultDto<List<TripVDto>>(true, new List<TripVDto>());
             // راننده‌ای که کمتر از ۱ ساعت تا سفر رزروشده/سرویسِ پذیرفته‌شده‌اش مانده، اصلاً چیز جدیدی
             // نمی‌بیند — باید برای همان آماده بماند (سازگار با گاردِ Accept در UpdateTripDriverStatusAsync).
             if (await DriverIsInUpcomingBusyWindowAsync(driverId))
@@ -1726,7 +1730,7 @@ namespace Application.Services.TripSrv.TripSrv
                         var tripIdToken = trip.Id.ToString();
                         var alreadySent = await _context.PushNotifications.AnyAsync(p =>
                             p.UserId == trip.UserId
-                            && p.PushPattern.PushTypeId == (long)PushTypeEnum.PushTripServiceReminderUser
+                            && p.PushPattern.PushType.Label == nameof(PushTypeEnum.PushTripServiceReminderUser)
                             && p.Token2 == tripIdToken);
                         if (!alreadySent)
                         {
@@ -2092,126 +2096,6 @@ namespace Application.Services.TripSrv.TripSrv
         /// ساخت سفر پت‌رسانِ متصل به یک رزرو (حالت دو). راننده در همین لحظه انتخاب نمی‌شود —
         /// DispatchScheduledTripsAsync در لحظه‌ی ScheduledDepartureAt نزدیک‌ترین راننده‌ی فعال را اختصاص می‌دهد.
         /// </summary>
-        public async Task<BaseResultDto<TripDto>> CreateReservationLinkedTripAsync(TripReservationCreateDto dto, long userId)
-        {
-            if (dto.ScheduledLeadMinutes != 60 && dto.ScheduledLeadMinutes != 120)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.TripDriverMovementIntervalMustBe60Or120, null);
-
-            if (dto.Origin == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetOrigin, null);
-
-            if (dto.Destination == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetDestination, null);
-
-            var reserve = await _context.CompanionReserves.AsNoTracking()
-                .Include(s => s.CompanionTime)
-                .Include(s => s.CompanionAssistanceTime)
-                .FirstOrDefaultAsync(s => s.Id == dto.CompanionReserveId && s.BookerId == userId);
-
-            if (reserve == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.NothingFound, null);
-
-            // DoDate فقط «روز» رزرو است (۰۰:۰۰)؛ ساعت واقعی از بازه‌ی رزرو می‌آید. قبلاً حرکت از نیمه‌شب حساب می‌شد.
-            var reserveStartAt = Application.Services.CompanionSrvs.CompanionReserveSrv.CompanionReserveRescheduleRules.StartAt(reserve) ?? reserve.DoDate;
-            var scheduledDepartureAt = reserveStartAt.AddMinutes(-dto.ScheduledLeadMinutes);
-            if (scheduledDepartureAt <= DateTime.Now)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.TripInsufficientTimeToAppointmentForInterval, null);
-
-            var alreadyLinked = await _context.Trips.AnyAsync(s =>
-                s.CompanionReserveId == dto.CompanionReserveId &&
-                s.TripStatusId != (long)TripStatusEnum.TripStatus_Canceled);
-
-            if (alreadyLinked)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.TripPetDeliveryAlreadyExistsForReserve, null);
-
-            // کاربر یک سفر پت‌رسان دیگر (فوری، رزرو-متصل دیگر یا تاریخ‌دار) هنوز باز دارد؛ همان پیام/همان قاعده‌ی
-            // InsertOrUpdateAsync، تا کاربر هم‌زمان دو راننده برای دو سفر مختلف نگیرد.
-            if (await _context.Trips.AnyAsync(TripCurrentForUser(userId, DateTime.Now)))
-                return new BaseResultDto<TripDto>(false, Resource.Notification.YouAlreadyHaveOnlineTrip, null);
-
-            var priceInput = new TripDto
-            {
-                Origin = dto.Origin,
-                Destination = dto.Destination,
-                FromAddress = dto.FromAddress,
-                ToAddress = dto.ToAddress,
-                TripStartDateTime = scheduledDepartureAt,
-                TripOptionIds = dto.TripOptionIds
-            };
-
-            var trip = new Trip
-            {
-                Origin = new Point(dto.Origin.x, dto.Origin.y) { SRID = 4326 },
-                Destination = new Point(dto.Destination.x, dto.Destination.y) { SRID = 4326 },
-                FromAddress = dto.FromAddress,
-                ToAddress = dto.ToAddress,
-                UserId = userId,
-                IsOnline = true,
-                CreateDate = DateTime.Now,
-                TripStartDateTime = scheduledDepartureAt,
-                DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested,
-                TripStatusId = (long)TripStatusEnum.TripStatus_Requested,
-                CompanionReserveId = dto.CompanionReserveId,
-                ScheduledLeadMinutes = dto.ScheduledLeadMinutes,
-                ScheduledDepartureAt = scheduledDepartureAt,
-                OwnerRidesAlong = dto.OwnerRidesAlong,
-                ScheduledDispatched = false
-            };
-
-            try
-            {
-                trip.Price = await _priceCalculationService.CalculateTripPrice(priceInput);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Calculating price for reservation-linked trip (reserve {ReserveId}) failed.", dto.CompanionReserveId);
-                return new BaseResultDto<TripDto>(false, Resource.Notification.Unsuccess, null);
-            }
-
-            if (trip.Price <= 0)
-            {
-                // دلیل شایع‌ترین صفرشدن قیمت: هیچ ردیف PriceCalculation ساعتِ حرکتِ این سفر (نه ساعتِ ثبت
-                // درخواست) رو پوشش نمی‌ده — چون سفر رزرویی برخلاف حالت لحظه‌ای می‌تونه به هر ساعتی از شبانه‌روز
-                // بیفته. پیام مشخص بده تا به‌جای شکست خاموش، قابل تشخیص و رفع باشه.
-                _logger.LogError("Calculated price for reservation-linked trip (reserve {ReserveId}) was {Price} at scheduled hour {Hour} — refusing to create a free trip. Check PriceCalculation coverage for this hour.", dto.CompanionReserveId, trip.Price, scheduledDepartureAt.Hour);
-                return new BaseResultDto<TripDto>(false, Resource.Notification.FinalPriceIsNotAvailable, null);
-            }
-
-            trip.PaymentPrice = trip.Price;
-
-            if (dto.TripOptionIds != null && dto.TripOptionIds.Any())
-            {
-                var optionIds = dto.TripOptionIds.Distinct().ToList();
-                var validOptionCount = await _context.TripOptions.CountAsync(o => optionIds.Contains(o.Id) && o.Active && !o.Deleted);
-                if (validOptionCount != optionIds.Count)
-                    return new BaseResultDto<TripDto>(false, Resource.Notification.InvalidData, null);
-
-                trip.TripOptions = optionIds.Select(id => new TripOption { Id = id }).ToList();
-                foreach (var option in trip.TripOptions)
-                    _context.Entry(option).State = EntityState.Unchanged;
-            }
-
-            ApplyTripPets(trip, dto.UserPetIds, null);
-
-            await _context.Trips.AddAsync(trip);
-            await _context.SaveChangesAsync();
-
-            // برخلاف حالتِ قبلی (اختصاصِ خودکارِ نزدیک‌ترین راننده در لحظه‌ی حرکت)، همون لحظه‌ی ثبت درخواست
-            // به همه‌ی راننده‌های فعال Broadcast می‌شه — دقیقاً مثل سفر لحظه‌ای — تا راننده‌ها زودتر (نه فقط
-            // دقیقه‌ی آخر) بتونن قبول کنن. ثبتِ خودِ رزرو معطلِ این نمی‌مونه (این متد فوراً برمی‌گرده).
-            await BroadcastTripAvailableAsync(trip.Id);
-
-            await _noticeService.CreateAsync(new NoticeCreateDto
-            {
-                Label = NoticeTypeLabels.TripDriverRequested,
-                ActorUserId = trip.UserId,
-                ReferenceType = "Trip",
-                ReferenceId = trip.Id,
-                DeduplicationKey = $"{NoticeTypeLabels.TripDriverRequested}:{trip.Id}"
-            });
-
-            return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
-        }
 
         /// <summary>
         /// حالت دو — نسخه‌ی پانسیون: سفرِ پت‌رسانِ متصل به یک رزرو پانسیون، برای تحویل پت هنگام ورود
@@ -2327,6 +2211,7 @@ namespace Application.Services.TripSrv.TripSrv
 
             await _context.Trips.AddAsync(trip);
             await _context.SaveChangesAsync();
+            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
 
             // سفرِ همراه رزرو بعد از پرداخت رزرو به راننده‌ها اعلام می‌شود (ConfirmBundledTripPaidAsync).
             if (!trip.PaidWithReserve)
@@ -2387,7 +2272,7 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetDestination, null);
 
             if (dto.ScheduledDepartureAt <= DateTime.Now)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.CompanionReserveCannotSelectPastTime, null);
+                return new BaseResultDto<TripDto>(false, Resource.Notification.ProviderReserveCannotSelectPastTime, null);
 
             if (await _context.Trips.AnyAsync(TripCurrentForUser(userId, DateTime.Now)))
                 return new BaseResultDto<TripDto>(false, Resource.Notification.YouAlreadyHaveOnlineTrip, null);
@@ -2416,7 +2301,6 @@ namespace Application.Services.TripSrv.TripSrv
                 TripStartDateTime = dto.ScheduledDepartureAt,
                 DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested,
                 TripStatusId = (long)TripStatusEnum.TripStatus_Requested,
-                CompanionReserveId = null,
                 ScheduledDepartureAt = dto.ScheduledDepartureAt,
                 OwnerRidesAlong = dto.OwnerRidesAlong,
                 ScheduledDispatched = false
@@ -2456,6 +2340,7 @@ namespace Application.Services.TripSrv.TripSrv
 
             await _context.Trips.AddAsync(trip);
             await _context.SaveChangesAsync();
+            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
 
             await BroadcastTripAvailableAsync(trip.Id);
 
@@ -2475,24 +2360,6 @@ namespace Application.Services.TripSrv.TripSrv
         /// سفرِ پت‌رسانِ متصل به یک رزرو مشخص (اگه وجود داشته باشه) — برای نمایش «فلان راننده تایید کرد»
         /// یا «هنوز کسی قبول نکرده» به کاربر توی صفحه‌ی همون رزرو.
         /// </summary>
-        public async Task<BaseResultDto<TripVDto>> GetTripForReservationAsync(long companionReserveId, long userId)
-        {
-            var trip = await _context.Trips
-                .Include(s => s.Driver).ThenInclude(d => d.ProfilePicture)
-                .Include(s => s.Driver).ThenInclude(d => d.CertificatePicture)
-                .Include(s => s.Driver).ThenInclude(d => d.VehicleCardPicture)
-                .Include(s => s.DriverStatus)
-                .Include(s => s.TripStatus)
-                .AsNoTracking()
-                .Where(s => s.CompanionReserveId == companionReserveId && s.UserId == userId)
-                .OrderByDescending(s => s.Id)
-                .FirstOrDefaultAsync();
-
-            if (trip == null)
-                return new BaseResultDto<TripVDto>(false, Resource.Notification.NothingFound, null);
-
-            return new BaseResultDto<TripVDto>(true, mapper.Map<TripVDto>(trip));
-        }
 
         /// <summary>
         /// سفرِ پت‌رسانِ متصل به یک رزرو پانسیون مشخص (اگه وجود داشته باشه) — نسخه‌ی پانسیونِ
@@ -2730,6 +2597,7 @@ namespace Application.Services.TripSrv.TripSrv
 
             await _context.Trips.AddAsync(trip);
             await _context.SaveChangesAsync();
+            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
 
             if (!trip.PaidWithReserve)
                 await AnnounceLinkedTripAsync(trip);
@@ -2822,6 +2690,7 @@ namespace Application.Services.TripSrv.TripSrv
             ApplyTripPets(trip, dto.UserPetIds, null);
             await _context.Trips.AddAsync(trip);
             await _context.SaveChangesAsync();
+            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
             await BroadcastTripAvailableAsync(trip.Id);
             await _noticeService.CreateAsync(new NoticeCreateDto { Label = NoticeTypeLabels.TripDriverRequested, ActorUserId = trip.UserId, ReferenceType = "Trip", ReferenceId = trip.Id, DeduplicationKey = $"{NoticeTypeLabels.TripDriverRequested}:{trip.Id}" });
             return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
@@ -3106,7 +2975,7 @@ namespace Application.Services.TripSrv.TripSrv
             var today = DateTime.Today;
             var alreadySent = await _context.PushNotifications.AnyAsync(p =>
                 p.UserId == userId
-                && p.PushPattern.PushTypeId == (long)PushTypeEnum.PushTripServiceWalletTopUp
+                && p.PushPattern.PushType.Label == nameof(PushTypeEnum.PushTripServiceWalletTopUp)
                 && p.CreateDate >= today);
             if (alreadySent)
                 return;
@@ -3238,6 +3107,8 @@ namespace Application.Services.TripSrv.TripSrv
                     occurrenceAt);
                 return;
             }
+
+            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
 
             if (!hasPaidTripBefore)
             {

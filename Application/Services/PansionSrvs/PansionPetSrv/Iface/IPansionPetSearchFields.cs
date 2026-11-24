@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -8,6 +8,6 @@ namespace Application.Services.PansionSrvs.PansionPetSrv.Iface
 {
     public interface IPansionPetSearchFields
     {
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
     }
 }

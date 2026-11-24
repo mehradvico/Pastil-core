@@ -11,6 +11,7 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv.Dto
 
     public class ProviderVenueVDto : Id_FieldDto
     {
+        public string Kind { get; set; }
         public string Name { get; set; }
         public bool Active { get; set; }
         public bool Approved { get; set; }
@@ -18,7 +19,7 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv.Dto
 
     public class ProviderVenuesVDto
     {
-        public List<ProviderVenueVDto> Companions { get; set; } = new List<ProviderVenueVDto>();
+        public List<ProviderVenueVDto> Venues { get; set; } = new List<ProviderVenueVDto>();
         public List<ProviderVenueVDto> Groomers { get; set; } = new List<ProviderVenueVDto>();
         public List<ProviderVenueVDto> Clinics { get; set; } = new List<ProviderVenueVDto>();
         public List<ProviderVenueVDto> Coaches { get; set; } = new List<ProviderVenueVDto>();

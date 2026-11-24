@@ -1,4 +1,4 @@
-﻿using Application.Services.Filing.PictureSrv.Dto;
+using Application.Services.Filing.PictureSrv.Dto;
 
 using Application.Services.LocationFields.UserCurrentLocationSrv.Dto;
 
@@ -22,12 +22,13 @@ namespace Application.Services.Dto
         public string RoleName { get; set; }
         public string RoleEnum { get; set; }
         public string ClickGuid { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long DriverId { get; set; }
         public long StoreId { get; set; }
         public bool IsFemale { get; set; }
         public string Expertise { get; set; }
-        public bool IsCompanionUser { get; set; }
+        // تنها نشانگر ورود به پنل مرکز است؛ دسترسی بالینی با مالکیت/عضویت واقعی جداگانه بررسی می‌شود.
+        public bool IsVenueStaff { get; set; }
         public bool CanSetExpertise { get; set; }
 
         // «کار به‌جای ارائه‌دهنده» (ProviderUser، ۲۰۲۶-۱۱-۰۳): وقتی کارمند پنل با هدر X-Provider-Id و دسترسیِ همان endpoint درخواست می‌دهد،

@@ -55,91 +55,10 @@ namespace Api.Hubs
             }
         }
 
-        public async Task JoinCall(long reserveId)
-        {
-            var userId = CurrentUserId;
-            if (!userId.HasValue)
-            {
-                await Clients.Caller.SendAsync("callError", "احراز هویت نامعتبر است.");
-                return;
-            }
 
-            var reserve = await _context.CompanionReserves
-                .Include(r => r.Booker)
-                .Include(r => r.CompanionAssistance).ThenInclude(a => a.Companion)
-                .FirstOrDefaultAsync(r => r.Id == reserveId && !r.IsCancel);
-
-            if (reserve == null)
-            {
-                await Clients.Caller.SendAsync("callError", "رزرو یافت نشد.");
-                return;
-            }
-
-            var isBooker = reserve.BookerId == userId.Value;
-            var isCompanionOwner = reserve.CompanionAssistance.Companion.OwnerId == userId.Value;
-            var isAssignedStaff = reserve.CompanionAssistanceUserId.HasValue &&
-                await _context.CompanionAssistanceUsers.AnyAsync(u => u.Id == reserve.CompanionAssistanceUserId.Value && u.UserId == userId.Value &&
-                    u.Active && !u.Deleted &&
-                    _context.CompanionUsers.Any(cu => cu.CompanionId == u.CompanionAssistance.CompanionId && cu.UserId == userId.Value && !cu.Deleted && cu.Active && cu.UserAccept == true));
-
-            if (!isBooker && !isCompanionOwner && !isAssignedStaff)
-            {
-                await Clients.Caller.SendAsync("callError", "شما دسترسی به این تماس ندارید.");
-                return;
-            }
-
-            if (reserve.CallEndDate.HasValue)
-            {
-                await Clients.Caller.SendAsync("callError", "این تماس قبلاً پایان یافته است.");
-                return;
-            }
-
-            await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(reserveId));
-            var participantCount = _tracker.Join(
-                reserveId,
-                Context.ConnectionId,
-                userId.Value,
-                reserve.BookerId,
-                reserve.CompanionAssistance.Companion.Name);
-
-            if (participantCount <= 1)
-            {
-                await Clients.Caller.SendAsync("waitingForPeer");
-
-                // اگر نماینده تماس را شروع کرده (اولین نفری که وصل شده)، برای کاربر رزروکننده پوش
-                // فوری ارسال می‌شود تا او هم وارد صفحه‌ی تماس شود - نماینده تماس را «می‌گیرد»، نه کاربر.
-                if (!isBooker)
-                {
-                    try
-                    {
-                        await _pushNotificationService.SendPushAsync(
-                            PushTypeEnum.PushInAppCallStarted,
-                            reserve.BookerId,
-                            token1: reserve.CompanionAssistance.Companion.Name,
-                            token2: reserveId.ToString());
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Failed to send in-app call start push for reserve {ReserveId}.", reserveId);
-                    }
-                }
-                return;
-            }
-
-            if (!reserve.CallStartDate.HasValue)
-            {
-                reserve.CallStartDate = DateTime.Now;
-                _context.CompanionReserves.Update(reserve);
-                await _context.SaveChangesAsync();
-            }
-
-            // نفری که دومین بوده باید offer بسازد؛ طرف دیگر منتظر بوده و باید answer بدهد.
-            await Clients.Caller.SendAsync("callConnected", true);
-            await Clients.OthersInGroup(GroupName(reserveId)).SendAsync("callConnected", false);
-        }
 
         /// <summary>
-        /// تماس درون‌برنامه‌ای جلسه‌ی آنلاین (بدون رزرو). سیگنالینگ همان جریان JoinCall است؛ برای استفاده‌ی مجدد از
+        /// تماس درون‌برنامه‌ای جلسه‌ی آنلاین (بدون رزرو). سیگنالینگ از جریان مشترک تماس استفاده می‌کند؛ برای استفاده‌ی مجدد از
         /// SendSignal/EndCall و ردیاب، جلسه با کلید منفی (-sessionId) ثبت می‌شود تا با شناسه‌ی رزروها تداخل نکند.
         /// اولین نفری که وصل می‌شود (شروع‌کننده = نماینده) باعث پوش «زنگ خوردن» برای کاربر می‌شود.
         /// </summary>
@@ -214,8 +133,7 @@ namespace Api.Hubs
         }
 
         /// <summary>
-        /// تماس درون‌برنامه‌ای رزرو کلینیک (فقط نحوه‌ی ارائه‌ی آنلاین). سیگنالینگ همان جریان JoinCall است؛ برای استفاده‌ی مجدد از
-        /// SendSignal/EndCall و ردیاب، رزرو با کلید ClinicCallRules.KeyFor(id) ثبت می‌شود تا با رزرو Companion و جلسه‌ی آنلاین تداخل نکند.
+        /// تماس درون‌برنامه‌ای رزرو کلینیک (فقط نحوه‌ی ارائه‌ی آنلاین). سیگنالینگ از جریان مشترک تماس استفاده می‌کند؛ برای استفاده‌ی مجدد از
         /// کلاینت برای SendSignal همین کلید را می‌فرستد (یا SendClinicSignal با شناسه‌ی رزرو).
         /// </summary>
         public async Task JoinClinicCall(long clinicReserveId)
@@ -238,7 +156,7 @@ namespace Api.Hubs
             }
 
             var isBooker = reserve.BookerId == userId.Value;
-            var isClinicSide = reserve.Clinic.OwnerId == userId.Value || reserve.AssigneeUserId == userId.Value;
+            var isClinicSide = reserve.Clinic.OwnerId == userId.Value || (reserve.AssigneeUserId == userId.Value && await _context.ClinicUsers.AnyAsync(member => member.ClinicId == reserve.ClinicId && member.UserId == userId.Value && !member.Deleted && member.Active && member.UserAccept == true && !member.Clinic.Deleted));
             if (!isBooker && !isClinicSide)
             {
                 await Clients.Caller.SendAsync("callError", "شما دسترسی به این تماس ندارید.");
@@ -318,7 +236,7 @@ namespace Api.Hubs
             if (reserve == null)
                 return;
 
-            if (reserve.BookerId != userId.Value && reserve.Clinic.OwnerId != userId.Value && reserve.AssigneeUserId != userId.Value)
+            if (reserve.BookerId != userId.Value && reserve.Clinic.OwnerId != userId.Value && !(reserve.AssigneeUserId == userId.Value && await _context.ClinicUsers.AnyAsync(member => member.ClinicId == reserve.ClinicId && member.UserId == userId.Value && !member.Deleted && member.Active && member.UserAccept == true && !member.Clinic.Deleted)))
             {
                 await Clients.Caller.SendAsync("callError", "شما دسترسی به این تماس ندارید.");
                 return;
@@ -341,8 +259,7 @@ namespace Api.Hubs
         }
 
         /// <summary>
-        /// تماس درون‌برنامه‌ای رزرو مربی (فقط نحوه‌ی ارائه‌ی آنلاین). سیگنالینگ همان جریان JoinCall است؛ برای استفاده‌ی مجدد از
-        /// SendSignal/EndCall و ردیاب، رزرو با کلید CoachCallRules.KeyFor(id) ثبت می‌شود تا با رزرو Companion و جلسه‌ی آنلاین تداخل نکند.
+        /// تماس درون‌برنامه‌ای رزرو مربی (فقط نحوه‌ی ارائه‌ی آنلاین). سیگنالینگ از جریان مشترک تماس استفاده می‌کند؛ برای استفاده‌ی مجدد از
         /// کلاینت برای SendSignal همین کلید را می‌فرستد (یا SendCoachSignal با شناسه‌ی رزرو).
         /// </summary>
         public async Task JoinCoachCall(long coachReserveId)
@@ -365,7 +282,7 @@ namespace Api.Hubs
             }
 
             var isBooker = reserve.BookerId == userId.Value;
-            var isCoachSide = reserve.Coach.OwnerId == userId.Value || reserve.AssigneeUserId == userId.Value;
+            var isCoachSide = reserve.Coach.OwnerId == userId.Value || (reserve.AssigneeUserId == userId.Value && await _context.CoachUsers.AnyAsync(member => member.CoachId == reserve.CoachId && member.UserId == userId.Value && !member.Deleted && member.Active && member.UserAccept == true && !member.Coach.Deleted));
             if (!isBooker && !isCoachSide)
             {
                 await Clients.Caller.SendAsync("callError", "شما دسترسی به این تماس ندارید.");
@@ -445,7 +362,7 @@ namespace Api.Hubs
             if (reserve == null)
                 return;
 
-            if (reserve.BookerId != userId.Value && reserve.Coach.OwnerId != userId.Value && reserve.AssigneeUserId != userId.Value)
+            if (reserve.BookerId != userId.Value && reserve.Coach.OwnerId != userId.Value && !(reserve.AssigneeUserId == userId.Value && await _context.CoachUsers.AnyAsync(member => member.CoachId == reserve.CoachId && member.UserId == userId.Value && !member.Deleted && member.Active && member.UserAccept == true && !member.Coach.Deleted)))
             {
                 await Clients.Caller.SendAsync("callError", "شما دسترسی به این تماس ندارید.");
                 return;
@@ -499,64 +416,6 @@ namespace Api.Hubs
             await Clients.OthersInGroup(GroupName(result.Value.ReserveId)).SendAsync("callEnded");
             await RecordSessionCallSegmentAsync(result.Value.ReserveId, result.Value.Remaining);
             await FinalizeCallAsync(result.Value.ReserveId);
-        }
-
-        /// <summary>
-        /// پایان تماس رزرو با شناسه‌ی رزرو. EndCall فقط وقتی کار می‌کند که ردیاب درون‌حافظه‌ی سرور همین اتصال را بشناسد؛
-        /// بعد از ری‌استارت/دیپلوی سرور، اتصال مجدد (شناسه‌ی اتصال جدید) یا قطعی وسط تماس ردیاب اتصال را ندارد و
-        /// EndCall بی‌صدا هیچ کاری نمی‌کرد، پس CallEndDate هیچ‌وقت ثبت نمی‌شد و رزرو «در جریان» می‌ماند.
-        /// این متد بر اساس شناسه‌ی رزرو (بعد از بررسی دسترسی) در هر حالت پایان تماس را ثبت می‌کند و idempotent است.
-        /// </summary>
-        public async Task EndReserveCall(long reserveId)
-        {
-            if (reserveId <= 0)
-            {
-                return;
-            }
-
-            var userId = CurrentUserId;
-            if (!userId.HasValue)
-            {
-                await Clients.Caller.SendAsync("callError", "احراز هویت نامعتبر است.");
-                return;
-            }
-
-            var reserve = await _context.CompanionReserves
-                .AsNoTracking()
-                .Include(r => r.CompanionAssistance).ThenInclude(a => a.Companion)
-                .FirstOrDefaultAsync(r => r.Id == reserveId);
-            if (reserve == null)
-            {
-                return;
-            }
-
-            var isBooker = reserve.BookerId == userId.Value;
-            var isCompanionOwner = reserve.CompanionAssistance.Companion.OwnerId == userId.Value;
-            var isAssignedStaff = reserve.CompanionAssistanceUserId.HasValue &&
-                await _context.CompanionAssistanceUsers.AnyAsync(u => u.Id == reserve.CompanionAssistanceUserId.Value && u.UserId == userId.Value &&
-                    u.Active && !u.Deleted &&
-                    _context.CompanionUsers.Any(cu => cu.CompanionId == u.CompanionAssistance.CompanionId && cu.UserId == userId.Value && !cu.Deleted && cu.Active && cu.UserAccept == true));
-            if (!isBooker && !isCompanionOwner && !isAssignedStaff)
-            {
-                await Clients.Caller.SendAsync("callError", "شما دسترسی به این تماس ندارید.");
-                return;
-            }
-
-            var result = _tracker.Leave(Context.ConnectionId);
-            if (result.HasValue && result.Value.ReserveId == reserveId)
-            {
-                // مسیر عادی: همان رفتار EndCall
-                await Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupName(reserveId));
-                await Clients.OthersInGroup(GroupName(reserveId)).SendAsync("callEnded");
-            }
-            else
-            {
-                // ردیاب این اتصال را نمی‌شناسد (ری‌استارت سرور / اتصال مجدد): تماس را برای هر دو طرف می‌بندیم
-                _tracker.RemoveCall(reserveId);
-                await Clients.Group(GroupName(reserveId)).SendAsync("callEnded");
-            }
-
-            await FinalizeCallAsync(reserveId);
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
@@ -629,20 +488,7 @@ namespace Api.Hubs
                 return;
             }
 
-            try
-            {
-                var reserve = await _context.CompanionReserves.FirstOrDefaultAsync(r => r.Id == reserveId);
-                if (reserve != null && !reserve.CallEndDate.HasValue)
-                {
-                    reserve.CallEndDate = DateTime.Now;
-                    _context.CompanionReserves.Update(reserve);
-                    await _context.SaveChangesAsync();
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to finalize call end time for reserve {ReserveId}.", reserveId);
-            }
+
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using Application.Services.ProviderSrvs.ProviderUserSrv;
+using Application.Services.ProviderSrvs.ProviderUserSrv;
 using Microsoft.AspNetCore.Http;
 using Entities.Entities.ProviderField;
 using Sec = Application.Services.ProviderSrvs.ProviderUserSrv.ProviderPermissionCatalog.Sections;
@@ -21,13 +21,13 @@ public enum ProviderEndpointMode
 public sealed record ProviderEndpointRule(ProviderEndpointMode Mode, string Permission = null, bool StaffAllowed = false);
 
 /// <summary>
-/// نگاشت تک‌تک کنترلرهای پنل ارائه‌دهنده (ناحیه‌های Companion و Seller) به دسترسی‌های کاتالوگ — هم‌ارز جدول Permission پنل ادمین،
+/// نگاشت تک‌تک کنترلرهای پنل ارائه‌دهنده (ناحیه‌های Provider و Seller) به دسترسی‌های کاتالوگ — هم‌ارز جدول Permission پنل ادمین،
 /// ولی در کد تا با هر deploy همگام بماند و قابل بازبینی باشد. قاعده‌ی پیش‌فرض: GET = «مشاهده‌ی» بخش، بقیه‌ی متدها = «مدیریت» بخش.
 /// کنترلرِ نگاشت‌نشده برای کارمند پنل بسته است (OwnerOnly)؛ تست ProviderEndpointPolicyTests هر کنترلر جدید بدون نگاشت را می‌گیرد.
 /// </summary>
 public static class ProviderEndpointPolicy
 {
-    public static readonly string[] Areas = { "Companion", "Seller" };
+    public static readonly string[] Areas = { "Provider", "Seller" };
 
     private sealed record ControllerRule(ProviderEndpointMode Mode, string Scope = null, string Section = null, bool StaffAllowed = false,
         IReadOnlyDictionary<string, ProviderEndpointRule> Actions = null);
@@ -48,7 +48,7 @@ public static class ProviderEndpointPolicy
     /// <summary>جدول‌های پایه: فقط خواندن برای کارمند؛ نوشتن (اگر endpointی داشته باشد) فقط مالک.</summary>
     private static readonly ControllerRule LookupReadOnly = new(ProviderEndpointMode.Lookup);
 
-    private static readonly Dictionary<string, ControllerRule> Companion = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, ControllerRule> Provider = new(StringComparer.OrdinalIgnoreCase)
     {
         // ------------------------------------------------ کلینیک
         ["Clinic"] = Of(ProviderRoleLabels.Clinic, Sec.Profile, actions: VenueLifecycleOwnerOnly),
@@ -69,7 +69,9 @@ public static class ProviderEndpointPolicy
         ["CoachPicture"] = Of(ProviderRoleLabels.Coach, Sec.Profile),
         ["CoachSchedule"] = Of(ProviderRoleLabels.Coach, Sec.Profile),
         ["CoachService"] = Of(ProviderRoleLabels.Coach, Sec.Service),
-        ["CoachReserve"] = Of(ProviderRoleLabels.Coach, Sec.Reserve),
+          ["CoachReserve"] = Of(ProviderRoleLabels.Coach, Sec.Reserve),
+          // Resource-specific ownership and role permissions are enforced inside the workflow service.
+          ["NotificationWorkflow"] = Personal,
         ["CoachConsultationAvailability"] = Of(ProviderRoleLabels.Coach, Sec.Consultation),
         ["CoachConsultationPackage"] = Of(ProviderRoleLabels.Coach, Sec.Consultation),
         ["CoachConsultationOnline"] = Personal,
@@ -127,58 +129,37 @@ public static class ProviderEndpointPolicy
 
         // ------------------------------------------------ کارهای شخصیِ دکتر/اپراتور/مدرس (همیشه هویت واقعی)
         ["ConsultationOnline"] = Personal,
+        ["ConsultationFinance"] = OwnerOnly,
+        ["ConsultationSettlement"] = OwnerOnly,
         ["ConsultationSession"] = Personal,
         ["OnlinePrescription"] = Personal,
-        ["CompanionDaySchedule"] = Personal,
         // ثبت دریافت بدهی رزرو: مالک، یا پرسنلِ مسئولِ همان رزرو با هویت خودش (سرویس چک می‌کند). نوع رزرو در بدنه است، پس به کارمند پنل داده نمی‌شود.
-        ["CompanionReserveDebt"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
+        ["ReserveDebt"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
+        // دسترسی نهایی با مالک/مسئول همان رزرو در خود کنترلر بررسی می‌شود.
+        ["ReserveInvoice"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
+        ["ReserveInvoiceAnalyze"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
+        ["VenueReservePackage"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
+        ["StaySchoolReserve"] = OwnerOnly,
+        ["Rebate"] = OwnerOnly,
 
         // ------------------------------------------------ جدول‌های پایه
         ["WeekDay"] = LookupReadOnly,
-        ["CompanionType"] = OwnerOnly, // نوع‌های اختصاصیِ نمایندگی قدیمی، نه جدول پایه
 
         // ------------------------------------------------ مدیریت کارمندان/نقش‌ها: فقط مالک (هیچ کارمندی حتی با همه‌ی دسترسی‌ها)
         ["ProviderPermission"] = OwnerOnly,
         ["ProviderUserRole"] = OwnerOnly,
         ["ProviderUser"] = OwnerOnly,
 
-        // ------------------------------------------------ نمایندگی قدیمی (بازنشسته، ۲۰۲۶-۱۱-۰۱) و مالی سطح مالک
-        ["Companion"] = OwnerOnly,
-        ["CompanionAssistance"] = OwnerOnly,
-        ["CompanionAssistancePackage"] = OwnerOnly,
-        ["CompanionAssistancePackageOnline"] = OwnerOnly,
-        ["CompanionAssistancePackageOnlineSelection"] = OwnerOnly,
-        ["CompanionAssistancePackagePicture"] = OwnerOnly,
-        ["CompanionAssistanceTime"] = OwnerOnly,
-        ["CompanionAssistanceUser"] = OwnerOnly,
-        ["CompanionComment"] = OwnerOnly,
-        ["CompanionInsuranceManualPay"] = OwnerOnly,
-        ["CompanionInsurancePackage"] = OwnerOnly,
-        ["CompanionInsurancePackageSale"] = OwnerOnly,
-        ["CompanionPet"] = OwnerOnly,
-        ["CompanionReserve"] = OwnerOnly,
-        ["CompanionReserveAssign"] = OwnerOnly,
-        ["CompanionReserveAssignee"] = OwnerOnly,
-        ["CompanionReserveCancel"] = OwnerOnly,
-        ["CompanionReserveChangeState"] = OwnerOnly,
-        ["CompanionReserveComment"] = OwnerOnly,
-        ["CompanionReserveCompanionUpdate"] = OwnerOnly,
-        ["CompanionReservePackage"] = OwnerOnly,
-        ["CompanionReserveReschedule"] = OwnerOnly,
-        ["CompanionTime"] = OwnerOnly,
-        ["CompanionUser"] = OwnerOnly,
-        ["CompanionUserGetMobile"] = OwnerOnly,
-        ["CompanionZone"] = OwnerOnly,
+        // ------------------------------------------------ مشاورهٔ مستقل ارائه‌دهنده
         ["ConsultationAvailability"] = OwnerOnly,
         ["ConsultationPackage"] = OwnerOnly,
-        ["FinanceCompanion"] = OwnerOnly,
-        ["Settlement"] = OwnerOnly,
     };
 
     private static readonly Dictionary<string, ControllerRule> Seller = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Store"] = Of(ProviderRoleLabels.Store, Sec.Profile),
         ["StoreWorkingHour"] = Of(ProviderRoleLabels.Store, Sec.Profile),
+        ["StoreClosedDate"] = Of(ProviderRoleLabels.Store, Sec.Profile),
         ["Delivery"] = Of(ProviderRoleLabels.Store, Sec.Profile),
 
         ["Product"] = Of(ProviderRoleLabels.Store, Sec.Product),
@@ -217,7 +198,7 @@ public static class ProviderEndpointPolicy
 
     private static Dictionary<string, ControllerRule> MapOf(string area) =>
         string.Equals(area, "Seller", StringComparison.OrdinalIgnoreCase) ? Seller
-        : string.Equals(area, "Companion", StringComparison.OrdinalIgnoreCase) ? Companion
+        : string.Equals(area, "Provider", StringComparison.OrdinalIgnoreCase) ? Provider
         : null;
 
     public static bool IsMapped(string area, string controller) => MapOf(area)?.ContainsKey(controller ?? string.Empty) == true;

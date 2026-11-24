@@ -137,6 +137,11 @@ q بیش از ۱۰۰ کاراکتر ⇒ `isSuccess:false` + `SearchQueryTooLong`
 `SELECT s.Id, s.Status, s.IsExpress, s.FailureReason, s.PickupDeadlineUtc, st.Id StoreId, st.Name, st.Phone, st.Address, st.Location.STAsText() StoreLocation, st.IconId, st.PictureId, a.Mobile RecipientMobile, a.Location.STAsText() RecipientLocation FROM Shipments s JOIN ProductOrderStores ps ON ps.Id = s.ProductOrderStoreId JOIN ProductOrders o ON o.Id = ps.ProductOrderId JOIN Stores st ON st.Id = ps.StoreId LEFT JOIN Addresses a ON a.Id = o.AddressId WHERE o.OrderCode = 'ORD-14050725-1419-5221';`
 پوش «سفارش اکسپرس ثبت شد» برای مشتری و پوش «فروشنده هنوز آماده نکرده» برای ادمین طبق طراحی‌اند (اولی لحظه‌ی ثبت سفارش، دومی ۳۰ دقیقه بعد اگر مرسوله هنوز تأیید نشده)؛ با شکست درخواست پیک، مرسوله تأییدنشده می‌ماند و پوش ادمین درست رفته است.
 
+## خطای شماره تماس فروشگاه در درخواست پیک (۱ آذر)
+سفارش `ORD-14050901-1437-5992`، مرسوله‌ی `13`، فروشگاه `19`: دلیل ذخیره‌شده‌ی شکست `HTTP 400: Pickup: (validation) => phone_number: (invalid_phone) ... length should be 11..` بود.
+تلفن ثابت فروشگاه خالی بود، اما موبایل فروشگاه ۱۱ رقم و با `09` شروع می‌شد. `ShipmentService` فقط `Store.Phone` را به میاره می‌فرستاد و `Store.Mobile` را نادیده می‌گرفت.
+اصلاح: وقتی تلفن ثابت خالی یا فقط فاصله باشد، موبایل ثبت‌شده‌ی همان فروشگاه در `PickupPhone` ارسال می‌شود. اطلاعات دیتابیس تغییر نکرده و سفر جدیدی در جریان بررسی ساخته نشده است. بیلد و تست طبق دستور پروژه اجرا نشده‌اند؛ پس از انتشار API، درخواست باید از پنل فروشگاه دوباره ارسال شود (در صورت پایان مهلت، ابتدا از پنل ادمین تمدید شود).
+
 ## دکمه‌ی «تمدید مهلت فروشنده» برای ادمین (۲۵ مهر)
 وقتی مشکل از پاستیل/میاره است و فروشنده نمی‌تواند «درخواست پیک» بزند، قبلاً بعد از پایان مهلت مرسوله Failed و سفارش «درخواست لغو» می‌شد و فقط با SQL قابل برگشت بود.
 - پنل: صفحه‌ی جزئیات سفارش (`panel/pages/admin/productorder/detail-[id].vue`) کارت «مرسوله‌ی پیک (میاره)» دارد: فروشگاه، اکسپرس/عادی، وضعیت، مهلت فروشنده (قرمز اگر گذشته)، دلیل شکست (`FailureReason`) و — وقتی مجاز است — انتخاب ۳۰ دقیقه/۱/۲/۴ ساعت + دکمه‌ی «تمدید مهلت فروشنده».

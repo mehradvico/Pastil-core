@@ -52,7 +52,6 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public double WalletPrice { get; set; }
         public int ProgressStageId { get; set; }
         public bool IsReturnLeg { get; set; }
-        public long? CompanionReserveId { get; set; }
         public long? PansionReserveId { get; set; }
         public long? ClinicReserveId { get; set; }
         public long? SchoolReserveId { get; set; }

@@ -10,6 +10,9 @@ namespace Entities.Entities
         public double BasePrice { get; set; }
         public double DiscountPrice { get; set; }
         public long StoreId { get; set; }
+        /// <summary>نرخ ثبت‌شده هنگام محاسبه سهم سفارش؛ مستقل از تغییرات بعدی تنظیمات فروشگاه.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "decimal(18,2)")]
+        public decimal? CommissionPercent { get; set; }
         public string ProductOrderId { get; set; }
         public string Description { get; set; }
         public bool Deleted { get; set; }

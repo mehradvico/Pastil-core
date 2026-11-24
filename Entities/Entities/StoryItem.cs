@@ -12,7 +12,11 @@ namespace Entities.Entities
     {
         public string Url { get; set; }
 
-        public long? CompanionId { get; set; }
+        public long? ClinicId { get; set; }
+        public long? CoachId { get; set; }
+        public long? GroomerId { get; set; }
+        public long? SchoolId { get; set; }
+        public long? ProviderId { get; set; }
         public long? StoreId { get; set; }
         public long? PansionId { get; set; }
 
@@ -38,7 +42,11 @@ namespace Entities.Entities
         public StoryGroup StoryGroup { get; set; }
         public Picture Picture { get; set; }
         public File File { get; set; }
-        public Companion Companion { get; set; }
+        public ClinicField.Clinic Clinic { get; set; }
+        public CoachField.Coach Coach { get; set; }
+        public GroomerField.Groomer Groomer { get; set; }
+        public SchoolField.School School { get; set; }
+        public ProviderField.Provider Provider { get; set; }
         public Pansion Pansion { get; set; }
         public Store Store { get; set; }
 

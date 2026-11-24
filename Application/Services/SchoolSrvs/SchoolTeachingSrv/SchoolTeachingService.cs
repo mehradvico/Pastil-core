@@ -190,7 +190,7 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
                 return true;
             return await _context.SchoolCourses.AnyAsync(c => c.Id == courseId && !c.Deleted && !c.School.Deleted && (
                 (c.School.Provider != null && c.School.Provider.UserId == userId && !c.School.Provider.Deleted && c.School.Provider.Active && c.School.Provider.Approved)
-                || (c.School.Companion != null && c.School.Companion.OwnerId == userId && !c.School.Companion.Deleted && c.School.Companion.Active && c.School.Companion.Approved)));
+                ));
         }
 
         public Task<long?> CourseOfSessionAsync(long sessionId) =>

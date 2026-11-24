@@ -1,6 +1,5 @@
 using Application.Common.Dto.Field;
 using Application.Common.Dto.LocationPoint;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.LocationFields.CitySrv.Dto;
 using Application.Services.LocationFields.StateSrv.Dto;
@@ -11,10 +10,11 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Dto
 {
     public class SchoolVDto : Name_FieldDto
     {
-        public long? CompanionId { get; set; }
         public long? ProviderId { get; set; }
         // نام ارائه‌دهنده‌ی مالک (نام کاربرِ ارائه‌دهنده)
         public string ProviderName { get; set; }
+        public Application.Services.ProviderSrvs.ProviderSrv.Dto.ProviderMinVDto Provider { get; set; }
+        public List<Application.Services.PansionSrvs.PansionSrv.Dto.PublicVenueMemberDto> Members { get; set; } = new();
         public bool Active { get; set; }
         public bool ShowToSite { get; set; }
         public bool Approve { get; set; }
@@ -34,8 +34,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Dto
         public bool Deleted { get; set; }
         public System.DateTime? DeleteDate { get; set; }
         public string Regulations { get; set; }
-
-        public CompanionMinVDto Companion { get; set; }
         public StateVDto State { get; set; }
         public CityVDto City { get; set; }
         public PictureVDto Picture { get; set; }

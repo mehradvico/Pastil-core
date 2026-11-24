@@ -60,12 +60,12 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 // فقط نماینده‌ی مجاز همان کلینیک/مربی/نمایندگی (مالک یا عضو تیم) این خرید را پیدا می‌کند
                 var purchase = await agentOwners.Filter(_context.ConsultationPurchases.AsNoTracking())
                     .Where(s => s.Id == purchaseId)
-                    .Select(s => new { s.Id, s.UserId })
+                    .Select(s => new { s.Id, s.UserId, s.ClinicId })
                     .FirstOrDefaultAsync();
                 if (purchase == null)
                     return new BaseResultDto<List<ConsultationPetProfileVDto>>(false, Resource.Notification.NothingFound, null);
 
-                var list = await ConsultationPetProfiles.BuildAsync(_context, purchase.Id, purchase.UserId);
+                var list = await ConsultationPetProfiles.BuildAsync(_context, purchase.Id, purchase.UserId, includeMedical: purchase.ClinicId.HasValue, selectedPetsOnly: true);
                 return new BaseResultDto<List<ConsultationPetProfileVDto>>(true, list);
             }
             catch (Exception ex)
@@ -86,7 +86,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 var rows = await agentOwners.Filter(_context.ConsultationPurchases.AsNoTracking())
                     .Where(s => s.Status == paid || s.Status == active)
                     .Include(s => s.User).ThenInclude(u => u.Picture)
-                    .Include(s => s.Companion)
+                    .Include(s => s.Provider).ThenInclude(p => p.User)
                     .Include(s => s.Clinic)
                     .Include(s => s.Coach)
                     .OrderBy(s => s.Status == active ? 0 : 1)
@@ -111,7 +111,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 // پت‌های انتخاب‌شده‌ی هر خرید (از ۲۰۲۶-۱۰-۲۷)؛ برای خریدهای قدیمی‌تر که پتی ندارند، همه‌ی پت‌های مشتری
                 var purchaseIds = rows.Select(r => r.Id).ToList();
                 var selectedPets = (await _context.ConsultationPurchasePets.AsNoTracking()
-                        .Where(p => purchaseIds.Contains(p.ConsultationPurchaseId))
+                        .Where(p => purchaseIds.Contains(p.ConsultationPurchaseId) && p.UserPet.UserId == p.ConsultationPurchase.UserId)
                         .Include(p => p.UserPet).ThenInclude(p => p.Pet)
                         .Include(p => p.UserPet).ThenInclude(p => p.Picture)
                         .ToListAsync())
@@ -123,29 +123,15 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                         PetName = p.UserPet?.Pet?.Name,
                         Picture = ToPictureVDto(p.UserPet?.Picture)
                     }).ToList());
-                var customerUserIds = rows.Select(r => r.UserId).Distinct().ToList();
-                var customerPets = (await _context.UserPets.AsNoTracking()
-                        .Where(p => customerUserIds.Contains(p.UserId) && !p.Deleted)
-                        .Include(p => p.Pet)
-                        .Include(p => p.Picture)
-                        .ToListAsync())
-                    .GroupBy(p => p.UserId)
-                    .ToDictionary(g => g.Key, g => g.Select(p => new ConsultationCustomerPetVDto
-                    {
-                        UserPetId = p.Id,
-                        Name = p.Name,
-                        PetName = p.Pet?.Name,
-                        Picture = ToPictureVDto(p.Picture)
-                    }).ToList());
-
                 var list = rows.Select(s => new ConsultationAgentItemVDto
                 {
                     Id = s.Id,
+                    CanViewMedicalRecords = s.ClinicId.HasValue,
                     PurchaseCode = s.PurchaseCode,
-                    CompanionId = s.CompanionId,
+                    ProviderId = s.ProviderId,
                     ClinicId = s.ClinicId,
                     CoachId = s.CoachId,
-                    CompanionName = s.Companion?.Name ?? s.Clinic?.Name ?? s.Coach?.Name,
+                    ProviderName = (s.Provider == null ? null : $"{s.Provider.User?.FirstName} {s.Provider.User?.LastName}".Trim()) ?? s.Clinic?.Name ?? s.Coach?.Name,
                     PackageName = s.PackageName,
                     ChannelId = s.ChannelId,
                     DurationMinutes = s.DurationMinutes,
@@ -171,7 +157,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                     CanEnter = ConsultationPurchaseRules.CanAgentEnter(s.Status, s.ExpireDate, now, s.AgentUserId, agentUserId, owned.Contains(s)),
                     HasSelectedPets = selectedPets.ContainsKey(s.Id),
                     CustomerPets = selectedPets.TryGetValue(s.Id, out var chosen) ? chosen
-                        : customerPets.TryGetValue(s.UserId, out var pets) ? pets : new List<ConsultationCustomerPetVDto>(),
+                        : new List<ConsultationCustomerPetVDto>(),
                     ServerNow = now
                 }).ToList();
 
@@ -370,7 +356,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 var active = (int)ConsultationPurchaseStatusEnum.Active;
                 var rows = await _context.ConsultationPurchases.AsNoTracking()
                     .Where(s => s.UserId == userId && s.Status == active && s.OnlineSessionId != null && s.ExpireDate > now)
-                    .Include(s => s.Companion)
+                    .Include(s => s.Provider).ThenInclude(p => p.User)
                     .Include(s => s.Clinic)
                     .Include(s => s.Coach)
                     .Include(s => s.AgentUser)
@@ -388,7 +374,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                     StartDate = s.StartDate ?? now,
                     ExpireDate = s.ExpireDate.Value,
                     ServerNow = now,
-                    CompanionName = s.Companion?.Name ?? s.Clinic?.Name ?? s.Coach?.Name,
+                    ProviderName = (s.Provider == null ? null : $"{s.Provider.User?.FirstName} {s.Provider.User?.LastName}".Trim()) ?? s.Clinic?.Name ?? s.Coach?.Name,
                     AgentFullName = $"{s.AgentUser?.FirstName} {s.AgentUser?.LastName}".Trim()
                 }).ToList();
 
@@ -463,6 +449,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
         private static ConsultationSessionInfoVDto ToInfo(ConsultationPurchase purchase, long sessionId, DateTime start, DateTime expire, DateTime now) => new()
         {
             PurchaseId = purchase.Id,
+            CanViewMedicalRecords = purchase.ClinicId.HasValue,
             OnlineSessionId = sessionId,
             ChannelId = purchase.ChannelId,
             StartDate = start,

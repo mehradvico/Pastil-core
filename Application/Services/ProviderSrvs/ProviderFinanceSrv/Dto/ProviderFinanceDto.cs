@@ -7,13 +7,19 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
 {
     public class ProviderFinanceInputDto : BaseInputDto
     {
-        /// <summary>true = فقط ارائه‌دهندگانی که مانده‌ی تسویه‌نشده دارند.</summary>
+        /// <summary>true = مجموع سهم نهایی ارائه‌دهنده در همه بخش‌ها مثبت است؛ false = صفر یا منفی.</summary>
+        public bool? HasFinalShare { get; set; }
+        /// <summary>true = فقط ارائه‌دهندگانی که مانده‌ی قابل واریز آنلاین مثبت دارند؛ مستقل از سهم نهایی.</summary>
         public bool? HasUnsettled { get; set; }
     }
 
     /// <summary>جمع حسابداری یک استخر (نمایندگی‌ها یا فروشگاه‌ها) برای یک ارائه‌دهنده.</summary>
     public class ProviderPoolSummaryVDto
     {
+        public double ServiceAmount { get; set; }
+        public double FinalProviderShare { get; set; }
+        public int AccountingReviewRequiredCount { get; set; }
+        public double DeliveryPrice { get; set; }
         public SettlementKindEnum Kind { get; set; }
         public int ItemCount { get; set; }
         public int UnsettledCount { get; set; }
@@ -33,6 +39,9 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
 
     public class ProviderFinanceVenueVDto
     {
+        public double ServiceAmount { get; set; }
+        public double FinalProviderShare { get; set; }
+        public double DeliveryPrice { get; set; }
         public SettlementKindEnum Kind { get; set; }
         public long Id { get; set; }
         public string Name { get; set; }
@@ -48,19 +57,19 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
 
     public class ProviderFinanceRowVDto
     {
+        public List<ProviderPoolSummaryVDto> ActivityTotals { get; set; } = new();
         public long ProviderId { get; set; }
         public long UserId { get; set; }
         public string Name { get; set; }
         public string Mobile { get; set; }
         public bool Active { get; set; }
-        public int CompanionCount { get; set; }
         public int StoreCount { get; set; }
         public int GroomerCount { get; set; }
         public int ClinicCount { get; set; }
         public int CoachCount { get; set; }
         public int SchoolCount { get; set; }
         public int PansionCount { get; set; }
-        public double CompanionUnsettled { get; set; }
+        public double ConsultationUnsettled { get; set; }
         public double StoreUnsettled { get; set; }
         public double GroomerUnsettled { get; set; }
         public double ClinicUnsettled { get; set; }
@@ -109,7 +118,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
         public string Name { get; set; }
         public string Mobile { get; set; }
         public bool Active { get; set; }
-        public ProviderPoolSummaryVDto CompanionPool { get; set; }
+        public ProviderPoolSummaryVDto ConsultationPool { get; set; }
         public ProviderPoolSummaryVDto StorePool { get; set; }
         public ProviderPoolSummaryVDto GroomerPool { get; set; }
         public ProviderPoolSummaryVDto ClinicPool { get; set; }
@@ -124,6 +133,13 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
 
     public class ProviderPendingItemVDto
     {
+        public double? ServiceAmount { get; set; }
+        public double? FinalProviderShare { get; set; }
+        public DateTime? CompletedAt { get; set; }
+        public string Id { get; set; }
+        public SettlementKindEnum Kind { get; set; }
+        public bool Permitted { get; set; }
+        public List<long> VenueIds { get; set; } = new List<long>();
         public long VenueId { get; set; }
         public string VenueName { get; set; }
         /// <summary>Reserve | Pansion | Consultation | School | Order | Groomer | Clinic | Coach</summary>
@@ -140,6 +156,9 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
         public double? CommissionAmount { get; set; }
         public double? NetCommissionAmount { get; set; }
         public double? PastilFundedAmount { get; set; }
+        public bool FundingSnapshotAvailable { get; set; }
+        public double? SiteFundedDiscount { get; set; }
+        public double? ProviderFundedDiscount { get; set; }
         public bool AccountingReviewRequired { get; set; }
         public string StatusLabel { get; set; }
         /// <summary>فقط سفارش فروشگاه: مشتری «تحویل نگرفتم» زده.</summary>
@@ -148,6 +167,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
 
     public class ProviderPendingBreakdownVDto
     {
+        public double DeliveryPrice { get; set; }
         public string Type { get; set; }
         public int Count { get; set; }
         public double PaymentPrice { get; set; }
@@ -155,9 +175,33 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
         public double ProviderShare { get; set; }
     }
 
+    public class ProviderTransactionInputDto : BaseInputDto
+    {
+        public bool ThisMonth { get; set; }
+        public SettlementKindEnum? Kind { get; set; }
+        public long? VenueId { get; set; }
+        public bool? Permitted { get; set; }
+    }
+
+    public class ProviderTransactionSearchVDto
+    {
+        public double ServiceAmount { get; set; }
+        public double FinalProviderShare { get; set; }
+        public double DeliveryPrice { get; set; }
+        public int TotalCount { get; set; }
+        public int ReserveCount { get; set; }
+        public int OrderCount { get; set; }
+        public double PaymentPrice { get; set; }
+        public double ProviderShare { get; set; }
+        public double SiteShare { get; set; }
+        public List<ProviderPendingItemVDto> List { get; set; } = new List<ProviderPendingItemVDto>();
+    }
+
     /// <summary>پیش‌نمایش دقیق آنچه با «ثبت تسویه» پرداخت می‌شود.</summary>
     public class ProviderPendingVDto
     {
+        public double DeliveryPrice { get; set; }
+        public string PreviewToken { get; set; }
         public SettlementKindEnum Kind { get; set; }
         public long ProviderId { get; set; }
         public string ProviderName { get; set; }

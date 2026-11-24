@@ -1,10 +1,9 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Interface;
 using Application.Common.Service;
 using Application.Services.Accounting.PermissionSrv.Dto;
 using Application.Services.Accounting.PermissionSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
 using Application.Services.Dto;
 using AutoMapper;
 using Entities.Entities.Security;
@@ -129,18 +128,15 @@ namespace Application.Services.PermissionSrv
                 }
             }
 
-            var menu = all
-                .Where(s => !s.ParentId.HasValue && s.Granted)
-                .OrderBy(s => s.Priority)
-                .Select(group =>
-                {
-                    var items = new List<PermissionMenuDto>();
-                    CollectMenuItems(group, items);
-                    var dto = ToDto(group, false);
-                    dto.Children = items;
-                    return dto;
-                })
-                .ToList();
+            var menu = new List<PermissionMenuDto>();
+            foreach (var group in all.Where(s => !s.ParentId.HasValue).OrderBy(s => s.Priority))
+            {
+                var dto = ToDto(group, false);
+                CollectMenuItems(group, dto.Children);
+                // تیتر گروه عملیاتی ندارد و برای نمایش صفحه‌های مجاز داخلش به مجوز جدا نیاز ندارد.
+                if (group.Granted || (string.IsNullOrWhiteSpace(group.Controller) && dto.Children.Count > 0))
+                    menu.Add(dto);
+            }
 
             return new BaseResultDto<List<PermissionMenuDto>>(true, menu);
         }

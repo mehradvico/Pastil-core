@@ -19,10 +19,12 @@ namespace Application.Services.PastilClubSrvs.PointSrv
             OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
 
         private readonly IDataBaseContext _context;
+        private readonly Application.Services.PastilClubSrvs.LoyaltySrv.IClubLoyaltyService _loyalty;
 
-        public ClubPointService(IDataBaseContext context)
+        public ClubPointService(IDataBaseContext context, Application.Services.PastilClubSrvs.LoyaltySrv.IClubLoyaltyService loyalty)
         {
             _context = context;
+            _loyalty = loyalty;
         }
 
         public async Task<BaseResultDto<ClubPointBalanceVDto>> GetBalanceAsync(
@@ -33,9 +35,14 @@ namespace Application.Services.PastilClubSrvs.PointSrv
                 .AsNoTracking()
                 .FirstOrDefaultAsync(item => item.UserId == userId, cancellationToken);
 
-            return new BaseResultDto<ClubPointBalanceVDto>(true, account == null
+            var balance = account == null
                 ? new ClubPointBalanceVDto { UserId = userId }
-                : MapBalance(account));
+                : MapBalance(account);
+            balance.TierSummary = await _loyalty.TierAsync(userId, cancellationToken);
+            balance.PendingPoint = await _context.ClubOrderPointSnapshots.AsNoTracking()
+                .Where(s => s.UserId == userId && !s.Reversed && !s.Awarded && s.CompletedAtUtc != null)
+                .SumAsync(s => s.PointsToEarn, cancellationToken);
+            return new BaseResultDto<ClubPointBalanceVDto>(true, balance);
         }
 
         public async Task<ClubPointTransactionSearchDto> SearchTransactionsAsync(
@@ -184,9 +191,9 @@ namespace Application.Services.PastilClubSrvs.PointSrv
             if (dto.UserId <= 0 || dto.Amount <= 0 || string.IsNullOrWhiteSpace(dto.IdempotencyKey))
                 return new BaseResultDto<ClubPointTransactionVDto>(false, "CLUB_POINT_REQUEST_INVALID", null);
 
-            await using var transaction = await _context.BeginTransactionAsync(
-                IsolationLevel.Serializable,
-                cancellationToken);
+            await using var transaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken) : null;
+            await _context.AcquireTransactionLockAsync($"club-point-user:{dto.UserId}", cancellationToken: cancellationToken);
 
             var duplicate = await _context.ClubPointTransactions
                 .AsNoTracking()
@@ -196,7 +203,7 @@ namespace Application.Services.PastilClubSrvs.PointSrv
                     cancellationToken);
             if (duplicate != null)
             {
-                await transaction.CommitAsync(cancellationToken);
+                if (transaction != null) await transaction.CommitAsync(cancellationToken);
                 return new BaseResultDto<ClubPointTransactionVDto>(true, MapTransaction(duplicate));
             }
 
@@ -207,7 +214,7 @@ namespace Application.Services.PastilClubSrvs.PointSrv
                 dto.PointRuleId.HasValue &&
                 !await IsInsideLimitsAsync(dto, cancellationToken))
             {
-                await transaction.CommitAsync(cancellationToken);
+                if (transaction != null) await transaction.CommitAsync(cancellationToken);
                 return new BaseResultDto<ClubPointTransactionVDto>(true, null);
             }
 
@@ -275,11 +282,14 @@ namespace Application.Services.PastilClubSrvs.PointSrv
             };
             await _context.ClubPointTransactions.AddAsync(pointTransaction, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction != null) await transaction.CommitAsync(cancellationToken);
 
-            pointTransaction.User = await _context.Users.AsNoTracking()
+            var user = await _context.Users.AsNoTracking()
                 .FirstAsync(item => item.Id == dto.UserId, cancellationToken);
-            return new BaseResultDto<ClubPointTransactionVDto>(true, MapTransaction(pointTransaction));
+            var result = MapTransaction(pointTransaction);
+            result.UserFullName = $"{user.FirstName} {user.LastName}".Trim();
+            result.UserMobile = user.Mobile;
+            return new BaseResultDto<ClubPointTransactionVDto>(true, result);
         }
 
         private static ClubPointBalanceVDto MapBalance(ClubPointAccount account)
@@ -304,11 +314,18 @@ namespace Application.Services.PastilClubSrvs.PointSrv
 
             var localNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TehranTimeZone);
             var dayStart = ToUtc(localNow.Date);
-            var monthStart = ToUtc(new DateTime(localNow.Year, localNow.Month, 1));
+            var calendar = new System.Globalization.PersianCalendar();
+            var monthStart = ToUtc(calendar.ToDateTime(calendar.GetYear(localNow.Date), calendar.GetMonth(localNow.Date), 1, 0, 0, 0, 0));
             var earned = _context.ClubPointTransactions.AsNoTracking().Where(item =>
                 item.UserId == dto.UserId &&
                 item.PointRuleId == dto.PointRuleId &&
                 item.Amount > 0);
+            if (dto.SourceType == ClubPointSourceTypeEnum.PetProfile)
+            {
+                var firstPetId = await _context.UserPets.AsNoTracking().Where(p => p.UserId == dto.UserId)
+                    .OrderBy(p => p.Id).Select(p => (long?)p.Id).FirstOrDefaultAsync(cancellationToken);
+                earned = earned.Where(t => t.SourceId != firstPetId);
+            }
 
             var dailyCount = dto.DailyLimit.HasValue
                 ? await earned.CountAsync(item => item.CreateDate >= dayStart, cancellationToken)

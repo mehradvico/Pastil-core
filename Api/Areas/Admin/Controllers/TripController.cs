@@ -45,10 +45,10 @@ namespace Api.Areas.Admin.Controllers
         /// <returns>
         /// </returns>
         [HttpGet("{id}")]
-        [ProducesResponseType(typeof(BaseResultDto<TripDto>), 200)]
+        [ProducesResponseType(typeof(BaseResultDto<TripVDto>), 200)]
         public async Task<IActionResult> Get(long id)
         {
-            var Trip = await _tripService.FindAsyncDto(id);
+            var Trip = await _tripService.FindAsyncVDto(id);
             return Ok(Trip);
         }
     }

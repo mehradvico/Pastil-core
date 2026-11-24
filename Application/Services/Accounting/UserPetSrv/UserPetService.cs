@@ -1,5 +1,6 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable.Code;
+using Application.Common.Helpers;
 using Application.Common.Service;
 using Application.Services.Accounting.UserPetSrv.Dto;
 using Application.Services.Accounting.UserPetSrv.Iface;
@@ -47,6 +48,8 @@ namespace Application.Services.Accounting.UserPetSrv
 
         public override async Task<BaseResultDto<UserPetDto>> InsertAsyncDto(UserPetDto dto)
         {
+            if (!NormalizeSize(dto))
+                return new BaseResultDto<UserPetDto>(false, Resource.Notification.PansionPetSizeInvalid, dto);
             var result = await base.InsertAsyncDto(dto);
             if (!result.IsSuccess || result.Data == null)
                 return result;
@@ -64,6 +67,8 @@ namespace Application.Services.Accounting.UserPetSrv
 
         public async Task<BaseResultDto<UserPetDto>> UpdateAsyncDto(UserPetDto dto)
         {
+            if (dto == null)
+                return new BaseResultDto<UserPetDto>(false, Resource.Notification.InvalidData, dto);
             var userPet = await _context.UserPets.AsTracking()
                 .FirstOrDefaultAsync(item =>
                     item.Id == dto.Id &&
@@ -72,6 +77,9 @@ namespace Application.Services.Accounting.UserPetSrv
             if (userPet == null)
                 return new BaseResultDto<UserPetDto>(false, Resource.Notification.NothingFound, dto);
 
+            // Allow edits to other profile fields on a legacy pet with an unrecognized size.
+            if (!NormalizeSize(dto) && dto.Size != userPet.Size)
+                return new BaseResultDto<UserPetDto>(false, Resource.Notification.PansionPetSizeInvalid, dto);
             mapper.Map(dto, userPet);
             await _context.SaveChangesAsync();
 
@@ -82,6 +90,16 @@ namespace Application.Services.Accounting.UserPetSrv
             }
 
             return new BaseResultDto<UserPetDto>(true, mapper.Map<UserPetDto>(userPet));
+        }
+
+        private static bool NormalizeSize(UserPetDto dto)
+        {
+            if (dto == null) return false;
+            var size = VenuePetSizes.One(dto.Size);
+            if (size == null && !string.IsNullOrWhiteSpace(dto.Size))
+                return false;
+            dto.Size = size;
+            return true;
         }
 
         public async Task<BaseResultDto<UserPetVDto>> FindAsyncVDto(long id)

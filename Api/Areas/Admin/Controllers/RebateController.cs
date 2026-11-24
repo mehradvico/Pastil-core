@@ -55,6 +55,9 @@ namespace Api.Areas.Admin.Controllers
         {
             return Ok(RebateService.SearchByTarget(dto));
         }
+        [HttpGet("ScopeOptions/{targetType}/{targetId:long}")]
+        public async Task<IActionResult> ScopeOptions(Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum targetType, long targetId)
+            => Ok(await RebateService.GetScopeOptionsAsync(targetType, targetId));
         /// <summary>
         /// ساخت کد تخفیف مخصوص یک فروشگاه (اختیاری: فقط برای یک کاربر خاص با UserId)
         /// </summary>

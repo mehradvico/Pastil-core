@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.Content.StoryItemSrv.Dto;
 using Application.Services.Content.StoryItemSrv.Iface;
 using AutoMapper;
@@ -17,13 +17,21 @@ namespace Application.Services.Content.StoryItemSrv.Dto
         {
             this.StoreId = dto.StoreId;
             this.PansionId = dto.PansionId;
-            this.CompanionId = dto.CompanionId;
+            this.ClinicId = dto.ClinicId;
+            this.CoachId = dto.CoachId;
+            this.GroomerId = dto.GroomerId;
+            this.SchoolId = dto.SchoolId;
+            this.ProviderId = dto.ProviderId;
             this.StoryGroupId = dto.StoryGroupId;
             this.Expired = dto.Expired;
         }
 
         public long? StoryGroupId { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ClinicId { get; set; }
+        public long? CoachId { get; set; }
+        public long? GroomerId { get; set; }
+        public long? SchoolId { get; set; }
+        public long? ProviderId { get; set; }
         public long? PansionId { get; set; }
         public long? StoreId { get; set; }
         public bool? Expired { get; set; }

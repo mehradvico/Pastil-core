@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <IsPackable>false</IsPackable>
@@ -33,5 +33,9 @@
     <Compile Include="..\Api\Authorization\ProviderEndpointPolicy.cs" Link="Api\Authorization\ProviderEndpointPolicy.cs" />
     <Compile Include="..\File\Security\UploadSignature.cs" Link="File\Security\UploadSignature.cs" />
     <Compile Include="..\Api\Services\AiProductMatch\AiProductMatchExecutionGate.cs" Link="Api\Services\AiProductMatch\AiProductMatchExecutionGate.cs" />
+    <Compile Include="..\Api\Areas\Provider\Controllers\ReserveInvoiceAnalyzeController.cs" Link="Api\Areas\Provider\Controllers\ReserveInvoiceAnalyzeController.cs" />
+    <Compile Include="..\Api\Areas\Provider\Controllers\ReserveInvoiceController.cs" Link="Api\Areas\Provider\Controllers\ReserveInvoiceController.cs" />
+    <Compile Include="..\Api\Areas\Admin\Controllers\TripController.cs" Link="Api\Areas\Admin\Controllers\TripController.cs" />
+    <Compile Include="..\Api\Areas\Admin\Controllers\UserController.cs" Link="Api\Areas\Admin\Controllers\UserController.cs" />
   </ItemGroup>
 </Project>

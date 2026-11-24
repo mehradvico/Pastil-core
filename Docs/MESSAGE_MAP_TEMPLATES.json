@@ -1,0 +1,1919 @@
+{
+  "generatedFrom": "نقشه-پیام‌های-پاستیل.html",
+  "sms": [
+    {
+      "label": "UserSignUp",
+      "body": "%token عزیز، به پاستیل خوش اومدی! پروفایل پتت رو کامل کن و هدیه‌ات رو در باشگاه ببین: https://app.pastil.pet/pet/add",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": true
+    },
+    {
+      "label": "UserPetRegistrationReminder",
+      "body": "%token عزیز، با ثبت پروفایل پتت هدیه پاستیل را ببین: https://app.pastil.pet/pet/add",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserPetProfileIncomplete",
+      "body": "%token، پروفایل %token2 هنوز کامل نیست. تکمیل پروفایل: https://app.pastil.pet/pet",
+      "tokens": [
+        "نام کاربر",
+        "نام پت"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserPetGiftActivationReminder",
+      "body": "%token، هدیه پروفایل پتت آماده فعال‌سازی است: https://app.pastil.pet/club",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserFirstPurchaseReminder",
+      "body": "%token، %token2 تومان اعتبار پاستیل داری. شرایط مصرف در باشگاه: https://app.pastil.pet/club",
+      "tokens": [
+        "نام کاربر",
+        "مانده اعتبار قابل مصرف"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserGiftCreditExpiry",
+      "body": "%token، %token2 تومان اعتبار هدیه تا %token3 اعتبار دارد: https://app.pastil.pet/club",
+      "tokens": [
+        "نام کاربر",
+        "مانده اعتبار",
+        "تاریخ انقضا"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserIncompleteSignUp",
+      "body": "ثبت‌نامت در پاستیل نیمه‌کاره مانده. ادامه ثبت‌نام: https://app.pastil.pet",
+      "tokens": [
+        "بدون توکن؛ تأیید کانال تبلیغاتی لازم است"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserAbandonedCart",
+      "body": "%token، %token2 هنوز در سبد خریدته. تکمیل خرید: https://app.pastil.pet/store/basket",
+      "tokens": [
+        "نام کاربر",
+        "نام کوتاه محصول"
+      ],
+      "existing": true
+    },
+    {
+      "label": "UserReplenishmentReminder",
+      "body": "%token، وقت خرید دوباره برای پتت رسیده؟ فروشگاه پاستیل: https://app.pastil.pet/store",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserIncompleteReserve",
+      "body": "%token، رزروت کامل نشده. نوبت‌های موجود را ببین: https://app.pastil.pet/reserve",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UnpaidReserveReminder",
+      "body": "%token عزیز، نوبتت در پاستیل هنوز پرداخت نشده و قطعی نیست. پرداخت: https://app.pastil.pet/reserve",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": true
+    },
+    {
+      "label": "UserReserveDayBefore",
+      "body": "یادآوری پاستیل: نوبت %token فردا ساعت %token2 در %token3. جزئیات: https://app.pastil.pet/reserve",
+      "tokens": [
+        "نام پت",
+        "ساعت نوبت",
+        "نام مرکز"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserGroomerReturnReminder",
+      "body": "%token، وقت آرایش بعدی پتت رسیده؟ رزرو: https://app.pastil.pet/groomer",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserBoardingHolidayReminder",
+      "body": "برای سفر بعدی، اقامت پتت را از قبل رزرو کن: https://app.pastil.pet/pansion",
+      "tokens": [
+        "بدون توکن؛ متن پیشنهادی تبلیغاتی"
+      ],
+      "existing": false
+    },
+    {
+      "label": "PaymentFailedReminder",
+      "body": "%token عزیز، پرداختت در پاستیل کامل نشد. برای تکمیل دوباره وارد شو: https://app.pastil.pet",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": true
+    },
+    {
+      "label": "UserWalletBalanceReminder",
+      "body": "%token، موجودی کیف پول پاستیل تو %token2 تومان است: https://app.pastil.pet/wallet",
+      "tokens": [
+        "نام کاربر",
+        "موجودی واقعی کیف پول"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserClubRulesChanged",
+      "body": "%token، قوانین باشگاه پاستیل از %token2 تغییر می‌کند. جزئیات: https://app.pastil.pet/club",
+      "tokens": [
+        "نام کاربر",
+        "تاریخ اجرای مصوب"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserClubPointsExpiry",
+      "body": "%token، %token2 امتیاز پاستیل تا %token3 اعتبار دارد: https://app.pastil.pet/club",
+      "tokens": [
+        "نام کاربر",
+        "امتیاز در حال انقضا",
+        "تاریخ انقضا"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserClubCampaignEnding",
+      "body": "%token، فرصت استفاده از پیشنهاد باشگاه تا %token2 است: https://app.pastil.pet/club",
+      "tokens": [
+        "نام کاربر",
+        "تاریخ پایان کمپین"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserWinBack30Days",
+      "body": "%token، خبرهای پاستیل و وضعیت باشگاهت را ببین: https://app.pastil.pet",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserRepurchase60Days",
+      "body": "%token، برای خرید بعدی پتت به پاستیل سر بزن: https://app.pastil.pet/store",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserWinBack90Days",
+      "body": "%token، هر وقت خواستی منتظر دیدارت در پاستیل هستیم: https://app.pastil.pet",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": false
+    },
+    {
+      "label": "UserSchoolEnrollment",
+      "body": "ثبت‌نام %token در دوره %token2 قطعی شد. جزئیات جلسه‌ها: https://app.pastil.pet/school",
+      "tokens": [
+        "نام پت",
+        "نام دوره"
+      ],
+      "existing": false
+    },
+    {
+      "label": "ProviderReserveDecisionReminder",
+      "body": "%token: رزرو %token2 تا %token3 منتظر تصمیم شماست: https://app.pastil.pet",
+      "tokens": [
+        "نام مرکز",
+        "شناسه رزرو",
+        "مهلت واقعی پاسخ"
+      ],
+      "existing": false
+    },
+    {
+      "label": "StoreOrderPreparationReminder",
+      "body": "%token: سفارش %token2 هنوز آماده نشده. وضعیت را ثبت کنید: https://app.pastil.pet",
+      "tokens": [
+        "نام فروشگاه",
+        "شماره سفارش"
+      ],
+      "existing": false
+    },
+    {
+      "label": "ProviderReserveCompletionReminder",
+      "body": "%token: وضعیت نهایی نوبت %token2 را ثبت کنید: https://app.pastil.pet",
+      "tokens": [
+        "نام مرکز",
+        "شناسه رزرو"
+      ],
+      "existing": false
+    },
+    {
+      "label": "ProviderUnansweredMessageReminder",
+      "body": "%token: یک مشتری در گفتگوی رزرو منتظر پاسخ شماست: https://app.pastil.pet",
+      "tokens": [
+        "نام مرکز"
+      ],
+      "existing": false
+    },
+    {
+      "label": "ProviderSettlementPaid",
+      "body": "%token: تسویه %token2 تومان برای دوره %token3 واریز شد. جزئیات: https://app.pastil.pet",
+      "tokens": [
+        "نام مرکز",
+        "مبلغ پرداخت‌شده",
+        "بازه تسویه"
+      ],
+      "existing": false
+    },
+    {
+      "label": "ProviderProfileIncompleteReminder",
+      "body": "%token: صفحه شما هنوز آماده دریافت سفارش یا رزرو نیست. تکمیل اطلاعات: https://app.pastil.pet",
+      "tokens": [
+        "نام مرکز یا فروشگاه"
+      ],
+      "existing": false
+    }
+  ],
+  "pushes": [
+    {
+      "label": "PushSignUpUser",
+      "id": 1,
+      "title": "به پاستیل خوش اومدی!",
+      "body": "{0} عزیز، پروفایل پتت رو کامل کن و هدیه‌ات رو در باشگاه ببین.",
+      "url": "/pet/add",
+      "tokens": [
+        "نام کاربر"
+      ],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushClubPetProfileGift",
+      "id": 175,
+      "title": "هدیه‌ات آماده است",
+      "body": "هدیه تکمیل پروفایل پتت در باشگاه آماده فعال‌سازی است. مبلغ و مهلت استفاده رو ببین.",
+      "url": "/club",
+      "tokens": [
+        "شناسه پیشنهاد (در متن مصرف نمی‌شود)"
+      ],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAbandonedCart",
+      "id": 93,
+      "title": "سبدت منتظرته",
+      "body": "خریدت رو کامل کن؛ مبلغ نهایی و اعتبار قابل استفاده رو در صفحه پرداخت ببین.",
+      "url": "/store/basket",
+      "tokens": [],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAbandonedCartSecond",
+      "id": 178,
+      "title": "خریدت رو ادامه می‌دی؟",
+      "body": "هنوز کالا توی سبدته. سبدت رو بررسی کن و سفارش رو تکمیل کن.",
+      "url": "/store/basket",
+      "tokens": [],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushPaymentFailed",
+      "id": 176,
+      "title": "پرداختت کامل نشد",
+      "body": "وضعیت پرداخت رو بررسی کن و اگر هنوز پرداخت نشده، دوباره امتحان کن.",
+      "url": "{0}",
+      "tokens": [
+        "مسیر معتبر ادامه پرداخت"
+      ],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushUnpaidReserve",
+      "id": 177,
+      "title": "نوبتت هنوز قطعی نشده",
+      "body": "رزرو «{0}» هنوز پرداخت نشده. جزئیات و امکان پرداخت رو بررسی کن.",
+      "url": "{1}",
+      "tokens": [
+        "نام مرکز یا خدمت",
+        "مسیر رزرو",
+        "کلید رزرو"
+      ],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushPetBirthday",
+      "id": 56,
+      "title": "تولد پتت مبارک!",
+      "body": "تولد {0} مبارک! یک روز پر از بازی و حال خوب براش آرزو می‌کنیم.",
+      "url": "/pet",
+      "tokens": [
+        "نام پت"
+      ],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushPetBirthdayUpcoming",
+      "id": 57,
+      "title": "تولد پتت نزدیکه",
+      "body": "تولد {0} نزدیکه؛ برای یک روز خوشحال‌کننده آماده‌ای؟",
+      "url": "/pet",
+      "tokens": [
+        "نام پت"
+      ],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushMemoryReminder",
+      "id": 23,
+      "title": "خاطره امروز رو بنویس",
+      "body": "امروز پتت چه کار کرد؟ یک خاطره تازه ثبت کن.",
+      "url": "/pet",
+      "tokens": [],
+      "existing": true,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationONB2",
+      "id": 181,
+      "title": "هنوز پتی ثبت نکرده",
+      "body": "{0}، با ثبت و تکمیل پروفایل پتت می‌تونی {1} تومان اعتبار هدیه بگیری. شرایط رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "نام کاربر",
+        "مبلغ واقعی هدیه",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "ONB-2",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationONB3",
+      "id": 182,
+      "title": "پروفایل پت ناقص مانده",
+      "body": "با تکمیل {0} برای {1}، هدیه {2} تومانی پروفایل پتت رو دریافت کن.",
+      "url": "{4}",
+      "tokens": [
+        "فیلدهای ناقص فارسی",
+        "نام پت",
+        "مبلغ واقعی هدیه",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "ONB-3",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationONB5",
+      "id": 183,
+      "title": "اعتبار دارد ولی خرید اول را نکرده",
+      "body": "{0}، اعتبار هدیه‌ات روی غذا، آرایشگاه، کلینیک و پانسیون کار می‌کنه. از کجا شروع کنیم؟",
+      "url": "{4}",
+      "tokens": [
+        "نام",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "ONB-5",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationONB6",
+      "id": 184,
+      "title": "انقضای اعتبار هدیه",
+      "body": "{0} تومان از اعتبار هدیه‌ات تا {1} اعتبار داره. شرایط مصرف رو در باشگاه ببین.",
+      "url": "{4}",
+      "tokens": [
+        "مانده واقعی اعتبار",
+        "تاریخ و ساعت انقضا",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "ONB-6",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationONB6Variant2",
+      "id": 185,
+      "title": "انقضای اعتبار هدیه",
+      "body": "فرصت آخر استفاده از اعتبار هدیه: {0} تومان تا {1}.",
+      "url": "{4}",
+      "tokens": [
+        "مانده واقعی اعتبار",
+        "تاریخ و ساعت انقضا",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "ONB-6",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationSTO2",
+      "id": 186,
+      "title": "محصولی را دید ولی به سبد اضافه نکرد",
+      "body": "{0} رو دوباره ببین؛ موجودی و پیشنهادهای فعلی رو بررسی کن.",
+      "url": "{4}",
+      "tokens": [
+        "نام محصول",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "STO-2",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationSTO4",
+      "id": 187,
+      "title": "وقت خرید دوباره‌ی غذا و خاک",
+      "body": "وقت خرید دوباره {0} رسیده؟ محصول رو در فروشگاه ببین.",
+      "url": "{4}",
+      "tokens": [
+        "نام محصول",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "STO-4",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationSTO5",
+      "id": 188,
+      "title": "نظر بعد از تحویل",
+      "body": "تجربه خرید {0} چطور بود؟ نظرت رو ثبت کن.",
+      "url": "{4}",
+      "tokens": [
+        "محصول",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "STO-5",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationSTO6",
+      "id": 189,
+      "title": "تخفیف روی محصول پسندیده",
+      "body": "برای {0} در حال حاضر {1}٪ تخفیف هست. شرایط و موجودی رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "نام محصول",
+        "درصد تخفیف فعلی",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "STO-6",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES1",
+      "id": 190,
+      "title": "پروفایل مرکز را دید ولی رزرو را شروع نکرد",
+      "body": "نوبت‌های موجود مرکز رو ببین؛ زمان‌های آزاد ممکنه تغییر کرده باشن.",
+      "url": "{4}",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-1",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES2",
+      "id": 191,
+      "title": "رزرو نیمه‌کاره",
+      "body": "رزروت در {0} نیمه‌کاره مونده. زمان‌های موجود رو برای ادامه بررسی کن.",
+      "url": "{4}",
+      "tokens": [
+        "مرکز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-2",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES4",
+      "id": 192,
+      "title": "یادآوری نوبت حضوری",
+      "body": "نوبت {0} در {1} نزدیکه. ساعت نوبت: {2}. مسیر و جزئیات رو بررسی کن.",
+      "url": "{4}",
+      "tokens": [
+        "نام پت",
+        "نام مرکز",
+        "ساعت نوبت",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-4",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES5",
+      "id": 193,
+      "title": "مرکز رزرو را رد کرد یا جواب نداد",
+      "body": "رزرو تازه می‌خوای؟ مراکز و نوبت‌های موجود رو بررسی کن.",
+      "url": "{4}",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-5",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES6",
+      "id": 194,
+      "title": "نظر بعد از خدمت",
+      "body": "تجربه {0} در {1} چطور بود؟ نظرت رو ثبت کن.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "مرکز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-6",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES7",
+      "id": 195,
+      "title": "وقت آرایش بعدی",
+      "body": "۶ هفته از آرایش {0} در {1} گذشته. نوبت بعدی رو بگیری؟",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "مرکز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-7",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES8",
+      "id": 196,
+      "title": "پیگیری کلینیک و مربی",
+      "body": "برای چکاپ بعدی {0}، نوبت‌های {1} رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "نام پت",
+        "نام کلینیک",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-8",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES8Variant2",
+      "id": 197,
+      "title": "پیگیری کلینیک و مربی",
+      "body": "برای ادامه آموزش {0} با {1}، زمان جلسه بعد رو هماهنگ کن.",
+      "url": "{4}",
+      "tokens": [
+        "نام پت",
+        "نام مربی",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-8",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES9",
+      "id": 198,
+      "title": "پانسیون قبل از تعطیلات",
+      "body": "{0}",
+      "url": "{4}",
+      "tokens": [
+        "متن کمپین تأییدشده با نام پت",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "RES-9",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPAY2",
+      "id": 199,
+      "title": "پول برگشتی خرج‌نشده در کیف پول",
+      "body": "{0} تومان موجودی کیف پول داری. برای خرید یا رزرو بعدی جزئیات رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "موجودی واقعی به تومان",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PAY-2",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPAY4",
+      "id": 200,
+      "title": "تمدید اشتراک پاستیل AI",
+      "body": "اشتراک پاستیل AI تا {0} اعتبار داره. برای تمدید، طرح‌ها رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "تاریخ و ساعت پایان اشتراک",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PAY-4",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB1",
+      "id": 201,
+      "title": "اطلاع‌رسانی قوانین تازه‌ی باشگاه (یک‌بار)",
+      "body": "موجودی باشگاه تو: {0} امتیاز، یعنی {1} هزار تومان. از {2} هر امتیاز ۱۸۰ روز اعتبار داره.",
+      "url": "{4}",
+      "tokens": [
+        "۵۴۰",
+        "۸۱",
+        "تاریخ",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-1",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB2",
+      "id": 202,
+      "title": "امتیاز گرفتی",
+      "body": "{0} امتیاز قابل استفاده شد. موجودی باشگاهت: {1} امتیاز.",
+      "url": "{4}",
+      "tokens": [
+        "امتیاز کسب‌شده",
+        "موجودی امتیاز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-2",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB3",
+      "id": 203,
+      "title": "به جایزه رسیدی",
+      "body": "به جایزه {0} رسیدی. شرایط دریافتش رو در باشگاه ببین.",
+      "url": "{4}",
+      "tokens": [
+        "عنوان جایزه",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-3",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB5",
+      "id": 204,
+      "title": "انقضای امتیاز",
+      "body": "{0} امتیازت تا {1} اعتبار داره. باشگاهت رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "امتیاز در حال انقضا",
+        "تاریخ انقضا",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-5",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB6",
+      "id": 205,
+      "title": "انقضای اعتبار جایزه و ارسال رایگان",
+      "body": "فرصت استفاده از {0} تا {1} است.",
+      "url": "{4}",
+      "tokens": [
+        "عنوان اعتبار یا ووچر",
+        "تاریخ انقضا",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-6",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB7",
+      "id": 206,
+      "title": "جایزه فعال شد",
+      "body": "اعتبار {0} هزار تومانی فعال شد؛ تا {1} وقت داری.",
+      "url": "{4}",
+      "tokens": [
+        "۵۰",
+        "تاریخ",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-7",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB8",
+      "id": 207,
+      "title": "ارتقای سطح",
+      "body": "سطح باشگاهت به {0} رسید. مزایای تازه‌ات رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "سطح جدید",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-8",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB9",
+      "id": 208,
+      "title": "خطر افت سطح",
+      "body": "با یک سفارش تا {0}، نقره‌ای می‌مونی و ۲٪ امتیاز رو نگه می‌داری.",
+      "url": "{4}",
+      "tokens": [
+        "تاریخ",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-9",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB10",
+      "id": 209,
+      "title": "دوستت با کدت عضو شد",
+      "body": "{0} با کد تو عضو پاستیل شد. شرایط پاداش دعوت رو در باشگاه ببین.",
+      "url": "{4}",
+      "tokens": [
+        "نام کوچک دوست",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-10",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB11",
+      "id": 210,
+      "title": "پاداش دعوت رسید",
+      "body": "{0} امتیاز پاداش دعوت گرفتی. دوستای دیگه‌ت رو هم دعوت کن.",
+      "url": "{4}",
+      "tokens": [
+        "۴۰۰",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-11",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB12",
+      "id": 211,
+      "title": "دعوت بعد از تجربه‌ی خوب",
+      "body": "از پاستیل راضی بودی؟ کد {0} رو برای دوستت بفرست و شرایط دعوت رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "کد معرف",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-12",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB13",
+      "id": 212,
+      "title": "ثبت واکسن و یادآور",
+      "body": "تاریخ واکسن‌های {0} رو ثبت کن تا یادآورها رو از دست ندی.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-13",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB14",
+      "id": 213,
+      "title": "پت دوم",
+      "body": "پت دیگه‌ای هم داری؟ پروفایلش رو در پاستیل ثبت کن.",
+      "url": "{4}",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-14",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB17",
+      "id": 214,
+      "title": "یک سفارش تا سطح بعد",
+      "body": "تا سطح بعد باشگاهت یک قدم مونده. شرایط ارتقا رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-17",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCLB18",
+      "id": 215,
+      "title": "کمپین زمان‌دار",
+      "body": "تا {0}: {1} هزار تومان اعتبار برای {2} با {3} امتیاز.",
+      "url": "{4}",
+      "tokens": [
+        "تاریخ",
+        "۵۰",
+        "پانسیون",
+        "۳۵۰",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CLB-18",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCAR3",
+      "id": 216,
+      "title": "پیام فصلی سلامت",
+      "body": "{0}",
+      "url": "{4}",
+      "tokens": [
+        "متن سلامت تأییدشده با نام پت",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CAR-3",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationWIN1",
+      "id": 217,
+      "title": "۱۴ روز سر نزده",
+      "body": "به پاستیل سر بزن؛ خبرها، خدمات و وضعیت باشگاهت رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "WIN-1",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationWIN3",
+      "id": 218,
+      "title": "۶۰ روز بی‌خرید بعد از اولین خرید",
+      "body": "برای خرید بعدی پتت به فروشگاه پاستیل سر بزن.",
+      "url": "{4}",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "WIN-3",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCRS1",
+      "id": 219,
+      "title": "پت‌رسان برای نوبت حضوری",
+      "body": "برای رفت و برگشت {0} به {1} پت‌رسان بگیری؟",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "مرکز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CRS-1",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCRS2",
+      "id": 220,
+      "title": "از فروشگاه به خدمات",
+      "body": "آرایشگاه‌ها و کلینیک‌های نزدیکت در پاستیل نوبت آنلاین دارن.",
+      "url": "{4}",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CRS-2",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCRS3",
+      "id": 221,
+      "title": "از کلینیک به فروشگاه",
+      "body": "نسخه {0} ثبت شده. دارو و غذای توصیه‌شده رو در نسخه بررسی کن.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CRS-3",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationCRS4",
+      "id": 222,
+      "title": "آموزش برای توله‌سگ",
+      "body": "بهترین سن آموزش {0} همین الانه. مربی‌ها و دوره‌های نزدیکت رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "CRS-4",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT1",
+      "id": 223,
+      "title": "خدمت انجام شد (آرایشگاه، کلینیک، مربی)",
+      "body": "خدمت {0} در {1} انجام شد. مبلغ نهایی: {2} تومان. جزئیات پرداخت و باشگاهت رو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "مرکز",
+        "مبلغ نهایی",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-1",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT1Variant2",
+      "id": 224,
+      "title": "خدمت انجام شد (آرایشگاه، کلینیک، مربی)",
+      "body": "{0} تومان باقی‌مانده خدمت از کیف پولت کم شد.",
+      "url": "{4}",
+      "tokens": [
+        "مبلغ کسرشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-1",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": "PushCompanionDebtCollected"
+    },
+    {
+      "label": "PushAutomationAFT2",
+      "id": 225,
+      "title": "تأیید لغو به خود کاربر",
+      "body": "رزروت در {0} لغو شد و {1} تومان به کیف پولت برگشت.",
+      "url": "{4}",
+      "tokens": [
+        "مرکز",
+        "X",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-2",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT3",
+      "id": 226,
+      "title": "مرکز هنوز جواب نداده",
+      "body": "{0} هنوز رزروت رو تأیید نکرده. تا ساعت {1} جواب میده، وگرنه کل مبلغ به کیف پولت برمی‌گرده.",
+      "url": "{4}",
+      "tokens": [
+        "مرکز",
+        "۲۲:۰۰",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-3",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT4",
+      "id": 227,
+      "title": "یادآوری جلسه‌ی آنلاین به کاربر",
+      "body": "جلسه آنلاین {0} با {1} به‌زودی شروع میشه. از جزئیات رزرو وارد شو.",
+      "url": "{4}",
+      "tokens": [
+        "نام پت",
+        "نام مرکز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-4",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT5",
+      "id": 228,
+      "title": "پوش ارسال پستی",
+      "body": "سفارش {0} با پست ارسال شد. کد رهگیری: {1}",
+      "url": "{4}",
+      "tokens": [
+        "کد",
+        "کد رهگیری",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-5",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT7",
+      "id": 229,
+      "title": "پیگیری «تحویل نگرفتم» برای کاربر",
+      "body": "گزارش نرسیدن سفارش {0} ثبت شد. نتیجه پیگیری رو در جزئیات سفارش ببین.",
+      "url": "{4}",
+      "tokens": [
+        "کد سفارش",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-7",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT7Variant2",
+      "id": 230,
+      "title": "پیگیری «تحویل نگرفتم» برای کاربر",
+      "body": "مشکل سفارش {0} بررسی شد: {1}.",
+      "url": "{4}",
+      "tokens": [
+        "کد سفارش",
+        "نتیجه",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-7",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT9",
+      "id": 231,
+      "title": "پانسیون: روز قبل از خروج",
+      "body": "فردا موعد پایان اقامت {0} در {1} است. ساعت و جزئیات تحویل رو در رزرو ببین.",
+      "url": "{4}",
+      "tokens": [
+        "نام پت",
+        "نام پانسیون",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-9",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT10",
+      "id": 232,
+      "title": "پانسیون: پذیرش و گزارش روزانه",
+      "body": "ورود {0} به {1} ثبت شد.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "پانسیون",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-10",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT10Variant2",
+      "id": 233,
+      "title": "پانسیون: پذیرش و گزارش روزانه",
+      "body": "گزارش تازه اقامت {0} در {1} آماده مشاهده است.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "پانسیون",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-10",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT11",
+      "id": 234,
+      "title": "نظر بعد از مشاوره",
+      "body": "مشاوره {0} با {1} چطور بود؟ نظرت رو ثبت کن.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "مشاور",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-11",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT12",
+      "id": 235,
+      "title": "امتیاز به سفر پت‌رسان",
+      "body": "سفر {0} با {1} چطور بود؟ امتیاز بده.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "راننده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-12",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT13",
+      "id": 236,
+      "title": "تأیید ثبت‌نام دوره‌ی مدرسه",
+      "body": "ثبت‌نام {0} در دوره {1} قطعی شد. برنامه جلسه‌ها رو در جزئیات دوره ببین.",
+      "url": "{4}",
+      "tokens": [
+        "نام پت",
+        "نام دوره",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "AFT-13",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV1",
+      "id": 237,
+      "title": "یادآوری تأیید رزرو قبل از لغو خودکار",
+      "body": "رزرو {0} برای {1} منتظر تأیید شماست. تا ساعت {2} وقت دارید، وگرنه لغو میشه و مبلغ به مشتری برمی‌گرده.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "زمان",
+        "۲۲:۰۰",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-1",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV2",
+      "id": 238,
+      "title": "سفارش پستی یا پیک فروشگاه آماده نشده",
+      "body": "سفارش {0} از {1} ساعت پیش منتظر آماده‌سازیه.",
+      "url": "{4}",
+      "tokens": [
+        "کد",
+        "۲",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-2",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV2Variant2",
+      "id": 239,
+      "title": "سفارش پستی یا پیک فروشگاه آماده نشده",
+      "body": "سفارش {0} کمی طول کشیده. پیگیرش هستیم و خبرت می‌کنیم.",
+      "url": "{4}",
+      "tokens": [
+        "کد",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-2",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV3",
+      "id": 240,
+      "title": "برنامه‌ی امروز",
+      "body": "امروز {0} نوبت دارید؛ اولی ساعت {1} برای {2}.",
+      "url": "{4}",
+      "tokens": [
+        "۵",
+        "۹:۳۰",
+        "پت",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-3",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV3Variant2",
+      "id": 241,
+      "title": "برنامه‌ی امروز",
+      "body": "امروز {0} ورود و {1} خروج پت در {2} دارید.",
+      "url": "{4}",
+      "tokens": [
+        "۲",
+        "۱",
+        "پانسیون",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-3",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV4",
+      "id": 242,
+      "title": "ثبت «انجام شد» یا «مشتری نیامد»",
+      "body": "نوبت {0} ساعت {1} انجام شد؟ «انجام شد» یا «مشتری نیامد» رو ثبت کنید تا تسویه انجام بشه.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "۱۶:۰۰",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-4",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV5",
+      "id": 243,
+      "title": "پیام بی‌جواب مشتری",
+      "body": "یک پرسش درباره‌ی {0} بی‌جواب مانده.",
+      "url": "{4}",
+      "tokens": [
+        "محصول",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-5",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV6",
+      "id": 244,
+      "title": "نظر تازه و نظر بد",
+      "body": "نظر تازه برای {0}: {1} ستاره. «{2}»",
+      "url": "{4}",
+      "tokens": [
+        "مرکز",
+        "۵",
+        "بخشی از متن",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-6",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV6Variant2",
+      "id": 245,
+      "title": "نظر تازه و نظر بد",
+      "body": "نظر {0} ستاره برای {1}، سفارش/رزرو {2}. پیگیری لازم است.",
+      "url": "{4}",
+      "tokens": [
+        "۱",
+        "مرکز",
+        "کد",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-6",
+      "implemented": false,
+      "marketing": false,
+      "coveredBy": "PushAutomationAdminEscalation"
+    },
+    {
+      "label": "PushAutomationPRV7",
+      "id": 246,
+      "title": "تسویه واریز شد",
+      "body": "تسویه‌ی {0} تومان واریز شد.",
+      "url": "{4}",
+      "tokens": [
+        "X",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-7",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV8",
+      "id": 247,
+      "title": "گزارش هفتگی",
+      "body": "هفته‌ی گذشته: {0} بازدید از صفحه‌تون، {1} رزرو، امتیاز {2} و {3} تومان فروش.",
+      "url": "{4}",
+      "tokens": [
+        "۱۲۰",
+        "۸",
+        "۴٫۸",
+        "X",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-8",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV9",
+      "id": 248,
+      "title": "تأیید شده ولی هنوز قابل رزرو نیست",
+      "body": "{0} تأیید شد ولی هنوز نوبت قابل رزرو نداره. خدمات و ساعت کاری رو اضافه کنید.",
+      "url": "{4}",
+      "tokens": [
+        "مرکز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-9",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV10",
+      "id": 249,
+      "title": "برای هفته‌ی بعد نوبتی باز نیست",
+      "body": "برای هفته آینده زمان آزاد قابل رزروی پیدا نشد. ظرفیت و برنامه کاری‌تان را بررسی کنید.",
+      "url": "{4}",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-10",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV11",
+      "id": 250,
+      "title": "کالای تمام‌شده با مشتری منتظر",
+      "body": "{0} نفر منتظر موجود شدن {1} هستن.",
+      "url": "{4}",
+      "tokens": [
+        "۱۲",
+        "محصول",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-11",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV12",
+      "id": 251,
+      "title": "ثبت‌نام تازه در دوره",
+      "body": "{0} در دوره‌ی {1} ثبت‌نام کرد. ظرفیت باقی‌مانده: {2}.",
+      "url": "{4}",
+      "tokens": [
+        "پت",
+        "دوره",
+        "۴",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-12",
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPRV13",
+      "id": 252,
+      "title": "مشتری با کد شما عضو شد",
+      "body": "یک مشتری تازه با کد {0} عضو پاستیل شد. این ماه: {1} نفر.",
+      "url": "{4}",
+      "tokens": [
+        "مرکز",
+        "۷",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "existing": false,
+      "journey": "PRV-13",
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationRES4DayBefore",
+      "id": 253,
+      "journey": "RES-4",
+      "title": "یادآوری نوبت فردا",
+      "body": "فردا ساعت {2} نوبت {0} در {1} است. جزئیات رو بررسی کن.",
+      "tokens": [
+        "نام پت",
+        "نام مرکز",
+        "ساعت نوبت",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationAFT4AtTime",
+      "id": 254,
+      "journey": "AFT-4",
+      "title": "زمان جلسه آنلاین رسید",
+      "body": "زمان جلسه آنلاین {0} با {1} رسیده. از جزئیات رزرو وارد شو.",
+      "tokens": [
+        "نام پت",
+        "نام مرکز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationPansionArrivalReminder",
+      "id": 255,
+      "journey": "RES-4",
+      "title": "یادآوری ورود به پانسیون",
+      "body": "فردا موعد ورود {0} به {1} است. کارت واکسن و غذای همیشگی‌اش رو همراه داشته باش.",
+      "tokens": [
+        "نام پت",
+        "نام پانسیون",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationGiftActivationReminder",
+      "id": 256,
+      "journey": "ONB-4",
+      "title": "هدیه‌ات رو فعال می‌کنی؟",
+      "body": "هدیه تکمیل پروفایل پتت هنوز فعال نشده. مبلغ، مهلت و شرایط رو در باشگاه ببین.",
+      "tokens": [
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "label": "PushAutomationOrderReceiptQuestion",
+      "id": 257,
+      "journey": "AFT-6",
+      "title": "سفارش به دستت رسید؟",
+      "body": "سفارش {0} رو تحویل گرفتی؟ وضعیت تحویل رو در جزئیات سفارش ثبت کن.",
+      "tokens": [
+        "شماره سفارش",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "id": 258,
+      "label": "PushAutomationAdminEscalation",
+      "journey": "PRV-1",
+      "title": "پیگیری عملیاتی لازم است",
+      "body": "{0} - مرجع {1}: {2}.",
+      "tokens": [
+        "نوع مرکز یا سفارش",
+        "شناسه مرجع",
+        "علت پیگیری",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": false,
+      "coveredBy": null
+    },
+    {
+      "id": 259,
+      "label": "PushAutomationStoreProfileIncomplete",
+      "journey": "PRV-9",
+      "title": "فروشگاهت رو آماده سفارش کن",
+      "body": "{0} هنوز کالای فعال و موجود ندارد. موجودی و کاتالوگ رو تکمیل کنید.",
+      "tokens": [
+        "نام فروشگاه",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "id": 260,
+      "label": "PushAutomationBroadcastContact",
+      "journey": "CLB-16",
+      "title": "پیام زمان‌بندی‌شده",
+      "body": "{0}",
+      "tokens": [
+        "متن پیام پنل؛ این الگو فقط سابقه تماس را نگه می‌دارد",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    },
+    {
+      "id": 261,
+      "label": "PushAutomationPansionReportRequest",
+      "journey": "AFT-10",
+      "title": "گزارش تصویری اقامت",
+      "body": "گزارش امروز {0} پت هنوز ثبت نشده. عکس و وضعیتشان را در بخش رزروها اضافه کنید.",
+      "tokens": [
+        "تعداد اقامت‌های بدون گزارش امروز",
+        "رزرو نشده",
+        "رزرو نشده",
+        "رزرو نشده",
+        "مسیر داخلی معتبر مقصد و کلید رویداد"
+      ],
+      "url": "{4}",
+      "existing": false,
+      "implemented": true,
+      "marketing": true,
+      "coveredBy": null
+    }
+  ]
+}

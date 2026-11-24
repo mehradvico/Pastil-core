@@ -1,4 +1,4 @@
-﻿using Application.Services.AgencySrvs.AgencySrv;
+using Application.Services.AgencySrvs.AgencySrv;
 using Application.Services.AgencySrvs.AgencySrv.Dto;
 using Application.Services.FinanceSrvs.SettlementSrv;
 using Application.Services.ProviderSrvs.ProviderFinanceSrv;
@@ -26,13 +26,12 @@ public class ProviderFinanceQueryTranslationTests
     private static readonly string[] OrderIds = { "a", "b" };
 
     [Fact]
-    public void CompanionGroupQueries_TranslateToSql()
+    public void ProviderGroupQueries_TranslateToSql()
     {
         using var context = CreateContext();
-        Assert.Contains("GROUP BY", ProviderFinanceQueries.CompanionReserveGroups(context, Ids).ToQueryString());
-        Assert.Contains("GROUP BY", ProviderFinanceQueries.PansionReserveGroups(context, Ids).ToQueryString());
-        Assert.Contains("GROUP BY", ProviderFinanceQueries.ConsultationGroups(context, Ids).ToQueryString());
-        Assert.Contains("GROUP BY", ProviderFinanceQueries.SchoolReserveGroups(context, Ids).ToQueryString());
+        Assert.Contains("GROUP BY", ProviderFinanceQueries.ProviderPansionReserveGroups(context, Ids).ToQueryString());
+        Assert.Contains("GROUP BY", ProviderFinanceQueries.ProviderConsultationGroups(context, Ids).ToQueryString());
+        Assert.Contains("GROUP BY", ProviderFinanceQueries.ProviderSchoolReserveGroups(context, Ids).ToQueryString());
     }
 
     [Fact]
@@ -58,10 +57,9 @@ public class ProviderFinanceQueryTranslationTests
     public void SettlementSources_TranslateToSql()
     {
         using var context = CreateContext();
-        Assert.NotEmpty(SettlementSources.CompanionReserves(context, Ids).Where(r => !r.Permitted).ToQueryString());
-        Assert.NotEmpty(SettlementSources.PansionReserves(context, Ids).Where(r => !r.Permitted).ToQueryString());
-        Assert.NotEmpty(SettlementSources.ConsultationPurchases(context, Ids).Where(p => !p.Permitted).ToQueryString());
-        Assert.NotEmpty(SettlementSources.SchoolReserves(context, Ids).Where(r => !r.Permitted).ToQueryString());
+        Assert.NotEmpty(SettlementSources.ProviderPansionReserves(context, Ids).Where(r => !r.Permitted).ToQueryString());
+        Assert.NotEmpty(SettlementSources.ProviderConsultationPurchases(context, Ids).Where(p => !p.Permitted).ToQueryString());
+        Assert.NotEmpty(SettlementSources.ProviderSchoolReserves(context, Ids).Where(r => !r.Permitted).ToQueryString());
         Assert.NotEmpty(SettlementSources.StoreOrders(context, Ids).Where(o => !o.Permitted).ToQueryString());
     }
 
@@ -71,20 +69,16 @@ public class ProviderFinanceQueryTranslationTests
         using var context = CreateContext();
         var input = new AgencyInputDto { Q = "x", Available = true, Approved = true, ProviderRoleId = 1, ProviderId = 2 };
         Assert.Contains("UNION ALL", AgencyQueries.Combined(context, input).ToQueryString());
-        Assert.NotEmpty(AgencyQueries.Companions(context, new AgencyInputDto { IsPersonal = true, GoldAccount = true, SilverAccount = true }).ToQueryString());
         Assert.NotEmpty(AgencyQueries.Stores(context, input).ToQueryString());
         // فیلتر مخصوص نمایندگی، فروشگاه‌ها را حذف می‌کند
-        Assert.DoesNotContain("UNION ALL", AgencyQueries.Combined(context, new AgencyInputDto { IsPersonal = false, Kind = AgencyKindEnum.Companion }).ToQueryString());
         foreach (var sort in new[] { Application.Common.Enumerable.SortEnum.New, Application.Common.Enumerable.SortEnum.Old, Application.Common.Enumerable.SortEnum.MorePriority })
             Assert.Contains("OFFSET", AgencyQueries.Order(AgencyQueries.Combined(context, input), sort, DateTime.Now).Skip(20).Take(20).ToQueryString());
-        var kinds = new[] { AgencyKindEnum.Companion, AgencyKindEnum.Store, AgencyKindEnum.Pansion, AgencyKindEnum.School, AgencyKindEnum.Groomer };
         Assert.NotEmpty(AgencyQueries.Groomers(context, input).ToQueryString());
         // فیلتر مخصوص نمایندگی، آرایشگاه را حذف نمی‌کند ولی فروشگاه/پانسیون/مدرسه را حذف می‌کند
-        Assert.Contains("UNION ALL", AgencyQueries.Combined(context, new AgencyInputDto { IsPersonal = false }).ToQueryString());
         Assert.NotEmpty(AgencyQueries.Pansions(context, input).ToQueryString());
         Assert.NotEmpty(AgencyQueries.Schools(context, input).ToQueryString());
         Assert.Contains("UNION ALL", AgencyQueries.Combined(context, new AgencyInputDto()).ToQueryString());
-        foreach (var kind in kinds)
+        foreach (var kind in new[] { AgencyKindEnum.Clinic, AgencyKindEnum.Coach, AgencyKindEnum.Store, AgencyKindEnum.Pansion, AgencyKindEnum.School, AgencyKindEnum.Groomer })
             Assert.NotEmpty(AgencyQueries.Combined(context, new AgencyInputDto { Kind = kind }).ToQueryString());
     }
 }

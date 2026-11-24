@@ -1,12 +1,13 @@
-﻿using Application.Services.CategorySrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
+using Application.Services.ClinicSrvs.ClinicSrv.Dto;
+using Application.Services.CoachSrvs.CoachSrv.Dto;
+using Application.Services.GroomerSrvs.GroomerSrv.Dto;
+using Application.Services.CategorySrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv.Dto;
 using Application.Services.PansionSrvs.PansionSrv.Dto;
 using Application.Services.ProductSrvs.BrandSrv.Dto;
 using Application.Services.ProductSrvs.FeatureSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Services.ProductSrvs.StoreSrv.Dto;
-using Application.Services.CompanionSrv.CompanionAssistancePackageSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolCourseSrv.Dto;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto;
@@ -20,11 +21,13 @@ namespace Application.Services.CommonSrv.SearchSrv.Dto
         public List<SearchCategoryDto> Categories { get; set; }
         public List<SearchBrandDto> Brands { get; set; }
         public List<SearchFeatureItemDto> Feature { get; set; }
-        public List<SearchCompanionDto> Companions { get; set; }
         public List<SearchAssistanceDto> Assistances { get; set; }
         public List<SearchStoreDto> Stores { get; set; }
         public List<SearchPansionDto> Pansions { get; set; }
-        public List<SearchCompanionAssistancePackageDto> Packages { get; set; }
+        public List<SearchClinicDto> Clinics { get; set; }
+        public List<SearchCoachDto> Coaches { get; set; }
+        public List<SearchGroomerDto> Groomers { get; set; }
+
         public List<SearchSchoolDto> Schools { get; set; }
         public List<SearchSchoolCourseDto> SchoolCourses { get; set; }
         public List<SearchConsultationPackageDto> ConsultationPackages { get; set; }

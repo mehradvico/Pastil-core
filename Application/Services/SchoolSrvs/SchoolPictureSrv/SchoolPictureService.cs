@@ -36,12 +36,12 @@ namespace Application.Services.SchoolSrvs.SchoolPictureSrv
             {
                 model = model.Where(s => s.SchoolId.Equals(searchDto.SchoolId));
             }
-            if (searchDto.CompanionId.HasValue)
+            if (searchDto.ProviderId.HasValue)
             {
-                model = model.Where(s => s.School.CompanionId == searchDto.CompanionId.Value);
+                model = model.Where(s => s.School.ProviderId == searchDto.ProviderId.Value);
             }
             if (searchDto.OwnerUserId.HasValue)
-                model = model.Where(s => ((s.School.Provider != null && s.School.Provider.UserId == searchDto.OwnerUserId.Value && !s.School.Provider.Deleted) || (s.School.Companion != null && s.School.Companion.OwnerId == searchDto.OwnerUserId.Value && !s.School.Companion.Deleted)));
+                model = model.Where(s => ((s.School.Provider != null && s.School.Provider.UserId == searchDto.OwnerUserId.Value && !s.School.Provider.Deleted) ));
             return new SchoolPictureSearchDto(searchDto, model, mapper);
         }
     }

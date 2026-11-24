@@ -12,6 +12,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         public long Key { get; set; }
         public int Count { get; set; }
         public int UnsettledCount { get; set; }
+        public double ServiceAmount { get; set; }
+        public double FinalProviderShare { get; set; }
         public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
         public double SettledShare { get; set; }
@@ -20,6 +22,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
 
     public sealed class StoreOrderRow
     {
+        public double DeliveryPrice { get; set; }
         public long StoreId { get; set; }
         public string OrderId { get; set; }
         public double StoreShare { get; set; }
@@ -50,19 +53,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
     /// </summary>
     public static class ProviderFinanceQueries
     {
-        public static IQueryable<GroupRow> CompanionReserveGroups(IDataBaseContext context, IReadOnlyCollection<long> companionIds)
-            => SettlementSources.CompanionReserves(context, companionIds)
-                .GroupBy(r => r.CompanionAssistance.CompanionId)
-                .Select(g => new GroupRow
-                {
-                    Key = g.Key,
-                    Count = g.Count(),
-                    UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
-                    SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
-                });
+
+
 
         public static IQueryable<GroupRow> GroomerReserveGroups(IDataBaseContext context, IReadOnlyCollection<long> groomerIds)
             => SettlementSources.GroomerReserves(context, groomerIds)
@@ -72,6 +64,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
+                    ServiceAmount = g.Sum(x => (x.FinalAmount ?? x.Price)),
+                    FinalProviderShare = g.Sum(x => ((x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare > 0d ? (x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare : 0d)),
                     ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
                     SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
@@ -86,6 +80,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
+                    ServiceAmount = g.Sum(x => (x.FinalAmount ?? x.Price)),
+                    FinalProviderShare = g.Sum(x => ((x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare > 0d ? (x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare : 0d)),
                     ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
                     SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
@@ -99,39 +95,36 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
+                    ServiceAmount = g.Sum(x => (x.FinalAmount ?? x.Price)),
+                    FinalProviderShare = g.Sum(x => ((x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare > 0d ? (x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare : 0d)),
                     ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
                     SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
                     UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.ProviderShare),
                 });
 
-        public static IQueryable<GroupRow> PansionReserveGroups(IDataBaseContext context, IReadOnlyCollection<long> companionIds)
-            => SettlementSources.PansionReserves(context, companionIds)
-                .GroupBy(r => r.Pansion.CompanionId.Value)
-                .Select(g => new GroupRow
-                {
-                    Key = g.Key,
-                    Count = g.Count(),
-                    UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
-                    SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
-                });
 
-        public static IQueryable<GroupRow> ConsultationGroups(IDataBaseContext context, IReadOnlyCollection<long> companionIds)
-            => SettlementSources.ConsultationPurchases(context, companionIds)
-                .GroupBy(p => p.CompanionId.Value)
-                .Select(g => new GroupRow
-                {
-                    Key = g.Key,
-                    Count = g.Count(),
-                    UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
-                    SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
-                });
+
+        public static IQueryable<GroupRow> ProviderConsultationGroups(IDataBaseContext context, IReadOnlyCollection<long> providerIds)
+        {
+            var settled = context.SettlementReservations.Where(link => link.ConsultationPurchaseId != null)
+                .Select(link => new { PurchaseId = link.ConsultationPurchaseId }).Distinct();
+            var purchases = from purchase in SettlementSources.ProviderConsultationPurchases(context, providerIds)
+                            join link in settled on (long?)purchase.Id equals link.PurchaseId into links
+                            from link in links.DefaultIfEmpty()
+                            select new {
+                                purchase.ProviderId, purchase.ProviderShare, purchase.SiteShare,
+                                Permitted = purchase.Permitted || link.PurchaseId != null,
+                            };
+            return purchases.GroupBy(purchase => purchase.ProviderId.Value).Select(group => new GroupRow {
+                Key = group.Key, Count = group.Count(), UnsettledCount = group.Count(purchase => !purchase.Permitted),
+                ServiceAmount = group.Sum(purchase => purchase.ProviderShare + purchase.SiteShare),
+                FinalProviderShare = group.Sum(purchase => purchase.ProviderShare),
+                ProviderShare = group.Sum(purchase => purchase.ProviderShare), SiteShare = group.Sum(purchase => purchase.SiteShare),
+                SettledShare = group.Sum(purchase => purchase.Permitted ? purchase.ProviderShare : 0d),
+                UnsettledShare = group.Sum(purchase => purchase.Permitted ? 0d : purchase.ProviderShare),
+            });
+        }
 
         public static IQueryable<GroupRow> ClinicConsultationGroups(IDataBaseContext context, IReadOnlyCollection<long> clinicIds)
             => SettlementSources.ClinicConsultationPurchases(context, clinicIds)
@@ -141,10 +134,12 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
+                    ServiceAmount = g.Sum(x => x.ProviderShare + x.SiteShare),
+                    FinalProviderShare = g.Sum(x => x.ProviderShare),
+                    ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
+                    SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
+                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.ProviderShare),
                 });
 
         public static IQueryable<GroupRow> CoachConsultationGroups(IDataBaseContext context, IReadOnlyCollection<long> coachIds)
@@ -155,25 +150,15 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
+                    ServiceAmount = g.Sum(x => x.ProviderShare + x.SiteShare),
+                    FinalProviderShare = g.Sum(x => x.ProviderShare),
+                    ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
+                    SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
+                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.ProviderShare),
                 });
 
-        public static IQueryable<GroupRow> SchoolReserveGroups(IDataBaseContext context, IReadOnlyCollection<long> companionIds)
-            => SettlementSources.SchoolReserves(context, companionIds)
-                .GroupBy(r => r.SchoolCourse.School.CompanionId.Value)
-                .Select(g => new GroupRow
-                {
-                    Key = g.Key,
-                    Count = g.Count(),
-                    UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
-                    SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
-                });
+
 
         /// <summary>ثبت‌نام مدرسه‌های یک ارائه‌دهنده به‌ازای هر مدرسه؛ Key = SchoolId (ردیف‌های استخر «مدرسه»).</summary>
         public static IQueryable<GroupRow> SchoolReserveGroupsBySchool(IDataBaseContext context, long providerId)
@@ -184,10 +169,12 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
+                    ServiceAmount = g.Sum(x => (x.FinalAmount ?? x.Price)),
+                    FinalProviderShare = g.Sum(x => ((x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare > 0d ? (x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare : 0d)),
+                    ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
+                    SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
+                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.ProviderShare),
                 });
 
         /// <summary>ثبت‌نام همه‌ی مدرسه‌های ارائه‌دهنده؛ Key = ProviderId (استخر «مدرسه»).</summary>
@@ -199,10 +186,12 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
+                    ServiceAmount = g.Sum(x => (x.FinalAmount ?? x.Price)),
+                    FinalProviderShare = g.Sum(x => ((x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare > 0d ? (x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare : 0d)),
+                    ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
+                    SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
+                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.ProviderShare),
                 });
 
         /// <summary>رزرو پانسیون‌های یک ارائه‌دهنده به‌ازای هر پانسیون؛ Key = PansionId (ردیف‌های استخر «پانسیون»).</summary>
@@ -214,10 +203,12 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
+                    ServiceAmount = g.Sum(x => (x.FinalAmount ?? x.Price)),
+                    FinalProviderShare = g.Sum(x => ((x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare > 0d ? (x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare : 0d)),
+                    ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
+                    SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
+                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.ProviderShare),
                 });
 
         /// <summary>رزرو همه‌ی پانسیون‌های ارائه‌دهنده؛ Key = ProviderId (استخر «پانسیون»).</summary>
@@ -229,31 +220,38 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Key = g.Key,
                     Count = g.Count(),
                     UnsettledCount = g.Count(x => !x.Permitted),
-                    ProviderShare = g.Sum(x => x.CompanionShare),
+                    ServiceAmount = g.Sum(x => (x.FinalAmount ?? x.Price)),
+                    FinalProviderShare = g.Sum(x => ((x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare > 0d ? (x.FinalAmount ?? x.Price) - x.RebatePrice - x.SiteShare : 0d)),
+                    ProviderShare = g.Sum(x => x.ProviderShare),
                     SiteShare = g.Sum(x => x.SiteShare),
-                    SettledShare = g.Sum(x => x.Permitted ? x.CompanionShare : 0d),
-                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.CompanionShare),
+                    SettledShare = g.Sum(x => x.Permitted ? x.ProviderShare : 0d),
+                    UnsettledShare = g.Sum(x => x.Permitted ? 0d : x.ProviderShare),
                 });
 
         /// <summary>هر (فروشگاه، سفارش) یک‌بار؛ سهم در سطح خودِ سفارش ذخیره شده است.</summary>
         public static IQueryable<StoreOrderRow> StoreOrderRows(IDataBaseContext context, IReadOnlyCollection<long> storeIds)
-            => context.ProductOrderStores
-                .Where(pos => storeIds.Contains(pos.StoreId) && !pos.ProductOrder.Deleted)
+        {
+            var eligibleOrderIds = SettlementSources.StoreOrders(context, storeIds).Select(o => o.Id);
+            return context.ProductOrderStores
+                .Where(pos => !pos.Deleted && storeIds.Contains(pos.StoreId)
+                    && eligibleOrderIds.Contains(pos.ProductOrderId))
                 .Select(pos => new StoreOrderRow
                 {
                     StoreId = pos.StoreId,
                     OrderId = pos.ProductOrderId,
                     StoreShare = pos.ProductOrder.StoreShare,
-                    SiteShare = pos.ProductOrder.SiteShare,
-                    Permitted = pos.ProductOrder.Permitted,
+                    SiteShare = pos.ProductOrder.SiteShare - pos.ProductOrder.ProductOrderStores.Where(s => !s.Deleted).Sum(s => s.DeliveryPrice),
+                    DeliveryPrice = pos.ProductOrder.ProductOrderStores.Where(s => !s.Deleted).Sum(s => s.DeliveryPrice),
+                    Permitted = pos.ProductOrder.Permitted || context.SettlementStores.Any(l => l.ProductOrderId == pos.ProductOrderId),
                     UserReceived = pos.ProductOrder.UserReceived,
                 })
                 .Distinct();
+        }
 
         /// <summary>هر سفارش چند فروشگاه و چند ارائه‌دهنده‌ی متفاوت دارد (فروشگاه بدون ارائه‌دهنده = -1، یک ارائه‌دهنده‌ی جدا).</summary>
         public static IQueryable<OrderSpan> OrderSpans(IDataBaseContext context, IReadOnlyCollection<string> orderIds)
             => context.ProductOrderStores
-                .Where(pos => orderIds.Contains(pos.ProductOrderId))
+                .Where(pos => !pos.Deleted && orderIds.Contains(pos.ProductOrderId))
                 .GroupBy(pos => pos.ProductOrderId)
                 .Select(g => new OrderSpan
                 {

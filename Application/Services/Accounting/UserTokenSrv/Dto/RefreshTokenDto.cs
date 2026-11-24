@@ -1,4 +1,4 @@
-﻿namespace Application.Services.Accounting.UserTokenSrv.Dto
+namespace Application.Services.Accounting.UserTokenSrv.Dto
 {
     public class RefreshTokenDto
     {

@@ -2,7 +2,7 @@ using System;
 
 namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
 {
-    /// <summary>وضعیت یک بسته داخل رزرو کلینیک (هم‌ارز CompanionReservePackageItemStatusEnum).</summary>
+    /// <summary>وضعیت یک بسته داخل رزرو کلینیک (هم‌ارز ReservationPackageItemStatusEnum).</summary>
     public enum ClinicReserveItemStatusEnum
     {
         Pending = 1,   // در انتظار تأیید کلینیک

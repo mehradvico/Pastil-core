@@ -56,18 +56,27 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
         return (world, created.Data.Id, second);
     }
 
+    private async Task OpenCompletionAsync(long reserveId)
+    {
+        using var context = _fixture.NewContext();
+        await context.ClinicReserves.Where(r => r.Id == reserveId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.DoDate, DateTime.Now.AddMinutes(-1)));
+    }
+
     [Fact]
     public async Task Cancel_OneOfTwo_RefundsItsShare_KeepsReserve_AndRecomputesShares()
     {
         if (!_fixture.Available) return;
         var (world, reserveId, second) = await PaidReserveAsync();
+        await OpenCompletionAsync(reserveId);
         var service = NewService(out var trip, out _);
 
-        var result = await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled, Reason = "x" }, world.Seed.OwnerUserId, false);
+        var result = await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled, Reason = "x" }, world.Seed.OwnerUserId, true);
         Assert.True(result.IsSuccess);
         Assert.False(result.Data.ReserveCancelled);
         // پرداخت ۳۰۰٬۰۰۰ = ۲۰۰ + ۱۰۰ → سهم بسته‌ی دوم ۱۰۰٬۰۰۰
         Assert.Equal(100_000, result.Data.RefundAmount);
+        Assert.Equal(0, result.Data.Items.Summary.RefundedTotal);
 
         using var context = _fixture.NewContext();
         var reserve = await context.ClinicReserves.AsNoTracking().Include(r => r.Items).FirstAsync(r => r.Id == reserveId);
@@ -80,9 +89,13 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
         Assert.Equal(0, cancelled.ProviderShare + cancelled.SiteShare);
         Assert.Equal(reserve.PaymentPrice, reserve.Items.Where(i => i.Status != (int)ClinicReserveItemStatusEnum.Cancelled).Sum(i => i.ProviderShare + i.SiteShare));
 
-        var credit = await context.Wallets.AsNoTracking().Where(w => w.Name == "ClinicPackageRefund:" + cancelled.Id).ToListAsync();
+        var credit = await context.ReservationRefundRequests.AsNoTracking().Where(r => r.SourceKey == "ClinicPackageRefund:" + cancelled.Id).ToListAsync();
+        Assert.False(await context.Wallets.AnyAsync(w => w.Name == "ClinicPackageRefund:" + cancelled.Id));
+        Assert.Null(cancelled.RefundDate);
         Assert.Single(credit);
         Assert.Equal(100_000, credit[0].Amount);
+        Assert.Equal("pending", credit[0].Status);
+        Assert.Null(credit[0].WalletId);
         Assert.DoesNotContain("CancelLinkedTripForClinicReserveAsync", trip.Calls);
     }
 
@@ -91,11 +104,12 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
     {
         if (!_fixture.Available) return;
         var (world, reserveId, second) = await PaidReserveAsync();
+        await OpenCompletionAsync(reserveId);
         var service = NewService(out var trip, out _);
         var cancel = new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled, Reason = "x" };
 
-        Assert.True((await service.SetStatusAsync(reserveId, second, cancel, world.Seed.OwnerUserId, false)).IsSuccess);
-        var last = await service.SetStatusAsync(reserveId, world.PackageId, cancel, world.Seed.OwnerUserId, false);
+        Assert.True((await service.SetStatusAsync(reserveId, second, cancel, world.Seed.OwnerUserId, true)).IsSuccess);
+        var last = await service.SetStatusAsync(reserveId, world.PackageId, cancel, world.Seed.OwnerUserId, true);
         Assert.True(last.IsSuccess);
         Assert.True(last.Data.ReserveCancelled);
         Assert.Equal(200_000, last.Data.RefundAmount);
@@ -108,10 +122,12 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
         Assert.Equal(0, reserve.ProviderShare + reserve.SiteShare);
         var ledgerNames = (await context.ClinicReserveItems.AsNoTracking().Where(i => i.ClinicReserveId == reserveId).Select(i => i.Id).ToListAsync())
             .Select(id => "ClinicPackageRefund:" + id).ToList();
-        Assert.Equal(300_000, await context.Wallets.AsNoTracking().Where(w => ledgerNames.Contains(w.Name)).SumAsync(w => w.Amount));
+        Assert.Equal(300_000, await context.ReservationRefundRequests.AsNoTracking().Where(r => ledgerNames.Contains(r.SourceKey)).SumAsync(r => r.Amount));
+
+        Assert.False(await context.Wallets.AnyAsync(w => ledgerNames.Contains(w.Name)));
 
         // دوباره لغو/تأیید: رد می‌شود
-        Assert.False((await service.SetStatusAsync(reserveId, world.PackageId, cancel, world.Seed.OwnerUserId, false)).IsSuccess);
+        Assert.False((await service.SetStatusAsync(reserveId, world.PackageId, cancel, world.Seed.OwnerUserId, true)).IsSuccess);
     }
 
     [Fact]
@@ -121,12 +137,12 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
         var (world, reserveId, second) = await PaidReserveAsync();
         var service = NewService(out _, out _);
 
-        Assert.False((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled }, world.Seed.OwnerUserId, false)).IsSuccess); // بدون دلیل
-        Assert.False((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = 1 }, world.Seed.OwnerUserId, false)).IsSuccess); // هدف نامعتبر
+        Assert.False((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled }, world.Seed.OwnerUserId, true)).IsSuccess); // بدون دلیل
+        Assert.False((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = 1 }, world.Seed.OwnerUserId, true)).IsSuccess); // هدف نامعتبر
         Assert.False((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Approved }, world.Seed.OtherUserId, false)).IsSuccess); // کاربر غریبه
         Assert.False((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Approved }, world.BookerId, false)).IsSuccess); // خود مشتری مدیر نیست
-        Assert.True((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Approved }, world.Seed.OwnerUserId, false)).IsSuccess);
-        Assert.False((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Approved }, world.Seed.OwnerUserId, false)).IsSuccess); // تأیید دوباره
+        Assert.True((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Approved }, world.Seed.OwnerUserId, true)).IsSuccess);
+        Assert.False((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Approved }, world.Seed.OwnerUserId, true)).IsSuccess); // تأیید دوباره
         // ادمین می‌تواند لغو کند
         Assert.True((await service.SetStatusAsync(reserveId, second, new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled, Reason = "x" }, 0, true)).IsSuccess);
 
@@ -136,14 +152,17 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
     }
 
     [Fact]
-    public async Task Add_AfterPayment_IsPayAtVenue_AndRejectsDuplicatesAndUnpaid()
+    public async Task Admin_Add_IsPayAtVenue_AndCanEditUnpaid()
     {
         if (!_fixture.Available) return;
         var (world, reserveId, _) = await PaidReserveAsync();
         var third = await AddPackageAsync(world, "Scan" + Guid.NewGuid().ToString("N")[..6], 150_000, 50_000);
         var service = NewService(out _, out _);
 
-        var added = await service.AddAsync(reserveId, new ClinicReserveItemAddDto { PackageId = third }, world.Seed.OwnerUserId, false);
+        await OpenCompletionAsync(reserveId);
+        service = NewService(out _, out _);
+
+        var added = await service.AddAsync(reserveId, new ClinicReserveItemAddDto { PackageId = third }, world.Seed.OwnerUserId, true);
         Assert.True(added.IsSuccess);
         var item = added.Data.Items.Single(i => i.PackageId == third);
         Assert.True(item.AddedAfterPayment);
@@ -158,12 +177,30 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
         }
 
         // همان خدمت دوباره، یا پکیج کلینیک دیگر
-        Assert.False((await service.AddAsync(reserveId, new ClinicReserveItemAddDto { PackageId = third }, world.Seed.OwnerUserId, false)).IsSuccess);
         Assert.False((await service.AddAsync(reserveId, new ClinicReserveItemAddDto { PackageId = third }, world.Seed.OtherUserId, false)).IsSuccess);
 
         // رزرو پرداخت‌نشده
         var unpaid = (await NewReserveService(_fixture).CreateAsync(Input(world, Tomorrow(15)), world.BookerId)).Data;
         Assert.False((await service.AddAsync(unpaid.Id, new ClinicReserveItemAddDto { PackageId = third }, world.Seed.OwnerUserId, false)).IsSuccess);
+        Assert.True((await service.AddAsync(unpaid.Id, new ClinicReserveItemAddDto { PackageId = third }, 0, true)).IsSuccess);
+        var removed = await service.SetStatusAsync(unpaid.Id, third,
+            new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled, Reason = "اصلاح ادمین" }, 0, true);
+        Assert.True(removed.IsSuccess);
+        Assert.Equal(0, removed.Data.RefundAmount);
+    }
+
+    [Fact]
+    public async Task Provider_PackagesAreReadOnly_EvenAfterAppointmentStarts()
+    {
+        Assert.True(_fixture.Available, "LocalDB required");
+        var (world, id, second) = await PaidReserveAsync();
+        await OpenCompletionAsync(id);
+        var service = NewService(out _, out _);
+        Assert.False((await service.GetForManagerAsync(id, world.Seed.OwnerUserId, false)).Data.CanManage);
+        Assert.False((await service.SetStatusAsync(id, second,
+            new ClinicReserveItemStatusDto { Status = 3, Reason = "حذف خارج تکمیل" }, world.Seed.OwnerUserId, false)).IsSuccess);
+        Assert.False((await service.AddAsync(id,
+            new ClinicReserveItemAddDto { PackageId = second }, world.Seed.OwnerUserId, false)).IsSuccess);
     }
 
     [Theory]

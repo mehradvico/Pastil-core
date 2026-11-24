@@ -1,4 +1,4 @@
-﻿using Application.Common.Enumerable;
+using Application.Common.Enumerable;
 using Application.Services.Filing.PictureSrv.Dto;
 using System;
 using System.Collections.Generic;

@@ -34,6 +34,8 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
         public async Task DispatchDueAsync(CancellationToken cancellationToken = default)
         {
             var tehranNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TehranTimeZone).DateTime;
+            // Keep due campaigns pending through quiet hours; do not mark them as already sent.
+            if (!Application.Services.MarketingSrv.MarketingQuietHours.IsPushAllowed(tehranNow)) return;
 
             var messages = await _context.PushMessages
                 .AsTracking()
@@ -47,7 +49,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 if (!IsDue(message, tehranNow, out var occurrence))
                     continue;
 
-                await _broadcastService.BroadcastAsync(new PushBroadcastDto { PushMessageId = message.Id });
+                await _broadcastService.BroadcastAsync(new PushBroadcastDto { PushMessageId = message.Id, ScheduledDispatch = true });
 
                 message.LastSentDate = tehranNow;
                 _context.PushMessages.Update(message);

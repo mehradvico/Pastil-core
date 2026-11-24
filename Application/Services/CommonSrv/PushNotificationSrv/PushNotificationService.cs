@@ -1,4 +1,4 @@
-﻿using AngleSharp.Dom;
+using AngleSharp.Dom;
 using Microsoft.Extensions.DependencyInjection;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
@@ -29,6 +29,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
         private readonly ISignalRPushSender _signalRPushSender;
         private readonly ILogger<PushNotificationService> _logger;
         private readonly Application.Common.PostCommit.IPostCommitQueue _postCommit;
+        private readonly IServiceProvider _services;
         private const int MaxAttemptCount = 3;
         // هر دستگاه حداکثر این‌قدر منتظر می‌ماند؛ WebPush پیش‌فرض ۱۰۰ ثانیه صبر می‌کرد و یک اندپوینت دست‌نیافتنی (از سرور ایران)
         // کل ثبت سفارش را ده‌ها ثانیه نگه می‌داشت. بعد از آن ارسال «خطای گذرا» حساب می‌شود و job دوباره تلاش می‌کند.
@@ -46,8 +47,10 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             IFcmSender fcmSender,
             ISignalRPushSender signalRPushSender,
             ILogger<PushNotificationService> logger,
-            Application.Common.PostCommit.IPostCommitQueue postCommit)
+            Application.Common.PostCommit.IPostCommitQueue postCommit,
+            IServiceProvider services = null)
         {
+            _services = services;
             _postCommit = postCommit;
             _context = context;
             _vapid = vapid.Value;
@@ -74,7 +77,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             if (pushType == null)
                 return;
 
-            await SendPushAsync((PushTypeEnum)pushType.Id, userId, token1, token2, token3, token4, token5, sendDate);
+            await SendPushCoreAsync(pushType.Id, userId, token1, token2, token3, token4, token5, sendDate);
         }
 
         public async Task SendPushAsync(
@@ -87,9 +90,32 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             string token5 = null,
             DateTime? sendDate = null)
         {
-            var pattern = await GetActivePatternAsync(pushType);
+            // Enum values are logical identifiers; persisted PushType IDs may differ.
+            // A defined enum must resolve by label and must never fall back to an unrelated row with that numeric ID.
+            var label = Enum.GetName(typeof(PushTypeEnum), pushType);
+            var actualType = label != null
+                ? await _context.PushTypes.AsNoTracking().FirstOrDefaultAsync(type => type.Label == label)
+                : await _context.PushTypes.AsNoTracking().FirstOrDefaultAsync(type => type.Id == (long)pushType);
+            if (actualType == null)
+                return;
+            await SendPushCoreAsync(actualType.Id, userId, token1, token2, token3, token4, token5, sendDate);
+        }
+
+        private async Task SendPushCoreAsync(
+            long actualPushTypeId,
+            long userId,
+            string token1,
+            string token2,
+            string token3,
+            string token4,
+            string token5,
+            DateTime? sendDate)
+        {
+            var pattern = await GetActivePatternAsync(actualPushTypeId);
             if (pattern == null)
                 return;
+            var logicalType = LogicalPushType(pattern.PushType?.Label);
+            var isMarketing = Application.Services.MarketingSrv.MarketingPushPolicy.Applies((long?)logicalType ?? 0L, pattern.Tag);
 
             var notif = new PushNotification
             {
@@ -110,8 +136,26 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 Token5 = token5
             };
 
-            await _context.PushNotifications.AddAsync(notif);
-            await _context.SaveChangesAsync();
+            // Serialize allowance checks with insertion across all reminder jobs/API instances.
+            // Release our transaction before network delivery; reuse a caller's transaction when present.
+            var allowanceTransaction = isMarketing && _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted) : null;
+            try
+            {
+                if (isMarketing)
+                {
+                    await _context.AcquireTransactionLockAsync("marketing-push:" + userId);
+                    if (!await Application.Services.MarketingSrv.MarketingPushPolicy.CanSendAsync(_context, userId))
+                        return;
+                }
+                await _context.PushNotifications.AddAsync(notif);
+                await _context.SaveChangesAsync();
+                if (allowanceTransaction != null) await allowanceTransaction.CommitAsync();
+            }
+            finally
+            {
+                if (allowanceTransaction != null) await allowanceTransaction.DisposeAsync();
+            }
 
             if (sendDate == null)
             {
@@ -148,7 +192,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             var now = DateTime.Now;
 
             var items = await _context.PushNotifications
-                .Include(x => x.PushPattern)
+                .Include(x => x.PushPattern).ThenInclude(x => x.PushType)
                 .Where(x =>
                     x.IsSend == false &&
                     x.Status == null &&
@@ -179,20 +223,26 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             }
         }
 
-        private async Task<PushPattern> GetActivePatternAsync(PushTypeEnum pushType)
+        private async Task<PushPattern> GetActivePatternAsync(long actualPushTypeId)
         {
-            var pushTypeId = (long)pushType;
-
             var pattern = await _context.PushPatterns
                 .Include(x => x.PushType)
                 .AsTracking()
-                .FirstOrDefaultAsync(x => x.PushTypeId == pushTypeId && x.IsActive);
+                .FirstOrDefaultAsync(x => x.PushTypeId == actualPushTypeId && x.IsActive);
 
             if (pattern == null)
                 return null;
 
             var enabled = await IsEnabledAsync(pattern.Id);
             return enabled ? pattern : null;
+        }
+
+        private static PushTypeEnum? LogicalPushType(string label)
+        {
+            // Unknown/custom labels remain unknown even when their persisted ID collides with a defined enum.
+            return Enum.TryParse<PushTypeEnum>(label, out var value)
+                && string.Equals(Enum.GetName(typeof(PushTypeEnum), value), label, StringComparison.Ordinal)
+                ? value : null;
         }
 
         private async Task<bool> IsEnabledAsync(long pushPatternId)
@@ -206,6 +256,34 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
 
         private async Task SendSingleAsync(PushPattern pattern, PushNotification notif)
         {
+            var logicalType = LogicalPushType(pattern.PushType?.Label);
+            if (logicalType == PushTypeEnum.PushReserveTimeChange && notif.Token5 == "offer" &&
+                !await new Application.Services.ReserveRescheduleSrv.ReservationTimeChanges(_context).IsOfferCurrentAsync(notif))
+            {
+                notif.IsSend = true;
+                notif.Status = false;
+                notif.StatusText = "RESCHEDULE_OFFER_NO_LONGER_CURRENT";
+                await _context.SaveChangesAsync();
+                return;
+            }
+            if (pattern.Tag?.StartsWith("automation-", StringComparison.Ordinal) == true &&
+                !await Application.Services.MarketingSrv.MessageAutomationDeliveryGuard.IsCurrentAsync(_context, notif,
+                    notif.AttemptCount > 0 && notif.Token5?.Contains("capacity-week%3A", StringComparison.OrdinalIgnoreCase) == true
+                        ? _services?.GetService<Application.Services.MarketingSrv.Workflows.IUpcomingCapacityProbe>() : null))
+            {
+                notif.IsSend = true;
+                notif.Status = false;
+                notif.StatusText = "AUTOMATION_EVENT_NO_LONGER_CURRENT";
+                await _context.SaveChangesAsync();
+                return;
+            }
+            if (Application.Services.MarketingSrv.MarketingPushPolicy.Applies((long?)logicalType ?? 0L, pattern.Tag) &&
+                !Application.Services.MarketingSrv.MarketingQuietHours.IsPushAllowed(Application.Services.MarketingSrv.MarketingQuietHours.TehranNow()))
+            {
+                notif.NextAttemptDate = DateTime.Now.AddMinutes(30);
+                await _context.SaveChangesAsync();
+                return;
+            }
             notif.IsSend = true;
             notif.AttemptCount++;
             notif.NextAttemptDate = null;
@@ -222,7 +300,11 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 notif.Title = title;
                 notif.Body = body;
                 notif.Url = FormatTokens(pattern.Url, notif.Token1, notif.Token2, notif.Token3, notif.Token4, notif.Token5);
-                notif.Icon = string.IsNullOrWhiteSpace(pattern.Icon) ? DefaultPushIcon : pattern.Icon;
+                var isAdmin = await _context.Users.AsNoTracking()
+                    .AnyAsync(user => user.Id == notif.UserId && user.RoleId == (long)RoleEnum.Admin);
+                notif.Icon = isAdmin
+                    ? AdminPushBranding.IconUrl
+                    : string.IsNullOrWhiteSpace(pattern.Icon) ? DefaultPushIcon : pattern.Icon;
                 notif.Tag = pattern.Tag;
 
                 var payloadDto = new PushPayloadDto
@@ -237,9 +319,9 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 // پوش «شروع تماس درون‌برنامه‌ای» علاوه بر متن عادی، باید مثل زنگ تلفن واقعی رفتار کند:
                 // دکمه‌های پاسخ/رد روی خود نوتیفیکیشن (اندروید/دسکتاپ - iOS از اکشن نوتیفیکیشن پشتیبانی نمی‌کند)
                 // و requireInteraction تا با ورود پیام دیگری بلافاصله از صفحه ناپدید نشود.
-                var isSessionVideoCall = pattern.PushTypeId == (long)PushTypeEnum.PushOnlineSessionVideoCallStarted;
-                var isSessionCall = pattern.PushTypeId == (long)PushTypeEnum.PushOnlineSessionCallStarted || isSessionVideoCall;
-                if (pattern.PushTypeId == (long)PushTypeEnum.PushInAppCallStarted || isSessionCall)
+                var isSessionVideoCall = logicalType == PushTypeEnum.PushOnlineSessionVideoCallStarted;
+                var isSessionCall = logicalType == PushTypeEnum.PushOnlineSessionCallStarted || isSessionVideoCall;
+                if (logicalType == PushTypeEnum.PushInAppCallStarted || isSessionCall)
                 {
                     payloadDto.Type = "call";
                     payloadDto.RequireInteraction = true;
@@ -258,7 +340,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 // پوش «اپراتور خدمت را کامل کرد»: کاربر باید بتواند مستقیم روی خود پوش تأیید کند، بدون باز کردن اپ و
                 // پیدا کردن رزرو. کلیک روی این دکمه در service-worker به‌جای باز کردن ساده‌ی صفحه، همان لحظه با
                 // ?confirm=1 صفحه‌ی جزئیات رزرو را باز می‌کند و آن صفحه خودش تأیید را به سرور می‌فرستد (بند notificationclick در sw.js).
-                if (pattern.PushTypeId == (long)PushTypeEnum.PushCompleteReserveUser)
+                if (logicalType == PushTypeEnum.PushCompleteReserveUser)
                 {
                     payloadDto.Actions = new List<PushActionDto>
                     {
@@ -268,7 +350,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
 
                 // پوش «آیا سفارش را تحویل گرفتید؟»: دکمه‌های بله/خیر روی خود پوش. service-worker صفحه‌ی سفارش را با ?delivery=received
                 // یا ?delivery=not باز می‌کند و همان صفحه پاسخ را به سرور می‌فرستد (مثل پوش تأیید رزرو).
-                if (pattern.PushTypeId == (long)PushTypeEnum.PushOrderAskReceived)
+                if (logicalType == PushTypeEnum.PushOrderAskReceived)
                 {
                     payloadDto.RequireInteraction = true;
                     payloadDto.Actions = new List<PushActionDto>
@@ -280,12 +362,12 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
 
                 // اعلان ماندگار سفر: تا کاربر نبندد روی صفحه می‌ماند و با tag ثابت جایگزین می‌شود (بدون صدا/ویبره‌ی تکراری)؛
                 // اعلان پایان همان tag را جایگزین می‌کند و service-worker بعد از چند ثانیه آن را می‌بندد.
-                if (pattern.PushTypeId == (long)PushTypeEnum.PushTripOngoing)
+                if (logicalType == PushTypeEnum.PushTripOngoing)
                 {
                     payloadDto.Type = "tripOngoing";
                     payloadDto.RequireInteraction = true;
                 }
-                else if (pattern.PushTypeId == (long)PushTypeEnum.PushTripOngoingEnd)
+                else if (logicalType == PushTypeEnum.PushTripOngoingEnd)
                 {
                     payloadDto.Type = "tripOngoingEnd";
                 }

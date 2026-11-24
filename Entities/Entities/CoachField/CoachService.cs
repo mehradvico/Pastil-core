@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Entities.Entities.CoachField
 {
-    /// <summary>خدمتی که یک مربی ارائه می‌دهد (از کاتالوگ Assistance). جایگزین CompanionAssistance برای مربی.</summary>
     public class CoachService : Id_Field
     {
         public long CoachId { get; set; }

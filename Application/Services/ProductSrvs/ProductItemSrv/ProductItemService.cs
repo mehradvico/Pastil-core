@@ -62,6 +62,10 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 item.Price = productItem.BasePrice;
                 item.Quantity = productItem.Quantity;
                 item.Active = productItem.Active;
+                item.Warranty = productItem.Warranty;
+                item.ExpiryRange = productItem.ExpiryRange;
+                item.ConditionStatus = productItem.ConditionStatus;
+                item.ConditionDescription = productItem.ConditionStatus is 2 or 3 ? productItem.ConditionDescription?.Trim() : null;
                 _context.ProductItems.Update(item);
             }
             else
@@ -90,6 +94,13 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
 
             if (productItemListUpdate.ProductItems.Any(item => item.BasePrice < 0 || item.Quantity < 0))
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
+
+            if (productItemListUpdate.ProductItems.Any(item =>
+                (item.ExpiryRange.HasValue && (item.ExpiryRange < 1 || item.ExpiryRange > 3)) ||
+                (item.ConditionStatus.HasValue && (item.ConditionStatus < 1 || item.ConditionStatus > 3)) ||
+                (item.ConditionStatus is 2 or 3 && string.IsNullOrWhiteSpace(item.ConditionDescription)) ||
+                item.ConditionDescription?.Length > 500))
+                return new BaseResultDto(false, "بازه انقضا یا وضعیت سلامت نامعتبر است؛ برای کالای آسیب‌دیده توضیح بنویسید.");
 
             // فروشنده فقط برای مقدارهای تنوعِ «همین محصول» (تعیین‌شده توسط ادمین) قیمت/موجودی می‌دهد؛ هر سطر نامعتبر
             // کل درخواست را رد می‌کند و هیچ‌چیز ذخیره نمی‌شود.
@@ -122,6 +133,8 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
             {
                 productItemListUpdate.ProductItems.ForEach(s => s.StoreId = productItemListUpdate.StoreId);
                 productItemListUpdate.ProductItems.ForEach(s => s.ProductId = productItemListUpdate.ProductId);
+                productItemListUpdate.ProductItems.ForEach(s =>
+                    s.ConditionDescription = s.ConditionStatus is 2 or 3 ? s.ConditionDescription?.Trim() : null);
 
                 var submittedKeys = productItemListUpdate.ProductItems
                     .Select(item => BuildInventoryKey(item.VarietyItemId, item.VarietyItem2Id))
@@ -439,6 +452,9 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                     BasePrice = i.BasePrice,
                     DiscountPercent = i.DiscountPercent,
                     Quantity = i.Quantity,
+                    ExpiryRange = i.ExpiryRange,
+                    ConditionStatus = i.ConditionStatus,
+                    ConditionDescription = i.ConditionDescription,
                     IsPreferred = preferredStoreId.HasValue && i.StoreId == preferredStoreId.Value,
                 })
                 .ToList();

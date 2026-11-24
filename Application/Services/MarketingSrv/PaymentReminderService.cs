@@ -232,9 +232,9 @@ namespace Application.Services.MarketingSrv
 
         private async Task<List<Sent>> LoadPushesAsync(List<long> userIds, PushTypeEnum type, DateTime from, CancellationToken ct)
         {
-            var typeId = (long)type;
+            var label = type.ToString();
             var rows = await _context.PushNotifications.AsNoTracking()
-                .Where(n => userIds.Contains(n.UserId) && n.PushPattern.PushTypeId == typeId && n.CreateDate >= from)
+                .Where(n => userIds.Contains(n.UserId) && n.PushPattern.PushType.Label == label && n.CreateDate >= from)
                 .Select(n => new { n.UserId, n.CreateDate, n.Token3 })
                 .ToListAsync(ct);
             return rows.Select(r => new Sent(r.UserId, r.CreateDate, r.Token3)).ToList();

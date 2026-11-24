@@ -10,11 +10,9 @@ namespace Application.Services.ProductSrvs.WalletSrv
         public bool IsIncrease { get; set; }
         public long? PaymentId { get; set; }
         public string ProductOrderId { get; set; }
-        public long? CompanionReserveId { get; set; }
         public long? PansionReserveId { get; set; }
         public long? TripId { get; set; }
         public long? CargoId { get; set; }
-        public long? CompanionInsurancePackageSaleId { get; set; }
         public long? PastilAiSubscriptionId { get; set; }
         public long? SchoolReserveId { get; set; }
         public long? GroomerReserveId { get; set; }
@@ -23,8 +21,8 @@ namespace Application.Services.ProductSrvs.WalletSrv
         public long? ConsultationPurchaseId { get; set; }
 
         public bool HasReference =>
-            !string.IsNullOrWhiteSpace(ProductOrderId) || CompanionReserveId.HasValue || PansionReserveId.HasValue ||
-            TripId.HasValue || CargoId.HasValue || CompanionInsurancePackageSaleId.HasValue ||
+            !string.IsNullOrWhiteSpace(ProductOrderId) || PansionReserveId.HasValue ||
+            TripId.HasValue || CargoId.HasValue ||
             PastilAiSubscriptionId.HasValue || SchoolReserveId.HasValue || GroomerReserveId.HasValue || ClinicReserveId.HasValue || CoachReserveId.HasValue || ConsultationPurchaseId.HasValue;
     }
 
@@ -34,8 +32,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
         public Dictionary<long, string> Payments { get; } = new();
         public Dictionary<string, string> Orders { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<long, string> OrderItems { get; } = new();
-        public Dictionary<long, string> CompanionReserves { get; } = new();
-        public Dictionary<long, (string ReserveCode, string PackageName)> CompanionPackageItems { get; } = new();
         public Dictionary<long, (string ReserveCode, string PackageName)> ClinicPackageItems { get; } = new();
         public Dictionary<long, string> PansionReserves { get; } = new();
         public Dictionary<long, string> SchoolReserves { get; } = new();
@@ -57,20 +53,18 @@ namespace Application.Services.ProductSrvs.WalletSrv
         public const string ClinicReserveRefundPrefix = "ClinicReserveRefund:";
         public const string CoachReserveRefundPrefix = "CoachReserveRefund:";
         public const string ConsultationRefundPrefix = "ConsultationRefund:";
-        public const string CompanionPackageRefundPrefix = "CompanionPackageRefund:";
         public const string ClinicPackageRefundPrefix = "ClinicPackageRefund:";
         public const string OrderCancelRefundPrefix = "OrderCancelRefund:";
         public const string OrderItemRefundPrefix = "OrderItemRefund:";
         public const string ReferralBonusPrefix = "ReferralBonus:";
         public const string AdminManualPrefix = "AdminManual:";
-        public const string CompanionDebtPrefix = "CompanionDebt:";
         public const string CoachDebtPrefix = "CoachDebt:";
         public const string ClinicDebtPrefix = "ClinicDebt:";
         public const string GroomerDebtPrefix = "GroomerDebt:";
         public const string TripCancelRefundPrefix = "TripCancelRefund:";
 
         public static string AdminManualName(string note) => AdminManualPrefix + (note ?? string.Empty).Trim();
-        public static string CompanionDebtName(long companionReserveId) => CompanionDebtPrefix + companionReserveId;
+
         public static string CoachDebtName(long coachReserveId) => CoachDebtPrefix + coachReserveId;
         public static string ClinicDebtName(long clinicReserveId) => ClinicDebtPrefix + clinicReserveId;
         public static string GroomerDebtName(long groomerReserveId) => GroomerDebtPrefix + groomerReserveId;
@@ -95,10 +89,10 @@ namespace Application.Services.ProductSrvs.WalletSrv
 
         public static bool IsLedgerKey(string name) =>
             TryGetLedgerValue(name, PaymentRefundPrefix, out _) || TryGetLedgerValue(name, PansionReserveRefundPrefix, out _) || TryGetLedgerValue(name, GroomerReserveRefundPrefix, out _) || TryGetLedgerValue(name, SchoolReserveRefundPrefix, out _) || TryGetLedgerValue(name, ClinicReserveRefundPrefix, out _) || TryGetLedgerValue(name, CoachReserveRefundPrefix, out _) ||
-            TryGetLedgerValue(name, ConsultationRefundPrefix, out _) || TryGetLedgerValue(name, CompanionPackageRefundPrefix, out _) || TryGetLedgerValue(name, ClinicPackageRefundPrefix, out _) ||
+            TryGetLedgerValue(name, ConsultationRefundPrefix, out _) || TryGetLedgerValue(name, ClinicPackageRefundPrefix, out _) ||
             TryGetLedgerValue(name, OrderCancelRefundPrefix, out _) || TryGetLedgerValue(name, OrderItemRefundPrefix, out _) ||
             TryGetLedgerValue(name, ReferralBonusPrefix, out _) || TryGetLedgerValue(name, AdminManualPrefix, out _) ||
-            TryGetLedgerValue(name, CompanionDebtPrefix, out _) || TryGetLedgerValue(name, TripCancelRefundPrefix, out _) ||
+            TryGetLedgerValue(name, TripCancelRefundPrefix, out _) ||
             TryGetLedgerValue(name, CoachDebtPrefix, out _) || TryGetLedgerValue(name, ClinicDebtPrefix, out _) || TryGetLedgerValue(name, GroomerDebtPrefix, out _);
 
         public static string Describe(WalletDescribeInput wallet, WalletCodeLookup codes)
@@ -174,24 +168,13 @@ namespace Application.Services.ProductSrvs.WalletSrv
                 return string.Format(Resource.Pattern.WalletReasonCancelRefundFor,
                     string.Format(Resource.Pattern.WalletTargetConsultation, Code(codes.Consultations, id.Value)));
 
-            id = TryGetLedgerId(name, CompanionPackageRefundPrefix);
-            if (id.HasValue)
-            {
-                (string ReserveCode, string PackageName) item = codes.CompanionPackageItems.TryGetValue(id.Value, out var found)
-                    ? found
-                    : (null, null);
-                return string.Format(Resource.Pattern.WalletReasonCompanionPackageRefund,
-                    string.Format(Resource.Pattern.WalletTargetCompanionReserve, string.IsNullOrWhiteSpace(item.ReserveCode) ? "#" + id.Value : item.ReserveCode),
-                    string.IsNullOrWhiteSpace(item.PackageName) ? "#" + id.Value : item.PackageName);
-            }
-
             id = TryGetLedgerId(name, ClinicPackageRefundPrefix);
             if (id.HasValue)
             {
                 (string ReserveCode, string PackageName) clinicItem = codes.ClinicPackageItems.TryGetValue(id.Value, out var foundClinic)
                     ? foundClinic
                     : (null, null);
-                return string.Format(Resource.Pattern.WalletReasonCompanionPackageRefund,
+                return string.Format(Resource.Pattern.WalletReasonProviderPackageRefund,
                     string.Format(Resource.Pattern.WalletTargetClinicReserve, string.IsNullOrWhiteSpace(clinicItem.ReserveCode) ? "#" + id.Value : clinicItem.ReserveCode),
                     string.IsNullOrWhiteSpace(clinicItem.PackageName) ? "#" + id.Value : clinicItem.PackageName);
             }
@@ -215,24 +198,19 @@ namespace Application.Services.ProductSrvs.WalletSrv
                 return string.Format(Resource.Pattern.WalletReasonCancelRefundFor,
                     string.Format(Resource.Pattern.WalletTargetTrip, id.Value));
 
-            id = TryGetLedgerId(name, CompanionDebtPrefix);
-            if (id.HasValue)
-                return string.Format(Resource.Pattern.WalletReasonCompanionDebt,
-                    string.Format(Resource.Pattern.WalletTargetCompanionReserve, Code(codes.CompanionReserves, id.Value)));
-
             id = TryGetLedgerId(name, CoachDebtPrefix);
             if (id.HasValue)
-                return string.Format(Resource.Pattern.WalletReasonCompanionDebt,
+                return string.Format(Resource.Pattern.WalletReasonProviderDebt,
                     string.Format(Resource.Pattern.WalletTargetCoachReserve, Code(codes.CoachReserves, id.Value)));
 
             id = TryGetLedgerId(name, ClinicDebtPrefix);
             if (id.HasValue)
-                return string.Format(Resource.Pattern.WalletReasonCompanionDebt,
+                return string.Format(Resource.Pattern.WalletReasonProviderDebt,
                     string.Format(Resource.Pattern.WalletTargetClinicReserve, Code(codes.ClinicReserves, id.Value)));
 
             id = TryGetLedgerId(name, GroomerDebtPrefix);
             if (id.HasValue)
-                return string.Format(Resource.Pattern.WalletReasonCompanionDebt,
+                return string.Format(Resource.Pattern.WalletReasonProviderDebt,
                     string.Format(Resource.Pattern.WalletTargetGroomerReserve, Code(codes.GroomerReserves, id.Value)));
 
             return null;
@@ -242,8 +220,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
         {
             if (!string.IsNullOrWhiteSpace(wallet.ProductOrderId))
                 return string.Format(Resource.Pattern.WalletTargetProductOrder, OrderCode(codes, wallet.ProductOrderId));
-            if (wallet.CompanionReserveId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetCompanionReserve, Code(codes.CompanionReserves, wallet.CompanionReserveId.Value));
+
             if (wallet.PansionReserveId.HasValue)
                 return string.Format(Resource.Pattern.WalletTargetPansionReserve, Code(codes.PansionReserves, wallet.PansionReserveId.Value));
             if (wallet.GroomerReserveId.HasValue)
@@ -260,8 +237,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
                 return string.Format(Resource.Pattern.WalletTargetTrip, wallet.TripId.Value);
             if (wallet.CargoId.HasValue)
                 return string.Format(Resource.Pattern.WalletTargetCargo, wallet.CargoId.Value);
-            if (wallet.CompanionInsurancePackageSaleId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetInsurance, wallet.CompanionInsurancePackageSaleId.Value);
+
             if (wallet.PastilAiSubscriptionId.HasValue)
                 return string.Format(Resource.Pattern.WalletTargetPastilAi, wallet.PastilAiSubscriptionId.Value);
             return null;

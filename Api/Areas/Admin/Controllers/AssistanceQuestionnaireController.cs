@@ -1,6 +1,6 @@
-﻿using Application.Common.Dto.Result;
-using Application.Services.CompanionSrvs.AssistanceQuestionnaireSrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceQuestionnaireSrv.Iface;
+using Application.Common.Dto.Result;
+using Application.Services.ServiceCatalogSrvs.AssistanceQuestionnaireSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceQuestionnaireSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
 
 using Microsoft.AspNetCore.Mvc;

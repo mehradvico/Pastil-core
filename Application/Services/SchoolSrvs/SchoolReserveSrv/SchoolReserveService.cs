@@ -4,6 +4,7 @@ using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Common.Interface;
 using Application.Common.Service;
+using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Order.PaymentSrv;
 using Application.Services.Order.RebateSrv.Iface;
@@ -12,6 +13,8 @@ using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Application.Services.SchoolSrvs.SchoolCourseSrv;
 using Application.Services.SchoolSrvs.SchoolReserveSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolReserveSrv.Iface;
+using Application.Services.Setting.NoticeSrv;
+using Application.Services.Setting.NoticeSrv.Iface;
 using AutoMapper;
 using Entities.Entities.SchoolField;
 using Entities.Entities.PastilClubField;
@@ -35,6 +38,8 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
         private readonly IRebateService _rebateService;
         private readonly IWalletService _walletService;
         private readonly ILogger<SchoolReserveService> _logger;
+        private readonly INoticeEventService _notices;
+        private readonly Application.Services.PastilClubSrvs.PointEventSrv.Iface.IClubPointIntegrationService _clubPoints;
 
         public SchoolReserveService(
             IDataBaseContext _context,
@@ -44,7 +49,9 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             IRebateService rebateService,
             IWalletService walletService,
             ILogger<SchoolReserveService> logger,
-            Application.Services.TripSrv.TripSrv.Iface.ITripService tripService) : base(_context, mapper)
+            Application.Services.TripSrv.TripSrv.Iface.ITripService tripService,
+            Application.Services.PastilClubSrvs.PointEventSrv.Iface.IClubPointIntegrationService clubPoints,
+            INoticeEventService notices = null) : base(_context, mapper)
         {
             this._context = _context;
             this.mapper = mapper;
@@ -54,6 +61,8 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             this._walletService = walletService;
             this._logger = logger;
             this._tripService = tripService;
+            _clubPoints = clubPoints;
+            _notices = notices;
         }
         private readonly Application.Services.TripSrv.TripSrv.Iface.ITripService _tripService;
 
@@ -73,7 +82,7 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                 .Include(r => r.SchoolCourse).ThenInclude(c => c.Pet)
                 .Include(r => r.SchoolCourse).ThenInclude(c => c.PetBreed)
                 .Include(r => r.SchoolCourse).ThenInclude(c => c.SchoolCourseSessions.Where(s => !s.Deleted).OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime))
-                .Include(r => r.SchoolCourse).ThenInclude(c => c.School).ThenInclude(s => s.Companion)
+                .Include(r => r.SchoolCourse).ThenInclude(c => c.School)
                 .Include(r => r.UserPet)
                 .Include(r => r.Booker)
                 .FirstOrDefaultAsync(r => r.Id == id);
@@ -91,7 +100,7 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
         public SchoolReserveSearchDto Search(SchoolReserveInputDto baseSearchDto)
         {
             var model = _context.SchoolReserves
-                .Include(r => r.SchoolCourse).ThenInclude(c => c.School).ThenInclude(s => s.Companion)
+                .Include(r => r.SchoolCourse).ThenInclude(c => c.School)
                 .Include(r => r.Booker)
                 .Include(r => r.UserPet)
                 .AsQueryable();
@@ -102,10 +111,10 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                 model = model.Where(r => r.SchoolCourseId == baseSearchDto.SchoolCourseId.Value);
             if (baseSearchDto.SchoolId.HasValue)
                 model = model.Where(r => r.SchoolCourse.SchoolId == baseSearchDto.SchoolId.Value);
-            if (baseSearchDto.CompanionId.HasValue)
-                model = model.Where(r => r.SchoolCourse.School.CompanionId == baseSearchDto.CompanionId.Value);
+            if (baseSearchDto.ProviderId.HasValue)
+                model = model.Where(r => r.SchoolCourse.School.ProviderId == baseSearchDto.ProviderId.Value);
             if (baseSearchDto.OwnerUserId.HasValue)
-                model = model.Where(r => ((r.SchoolCourse.School.Provider != null && r.SchoolCourse.School.Provider.UserId == baseSearchDto.OwnerUserId.Value && !r.SchoolCourse.School.Provider.Deleted) || (r.SchoolCourse.School.Companion != null && r.SchoolCourse.School.Companion.OwnerId == baseSearchDto.OwnerUserId.Value && !r.SchoolCourse.School.Companion.Deleted)));
+                model = model.Where(r => ((r.SchoolCourse.School.Provider != null && r.SchoolCourse.School.Provider.UserId == baseSearchDto.OwnerUserId.Value && !r.SchoolCourse.School.Provider.Deleted) ));
             if (baseSearchDto.StatusId.HasValue)
                 model = model.Where(r => r.StatusId == baseSearchDto.StatusId.Value);
 
@@ -128,7 +137,7 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
             try
             {
-                if (await Application.Services.CompanionSrvs.CompanionReserveDebtSrv.CompanionReserveDebtRules.IsLockedAsync(_context, dto.BookerId, DateTime.Now))
+                if (await Application.Services.ReserveDebtSrv.ReserveDebtRules.IsLockedAsync(_context, dto.BookerId, DateTime.Now))
                     return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.UnpaidDebtLocked, dto);
 
                 var course = await _context.SchoolCourses.Include(c => c.School)
@@ -287,6 +296,11 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                 if (reserve.IsCancel)
                     return new BaseResultDto(false, Resource.Notification.InvalidData);
 
+                var clubCommission = VenueCommission.Resolve(reserve.SchoolCourse.CommissionPercent, reserve.SchoolCourse.School?.CommissionPercent ?? 0);
+                await _clubPoints.CapturePaymentAsync(reserve.BookerId, ClubPointSourceTypeEnum.SchoolReservation, reserve.Id.ToString(),
+                    reserve.Price, Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Commission(reserve.Price, clubCommission),
+                    Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.PastilCoupon(reserve.Rebate, reserve.RebatePrice), reserve.PaymentPrice);
+
                 if (fromWallet && reserve.FromWallet && reserve.WalletPrice > 0)
                 {
                     var walletItem = new WalletDto()
@@ -314,12 +328,20 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                     var funded = VenueFundedRebateRules.IsFundedBy(reserve.Rebate, ClubRewardTargetTypeEnum.School, reserve.SchoolCourse.SchoolId);
                     var commissionBase = funded ? reserve.Price : reserve.PaymentPrice;
                     var siteShare = (double)((decimal)commissionBase * commissionPercent / 100m);
-                    (reserve.CompanionShare, reserve.SiteShare) = funded
+                    (reserve.ProviderShare, reserve.SiteShare) = funded
                         ? VenueFundedRebateRules.Split(reserve.Price, reserve.RebatePrice, siteShare, VenueFundedRebateRules.SitePercent(reserve.Rebate))
                         : (reserve.PaymentPrice - siteShare, siteShare);
                 }
 
                 await _context.SaveChangesAsync();
+
+                await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueReservationAsync(
+                    _context, _logger, Application.Common.Enumerable.Message.MessageTypeEnum.AdminNewSchoolReserve, reserve.Id);
+                var bookerName = $"{reserve.Booker.FirstName} {reserve.Booker.LastName}".Trim();
+                var schoolName = reserve.SchoolCourse.School.Name;
+                await ReservationAdminPush.SendAsync(_context, _pushNotificationService, _logger,
+                    PushTypeEnum.PushRegisterReserveAdmin, reserve.Id, reserve.SchoolCourse.Name, bookerName, schoolName);
+                await VenueReserveAdminNotice.CreateAsync(_notices, _logger, "School", reserve.Id, reserve.BookerId, bookerName, schoolName);
 
                 return new BaseResultDto(true, Resource.Notification.Success);
             }
@@ -353,7 +375,7 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             var originalPrice = item.Price;
             var schoolId = await _context.SchoolCourses.AsNoTracking()
                 .Where(course => course.Id == item.SchoolCourseId).Select(course => course.SchoolId).FirstAsync();
-            var rebate = _rebateService.GetRebateByCodeAsync(originalPrice, item.BookerId, RebateTypeLabels.SchoolReserve, dto.RebateCode, schoolId);
+            var rebate = _rebateService.GetRebateByCodeAsync(originalPrice, item.BookerId, RebateTypeLabels.SchoolReserve, dto.RebateCode, schoolId, item.SchoolCourseId);
             if (rebate.IsSuccess)
             {
                 if (rebate.Data.TargetType == ClubRewardTargetTypeEnum.School && rebate.Data.TargetId == schoolId)
@@ -454,9 +476,16 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
 
         public async Task<BaseResultDto> UpdateCancelDto(SchoolReserveCancelDto dto)
         {
+            await using var transaction = dto.IsCancel && _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable)
+                : null;
+            if (dto.IsCancel)
+                await _context.AcquireTransactionLockAsync($"reserve-edit:school:{dto.Id}");
             var model = await _context.SchoolReserves.AsTracking().FirstOrDefaultAsync(s => s.Id == dto.Id && s.IsReserved);
             if (model == null)
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
+            if (dto.IsCancel)
+                await _context.Entry(model).ReloadAsync();
 
             var isAdmin = _currentUser.CurrentUser.RoleEnum == RoleEnum.Admin.ToString() ||
                 await _context.Roles
@@ -478,9 +507,14 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterCancelDetail);
             if (model.IsCancel)
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
-            // کاربر فقط تا قبل از شروع دوره و تا وقتی «کامل‌شده» نشده لغو می‌کند؛ بعد از آن فقط ادمین
-            if (!isAdmin && (model.StatusId != (int)SchoolReserveStatusEnum.Paid ||
-                             await SchoolCourseRules.HasStartedAsync(_context, model.SchoolCourseId, DateTime.Now)))
+            var effectiveStart = model.ScheduledAt;
+            if (!effectiveStart.HasValue)
+            {
+                var starts = await SchoolCourseRules.SessionStartsAsync(_context, model.SchoolCourseId);
+                if (starts.Count > 0) effectiveStart = starts.Min();
+            }
+            var now = DateTime.Now;
+            if (!isAdmin && (model.StatusId != (int)SchoolReserveStatusEnum.Paid || effectiveStart <= now))
                 return new BaseResultDto(false, Resource.Notification.YouCanNotCancelThisReservation);
 
             // سیاست لغو دوره: کاربر طبق فاصله تا جلسه‌ی اول درصدی پس می‌گیرد؛ لغو ادمین همیشه ۱۰۰٪
@@ -489,16 +523,10 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             {
                 var policy = await _context.SchoolCourses.AsNoTracking().Where(c => c.Id == model.SchoolCourseId)
                     .Select(c => new { c.FullRefundHoursBeforeStart, c.LateCancelRefundPercent }).FirstAsync();
-                var starts = await SchoolCourseRules.SessionStartsAsync(_context, model.SchoolCourseId);
-                refundPercent = SchoolCourseRules.RefundPercent(starts.Count == 0 ? null : starts.Min(), DateTime.Now,
+                refundPercent = SchoolCourseRules.RefundPercent(effectiveStart, now,
                     policy.FullRefundHoursBeforeStart, policy.LateCancelRefundPercent);
             }
             var refundAmount = Math.Round(model.PaymentPrice * refundPercent / 100.0);
-
-            // لغو + برگشت کل مبلغ پرداخت‌شده به کیف پول در یک تراکنش؛ اگر برگشت وجه نشد ثبت‌نام لغو نمی‌شود
-            await using var transaction = _context.CurrentTransaction == null
-                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable)
-                : null;
 
             model.IsCancel = true;
             model.CancelDetail = dto.CancelDetail;
@@ -510,13 +538,14 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             {
                 var keptRatio = model.PaymentPrice > 0 ? Math.Max(0, model.PaymentPrice - refundAmount) / model.PaymentPrice : 0;
                 model.SiteShare = Math.Round(model.SiteShare * keptRatio);
-                model.CompanionShare = Math.Round(model.CompanionShare * keptRatio);
+                model.ProviderShare = Math.Round(model.ProviderShare * keptRatio);
             }
             await _context.SaveChangesAsync();
 
-            if (!await RefundAsync(model, refundAmount))
+            if (!await RefundAsync(model, refundAmount, effectiveStart))
                 return new BaseResultDto(false, Resource.Notification.SchoolReserveRefundFailed);
 
+            await _clubPoints.SchoolReserveReversedAsync(model.BookerId, model.Id);
             if (transaction != null)
                 await transaction.CommitAsync();
 
@@ -524,43 +553,37 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             // یک جا خالی شد: به لیست انتظار خبر می‌دهیم (خطا لغو را برنمی‌گرداند)
             try { await Application.Services.SchoolSrvs.SchoolWaitlistSrv.SchoolWaitlistNotifier.NotifySeatOpenAsync(_context, _pushNotificationService, model.SchoolCourseId, DateTime.Now); }
             catch (Exception ex) { _logger.LogError(ex, "Waitlist notify failed for school course {CourseId}.", model.SchoolCourseId); }
-            return new BaseResultDto(true);
+            return new BaseResultDto(true, refundAmount > 0 ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد." : Resource.Notification.Success);
         }
 
-        // برگشت مبلغ (کل یا بخشی طبق سیاست لغو) به کیف پول؛ کلید دفتر (Name) یکتاست پس تکرار پول را دوباره برنمی‌گرداند.
-        private async Task<bool> RefundAsync(SchoolReserve reserve, double amount)
+        // درخواست بازپرداخت کل/بخشی طبق سیاست لغو؛ واریز کیف پول فقط پس از تأیید ادمین انجام می‌شود.
+        private async Task<bool> RefundAsync(SchoolReserve reserve, double amount, DateTime? dueAt)
         {
-            if (amount <= 0)
-                return true;
-            var ledgerName = SchoolReserveRules.RefundLedgerName(reserve.Id);
-            var exists = await _context.Wallets.AsNoTracking()
-                .AnyAsync(w => w.Name == ledgerName && w.UserId == reserve.BookerId && !w.Deleted);
-            if (exists)
-                return true;
-            var result = await _walletService.InsertAsyncDto(new WalletDto
-            {
-                Name = ledgerName,
-                Amount = amount,
-                IsIncrease = true,
-                UserId = reserve.BookerId,
-                Painding = false,
-            });
-            return result.IsSuccess;
+            var elapsed = dueAt.HasValue ? Math.Max(0, (DateTime.Now - dueAt.Value).TotalMinutes) : 0;
+            var reason = $"درخواست بازپرداخت لغو ثبت‌نام مدرسه؛ علت: {reserve.CancelDetail}؛ دقیقه پس از زمان رزرو: {elapsed:N0}";
+            return await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context).QueueAsync(
+                "school", reserve.Id, reserve.BookerId, amount, SchoolReserveRules.RefundLedgerName(reserve.Id), reason, dueAt);
         }
 
         // مدرسه‌ی صاحب دوره می‌تواند ثبت‌نام «پرداخت‌شده» و لغو‌نشده‌ی خودش را «کامل‌شده» کند؛ تغییرات دیگر فقط ادمین
-        public async Task<BaseResultDto> CompleteByCompanionAsync(long id, long ownedSchoolId)
+        public async Task<BaseResultDto> CompleteByProviderAsync(long id, long ownedSchoolId, Application.Services.ReserveCompleteSrv.ReserveCompleteDto completion = null, long? actorUserId = null)
         {
-            var paid = (int)SchoolReserveStatusEnum.Paid;
-            var started = (int)SchoolReserveStatusEnum.Started;
-            var done = await _context.SchoolReserves
-                .Where(s => s.Id == id && s.IsReserved && !s.IsCancel && (s.StatusId == paid || s.StatusId == started) && s.SchoolCourse.SchoolId == ownedSchoolId)
-                .ExecuteUpdateAsync(x => x.SetProperty(r => r.StatusId, (int)SchoolReserveStatusEnum.Complete));
+            var belongs = await _context.SchoolReserves.AnyAsync(r => r.Id == id && r.SchoolCourse.SchoolId == ownedSchoolId);
+            if (!belongs) return new BaseResultDto(false, Resource.Notification.AccessDenied);
+            var completed = await new Application.Services.ReserveCompleteSrv.StaySchoolReserveCompletion(_context)
+                .CompleteAsync("school", id, actorUserId, completion);
+            var done = completed.IsSuccess ? 1 : 0;
+            if (!completed.IsSuccess) return completed;
+            if (done != 0)
+            {
+                var bookerId = await _context.SchoolReserves.Where(s => s.Id == id).Select(s => s.BookerId).SingleAsync();
+                await _clubPoints.SchoolReserveCompletedAsync(bookerId, id);
+            }
             return done == 0 ? new BaseResultDto(false, Resource.Notification.NothingFound) : new BaseResultDto(true);
         }
 
         // شروع دوره را ارائه‌دهنده ثبت می‌کند، چون دوره‌ی حضوری تاریخ ثبت‌شده ندارد
-        public async Task<BaseResultDto> StartByCompanionAsync(long id, long ownedSchoolId)
+        public async Task<BaseResultDto> StartByProviderAsync(long id, long ownedSchoolId)
         {
             var paid = (int)SchoolReserveStatusEnum.Paid;
             var done = await _context.SchoolReserves
@@ -575,8 +598,21 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             if (model == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
+            if (model.StatusId == (int)SchoolReserveStatusEnum.Complete || model.DoneDate.HasValue)
+                return new BaseResultDto(false, Resource.Notification.ThisReserveIsCompleted);
+            if (dto.StatusId == (int)SchoolReserveStatusEnum.Complete)
+                return await CompleteByProviderAsync(model.Id,
+                    await _context.SchoolCourses.Where(c => c.Id == model.SchoolCourseId).Select(c => c.SchoolId).FirstAsync(), dto.Completion);
+            await using var statusTransaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:school:{model.Id}");
+            await _context.Entry(model).ReloadAsync();
+            if (model.DoneDate.HasValue || model.StatusId == (int)SchoolReserveStatusEnum.Complete || model.IsCancel)
+                return new BaseResultDto(false, Resource.Notification.ThisReserveIsCompleted);
             model.StatusId = dto.StatusId;
             await _context.SaveChangesAsync();
+            await statusTransaction.CommitAsync();
+            if (model.StatusId == (int)SchoolReserveStatusEnum.Complete && !model.IsCancel)
+                await _clubPoints.SchoolReserveCompletedAsync(model.BookerId, model.Id);
             return new BaseResultDto(true);
         }
 

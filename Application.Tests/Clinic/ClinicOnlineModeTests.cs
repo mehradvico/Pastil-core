@@ -18,13 +18,13 @@ public class ClinicCallRulesTests
     private const int Online = (int)ClinicServiceModeEnum.Online;
 
     [Fact]
-    public void Key_NeverCollidesWithCompanionReservesOrSessions()
+    public void Key_NeverCollidesWithPositiveReservesOrSessions()
     {
         var key = ClinicCallRules.KeyFor(123);
         Assert.True(key > 1_000_000_000_000L);
         Assert.True(ClinicCallRules.IsClinicKey(key));
         Assert.Equal(123, ClinicCallRules.ReserveIdOf(key));
-        Assert.False(ClinicCallRules.IsClinicKey(123));       // رزرو Companion
+        Assert.False(ClinicCallRules.IsClinicKey(123));       // رزرو حضوری
         Assert.False(ClinicCallRules.IsClinicKey(-5));        // جلسه‌ی آنلاین
     }
 
@@ -93,7 +93,7 @@ public class ClinicOnlineModeTests : IClassFixture<ClinicLocalDbFixture>
     {
         ClinicReserveId = reserveId,
         SenderUserId = senderId,
-        ClinicReserveMessageTypeId = (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_Text,
+        ClinicReserveMessageTypeId = (long)ReservationMessageTypeEnum.ReservationMessageType_Text,
         Content = content,
     };
 
@@ -114,7 +114,7 @@ public class ClinicOnlineModeTests : IClassFixture<ClinicLocalDbFixture>
         Assert.False((await NewChat(world.Seed.OtherUserId, out _).InsertAsyncDto(Text(reserveId, world.Seed.OtherUserId))).IsSuccess);
         Assert.False((await NewChat(world.BookerId, out _).InsertAsyncDto(Text(reserveId, world.Seed.OwnerUserId))).IsSuccess);
         var system = Text(reserveId, world.BookerId);
-        system.ClinicReserveMessageTypeId = (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_System;
+        system.ClinicReserveMessageTypeId = (long)ReservationMessageTypeEnum.ReservationMessageType_System;
         Assert.False((await NewChat(world.BookerId, out _).InsertAsyncDto(system)).IsSuccess);
         Assert.False((await NewChat(world.BookerId, out _).InsertAsyncDto(Text(reserveId, world.BookerId, "  "))).IsSuccess);
     }

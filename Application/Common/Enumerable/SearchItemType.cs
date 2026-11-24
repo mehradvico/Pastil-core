@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -12,13 +12,14 @@ namespace Application.Common.Enumerable
         Category = 2,
         Brand = 3,
         FeatureItem = 4,
-        Companion = 5,
         Assistance = 6,
         Store = 7,
         Pansion = 8,
-        CompanionAssistancePackage = 9,
         School = 10,
         SchoolCourse = 11,
-        ConsultationPackage = 12
+        ConsultationPackage = 12,
+        Clinic = 13,
+        Coach = 14,
+        Groomer = 15
     }
 }

@@ -21,6 +21,5 @@ namespace Application.Services.ProductSrvs.WalletSrv.Dto
         public long? UserId { get; set; }
         public bool? IsIncrease { get; set; }
 
-
     }
 }

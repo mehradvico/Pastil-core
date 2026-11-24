@@ -123,7 +123,8 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             await SafeAsync(() => _pushService.SendPushAsync(PushTypeEnum.PushPansionReserveRejected, reserve.BookerId,
                 token1: reserve.Pansion?.Name, token2: reason, token3: reserve.Id.ToString()), reserve.Id, "owner cancel push");
 
-            return new BaseResultDto(true, Resource.Notification.PansionReserveRejectedSuccessfully);
+            return new BaseResultDto(true, reserve.PaymentPrice > 0
+                ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد." : "رزرو لغو شد.");
         }
 
         public async Task ExpireOverdueAsync(CancellationToken cancellationToken = default)
@@ -153,7 +154,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
         }
 
-        // لغو رزرو + برگشت کل مبلغ پرداخت‌شده به کیف پول کاربر (در یک تراکنش؛ اگر برگشت پول نشد، لغو هم نمی‌شود)
+        // لغو رزرو + ثبت درخواست بازپرداخت کل مبلغ پرداخت‌شده کاربر (در یک تراکنش؛ اگر درخواست بازپرداخت ثبت نشد، لغو هم نمی‌شود)
         private async Task<BaseResultDto> CancelWithRefundAsync(
             long reserveId, long? ownerUserId, PansionReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
@@ -195,37 +196,26 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     token1: pansionName, token3: reserve.Id.ToString()),
                 reserve.Id, "cancel push");
 
-            return new BaseResultDto(true, Resource.Notification.PansionReserveRejectedSuccessfully);
+            return new BaseResultDto(true, reserve.PaymentPrice > 0
+                ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد." : "رزرو لغو شد.");
         }
 
         private async Task<bool> RefundAsync(PansionReserve reserve, CancellationToken ct)
         {
-            var amount = reserve.PaymentPrice;
-            if (amount <= 0)
-                return true;
-
-            var ledgerName = PansionReserveApprovalRules.RefundLedgerName(reserve.Id);
-            // یکتایی با Name: اجرای دوباره (تلاش مجدد/ریس) پول را دوباره برنمی‌گرداند. ProductOrderId/PansionReserveId روی ردیف برگشت
-            // عمداً پر نمی‌شود چون ردیف کسر اصلی از قبل همان ایندکس یکتا را دارد.
-            var exists = await _context.Wallets.AsNoTracking()
-                .AnyAsync(w => w.Name == ledgerName && w.UserId == reserve.BookerId && !w.Deleted, ct);
-            if (exists)
-                return true;
-
-            var result = await _walletService.InsertAsyncDto(new WalletDto
-            {
-                Name = ledgerName,
-                Amount = amount,
-                IsIncrease = true,
-                UserId = reserve.BookerId,
-                Painding = false
-            });
-            return result.IsSuccess;
+            var dueAt = reserve.FromDate ?? reserve.SchoolCreateDate;
+            if (reserve.SchoolCreateDate.HasValue && TimeSpan.TryParse(reserve.StartTime, out var start))
+                dueAt = reserve.SchoolCreateDate.Value.Date + start;
+            var elapsed = dueAt.HasValue ? Math.Max(0, (DateTime.Now - dueAt.Value).TotalMinutes) : 0;
+            var responseDelay = reserve.OwnerApprovalDeadline.HasValue ? Math.Max(0, (DateTime.Now - reserve.OwnerApprovalDeadline.Value).TotalMinutes) : 0;
+            var reason = $"درخواست بازپرداخت لغو/رد رزرو پانسیون؛ علت: {reserve.CancelDetail ?? reserve.OwnerDecisionReason ?? "لغو مشتری"}؛ دقیقه پس از زمان رزرو: {elapsed:N0}؛ تأخیر از مهلت پاسخ: {responseDelay:N0} دقیقه";
+            return await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context).QueueAsync(
+                "pansion", reserve.Id, reserve.BookerId, reserve.PaymentPrice,
+                PansionReserveApprovalRules.RefundLedgerName(reserve.Id), reason, dueAt, ct);
         }
 
         private Task<PansionReserve> LoadAsync(long reserveId, CancellationToken ct) =>
             _context.PansionReserves
-                .Include(r => r.Pansion).ThenInclude(p => p.Companion)
+                .Include(r => r.Pansion)
                 .Include(r => r.UserPet).ThenInclude(p => p.Pet)
                 .AsTracking()
                 .FirstOrDefaultAsync(r => r.Id == reserveId, ct);

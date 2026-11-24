@@ -206,11 +206,12 @@ namespace Application.Services.PastilClubSrvs.BenefitSrv
         private static string ResolveRebateTypeLabel(ClubRewardApplicationMethodEnum method) => method switch
         {
             ClubRewardApplicationMethodEnum.ProductOrder => RebateTypeLabels.Cart,
-            ClubRewardApplicationMethodEnum.CompanionReservation => RebateTypeLabels.CompanionReserve,
             ClubRewardApplicationMethodEnum.PansionReservation => RebateTypeLabels.PansionReserve,
             ClubRewardApplicationMethodEnum.GroomerReservation => RebateTypeLabels.GroomerReserve,
             ClubRewardApplicationMethodEnum.ClinicReservation => RebateTypeLabels.ClinicReserve,
             ClubRewardApplicationMethodEnum.CoachReservation => RebateTypeLabels.CoachReserve,
+            ClubRewardApplicationMethodEnum.SchoolReservation => RebateTypeLabels.SchoolReserve,
+            ClubRewardApplicationMethodEnum.ConsultationPurchase => RebateTypeLabels.ConsultationPurchase,
             ClubRewardApplicationMethodEnum.PastilAI => RebateTypeLabels.PastilAI,
             _ => throw new InvalidOperationException("CLUB_REWARD_APPLICATION_METHOD_INVALID")
         };

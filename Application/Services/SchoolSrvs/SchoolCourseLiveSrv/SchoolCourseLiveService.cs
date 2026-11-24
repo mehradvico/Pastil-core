@@ -71,7 +71,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             return item;
         }
 
-        public async Task<BaseResultDto<SchoolCourseLiveSessionVDto>> GetOrCreateForCompanionAsync(long schoolCourseSessionId, long ownedSchoolId)
+        public async Task<BaseResultDto<SchoolCourseLiveSessionVDto>> GetOrCreateForProviderAsync(long schoolCourseSessionId, long ownedSchoolId)
         {
             var session = await LoadOwnedSessionAsync(schoolCourseSessionId, ownedSchoolId);
             if (session == null || session.SchoolCourse.CourseTypeId != (int)SchoolCourseTypeEnum.Live)
@@ -207,18 +207,18 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             return new BaseResultDto(true);
         }
 
-        public async Task<bool> IsCompanionOwnerAsync(long liveSessionId, long ownedSchoolId)
+        public async Task<bool> IsProviderOwnerAsync(long liveSessionId, long ownedSchoolId)
         {
             return await _context.SchoolCourseLiveSessions
                 .Include(l => l.SchoolCourseSession).ThenInclude(s => s.SchoolCourse).ThenInclude(c => c.School)
                 .AnyAsync(l => l.Id == liveSessionId && l.SchoolCourseSession.SchoolCourse.SchoolId == ownedSchoolId);
         }
 
-        public async Task<bool> IsCompanionOwnerByUserIdAsync(long liveSessionId, long userId)
+        public async Task<bool> IsProviderOwnerByUserIdAsync(long liveSessionId, long userId)
         {
             return await _context.SchoolCourseLiveSessions
-                .Include(l => l.SchoolCourseSession).ThenInclude(s => s.SchoolCourse).ThenInclude(c => c.School).ThenInclude(sc => sc.Companion)
-                .AnyAsync(l => l.Id == liveSessionId && ((l.SchoolCourseSession.SchoolCourse.School.Provider != null && l.SchoolCourseSession.SchoolCourse.School.Provider.UserId == userId && !l.SchoolCourseSession.SchoolCourse.School.Provider.Deleted) || (l.SchoolCourseSession.SchoolCourse.School.Companion != null && l.SchoolCourseSession.SchoolCourse.School.Companion.OwnerId == userId && !l.SchoolCourseSession.SchoolCourse.School.Companion.Deleted)));
+                .Include(l => l.SchoolCourseSession).ThenInclude(s => s.SchoolCourse).ThenInclude(c => c.School)
+                .AnyAsync(l => l.Id == liveSessionId && ((l.SchoolCourseSession.SchoolCourse.School.Provider != null && l.SchoolCourseSession.SchoolCourse.School.Provider.UserId == userId && !l.SchoolCourseSession.SchoolCourse.School.Provider.Deleted) ));
         }
 
         public async Task<bool> IsEnrolledViewerAsync(long liveSessionId, long userId, long userPetId)
@@ -262,7 +262,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
 
         public async Task<BaseResultDto<List<SchoolLiveParticipantVDto>>> GetParticipantsAsync(long liveSessionId, long ownedSchoolId)
         {
-            if (!await IsCompanionOwnerAsync(liveSessionId, ownedSchoolId))
+            if (!await IsProviderOwnerAsync(liveSessionId, ownedSchoolId))
                 return new BaseResultDto<List<SchoolLiveParticipantVDto>>(false, Resource.Notification.AccessDenied, null);
 
             var courseId = await _context.SchoolCourseLiveSessions
@@ -312,9 +312,9 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             // دسترسی: یا مربی صاحبِ دوره است، یا بیننده‌ای که حداقل یک پت فعال در این دوره ثبت‌نام کرده
             var courseId = await _context.SchoolCourseLiveSessions.Where(l => l.Id == liveSessionId)
                 .Select(l => l.SchoolCourseSession.SchoolCourseId).FirstOrDefaultAsync();
-            var isCompanionOwner = await IsCompanionOwnerByUserIdAsync(liveSessionId, userId);
+            var isProviderOwner = await IsProviderOwnerByUserIdAsync(liveSessionId, userId);
             var isEnrolled = await _context.SchoolReserves.AnyAsync(r => r.SchoolCourseId == courseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
-            if (!isCompanionOwner && !isEnrolled)
+            if (!isProviderOwner && !isEnrolled)
                 return new BaseResultDto<SchoolLiveCommentDto>(false, Resource.Notification.AccessDenied, null);
 
             var comment = new SchoolLiveComment
@@ -345,9 +345,9 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
         {
             var courseId = await _context.SchoolCourseLiveSessions.Where(l => l.Id == liveSessionId)
                 .Select(l => l.SchoolCourseSession.SchoolCourseId).FirstOrDefaultAsync();
-            var isCompanionOwner = await IsCompanionOwnerByUserIdAsync(liveSessionId, userId);
+            var isProviderOwner = await IsProviderOwnerByUserIdAsync(liveSessionId, userId);
             var isEnrolled = await _context.SchoolReserves.AnyAsync(r => r.SchoolCourseId == courseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
-            if (!isCompanionOwner && !isEnrolled)
+            if (!isProviderOwner && !isEnrolled)
                 return new BaseResultDto<List<SchoolLiveCommentDto>>(false, Resource.Notification.AccessDenied, null);
 
             var comments = await _context.SchoolLiveComments

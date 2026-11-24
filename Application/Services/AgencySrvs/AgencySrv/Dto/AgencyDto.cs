@@ -1,13 +1,11 @@
-﻿using Application.Common.Dto.Input;
+using Application.Common.Dto.Input;
 using System;
 using System.Collections.Generic;
 
 namespace Application.Services.AgencySrvs.AgencySrv.Dto
 {
-    /// <summary>نوع نمایندگی در لیست یکپارچه: فعلاً کلینیک/آرایشگاه/مربی (Companion) و فروشگاه (Store).</summary>
     public enum AgencyKindEnum
     {
-        Companion = 1,
         Store = 2,
         Pansion = 3,
         School = 4,
@@ -24,7 +22,6 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
         /// <summary>نقش ارائه‌دهنده‌ی نمایندگی (ProviderRole)؛ نوع نمایندگی از نقش ارائه‌دهنده می‌آید.</summary>
         public long? ProviderRoleId { get; set; }
         public long? ProviderId { get; set; }
-        /// <summary>فقط نمایندگی‌ها (Companion)؛ با ست‌شدن، فروشگاه‌ها از نتیجه حذف می‌شوند.</summary>
         public bool? IsPersonal { get; set; }
         public bool? GoldAccount { get; set; }
         public bool? SilverAccount { get; set; }
@@ -57,7 +54,6 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
     /// <summary>یک ردیف لیست یکپارچه‌ی نمایندگی‌ها (فروشگاه + کلینیک/آرایشگاه/مربی). فقط ستون‌های مشترک.</summary>
     public class AgencyVDto
     {
-        /// <summary>1 = نمایندگی (Companion)، 2 = فروشگاه، 3 = پانسیون، 4 = مدرسه، 5 = آرایشگاه (Groomer)، 6 = کلینیک (Clinic)، 7 = مربی (Coach).</summary>
         public int Kind { get; set; }
         public long Id { get; set; }
         public string Name { get; set; }

@@ -1,5 +1,4 @@
 using Application.Common.Dto.Result;
-using Application.Services.CompanionSrvs.CompanionSrv;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto;
 using Application.Services.ProviderSrvs.ProviderFinanceSrv.Iface;
@@ -20,7 +19,7 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv
     /// </summary>
     public class ProviderOverviewService : IProviderOverviewService
     {
-        private const string CompanionKind = "Companion";
+        private const string ConsultationKind = "Consultation";
         private const string StoreKind = "Store";
         private const string GroomerKind = "Groomer";
         private const string ClinicKind = "Clinic";
@@ -36,7 +35,8 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv
             SettlementKindEnum.Coach => CoachKind,
             SettlementKindEnum.School => SchoolKind,
             SettlementKindEnum.Pansion => PansionKind,
-            _ => CompanionKind,
+            SettlementKindEnum.Consultation => ConsultationKind,
+            _ => kind.ToString(),
         };
         private const int RecentSettlementCount = 10;
 
@@ -71,11 +71,11 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv
                     Approved = x.Approved,
                 }).ToList(),
                 Finance = Summarize(data),
+                ConsultationPool = data.ConsultationPool,
                 RecentSettlements = await GetRecentSettlementsAsync(providerId),
             };
 
             // همه‌ی مراکز ارائه‌دهنده (همان ترتیب و همان قاعده‌ی نمایش هاب نمایندگی‌ها)
-            result.Venues.AddRange(await GetCompanionVenuesAsync(providerId, data.Venues));
             result.Venues.AddRange(await GetStoreVenuesAsync(providerId, data.Venues));
             result.Venues.AddRange(await GetSimpleVenuesAsync(GroomerKind, SettlementKindEnum.Groomer, data.Venues,
                 _context.Groomers.AsNoTracking().Where(x => x.ProviderId == providerId && !x.Deleted).OrderBy(x => x.Id)
@@ -98,11 +98,13 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv
         private static ProviderFinanceSummaryVDto Summarize(ProviderFinanceDetailVDto data)
         {
             // همه‌ی استخرها؛ قبلاً فقط نمایندگی + فروشگاه جمع می‌شد و پول آرایشگاه/کلینیک/مربی/مدرسه/پانسیون در خلاصه دیده نمی‌شد
-            var pools = new[] { data.CompanionPool, data.StorePool, data.GroomerPool, data.ClinicPool, data.CoachPool, data.SchoolPool, data.PansionPool }
+            var pools = new[] { data.ConsultationPool, data.StorePool, data.GroomerPool, data.ClinicPool, data.CoachPool, data.SchoolPool, data.PansionPool }
                 .Where(p => p != null).ToList();
             return new ProviderFinanceSummaryVDto
             {
                 ItemCount = pools.Sum(p => p.ItemCount),
+                ServiceAmount = pools.Sum(p => p.ServiceAmount),
+                FinalProviderShare = pools.Sum(p => p.FinalProviderShare),
                 ProviderShare = pools.Sum(p => p.ProviderShare),
                 SiteShare = pools.Sum(p => p.SiteShare),
                 SettledShare = pools.Sum(p => p.SettledShare),
@@ -132,53 +134,7 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv
             }).ToList();
         }
 
-        private async Task<List<ProviderVenueOverviewVDto>> GetCompanionVenuesAsync(long providerId, IReadOnlyCollection<ProviderFinanceVenueVDto> finance)
-        {
-            // نمایندگی قدیمی که کاملاً به آرایشگاه/کلینیک/مربی منتقل شده یا فقط ظرف پانسیون/مدرسه است، مثل هاب نمایندگی‌ها نمایش داده نمی‌شود
-            // (مگر هنوز پول تسویه‌نشده داشته باشد تا هیچ مبلغی پنهان نماند)
-            var ownIds = _context.Companions.AsNoTracking().Where(x => x.ProviderId == providerId && !x.Deleted);
-            var allIds = await ownIds.Select(x => x.Id).ToListAsync();
-            var shownIds = await ownIds
-                .Where(CompanionMigrationFilter.NotFullyMigrated(_context))
-                .Where(CompanionMigrationFilter.NotOnlyPansionSchoolContainer(_context))
-                .Select(x => x.Id)
-                .ToListAsync();
-            var hiddenIds = allIds.Except(shownIds)
-                .Where(id => !finance.Any(f => f.Kind == SettlementKindEnum.Companion && f.Id == id && f.UnsettledShare > 0))
-                .ToList();
 
-            var companions = await _context.Companions.AsNoTracking()
-                .Where(x => x.ProviderId == providerId && !x.Deleted && !hiddenIds.Contains(x.Id))
-                .OrderBy(x => x.Id)
-                .Select(x => new ProviderVenueOverviewVDto
-                {
-                    Kind = CompanionKind,
-                    Id = x.Id,
-                    Name = x.Name,
-                    Active = x.Active,
-                    Approved = x.Approved,
-                    RateAvg = x.RateAvg,
-                    RateCount = x.RateCount,
-                    ServiceCount = x.CompanionAssistances.Count(a => !a.Deleted && a.Active),
-                    StaffCount = x.CompanionUsers.Count(u => !u.Deleted && u.Active && u.UserAccept == true),
-                    PansionCount = x.Pansions.Count(p => !p.Deleted),
-                })
-                .ToListAsync();
-
-            var ids = companions.Select(x => x.Id).ToList();
-            var schoolCounts = await _context.Schools.AsNoTracking()
-                .Where(s => s.CompanionId != null && ids.Contains(s.CompanionId.Value) && !s.Deleted)
-                .GroupBy(s => s.CompanionId.Value)
-                .Select(g => new { CompanionId = g.Key, Count = g.Count() })
-                .ToListAsync();
-
-            foreach (var venue in companions)
-            {
-                venue.SchoolCount = schoolCounts.FirstOrDefault(x => x.CompanionId == venue.Id)?.Count ?? 0;
-                ApplyFinance(venue, finance.FirstOrDefault(f => f.Kind == SettlementKindEnum.Companion && f.Id == venue.Id));
-            }
-            return companions;
-        }
 
         private async Task<List<ProviderVenueOverviewVDto>> GetStoreVenuesAsync(long providerId, IReadOnlyCollection<ProviderFinanceVenueVDto> finance)
         {
@@ -219,6 +175,8 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv
             if (finance == null)
                 return;
             venue.ItemCount = finance.ItemCount;
+            venue.ServiceAmount = finance.ServiceAmount;
+            venue.FinalProviderShare = finance.FinalProviderShare;
             venue.ProviderShare = finance.ProviderShare;
             venue.SiteShare = finance.SiteShare;
             venue.SettledShare = finance.SettledShare;

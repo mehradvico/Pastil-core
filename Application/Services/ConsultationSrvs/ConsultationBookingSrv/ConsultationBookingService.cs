@@ -43,9 +43,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
         {
             try
             {
-                // نمایندگی قدیمی دیگر نوبت مشاوره ثبت نمی‌کند (۲۰۲۶-۱۱-۰۱)
-                if (owner.Kind == ConsultationOwnerKind.Companion)
-                    return new BaseResultDto<List<ConsultationAvailabilityWindowDto>>(false, Resource.Notification.LegacyCompanionConsultationDisabled, null);
 
                 windows ??= new List<ConsultationAvailabilityWindowDto>();
                 if (windows.Count > MaxWindows)
@@ -64,8 +61,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
                 if (ConsultationBookingRules.HasOverlap(parsed.Select(p => (p.WeekDayId, p.Start, p.End))))
                     return new BaseResultDto<List<ConsultationAvailabilityWindowDto>>(false, Resource.Notification.ConsultationAvailabilityInvalid, null);
 
-                var companionExists = await ConsultationOwners.ExistsAsync(_context, owner);
-                if (!companionExists)
+                var ownerExists = await ConsultationOwners.ExistsAsync(_context, owner);
+                if (!ownerExists)
                     return new BaseResultDto<List<ConsultationAvailabilityWindowDto>>(false, Resource.Notification.NothingFound, null);
 
                 await using var transaction = _context.CurrentTransaction == null

@@ -26,18 +26,22 @@ namespace Application.Services.Setting.NoticeSrv
 
             switch (route)
             {
+                case "ProviderOnboarding":
+                    string applicationKind = null;
+                    metadata?.TryGetValue("kind", out applicationKind);
+                    return reference.HasValue && (applicationKind is "Provider" or "Agency")
+                        ? $"/admin/provider/onboarding?kind={applicationKind}&applicationId={reference.Value}"
+                        : "/admin/provider/onboarding";
                 case "Trip":
                     return Detail("/admin/trip/detail-", reference, configuredNavigationUrl);
                 case "Driver":
                     return Detail("/admin/driver/edit-", reference, configuredNavigationUrl);
-                case "Companion":
-                    return Detail("/admin/companion/detail-", reference, configuredNavigationUrl);
+                case "Provider":
+                    return Detail("/admin/provider/detail-", reference, configuredNavigationUrl);
                 case "Pansion":
                     return Detail("/admin/pansion/detail-", reference, configuredNavigationUrl);
                 case "Store":
                     return Detail("/admin/store/detail-", reference, configuredNavigationUrl);
-                case "CompanionReserve":
-                    return Detail("/admin/companionreserve/detail-", reference, configuredNavigationUrl);
                 case "PansionReserve":
                     return Detail("/admin/pansionreserve/detail-", reference, configuredNavigationUrl);
                 case "ProductOrder":
@@ -46,22 +50,8 @@ namespace Application.Services.Setting.NoticeSrv
                     return Detail("/admin/user/profile-", reference, configuredNavigationUrl);
                 case "UserBankCard":
                     return Query("/admin/userbankcard", "userBankCardId", reference, configuredNavigationUrl);
-                case "CompanionComment":
-                    return Query("/admin/companion-comment", "companionId", MetadataId(metadata, "companionId"), configuredNavigationUrl);
-                case "CompanionReserveComment":
-                    return Detail("/admin/companionreserve/detail-", MetadataId(metadata, "companionReserveId"), configuredNavigationUrl);
                 case "PansionComment":
                     return Query("/admin/pansion-comment", "pansionId", MetadataId(metadata, "pansionId"), configuredNavigationUrl);
-                case "CompanionAssistance":
-                    return Query("/admin/companion-assistance", "companionAssistanceId", reference, configuredNavigationUrl);
-                case "CompanionAssistancePackage":
-                    return Query("/admin/companion-assistance-package", "packageId", reference, configuredNavigationUrl);
-                case "CompanionAssistanceReport":
-                    return Query("/admin/companion-assistance-report", "reportId", reference, configuredNavigationUrl);
-                case "CompanionReport":
-                    return Query("/admin/companion-report", "reportId", reference, configuredNavigationUrl);
-                case "CompanionUser":
-                    return Query("/admin/companion-user", "companionUserId", reference, configuredNavigationUrl);
                 case "PastilMatchProfile":
                     return Query("/admin/pastilmatchprofile", "profileId", reference, configuredNavigationUrl);
                 case "PastilMatchReport":

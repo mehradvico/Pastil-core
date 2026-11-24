@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Interface;
 using Application.Services.Accounting.UserPetSrv.Dto;
 using Entities.Entities;

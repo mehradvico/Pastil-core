@@ -11,7 +11,7 @@ namespace Entities.Entities.PansionField
     {
         public long PansionId { get; set; }
         public long PetId { get; set; }
-        // سایز همین ردیف (Small/Medium/Large)؛ null = همه‌ی سایزهای این نوع پت.
+        // هر ردیف تعرفه مربوط به یک کد جثه یا همهٔ جثه‌های همین نوع پت (null) است.
         [System.ComponentModel.DataAnnotations.MaxLength(16)]
         public string PetSize { get; set; }
         // تعرفه‌ی اختصاصی این پت/سایز؛ null = همان تعرفه‌ی پایه‌ی مرکز (Pansion.PansionPrice / SchoolPrice).

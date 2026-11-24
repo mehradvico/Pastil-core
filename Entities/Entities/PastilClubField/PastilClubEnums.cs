@@ -18,7 +18,6 @@ namespace Entities.Entities.PastilClubField
     {
         None = 0,
         ProductOrder = 1,
-        CompanionReservation = 2,
         PansionReservation = 3,
         PetProfile = 4,
         Memory = 5,
@@ -29,13 +28,13 @@ namespace Entities.Entities.PastilClubField
         System = 10,
         GroomerReservation = 11,
         ClinicReservation = 12,
-        CoachReservation = 13
+        CoachReservation = 13,
+        SchoolReservation = 14
     }
 
     public enum ClubPointEventTypeEnum
     {
         ProductOrderCompleted = 1,
-        CompanionReservationCompleted = 2,
         PansionReservationCompleted = 3,
         PetProfileCompleted = 4,
         MemoryCreated = 5,
@@ -44,7 +43,8 @@ namespace Entities.Entities.PastilClubField
         BusinessReferralUser = 8,
         GroomerReservationCompleted = 9,
         ClinicReservationCompleted = 10,
-        CoachReservationCompleted = 11
+        CoachReservationCompleted = 11,
+        SchoolReservationCompleted = 12
     }
 
     public enum ClubRewardTypeEnum
@@ -66,9 +66,7 @@ namespace Entities.Entities.PastilClubField
         Store = 2,
         Product = 3,
         ProductCategory = 4,
-        Companion = 5,
         Assistance = 6,
-        CompanionPackage = 7,
         Pansion = 8,
         PastilAI = 9,
         PastilAIPlan = 10,
@@ -85,7 +83,9 @@ namespace Entities.Entities.PastilClubField
         SevenDays = 2,
         TenDays = 3,
         ThirtyDays = 4,
-        FixedDate = 5
+        FixedDate = 5,
+        SixtyDays = 6,
+        NinetyDays = 7
     }
 
     public enum ClubRewardFundingTypeEnum
@@ -135,12 +135,13 @@ namespace Entities.Entities.PastilClubField
     public enum ClubRewardApplicationMethodEnum
     {
         ProductOrder = 1,
-        CompanionReservation = 2,
         PansionReservation = 3,
         PastilAI = 4,
         GroomerReservation = 5,
         ClinicReservation = 6,
-        CoachReservation = 7
+        CoachReservation = 7,
+        SchoolReservation = 8,
+        ConsultationPurchase = 9
     }
 
     public enum ClubPromotionalCreditStatusEnum

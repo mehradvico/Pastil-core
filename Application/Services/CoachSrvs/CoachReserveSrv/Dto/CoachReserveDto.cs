@@ -112,6 +112,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv.Dto
 
     public class CoachReserveVDto
     {
+        public Application.Services.ReserveRescheduleSrv.PendingRescheduleDto PendingReschedule { get; set; }
         public Application.Services.TripSrv.TripSrv.Dto.LinkedPetResanTripVDto PetResanTrip { get; set; }
         /// <summary>مبلغ رزرو + پت‌رسانِ همراه رزرو (فقط مشتری و ادمین؛ برای مرکز همان مبلغ رزرو است).</summary>
         public double TotalPrice { get; set; }
@@ -187,6 +188,14 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv.Dto
         public DateTime? OwnerApprovalDeadline { get; set; }
         /// <summary>فقط برای ادمین/مالک: سهم‌ها بعد از پرداخت.</summary>
         public double ProviderShare { get; set; }
+        /// <summary>Final service revenue share, distinct from the online settlement balance.</summary>
+        public double FinalProviderShare => CommissionCalculated ? Math.Max(0, FinalAmount - SiteShare) : 0;
+        public double FinalSiteShare => CommissionCalculated ? SiteShare : 0;
+        public double SettlementBalance => CommissionCalculated ? ProviderShare : 0;
+        public bool CommissionCalculated => !HideCommission && Status == 2 && !IsCancel;
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HideCommission { get; set; }
+
         public double SiteShare { get; set; }
         public decimal CommissionPercent { get; set; }
         public bool Permitted { get; set; }

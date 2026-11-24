@@ -1,5 +1,4 @@
-﻿using Application.Common.Dto.Field;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
+using Application.Common.Dto.Field;
 using Application.Services.Content.StoryGroupSrv.Dto;
 using Application.Services.Content.StoryUserLikeSrv.Dto;
 using Application.Services.Filing.FileSrv.Dto;
@@ -20,7 +19,11 @@ namespace Application.Services.Content.StoryItemSrv.Dto
     {
         public string Url { get; set; }
 
-        public long? CompanionId { get; set; }
+        public long? ClinicId { get; set; }
+        public long? CoachId { get; set; }
+        public long? GroomerId { get; set; }
+        public long? SchoolId { get; set; }
+        public long? ProviderId { get; set; }
         public long? StoreId { get; set; }
         public long? PansionId { get; set; }
 
@@ -45,7 +48,11 @@ namespace Application.Services.Content.StoryItemSrv.Dto
         public PictureVDto Picture { get; set; }
         public FileVDto File { get; set; }
 
-        public CompanionMinVDto Companion { get; set; }
+        public StoryTargetVDto Clinic { get; set; }
+        public StoryTargetVDto Coach { get; set; }
+        public StoryTargetVDto Groomer { get; set; }
+        public StoryTargetVDto School { get; set; }
+        public StoryTargetVDto Provider { get; set; }
         public PansionMinVDto Pansion { get; set; }
         public StoreMinVDto Store { get; set; }
     }

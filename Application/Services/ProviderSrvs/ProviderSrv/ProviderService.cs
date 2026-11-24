@@ -1,7 +1,6 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Service;
-using Application.Services.CompanionSrvs.CompanionSrv;
 using Application.Services.ProviderSrvs.ProviderSrv.Dto;
 using Application.Services.ProviderSrvs.ProviderSrv.Iface;
 using AutoMapper;
@@ -32,7 +31,7 @@ namespace Application.Services.ProviderSrvs.ProviderSrv
                 .Include(x => x.User)
                 .Include(x => x.RoleAssignments).ThenInclude(x => x.ProviderRole)
                 .Include(x => x.Subscriptions).ThenInclude(x => x.Plan)
-                .Include(x => x.Companions)
+
                 .Include(x => x.Stores)
                 .AsSplitQuery();
         }
@@ -116,10 +115,6 @@ namespace Application.Services.ProviderSrvs.ProviderSrv
                 .Select(g => new { g.Key, Count = g.Count() })
                 .ToDictionary(x => x.Key, x => x.Count);
 
-            var companions = Count(_context.Companions.AsNoTracking().Where(c => !c.Deleted)
-                .Where(CompanionMigrationFilter.NotFullyMigrated(_context))
-                .Where(CompanionMigrationFilter.NotOnlyPansionSchoolContainer(_context))
-                .Select(c => c.ProviderId));
             var stores = Count(_context.Stores.AsNoTracking().Where(x => !x.Deleted).Select(x => x.ProviderId));
             var groomers = Count(_context.Groomers.AsNoTracking().Where(x => !x.Deleted).Select(x => x.ProviderId));
             var clinics = Count(_context.Clinics.AsNoTracking().Where(x => !x.Deleted).Select(x => x.ProviderId));
@@ -129,14 +124,13 @@ namespace Application.Services.ProviderSrvs.ProviderSrv
 
             foreach (var item in items)
             {
-                item.CompanionCount = companions.GetValueOrDefault(item.Id);
                 item.StoreCount = stores.GetValueOrDefault(item.Id);
                 item.GroomerCount = groomers.GetValueOrDefault(item.Id);
                 item.ClinicCount = clinics.GetValueOrDefault(item.Id);
                 item.CoachCount = coaches.GetValueOrDefault(item.Id);
                 item.SchoolCount = schools.GetValueOrDefault(item.Id);
                 item.PansionCount = pansions.GetValueOrDefault(item.Id);
-                item.VenueCount = item.CompanionCount + item.StoreCount + item.GroomerCount + item.ClinicCount + item.CoachCount + item.SchoolCount + item.PansionCount;
+                item.VenueCount = item.StoreCount + item.GroomerCount + item.ClinicCount + item.CoachCount + item.SchoolCount + item.PansionCount;
             }
         }
 

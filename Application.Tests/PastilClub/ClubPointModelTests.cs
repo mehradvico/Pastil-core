@@ -1,5 +1,6 @@
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Persistence.Context;
 using Xunit;
 
@@ -84,6 +85,26 @@ namespace Application.Tests.PastilClub
                     sql => sql.UseNetTopologySuite())
                 .Options;
             return new DataBaseContext(options);
+        }
+
+        [Theory]
+        [InlineData(typeof(ClubLoyaltySettings))]
+        [InlineData(typeof(ClubOrderPointSnapshot))]
+        public void LoyaltyMigrationSnapshot_ContainsAllRuntimeProperties(Type type)
+        {
+            using var context = CreateContext();
+            var current = context.Model.FindEntityType(type)!;
+            var snapshot = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsAssembly>()
+                .ModelSnapshot!.Model.FindEntityType(type.FullName!)!;
+            Assert.Equal(current.GetProperties().Select(p => p.Name).OrderBy(p => p), snapshot.GetProperties().Select(p => p.Name).OrderBy(p => p));
+            foreach (var property in current.GetProperties())
+            {
+                var old = snapshot.FindProperty(property.Name)!;
+                Assert.Equal(property.IsNullable, old.IsNullable);
+                Assert.Equal(property.GetColumnType(), old.GetColumnType());
+                Assert.Equal(property.GetMaxLength(), old.GetMaxLength());
+                Assert.Equal(property.IsConcurrencyToken, old.IsConcurrencyToken);
+            }
         }
     }
 }

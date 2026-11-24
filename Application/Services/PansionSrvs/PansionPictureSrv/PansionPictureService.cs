@@ -1,4 +1,4 @@
-﻿using AngleSharp.Dom;
+using AngleSharp.Dom;
 using Application.Common.Dto.Result;
 using Application.Common.Service;
 using Application.Services.PansionSrvs.PansionPictureSrv.Dto;
@@ -46,9 +46,9 @@ namespace Application.Services.PansionSrvs.PansionPictureSrv
                 var owned = Application.Services.PansionSrvs.PansionOwnershipSrv.PansionOwnershipService.OwnedPansionIds(_context, searchDto.OwnerUserId.Value, false);
                 model = model.Where(s => owned.Contains(s.PansionId));
             }
-            if (searchDto.CompanionId.HasValue)
+            if (searchDto.ProviderId.HasValue)
             {
-                model = model.Where(s => s.Pansion.CompanionId == searchDto.CompanionId.Value);
+                model = model.Where(s => s.Pansion.ProviderId == searchDto.ProviderId.Value);
             }
             return new PansionPictureSearchDto(searchDto, model, mapper);
         }

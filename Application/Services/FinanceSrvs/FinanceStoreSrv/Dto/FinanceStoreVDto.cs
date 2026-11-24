@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -18,6 +18,8 @@ namespace Application.Services.FinanceSrvs.FinanceStoreSrv.Dto
         public double TotalNetCommissionAmount { get; set; }
         public int AccountingReviewRequiredCount { get; set; }
         public double TotalPastilFundedAmount { get; set; }
+        public double? TotalSiteFundedDiscount { get; set; }
+        public double? TotalProviderFundedDiscount { get; set; }
         // شمار سفارش‌هایی که مشتری «تحویل نگرفتم» زده (پیش از تسویه بررسی شوند) / «تحویل گرفتم» (یا تأیید خودکار) زده
         public int NotReceivedCount { get; set; }
         public int ReceivedCount { get; set; }

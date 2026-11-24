@@ -203,7 +203,8 @@ namespace Application.Services.PastilClubSrvs.RewardRedemptionSrv
                 PointTransactionId = pointTransaction.Id,
                 PointSpent = offer.PointCostSnapshot,
                 RedeemedDate = now,
-                ExpiresAt = offer.ExpiresAt,
+                ExpiresAt = offer.RewardTemplate.ExpirationType == ClubRewardExpirationTypeEnum.NinetyDays
+                    ? now.AddDays(90) : offer.ExpiresAt,
                 Status = ClubRewardRedemptionStatusEnum.Completed,
                 IdempotencyKey = redemptionKey
             };

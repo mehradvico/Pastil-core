@@ -43,7 +43,8 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public DateTime? ManualPayDate { get; set; }
         public string ConnectionId { get; set; }
         public string UserToken { get; set; }
-        public long UserPetId { get; set; }
+        public long? UserPetId { get; set; }
+        public long? TripStopId { get; set; }
         public long UserId { get; set; }
         public double DriverShare { get; set; }
         public double SiteShare { get; set; }
@@ -56,7 +57,6 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public int ProgressStageId { get; set; }
         public bool IsReturnLeg { get; set; }
         public DateTime? ProgressUpdateDate { get; set; }
-        public long? CompanionReserveId { get; set; }
         public long? PansionReserveId { get; set; }
         public long? ClinicReserveId { get; set; }
         public long? SchoolReserveId { get; set; }
@@ -71,6 +71,8 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public TripServiceInfoVDto PetResanService { get; set; }
         public int? ScheduledLeadMinutes { get; set; }
         public DateTime? ScheduledDepartureAt { get; set; }
+        public bool ScheduledDispatched { get; set; }
+        public DateTime? DriverReminderSentDate { get; set; }
         public bool OwnerRidesAlong { get; set; }
         public int? CancelInitiatorId { get; set; }
         public long? CancelReasonCodeId { get; set; }

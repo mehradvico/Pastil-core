@@ -38,7 +38,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto<GroomerVDto>), 200)]
         public async Task<IActionResult> Get(long id) => Ok(await _service.FindPublicAsync(id));
 
-        /// <summary>خدمات و بسته‌های قیمتی قابل رزرو؛ petSize (Small/Medium/Large) بسته‌ها را فیلتر می‌کند</summary>
+        /// <summary>خدمات و بسته‌های قابل رزرو بر اساس petSize اختیاری (XS، S، M، L، XL یا G).</summary>
         [HttpGet("{id:long}/Services")]
         [ProducesResponseType(typeof(BaseResultDto<List<GroomerServiceVDto>>), 200)]
         public async Task<IActionResult> Services(long id, string petSize = null) => Ok(await _catalog.ListPublicAsync(id, petSize));

@@ -3,7 +3,6 @@ using Entities.Entities.CommonField;
 
 namespace Entities.Entities.ClinicField
 {
-    /// <summary>محدوده‌ی پوشش خدمات در محل (معادل CompanionZone).</summary>
     public class ClinicZone : Id_Field
     {
         public long ClinicId { get; set; }

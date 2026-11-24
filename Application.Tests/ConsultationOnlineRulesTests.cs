@@ -1,4 +1,4 @@
-using Application.Services.CompanionSrvs.ConsultationOnlineSrv;
+using Application.Services.CommunicationSrvs.ConsultationOnlineSrv;
 using System;
 using Xunit;
 

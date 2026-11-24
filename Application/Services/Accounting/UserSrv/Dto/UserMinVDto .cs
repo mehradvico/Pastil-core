@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 
 namespace Application.Services.Dto
 {

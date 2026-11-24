@@ -195,7 +195,6 @@ namespace Application.Services.ClinicSrvs.ClinicSrv
             view.Owner = null;
             view.Provider = null;
             view.ActivationValue = null;
-            view.LegacyCompanionId = null;
             view.DeleteDate = null;
             return new BaseResultDto<ClinicVDto>(true, view);
         }
@@ -470,7 +469,7 @@ namespace Application.Services.ClinicSrvs.ClinicSrv
                 .Where(g => g.Active && g.Approved && !g.Deleted)
                 .Where(predicate)
                 .OrderByDescending(g => g.RateAvg)
-                .Take(SearchQueryHelper.CandidateCount(request.PansionCount))
+                .Take(SearchQueryHelper.CandidateCount(request.ClinicCount))
                 .ProjectTo<SearchClinicDto>(_mapper.ConfigurationProvider)
                 .ToListAsync();
         }
@@ -547,9 +546,9 @@ namespace Application.Services.ClinicSrvs.ClinicSrv
 
         private static readonly long[] AllowedTypeIds =
         {
-            (long)Application.Common.Enumerable.Code.CompanionTypeEnum.CompanionType_Clinic,
-            (long)Application.Common.Enumerable.Code.CompanionTypeEnum.CompanionType_Laboratory,
-            (long)Application.Common.Enumerable.Code.CompanionTypeEnum.CompanionType_Nurse,
+            (long)Application.Common.Enumerable.Code.VenueTypeEnum.VenueType_Clinic,
+            (long)Application.Common.Enumerable.Code.VenueTypeEnum.VenueType_Laboratory,
+            (long)Application.Common.Enumerable.Code.VenueTypeEnum.VenueType_Nurse,
         };
 
         /// <summary>انواع کلینیک را جایگزین می‌کند؛ خالی = کلینیک (۴۰). ردیف قدیمی حذف نرم می‌شود.</summary>

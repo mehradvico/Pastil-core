@@ -1,5 +1,5 @@
 using Application.Common.Dto.Result;
-using Application.Services.CompanionSrvs.ConsultationOnlineSrv;
+using Application.Services.CommunicationSrvs.ConsultationOnlineSrv;
 using Application.Services.ConsultationSrvs.ConsultationBookingSrv.Dto;
 using Application.Services.ConsultationSrvs.ConsultationBookingSrv.Iface;
 using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
@@ -21,7 +21,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationVenueSrv
 
     /// <summary>
     /// مشاوره‌ی آنلاین فوری (بسته‌ی چت/تماس، خرید، جلسه، «من آنلاینم»، برنامه‌ی رزرو) برای مراکز مستقل کلینیک و مربی، با شناسه‌ی خودِ مرکز.
-    /// بسته/خرید/بازه‌ی رزرو مستقیماً روی ClinicId / CoachId کلید می‌خورند (ConsultationOwner)؛ دیگر Companion «لنگر» وجود ندارد.
+    /// بسته/خرید/بازه‌ی رزرو مستقیماً روی ClinicId / CoachId کلید می‌خورند (ConsultationOwner)؛ دیگر وابستگی قدیمی وجود ندارد.
     /// تیم و «آنلاینم» از ClinicUsers / CoachUsers می‌آید، تسویه در استخر ارائه‌دهنده‌ی همان مرکز (SettlementConsultation).
     /// </summary>
     public interface IVenueConsultationService

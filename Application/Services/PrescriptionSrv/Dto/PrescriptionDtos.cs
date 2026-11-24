@@ -1,4 +1,4 @@
-﻿using Application.Services.Filing.PictureSrv.Dto;
+using Application.Services.Filing.PictureSrv.Dto;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -8,7 +8,6 @@ namespace Application.Services.PrescriptionSrv.Dto
     // هدف نسخه: دقیقاً یکی از سه مقدار (شناسه‌ی جلسه‌ی آنلاین برای تماس‌های مشاوره است و به خرید مربوطش تبدیل می‌شود)
     public class PrescriptionTargetDto
     {
-        public long? CompanionReserveId { get; set; }
         public long? ClinicReserveId { get; set; }
         public long? ConsultationPurchaseId { get; set; }
         public long? OnlineSessionId { get; set; }
@@ -25,7 +24,6 @@ namespace Application.Services.PrescriptionSrv.Dto
     public class PrescriptionVDto
     {
         public long Id { get; set; }
-        public long? CompanionReserveId { get; set; }
         public long? ClinicReserveId { get; set; }
         public long? ConsultationPurchaseId { get; set; }
         public string Text { get; set; }

@@ -1,6 +1,6 @@
 using Application.Common.Enumerable;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
-using Application.Services.CompanionSrvs.ConsultationOnlineSrv;
+using Application.Services.CommunicationSrvs.ConsultationOnlineSrv;
 using Application.Services.ConsultationSrvs.ConsultationAdminSrv;
 using Application.Services.ConsultationSrvs.ConsultationBookingSrv;
 using Application.Services.ConsultationSrvs.ConsultationBookingSrv.Dto;
@@ -10,7 +10,6 @@ using Application.Services.ConsultationSrvs.ConsultationPackageSrv;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto;
 using Application.Services.ConsultationSrvs.ConsultationSessionSrv;
 using Application.Services.ConsultationSrvs.ConsultationVenueSrv;
-using Application.Services.FinanceSrvs.FinanceCompanionSrv.Iface;
 using Application.Services.FinanceSrvs.FinanceStoreSrv.Iface;
 using Application.Services.FinanceSrvs.SettlementSrv;
 using Application.Services.FinanceSrvs.SettlementSrv.Dto;
@@ -24,7 +23,7 @@ namespace Application.Tests.Coach;
 
 /// <summary>
 /// مشاوره‌ی آنلاین فوری مراکز مستقل (کلینیک/مربی): بسته، «آنلاینم»، برنامه‌ی رزرو، صف نماینده و تسویه
-/// مستقیماً روی ClinicId / CoachId کلید می‌خورند؛ هیچ Companion «لنگری» ساخته نمی‌شود.
+/// مستقیماً روی ClinicId / CoachId کلید می‌خورند؛ هیچ Provider «لنگری» ساخته نمی‌شود.
 /// </summary>
 public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
 {
@@ -49,7 +48,6 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
 
     private ProviderFinanceService NewFinance() => new(
         _fixture.NewContext(),
-        FakeProxy<IFinanceCompanionService>.Create().Instance,
         FakeProxy<IFinanceStoreService>.Create().Instance,
         FakeProxy<IUserBankCardService>.Create((method, _) =>
             method.Name == nameof(IUserBankCardService.Search)
@@ -101,7 +99,7 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
         {
             PurchaseCode = "T" + Guid.NewGuid().ToString("N")[..12], UserId = userId, ConsultationPackageId = 1,
             ChannelId = 1, DurationMinutes = 30, PackageName = "Chat", Price = paymentPrice, PaymentPrice = paymentPrice,
-            CompanionShare = providerShare, SiteShare = siteShare, Status = (int)status, Permitted = permitted,
+            ProviderShare = providerShare, SiteShare = siteShare, Status = (int)status, Permitted = permitted,
             PaidDate = DateTime.Now, CreateDate = DateTime.Now,
         };
         purchase.Assign(owner);
@@ -111,16 +109,16 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
     }
 
     [Fact]
-    public async Task Packages_AreKeyedOnTheVenueItself_AndNoCompanionIsCreated()
+    public async Task Packages_AreKeyedOnTheVenueItself_AndNoProviderIsCreated()
     {
         if (!_fixture.Available) return;
         var seed = _fixture.Seed();
         var service = NewService();
         var coachId = await AddCoachAsync(seed);
         var clinicId = await AddClinicAsync(seed);
-        int companionsBefore;
+        int providersBefore;
         using (var ctx = _fixture.NewContext())
-            companionsBefore = await ctx.Companions.CountAsync();
+            providersBefore = await ctx.Providers.CountAsync();
 
         Assert.Empty((await service.GetPublicAsync(VenueKind.Coach, coachId)).Data);
 
@@ -136,10 +134,10 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
         using var context = _fixture.NewContext();
         var rows = await context.ConsultationPackages.AsNoTracking().Where(p => p.CoachId == coachId || p.ClinicId == clinicId).ToListAsync();
         Assert.Equal(3, rows.Count);
-        Assert.All(rows, p => Assert.Null(p.CompanionId));
+        Assert.All(rows, p => Assert.Null(p.ProviderId));
         Assert.Equal(2, rows.Count(p => p.CoachId == coachId && p.ClinicId == null));
         Assert.Single(rows, p => p.ClinicId == clinicId && p.CoachId == null);
-        Assert.Equal(companionsBefore, await context.Companions.CountAsync()); // لنگر ساخته نشد
+        Assert.Equal(providersBefore, await context.Providers.CountAsync()); // لنگر ساخته نشد
 
         // فهرست هر مرکز فقط مال خودش است
         Assert.Equal(2, (await service.GetListAsync(VenueKind.Coach, coachId, seed.OwnerUserId)).Data.Count);
@@ -151,7 +149,7 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
         Assert.Equal(2, (await service.GetPublicAsync(VenueKind.Coach, coachId)).Data.Count);
         var publicRow = (await service.GetPublicAsync(VenueKind.Clinic, clinicId)).Data.Single();
         Assert.Equal(clinicId, publicRow.ClinicId);
-        Assert.Null(publicRow.CompanionId);
+        Assert.Null(publicRow.ProviderId);
         Assert.Null(publicRow.CoachId);
 
         // حذف فقط پکیج همان مرکز را برمی‌دارد
@@ -234,12 +232,12 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
 
         // کلینیک و نمایندگی قدیمی از آنلاین‌بودن مربی بی‌خبرند
         Assert.False((await NewOnline().GetPublicAsync(ConsultationOwner.Clinic(clinicId))).Online);
-        Assert.False((await NewOnline().GetPublicAsync(ConsultationOwner.Companion(coachId))).Online);
+        Assert.False((await NewOnline().GetPublicAsync(ConsultationOwner.Provider(seed.ProviderId))).Online);
 
         // پکیج عمومی مربی چراغ آنلاین را از همین جدول می‌گیرد
         await service.CreateAsync(VenueKind.Coach, coachId, seed.OwnerUserId, Package(1, 150_000, "Chat"));
         await ApproveAllAsync();
-        Assert.True((await service.GetPublicAsync(VenueKind.Coach, coachId)).Data.Single().CompanionOnline);
+        Assert.True((await service.GetPublicAsync(VenueKind.Coach, coachId)).Data.Single().ProviderOnline);
     }
 
     [Fact]
@@ -276,7 +274,7 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
 
         using var context = _fixture.NewContext();
         var rows = await context.ConsultationAvailabilities.AsNoTracking().Where(a => !a.Deleted && (a.CoachId == coachId || a.ClinicId == clinicId)).ToListAsync();
-        Assert.All(rows, a => Assert.Null(a.CompanionId));
+        Assert.All(rows, a => Assert.Null(a.ProviderId));
     }
 
     [Fact]
@@ -298,8 +296,9 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
         Assert.Equal(new[] { coachPurchase, clinicPurchase }.OrderBy(x => x), owner.Select(x => x.Id).OrderBy(x => x));
         var coachRow = owner.Single(x => x.Id == coachPurchase);
         Assert.Equal(coachId, coachRow.CoachId);
-        Assert.Null(coachRow.CompanionId);
-        Assert.Equal("Coach", coachRow.CompanionName);
+        Assert.Null(coachRow.ProviderId);
+        Assert.Equal("Coach", coachRow.ProviderName);
+        Assert.False(coachRow.CanViewMedicalRecords);
         Assert.True(coachRow.CanAssign);
         Assert.Contains(coachRow.AssignableAgents, a => a.UserId == seed.LikerUserId);
 
@@ -426,12 +425,12 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
                 await context.Database.ExecuteSqlRawAsync($"ALTER TABLE [{name}] WITH NOCHECK CHECK CONSTRAINT [CK_{name}_Owner]");
         }
 
-        async Task<bool> TryInsertAsync(long? companionId, long? clinicId, long? coachId)
+        async Task<bool> TryInsertAsync(long? providerId, long? clinicId, long? coachId)
         {
             using var context = _fixture.NewContext();
             context.ConsultationPackages.Add(new ConsultationPackage
             {
-                CompanionId = companionId, ClinicId = clinicId, CoachId = coachId, ChannelId = 1, DurationMinutes = 30,
+                ProviderId = providerId, ClinicId = clinicId, CoachId = coachId, ChannelId = 1, DurationMinutes = 30,
                 Name = "Owner check", Price = 1000, Active = true, CreateDate = DateTime.Now,
             });
             try
@@ -457,9 +456,9 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
     {
         if (!_fixture.Available) return;
         var seed = _fixture.Seed();
-        var coachId = await AddCoachAsync(seed);
+        var clinicId = await AddClinicAsync(seed);
         var otherCoachId = await AddCoachAsync(seed, ownerId: seed.OtherUserId);
-        var purchaseId = await AddPurchaseAsync(ConsultationOwner.Coach(coachId), seed.OtherUserId, ConsultationPurchaseStatusEnum.Paid);
+        var purchaseId = await AddPurchaseAsync(ConsultationOwner.Clinic(clinicId), seed.OtherUserId, ConsultationPurchaseStatusEnum.Paid);
         var pastId = await AddPurchaseAsync(ConsultationOwner.Coach(otherCoachId), seed.OtherUserId, ConsultationPurchaseStatusEnum.Completed);
 
         long chosenPet, otherPet;
@@ -479,6 +478,7 @@ public class VenueConsultationTests : IClassFixture<CoachLocalDbFixture>
         // صف نماینده: فقط پت انتخاب‌شده، نه همه‌ی پت‌های مشتری
         var row = (await NewSessions().GetForAgentAsync(seed.OwnerUserId)).Data.Single(x => x.Id == purchaseId);
         Assert.True(row.HasSelectedPets);
+        Assert.True(row.CanViewMedicalRecords);
         Assert.Equal(new[] { chosenPet }, row.CustomerPets.Select(p => p.UserPetId));
 
         // پروفایل کامل با سابقه‌ی ثبت‌شده و مشاوره‌ی قبلی

@@ -7,13 +7,14 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv.Dto
     // یک خرید در صف/جریان برای نماینده («مشاوره‌های من»)
     public class ConsultationAgentItemVDto
     {
+        public bool CanViewMedicalRecords { get; set; }
         public long Id { get; set; }
         public string PurchaseCode { get; set; }
-        // مالک خرید: دقیقاً یکی پر است؛ CompanionName نام همان مرکز است
-        public long? CompanionId { get; set; }
+        // مالک خرید: دقیقاً یکی پر است؛ ProviderName نام همان مرکز است
+        public long? ProviderId { get; set; }
         public long? ClinicId { get; set; }
         public long? CoachId { get; set; }
-        public string CompanionName { get; set; }
+        public string ProviderName { get; set; }
         public string PackageName { get; set; }
         public int ChannelId { get; set; }
         public int DurationMinutes { get; set; }
@@ -44,7 +45,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv.Dto
         public List<ConsultationAssignableAgentVDto> AssignableAgents { get; set; }
         // پت(های) این مشاوره. از ۲۰۲۶-۱۰-۲۷ کاربر هنگام خرید پت(ها) را انتخاب می‌کند و فقط همان‌ها می‌آیند
         // (HasSelectedPets = true)؛ برای خریدهای قدیمی‌تر همه‌ی پت‌های مشتری (HasSelectedPets = false).
-        // پروفایل کامل و سابقه‌ی پزشکی: GET /api/Companion/ConsultationSession/{id}/Pets
+        // پروفایل کامل و سابقه‌ی پزشکی: GET /api/Provider/ConsultationSession/{id}/Pets
         public List<ConsultationCustomerPetVDto> CustomerPets { get; set; }
         public bool HasSelectedPets { get; set; }
         public DateTime ServerNow { get; set; }
@@ -115,6 +116,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv.Dto
     // نتیجه‌ی شروع/ورود: نماینده بر اساس کانال به صفحه‌ی مناسب هدایت می‌شود
     public class ConsultationSessionInfoVDto
     {
+        public bool CanViewMedicalRecords { get; set; }
         public long PurchaseId { get; set; }
         public long OnlineSessionId { get; set; }
         public int ChannelId { get; set; }
@@ -137,7 +139,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv.Dto
         public DateTime StartDate { get; set; }
         public DateTime ExpireDate { get; set; }
         public DateTime ServerNow { get; set; }
-        public string CompanionName { get; set; }
+        public string ProviderName { get; set; }
         public string AgentFullName { get; set; }
     }
 }

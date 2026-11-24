@@ -23,8 +23,6 @@ namespace Persistence.Context
                 entity.Property(item => item.WebsiteUrl).HasMaxLength(300);
                 entity.Property(item => item.CommissionPercent).HasPrecision(5, 2);
                 entity.HasIndex(item => item.ReferralCode).IsUnique().HasFilter("[ReferralCode] IS NOT NULL");
-                // یک Companion قدیمی فقط یک‌بار منتقل می‌شود (اسکریپت انتقال روی همین ایندکس idempotent است).
-                entity.HasIndex(item => item.LegacyCompanionId).IsUnique().HasFilter("[LegacyCompanionId] IS NOT NULL");
                 entity.HasIndex(item => new { item.ProviderId, item.Deleted });
                 entity.HasIndex(item => new { item.CityId, item.Active, item.Approved, item.Deleted });
 

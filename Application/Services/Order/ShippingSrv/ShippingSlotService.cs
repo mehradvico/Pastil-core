@@ -36,10 +36,15 @@ namespace Application.Services.Order.ShippingSrv
             var dates = Enumerable.Range(1, horizon).Select(offset => today.AddDays(offset)).ToList();
             var used = await CountUsedAsync(slots.Select(slot => slot.Id).ToList(), dates, cancellationToken);
             var storeHours = await GetStoreHoursAsync(storeId, cancellationToken);
+            var closedDates = (await _context.StoreClosedDates.AsNoTracking()
+                .Where(item => item.StoreId == storeId && item.Date >= dates.Min() && item.Date <= dates.Max())
+                .Select(item => item.Date).ToListAsync(cancellationToken)).ToHashSet();
 
             var days = new List<ShippingSlotDayVDto>();
             foreach (var date in dates)
             {
+                if (closedDates.Contains(date))
+                    continue;
                 var options = slots
                     .Where(slot => slot.DayOfWeek == date.DayOfWeek
                                    && ShippingSlotRules.IsFeasible(date, slot.EndTime, nowUtc, prep, _options.PrepBufferMinutes, _options.MinDeliveryMinutes)
@@ -76,6 +81,7 @@ namespace Application.Services.Order.ShippingSrv
                 || slot.DayOfWeek != date.DayOfWeek
                 || !ShippingSlotRules.IsDateInWindow(date, nowUtc, ShippingSlotRules.HorizonDays(_options.SlotHorizonDays, prep))
                 || !ShippingSlotRules.IsFeasible(date, slot.EndTime, nowUtc, prep, _options.PrepBufferMinutes, _options.MinDeliveryMinutes)
+                || await _context.StoreClosedDates.AsNoTracking().AnyAsync(item => item.StoreId == storeId && item.Date == date, cancellationToken)
                 || !ShippingSlotRules.IsWithinStoreHours(date.DayOfWeek, slot.StartTime, slot.EndTime,
                     _options.PickupLeadMinutes, _options.MinDeliveryMinutes, await GetStoreHoursAsync(storeId, cancellationToken)))
                 return new BaseResultDto(false, Resource.Notification.ShippingSlotUnavailable);

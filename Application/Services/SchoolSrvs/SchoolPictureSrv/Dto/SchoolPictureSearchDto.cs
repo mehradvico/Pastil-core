@@ -11,9 +11,9 @@ namespace Application.Services.SchoolSrvs.SchoolPictureSrv.Dto
         public SchoolPictureSearchDto(SchoolPictureInputDto dto, IQueryable<SchoolPicture> list, IMapper mapper) : base(dto, list, mapper)
         {
             SchoolId = dto.SchoolId;
-            CompanionId = dto.CompanionId;
+            ProviderId = dto.ProviderId;
         }
         public long? SchoolId { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
     }
 }

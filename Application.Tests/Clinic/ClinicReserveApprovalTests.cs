@@ -27,11 +27,12 @@ public class ClinicReserveApprovalTests : IClassFixture<ClinicLocalDbFixture>
         return await context.ClinicReserves.AsNoTracking().FirstAsync(r => r.Id == id);
     }
 
-    private async Task<List<Wallet>> RefundsAsync(long reserveId)
+    private async Task<List<ReservationRefundRequest>> RefundsAsync(long reserveId)
     {
         using var context = _fixture.NewContext();
         var name = ClinicReserveRules.RefundLedgerName(reserveId);
-        return await context.Wallets.AsNoTracking().Where(w => w.Name == name).ToListAsync();
+        Assert.False(await context.Wallets.AsNoTracking().AnyAsync(w => w.Name == name));
+        return await context.ReservationRefundRequests.AsNoTracking().Where(r => r.SourceKey == name).ToListAsync();
     }
 
     [Fact]
@@ -83,7 +84,8 @@ public class ClinicReserveApprovalTests : IClassFixture<ClinicLocalDbFixture>
         var refunds = await RefundsAsync(id);
         Assert.Single(refunds);
         Assert.Equal(rejected.PaymentPrice, refunds[0].Amount);
-        Assert.True(refunds[0].IsIncrease);
+        Assert.Equal("pending", refunds[0].Status);
+        Assert.Null(refunds[0].WalletId);
         Assert.Equal(world.BookerId, refunds[0].UserId);
 
         // دومین رد، دومین برگشت پول نمی‌سازد
@@ -92,7 +94,27 @@ public class ClinicReserveApprovalTests : IClassFixture<ClinicLocalDbFixture>
     }
 
     [Fact]
-    public async Task Reject_RollsBackWhenRefundFails()
+    public async Task Reject_LeavesWalletUncreditedUntilRefundApproval()
+    {
+        Assert.True(_fixture.Available, "LocalDB required");
+        var (world, id) = await PaidReserveAsync();
+
+        var result = await NewApprovalService(_fixture).RejectAsync(id, "مرکز امکان ارائه خدمت ندارد", world.Seed.OwnerUserId);
+
+        Assert.True(result.IsSuccess);
+        Assert.True((await LoadAsync(id)).IsCancel);
+        using var verify = _fixture.NewContext();
+        Assert.False(await verify.Wallets.AnyAsync(w => w.Name == ClinicReserveRules.RefundLedgerName(id)));
+        var request = Assert.Single(await RefundsAsync(id));
+        Assert.Equal("clinic", request.Kind);
+        Assert.Equal(world.BookerId, request.UserId);
+        Assert.Equal("pending", request.Status);
+        Assert.Null(request.WalletId);
+        Assert.NotNull(request.DueAt);
+    }
+
+    [Fact]
+    public async Task Reject_QueuesRefundWithoutCallingWalletCredit()
     {
         if (!_fixture.Available) return;
         var (world, id) = await PaidReserveAsync();
@@ -100,11 +122,11 @@ public class ClinicReserveApprovalTests : IClassFixture<ClinicLocalDbFixture>
         var failing = NewApprovalService(_fixture, wallet: NewWallet(_fixture, succeed: false).Wallet);
         var result = await failing.RejectAsync(id, "no", world.Seed.OwnerUserId);
 
-        Assert.False(result.IsSuccess);
-        var untouched = await LoadAsync(id);
-        Assert.False(untouched.IsCancel);
-        Assert.Equal((int)ClinicReserveOwnerDecisionEnum.Pending, untouched.OwnerDecision);
-        Assert.Empty(await RefundsAsync(id));
+        Assert.True(result.IsSuccess);
+        var cancelled = await LoadAsync(id);
+        Assert.True(cancelled.IsCancel);
+        Assert.Equal((int)ClinicReserveOwnerDecisionEnum.Rejected, cancelled.OwnerDecision);
+        Assert.Single(await RefundsAsync(id));
     }
 
     [Fact]

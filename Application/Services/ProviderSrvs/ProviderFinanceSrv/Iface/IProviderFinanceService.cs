@@ -16,5 +16,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Iface
 
         /// <summary>ریز ردیف‌های تسویه‌نشده‌ی یک استخر؛ دقیقاً همان‌هایی که ثبت تسویه می‌پردازد.</summary>
         Task<BaseResultDto<ProviderPendingVDto>> GetPendingAsync(long providerId, SettlementKindEnum kind);
+
+        Task<BaseResultDto<ProviderTransactionSearchVDto>> GetTransactionsAsync(long providerId, ProviderTransactionInputDto input);
     }
 }

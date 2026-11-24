@@ -1,7 +1,8 @@
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
+using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionReserveSrv;
+using Application.Services.ReserveRescheduleSrv;
 using Application.Services.Setting.MessageSenderSrv.Iface;
 using Application.Services.Setting.NoticeSrv;
 using Application.Services.Setting.NoticeSrv.Iface;
@@ -28,7 +29,6 @@ namespace Application.Services.CoachSrvs
         Task ReserveCancelledByBookerAsync(long reserveId);
         Task ReserveCancelledByAdminAsync(long reserveId, string reason);
         Task ReserveRescheduledAsync(long reserveId, bool byOwner, DateTime oldDoDate);
-        /// <summary>سفر پت‌رسانِ متصل با رزرو جابه‌جا شد: به راننده‌ی پذیرنده (اگر بود) خبر می‌دهد (همان قالب پیامک/پوش تغییر زمان Companion).</summary>
         Task StaffInvitedAsync(long coachId, long userId);
         /// <summary>به پرسنلی که مالک رزرو را به او سپرد (همان قالب «رزرو به شما اختصاص داده شد»، مسیر /operator). Token1 = نام خدمت، Token2 = نام مشتری.</summary>
         Task ReserveAssignedAsync(long reserveId);
@@ -76,13 +76,16 @@ namespace Application.Services.CoachSrvs
                 var r = await LoadAsync(reserveId);
                 if (r == null)
                     return;
+                await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueReservationAsync(
+                    _context, _logger, MessageTypeEnum.AdminNewCoachReserve, r.Id);
+                await ReservationAdminPush.SendAsync(_context, _push, _logger,
+                    PushTypeEnum.PushRegisterReserveAdmin, r.Id, r.ServiceName, r.BookerName, r.CoachName);
                 await VenueReserveAdminNotice.CreateAsync(_notices, _logger, "Coach", r.Id, r.BookerId, r.BookerName, r.CoachName, r.DoDate);
                 await _push.SendPushAsync(PushTypeEnum.PushCoachReserveApprovalRequired, r.OwnerId,
                     token1: r.CoachName, token2: r.PetName, token3: r.Id.ToString());
-                // پیامک: همان قالب‌های رزرو Companion (قالب جدید نداریم).
-                await _sms.SendMessageAsync(MessageTypeEnum.CompanionReserveForUser, r.BookerMobile, null,
+                await _sms.SendMessageAsync(MessageTypeEnum.ServiceReserveForUser, r.BookerMobile, null,
                     token1: r.ServiceName);
-                await _sms.SendMessageAsync(MessageTypeEnum.CompanionReserveForCompanion, r.OwnerMobile, null,
+                await _sms.SendMessageAsync(MessageTypeEnum.ServiceReserveForProvider, r.OwnerMobile, null,
                     token1: r.ServiceName, token2: r.BookerFirstName);
 
                 // رزرو آنلاین: دو یادآور زمان‌بندی‌شده (۱۰ دقیقه قبل و سر ساعت) برای مربی
@@ -169,8 +172,7 @@ namespace Application.Services.CoachSrvs
                 var date = Rules.JalaliDate(r.DoDate);
                 await _push.SendPushAsync(PushTypeEnum.PushCoachReserveRescheduled, r.BookerId,
                     token1: r.CoachName, token2: date, token3: Rules.Time(r.DoDate));
-                // پیامک: همان قالب تغییر زمان Companion (مرکز، تاریخ قبلی، تاریخ جدید، ساعت جدید، علت).
-                await _sms.SendMessageAsync(MessageTypeEnum.CompanionReserveRescheduledUser, r.BookerMobile, null,
+                await _sms.SendMessageAsync(MessageTypeEnum.ServiceReserveRescheduledUser, r.BookerMobile, null,
                     token1: Rules.SmsText(r.CoachName), token2: Rules.JalaliDate(oldDoDate), token3: date,
                     token4: Rules.SmsTime(r.DoDate),
                     token5: Rules.SmsText(byOwner ? Resource.Notification.CoachRescheduleReasonByOwner : Resource.Notification.CoachRescheduleReasonBySupport));
@@ -204,7 +206,7 @@ namespace Application.Services.CoachSrvs
                     .FirstOrDefaultAsync();
                 if (r?.AssigneeUserId == null)
                     return;
-                await _push.SendPushAsync(PushTypeEnum.PushCompanionReserveAssigned, r.AssigneeUserId.Value,
+                await _push.SendPushAsync(PushTypeEnum.PushVenueReserveAssigned, r.AssigneeUserId.Value,
                     token1: r.ServiceName, token2: r.BookerName);
             });
         }
@@ -231,10 +233,10 @@ namespace Application.Services.CoachSrvs
 
         private static class Rules
         {
-            public static string SmsText(string value) => CompanionReserveRescheduleRules.SmsText(value);
-            public static string JalaliDate(DateTime date) => CompanionReserveRescheduleRules.JalaliDate(date);
-            public static string SmsTime(DateTime date) => CompanionReserveRescheduleRules.SmsTime(date);
-            public static string Time(DateTime date) => CompanionReserveRescheduleRules.Time(date);
+            public static string SmsText(string value) => ReservationScheduleRules.SmsText(value);
+            public static string JalaliDate(DateTime date) => ReservationScheduleRules.JalaliDate(date);
+            public static string SmsTime(DateTime date) => ReservationScheduleRules.SmsTime(date);
+            public static string Time(DateTime date) => ReservationScheduleRules.Time(date);
         }
     }
 }

@@ -1,5 +1,5 @@
 using Entities.Entities;
-using Entities.Entities.CompanionField;
+using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.GroomerField;
 using Entities.Entities.ClinicField;
 using Entities.Entities.CoachField;
@@ -24,6 +24,12 @@ namespace Persistence.Interface
 {
     public interface IDataBaseContext : IDbContextTransactionManager
     {
+        DbSet<ReservationRefundRequest> ReservationRefundRequests { get; set; }
+        DbSet<ReservationTimeChange> ReservationTimeChanges { get; set; }
+        DbSet<Entities.Entities.NotificationWorkflowField.CoachTrainingSession> CoachTrainingSessions { get; set; }
+        DbSet<Entities.Entities.NotificationWorkflowField.PansionStayEvent> PansionStayEvents { get; set; }
+        DbSet<Entities.Entities.NotificationWorkflowField.OrderDeliveryResolution> OrderDeliveryResolutions { get; set; }
+        DbSet<Entities.Entities.NotificationWorkflowField.NotificationCampaign> NotificationCampaigns { get; set; }
         Task<IDbContextTransaction> BeginTransactionAsync(IsolationLevel isolationLevel, CancellationToken cancellationToken = default);
         Task<long> GetNextPaymentCodeNumberAsync(CancellationToken cancellationToken = default);
         Task<long> GetNextBusinessCodeNumberAsync(CancellationToken cancellationToken = default);
@@ -47,6 +53,8 @@ namespace Persistence.Interface
         public DbSet<City> Cities { get; set; }
         public DbSet<ClubReward> ClubRewards { get; set; }
         public DbSet<ClubPointAccount> ClubPointAccounts { get; set; }
+        public DbSet<ClubOrderPointSnapshot> ClubOrderPointSnapshots { get; set; }
+        public DbSet<ClubLoyaltySettings> ClubLoyaltySettings { get; set; }
         public DbSet<ClubPointRule> ClubPointRules { get; set; }
         public DbSet<ClubPointTransaction> ClubPointTransactions { get; set; }
         public DbSet<ClubRewardTemplate> ClubRewardTemplates { get; set; }
@@ -64,30 +72,14 @@ namespace Persistence.Interface
         public DbSet<CodeGroup> CodeGroups { get; set; }
         public DbSet<Comment> Comments { get; set; }
         public DbSet<CommentLike> CommentLikes { get; set; }
-        public DbSet<Companion> Companions { get; set; }
-        public DbSet<CompanionAssistance> CompanionAssistances { get; set; }
-        public DbSet<CompanionAssistancePackage> CompanionAssistancePackages { get; set; }
-        public DbSet<CompanionAssistancePackageOnline> CompanionAssistancePackageOnlines { get; set; }
-        public DbSet<CompanionAssistancePackageType> CompanionAssistancePackageTypes { get; set; }
-        public DbSet<CompanionAssistancePackageOnlineSelection> CompanionAssistancePackageOnlineSelections { get; set; }
-        public DbSet<CompanionAssistancePackagePicture> CompanionAssistancePackagePictures { get; set; }
-        public DbSet<CompanionAssistanceReport> CompanionAssistanceReports { get; set; }
-        public DbSet<CompanionAssistanceTime> CompanionAssistanceTimes { get; set; }
-        public DbSet<CompanionTime> CompanionTimes { get; set; }
-        public DbSet<CompanionAssistanceUser> CompanionAssistanceUsers { get; set; }
-        public DbSet<CompanionComment> CompanionComments { get; set; }
-        public DbSet<CompanionInsurancePackage> CompanionInsurancePackages { get; set; }
-        public DbSet<CompanionInsurancePackageSale> CompanionInsurancePackageSales { get; set; }
-        public DbSet<CompanionPet> CompanionPets { get; set; }
-        public DbSet<CompanionReport> CompanionReports { get; set; }
-        public DbSet<CompanionReserve> CompanionReserves { get; set; }
-        public DbSet<CompanionReserveMessage> CompanionReserveMessages { get; set; }
+        public DbSet<ReserveInvoice> ReserveInvoices { get; set; }
+        public DbSet<ReserveExtraPackage> ReserveExtraPackages { get; set; }
+        public DbSet<ReserveExtraPackageItem> ReserveExtraPackageItems { get; set; }
+        public DbSet<ReservePackageAdjustment> ReservePackageAdjustments { get; set; }
         public DbSet<ClinicReserveMessage> ClinicReserveMessages { get; set; }
         public DbSet<CoachReserveMessage> CoachReserveMessages { get; set; }
-        public DbSet<CompanionReserveMessageAttachment> CompanionReserveMessageAttachments { get; set; }
         public DbSet<ClinicReserveMessageAttachment> ClinicReserveMessageAttachments { get; set; }
         public DbSet<CoachReserveMessageAttachment> CoachReserveMessageAttachments { get; set; }
-        public DbSet<CompanionReserveMessageReaction> CompanionReserveMessageReactions { get; set; }
         public DbSet<ClinicReserveMessageReaction> ClinicReserveMessageReactions { get; set; }
         public DbSet<CoachReserveMessageReaction> CoachReserveMessageReactions { get; set; }
         public DbSet<OnlineSession> OnlineSessions { get; set; }
@@ -97,15 +89,8 @@ namespace Persistence.Interface
         public DbSet<ConsultationPurchasePet> ConsultationPurchasePets { get; set; }
         public DbSet<ConsultationAvailability> ConsultationAvailabilities { get; set; }
         public DbSet<PetMicrochipRequest> PetMicrochipRequests { get; set; }
-        public DbSet<CompanionReservePackageItem> CompanionReservePackageItems { get; set; }
         public DbSet<Entities.Entities.PrescriptionField.OnlinePrescription> OnlinePrescriptions { get; set; }
         public DbSet<Entities.Entities.PrescriptionField.OnlinePrescriptionPicture> OnlinePrescriptionPictures { get; set; }
-        public DbSet<CompanionReserveBatch> CompanionReserveBatches { get; set; }
-        public DbSet<CompanionReserveComment> CompanionReserveComments { get; set; }
-        public DbSet<CompanionReserveCommentRate> CompanionReserveCommentRates { get; set; }
-        public DbSet<CompanionType> CompanionTypes { get; set; }
-        public DbSet<CompanionUser> CompanionUsers { get; set; }
-        public DbSet<CompanionUserExpertise> CompanionUserExpertises { get; set; }
         public DbSet<Provider> Providers { get; set; }
         public DbSet<ProviderOnboardingApplication> ProviderOnboardingApplications { get; set; }
         public DbSet<ProviderOnboardingDocument> ProviderOnboardingDocuments { get; set; }
@@ -118,7 +103,6 @@ namespace Persistence.Interface
         public DbSet<SubscriptionPlan> SubscriptionPlans { get; set; }
         public DbSet<ProviderSubscription> ProviderSubscriptions { get; set; }
         public DbSet<AssistanceExpertise> AssistanceExpertises { get; set; }
-        public DbSet<CompanionZone> CompanionZones { get; set; }
         public DbSet<ContactUs> ContactUses { get; set; }
         public DbSet<ContactUsGroup> ContactUsGroups { get; set; }
         public DbSet<ContactUsItem> ContactUsItems { get; set; }
@@ -302,7 +286,7 @@ namespace Persistence.Interface
         public DbSet<Role> Roles { get; set; }
         public DbSet<ScoreTransaction> ScoreTransactions { get; set; }
         public DbSet<Settlement> Settlements { get; set; }
-        public DbSet<SettlementCompanion> SettlementCompanions { get; set; }
+        public DbSet<SettlementReservation> SettlementReservations { get; set; }
         public DbSet<SettlementStore> SettlementStores { get; set; }
         public DbSet<Sms> Smses { get; set; }
         public DbSet<SmsNumber> SmsNumbers { get; set; }
@@ -325,7 +309,6 @@ namespace Persistence.Interface
         public DbSet<TripDriverExclusion> TripDriverExclusions { get; set; }
         public DbSet<User> Users { get; set; }
         public DbSet<UserCurrentLocation> UserCurrentLocations { get; set; }
-        public DbSet<CompanionReserveReschedule> CompanionReserveReschedules { get; set; }
         public DbSet<UserBankCard> UserBankCards { get; set; }
         public DbSet<UserCategory> UserCategories { get; set; }
         public DbSet<UserPet> UserPets { get; set; }

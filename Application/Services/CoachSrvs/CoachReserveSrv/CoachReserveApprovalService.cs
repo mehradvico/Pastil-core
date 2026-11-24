@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.CoachSrvs.CoachReserveSrv
 {
-    /// <summary>تأیید/رد توسط مربی، لغو توسط کاربر یا ادمین، و لغو خودکار رزروهای بی‌پاسخ؛ همه با برگشت وجه اتمی به کیف پول.</summary>
+    /// <summary>تأیید/رد توسط مربی، لغو توسط کاربر یا ادمین، و لغو خودکار رزروهای بی‌پاسخ؛ با ثبت اتمی درخواست بازپرداخت؛ واریز کیف پول فقط پس از تأیید ادمین.</summary>
     public class CoachReserveApprovalService : ICoachReserveApprovalService
     {
         private readonly IDataBaseContext _context;
@@ -122,12 +122,20 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
 
             if (reserve.IsReserved)
                 await _notifier.ReserveCancelledByBookerAsync(reserve.Id);
-            return new BaseResultDto(true, !reserve.IsReserved || refund
-                ? Resource.Notification.CoachReserveCancelledWithRefund
+            return new BaseResultDto(true, refund && reserve.PaymentPrice > 0
+                ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد."
                 : Resource.Notification.CoachReserveCancelledNoRefund);
         }
 
-        public async Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default)
+        public Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default)
+            => CancelByVenueAsync(reserveId, reason, refund, null, cancellationToken);
+
+        public Task<BaseResultDto> CancelByOwnerAsync(long reserveId, string reason, long ownerUserId, CancellationToken cancellationToken = default)
+            => ownerUserId <= 0
+                ? Task.FromResult(new BaseResultDto(false, Resource.Notification.AccessDenied))
+                : CancelByVenueAsync(reserveId, reason, true, ownerUserId, cancellationToken);
+
+        private async Task<BaseResultDto> CancelByVenueAsync(long reserveId, string reason, bool refund, long? ownerUserId, CancellationToken cancellationToken)
         {
             reason = reason?.Trim();
             if (string.IsNullOrWhiteSpace(reason))
@@ -140,13 +148,30 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 await transaction.RollbackAsync(cancellationToken);
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             }
+            if (ownerUserId.HasValue && reserve.Coach?.OwnerId != ownerUserId.Value)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new BaseResultDto(false, Resource.Notification.AccessDenied);
+            }
+            if (ownerUserId.HasValue && (!reserve.IsReserved || reserve.Permitted || reserve.DoneDate.HasValue))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new BaseResultDto(false, Resource.Notification.CoachReserveCannotCancel);
+            }
             if (reserve.IsCancel || reserve.Status == (int)CoachReserveStatusEnum.Complete)
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return new BaseResultDto(false, Resource.Notification.CoachReserveCannotCancel);
             }
 
-            ApplyCancel(reserve, DateTime.Now, reason, byBooker: false);
+            var now = DateTime.Now;
+            if (ownerUserId.HasValue)
+            {
+                reserve.OwnerDecision = (int)CoachReserveOwnerDecisionEnum.Rejected;
+                reserve.OwnerDecisionDate = now;
+                reserve.OwnerDecisionReason = reason;
+            }
+            ApplyCancel(reserve, now, reason, byBooker: false);
             await _context.SaveChangesAsync(cancellationToken);
             if (refund && reserve.IsReserved && !await RefundAsync(reserve, cancellationToken))
             {
@@ -157,13 +182,21 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             await SafeAsync(() => _tripService?.CancelLinkedTripForCoachReserveAsync(reserve.Id) ?? Task.CompletedTask, reserve.Id, "linked trip cancel");
             await SafeAsync(() => Application.Services.CoachSrvs.CoachReserveReminders.RemoveAsync(_context, reserve.Id), reserve.Id, "reminders remove");
             if (reserve.IsReserved)
-                await _notifier.ReserveCancelledByAdminAsync(reserve.Id, reason);
+            {
+                if (ownerUserId.HasValue)
+                    await _notifier.ReserveRejectedAsync(reserve.Id, reason);
+                else
+                    await _notifier.ReserveCancelledByAdminAsync(reserve.Id, reason);
+            }
+            if (ownerUserId.HasValue)
+                return new BaseResultDto(true, reserve.PaymentPrice > 0
+                    ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد." : "رزرو لغو شد.");
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
         // ------------------------------------------------------------------ داخلی
 
-        // لغو + برگشت کل مبلغ پرداخت‌شده در یک تراکنش؛ اگر برگشت پول نشد، لغو هم نمی‌شود.
+        // لغو + برگشت کل مبلغ پرداخت‌شده در یک تراکنش؛ اگر درخواست بازپرداخت ثبت نشد، لغو هم نمی‌شود.
         private async Task<BaseResultDto> CancelWithRefundAsync(
             long reserveId, long? ownerUserId, CoachReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
@@ -195,7 +228,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 await _notifier.ReserveRejectedAsync(reserve.Id, reason);
             else
                 await _notifier.ReserveExpiredAsync(reserve.Id);
-            return new BaseResultDto(true, Resource.Notification.CoachReserveRejectedSuccessfully);
+            return new BaseResultDto(true, reserve.PaymentPrice > 0
+                ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد." : "رزرو لغو شد.");
         }
 
         private static void ApplyCancel(CoachReserve reserve, DateTime now, string reason, bool byBooker)
@@ -206,26 +240,16 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             reserve.CancelledByBooker = byBooker;
         }
 
-        // برگشت کل مبلغ پرداخت‌شده به کیف پول؛ کلید دفتر (Name) یکتاست پس اجرای دوباره (تلاش مجدد/ریس) پول را دوباره برنمی‌گرداند.
+        // ثبت درخواست بازپرداخت کل مبلغ پرداخت‌شده؛ کلید دفتر (Name) یکتاست پس اجرای دوباره (تلاش مجدد/ریس) پول را دوباره برنمی‌گرداند.
         private async Task<bool> RefundAsync(CoachReserve reserve, CancellationToken ct)
         {
-            var amount = reserve.PaymentPrice;
-            if (amount <= 0)
-                return true;
-            var ledgerName = CoachReserveRules.RefundLedgerName(reserve.Id);
-            var exists = await _context.Wallets.AsNoTracking()
-                .AnyAsync(w => w.Name == ledgerName && w.UserId == reserve.BookerId && !w.Deleted, ct);
-            if (exists)
-                return true;
-            var result = await _walletService.InsertAsyncDto(new WalletDto
-            {
-                Name = ledgerName,
-                Amount = amount,
-                IsIncrease = true,
-                UserId = reserve.BookerId,
-                Painding = false,
-            });
-            return result.IsSuccess;
+            var dueAt = (DateTime?)reserve.DoDate;
+            var elapsed = dueAt.HasValue ? Math.Max(0, (DateTime.Now - dueAt.Value).TotalMinutes) : 0;
+            var responseDelay = reserve.OwnerApprovalDeadline.HasValue ? Math.Max(0, (DateTime.Now - reserve.OwnerApprovalDeadline.Value).TotalMinutes) : 0;
+            var reason = $"درخواست بازپرداخت لغو/رد رزرو مربی؛ علت: {reserve.CancelDetail ?? reserve.OwnerDecisionReason ?? "لغو مشتری"}؛ دقیقه پس از زمان رزرو: {elapsed:N0}؛ تأخیر از مهلت پاسخ: {responseDelay:N0} دقیقه";
+            return await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context).QueueAsync(
+                "coach", reserve.Id, reserve.BookerId, reserve.PaymentPrice,
+                CoachReserveRules.RefundLedgerName(reserve.Id), reason, dueAt, ct);
         }
 
         private Task<CoachReserve> LoadAsync(long reserveId, CancellationToken ct) =>

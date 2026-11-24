@@ -11,7 +11,7 @@ using Xunit;
 namespace Application.Tests.Coach;
 
 /// <summary>
-/// مالک پانسیون ارائه‌دهنده است (Pansion.ProviderId، ۲۰۲۶-۱۱-۰۳)؛ پانسیون قدیمیِ زیر نمایندگی هم مال مالک همان نمایندگی می‌ماند.
+/// مالک پانسیون با Pansion.ProviderId از ارائه‌دهنده خوانده می‌شود.
 /// </summary>
 public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
 {
@@ -27,23 +27,16 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
         FakeProxy<Application.Services.CommonSrv.PushNotificationSrv.Iface.IPushNotificationService>.Create().Instance,
         Microsoft.Extensions.Logging.Abstractions.NullLogger<PansionService>.Instance);
 
-    private async Task<long> AddPansionAsync(CoachLocalDbFixture.SeedData seed, long? companionId, long? providerId)
+    private async Task<long> AddPansionAsync(CoachLocalDbFixture.SeedData seed, long? providerId)
     {
         using var context = _fixture.NewContext();
-        var pansion = new Pansion { Name = "Pansion " + Guid.NewGuid().ToString("N")[..4], CompanionId = companionId, ProviderId = providerId, Active = true, StateId = seed.StateId, CityId = seed.CityId, AddressValue = "a" };
+        var pansion = new Pansion { Name = "Pansion " + Guid.NewGuid().ToString("N")[..4], ProviderId = providerId, Active = true, StateId = seed.StateId, CityId = seed.CityId, AddressValue = "a" };
         context.Pansions.Add(pansion);
         await context.SaveChangesAsync();
         return pansion.Id;
     }
 
-    private async Task<long> AddCompanionAsync(CoachLocalDbFixture.SeedData seed, bool approved, long? providerId)
-    {
-        using var context = _fixture.NewContext();
-        var companion = new Companion { Name = "Pan", ReferralCode = "P" + Guid.NewGuid().ToString("N")[..8], OwnerId = seed.OwnerUserId, CityId = seed.CityId, ProviderId = providerId, Phone = "021", AddressValue = "a", Active = approved, Approved = approved };
-        context.Companions.Add(companion);
-        await context.SaveChangesAsync();
-        return companion.Id;
-    }
+
 
     private async Task GrantPansionRoleAsync(long providerId)
     {
@@ -59,7 +52,7 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
         await context.SaveChangesAsync();
     }
 
-    private static PansionDto NewRequest(CoachLocalDbFixture.SeedData seed, long? providerId, long? companionId) => new()
+    private static PansionDto NewRequest(CoachLocalDbFixture.SeedData seed, long? providerId) => new()
     {
         Name = "New pansion",
         IsDaycare = false,
@@ -71,39 +64,12 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
         CloseHour = "20:00",
         PansionPrice = 100000,
         ProviderId = providerId,
-        CompanionId = companionId,
     };
 
-    [Fact]
-    public async Task LegacyCompanionPansion_FollowsCompanionOwner_AndApprovalGatesWrites()
-    {
-        if (!_fixture.Available) return;
-        var seed = _fixture.Seed();
-        var companionId = await AddCompanionAsync(seed, approved: false, providerId: null);
-        var pansionId = await AddPansionAsync(seed, companionId, providerId: null);
-        var ownership = NewOwnership();
 
-        // نمایندگی تأییدنشده: خواندن آزاد، نوشتن بسته
-        Assert.Null(await ownership.PansionOfPansionAsync(pansionId, seed.OwnerUserId));
-        Assert.Equal(pansionId, await ownership.PansionOfPansionAsync(pansionId, seed.OwnerUserId, approvedOnly: false));
-
-        using (var ctx = _fixture.NewContext())
-            await ctx.Companions.Where(c => c.Id == companionId).ExecuteUpdateAsync(s => s.SetProperty(c => c.Active, true).SetProperty(c => c.Approved, true));
-        Assert.Equal(pansionId, await ownership.PansionOfPansionAsync(pansionId, seed.OwnerUserId));
-
-        // غریبه هیچ‌چیز ندارد
-        Assert.Null(await ownership.PansionOfPansionAsync(pansionId, seed.OtherUserId, approvedOnly: false));
-        Assert.Null(await ownership.PansionOfReserveAsync(123456, seed.OwnerUserId));
-
-        // بدون نقش «پانسیون»: پانسیون جدید زیر همان نمایندگی (مسیر قدیمی)
-        var legacy = await ownership.ResolveOwnerForNewPansionAsync(seed.OwnerUserId);
-        Assert.True(legacy.Ok);
-        Assert.Null(legacy.ProviderId);
-        Assert.Equal(companionId, legacy.CompanionId);
-    }
 
     [Fact]
-    public async Task ProviderWithPansionRole_OwnsPansions_WithoutAnyCompanion()
+    public async Task ProviderWithPansionRole_OwnsPansions_WithProviderOwnership()
     {
         if (!_fixture.Available) return;
         var seed = _fixture.Seed();
@@ -113,7 +79,7 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
         Assert.Equal(Resource.Notification.PansionNeedsProviderRole, (await ownership.ResolveOwnerForNewPansionAsync(seed.OwnerUserId)).Error);
 
         // ادمین: ارائه‌دهنده بدون نقش «پانسیون» پذیرفته نمی‌شود
-        var rejected = await NewPansionService().InsertAsyncDto(NewRequest(seed, seed.ProviderId, null));
+        var rejected = await NewPansionService().InsertAsyncDto(NewRequest(seed, seed.ProviderId));
         Assert.False(rejected.IsSuccess);
         Assert.Contains(Resource.Notification.ProviderRoleRequired, rejected.Messages.Select(m => m.Item1));
 
@@ -121,16 +87,14 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
         var owner = await ownership.ResolveOwnerForNewPansionAsync(seed.OwnerUserId);
         Assert.True(owner.Ok);
         Assert.Equal(seed.ProviderId, owner.ProviderId);
-        Assert.Null(owner.CompanionId);
 
-        var created = await NewPansionService().InsertAsyncDto(NewRequest(seed, seed.ProviderId, null));
+        var created = await NewPansionService().InsertAsyncDto(NewRequest(seed, seed.ProviderId));
         Assert.True(created.IsSuccess);
         var pansionId = created.Data.Id;
         using (var ctx = _fixture.NewContext())
         {
             var row = await ctx.Pansions.AsNoTracking().SingleAsync(p => p.Id == pansionId);
             Assert.Equal(seed.ProviderId, row.ProviderId);
-            Assert.Null(row.CompanionId);
             Assert.False(row.Active); // درخواست تا تأیید ادمین غیرفعال است
         }
 
@@ -147,12 +111,12 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
     }
 
     [Fact]
-    public async Task PansionFinance_WorksByOwnership_WithoutAnyCompanion()
+    public async Task PansionFinance_WorksByOwnership_WithProviderOwnership()
     {
         if (!_fixture.Available) return;
         var seed = _fixture.Seed();
-        var pansionId = await AddPansionAsync(seed, companionId: null, providerId: seed.ProviderId);
-        var finance = new Application.Services.FinanceSrvs.FinanceCompanionSrv.FinanceCompanionService(_fixture.NewContext());
+        var pansionId = await AddPansionAsync(seed, providerId: seed.ProviderId);
+        var finance = new Application.Services.FinanceSrvs.FinancePansionSrv.FinancePansionService(_fixture.NewContext());
 
         var mine = await finance.SearchPansionAsync(new() { }, seed.OwnerUserId);
         Assert.True(mine.IsSuccess);
@@ -174,7 +138,7 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
     {
         if (!_fixture.Available) return;
         var seed = _fixture.Seed();
-        var result = await NewPansionService().InsertAsyncDto(NewRequest(seed, null, null));
+        var result = await NewPansionService().InsertAsyncDto(NewRequest(seed, null));
         Assert.False(result.IsSuccess);
         Assert.Contains(Resource.Notification.PansionProviderRequired, result.Messages.Select(m => m.Item1));
     }
@@ -182,16 +146,14 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
     [Fact]
     public void SettlementPools_SplitByProvider()
     {
-        // استخر نمایندگی فقط پانسیون بدون ارائه‌دهنده را می‌شمارد؛ استخر «پانسیون» فقط پانسیون دارای ارائه‌دهنده را
+        // استخر تسویه فقط رزروهای پانسیون همین ارائه‌دهنده را می‌شمارد.
         var options = new DbContextOptionsBuilder<Persistence.Context.DataBaseContext>()
             .UseSqlServer("Server=(local);Database=TranslationOnly;Integrated Security=true;TrustServerCertificate=true", sql => sql.UseNetTopologySuite())
             .Options;
         using var context = new Persistence.Context.DataBaseContext(options);
 
-        var legacy = SettlementSources.PansionReserves(context, new long[] { 1 }).ToQueryString();
         var provider = SettlementSources.ProviderPansionReserves(context, 7).ToQueryString();
 
-        Assert.Contains("[ProviderId] IS NULL", legacy);
         Assert.Contains("[ProviderId] =", provider);
         Assert.Contains("StatusId", provider);
         Assert.Contains("OwnerDecision", provider);

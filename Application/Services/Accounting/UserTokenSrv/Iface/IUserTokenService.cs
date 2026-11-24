@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.Accounting.UserTokenSrv.Dto;
 using Entities.Entities.Security;
 using System;

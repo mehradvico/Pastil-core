@@ -1,6 +1,6 @@
 using Application.Common.Dto.Input;
-using Application.Services.CompanionSrvs.AssistanceSrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceSrv.Iface;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

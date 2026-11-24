@@ -58,7 +58,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 var walletSpent = new Dictionary<string, double>
                 {
                     ["ProductOrder"] = await debits.Where(w => w.ProductOrderId != null).SumAsync(w => (double?)w.Amount) ?? 0,
-                    ["CompanionReserve"] = await debits.Where(w => w.CompanionReserveId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["PansionReserve"] = await debits.Where(w => w.PansionReserveId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["SchoolReserve"] = await debits.Where(w => w.SchoolReserveId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["GroomerReserve"] = await debits.Where(w => w.GroomerReserveId != null).SumAsync(w => (double?)w.Amount) ?? 0,
@@ -67,25 +66,24 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     ["ConsultationPurchase"] = await debits.Where(w => w.ConsultationPurchaseId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["Trip"] = await debits.Where(w => w.TripId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["Cargo"] = await debits.Where(w => w.CargoId != null).SumAsync(w => (double?)w.Amount) ?? 0,
-                    ["Insurance"] = await debits.Where(w => w.CompanionInsurancePackageSaleId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["PastilAI"] = await debits.Where(w => w.PastilAiSubscriptionId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                 };
 
                 // سهم سایت هر منبع (از ستون‌های SiteShare ثبت‌شده‌ی رکوردهای معتبر)
 
                 var orders = _context.ProductOrders.AsNoTracking().Where(o => !o.Deleted && o.IsPaid);
-                var reserves = _context.CompanionReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel);
-                var pansions = _context.PansionReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel);
-                var schools = _context.SchoolReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel);
-                var groomers = _context.GroomerReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel);
-                var clinics = _context.ClinicReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel);
-                var coaches = _context.CoachReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel);
+
+                var pansions = _context.PansionReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel && r.StatusId == (long)Common.Enumerable.Code.PansionReserveStatusEnum.PansionReserveState_Complete);
+                var schools = _context.SchoolReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel && r.StatusId == (long)Common.Enumerable.Code.SchoolReserveStatusEnum.Complete);
+                var groomers = _context.GroomerReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel && r.Status == (int)Application.Services.GroomerSrvs.GroomerReserveSrv.GroomerReserveStatusEnum.Complete);
+                var clinics = _context.ClinicReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel && r.Status == (int)Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveStatusEnum.Complete);
+                var coaches = _context.CoachReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel && r.Status == (int)Application.Services.CoachSrvs.CoachReserveSrv.CoachReserveStatusEnum.Complete);
                 var paidStatuses = new[] { (int)ConsultationPurchaseStatusEnum.Paid, (int)ConsultationPurchaseStatusEnum.Active, (int)ConsultationPurchaseStatusEnum.Completed };
                 var consultations = _context.ConsultationPurchases.AsNoTracking().Where(c => paidStatuses.Contains(c.Status));
                 var trips = _context.Trips.AsNoTracking().Where(t => t.IsPaid);
                 if (from.HasValue)
                 {
-                    orders = orders.Where(x => x.CreateDate >= from.Value); reserves = reserves.Where(x => x.CreateDate >= from.Value);
+                    orders = orders.Where(x => x.CreateDate >= from.Value);
                     pansions = pansions.Where(x => x.CreateDate >= from.Value); schools = schools.Where(x => x.CreateDate >= from.Value);
                     consultations = consultations.Where(x => x.CreateDate >= from.Value); trips = trips.Where(x => x.CreateDate >= from.Value);
                     groomers = groomers.Where(x => x.CreateDate >= from.Value);
@@ -94,7 +92,7 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 }
                 if (to.HasValue)
                 {
-                    orders = orders.Where(x => x.CreateDate < to.Value); reserves = reserves.Where(x => x.CreateDate < to.Value);
+                    orders = orders.Where(x => x.CreateDate < to.Value);
                     pansions = pansions.Where(x => x.CreateDate < to.Value); schools = schools.Where(x => x.CreateDate < to.Value);
                     consultations = consultations.Where(x => x.CreateDate < to.Value); trips = trips.Where(x => x.CreateDate < to.Value);
                     groomers = groomers.Where(x => x.CreateDate < to.Value);
@@ -102,10 +100,13 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     coaches = coaches.Where(x => x.CreateDate < to.Value);
                 }
 
+                var financialOrderIds = orders.Select(o => o.Id);
+                var orderDelivery = await _context.ProductOrderStores.AsNoTracking()
+                    .Where(s => !s.Deleted && financialOrderIds.Contains(s.ProductOrderId))
+                    .SumAsync(s => (double?)s.DeliveryPrice) ?? 0;
                 var siteShare = new Dictionary<string, double>
                 {
-                    ["ProductOrder"] = await orders.SumAsync(x => (double?)x.SiteShare) ?? 0,
-                    ["CompanionReserve"] = await reserves.SumAsync(x => (double?)x.SiteShare) ?? 0,
+                    ["ProductOrder"] = (await orders.SumAsync(x => (double?)x.SiteShare) ?? 0) - orderDelivery,
                     ["PansionReserve"] = await pansions.SumAsync(x => (double?)x.SiteShare) ?? 0,
                     ["SchoolReserve"] = await schools.SumAsync(x => (double?)x.SiteShare) ?? 0,
                     ["GroomerReserve"] = await groomers.SumAsync(x => (double?)x.SiteShare) ?? 0,
@@ -131,8 +132,10 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                         GatewayPaid = gatewayPaid,
                         WalletSpent = spent,
                         Received = received,
-                        SiteShare = Math.Min(site, received),
-                        PartnerShare = PartnerShare(received, site)
+                        SiteShare = site,
+                        DeliveryPrice = key == "ProductOrder" ? orderDelivery : 0,
+                        PartnerShare = new[] { "ClinicReserve", "CoachReserve", "GroomerReserve", "PansionReserve", "SchoolReserve" }.Contains(key)
+                            ? ProviderReserveSettlement(received, site) : PartnerShare(received - (key == "ProductOrder" ? orderDelivery : 0), site)
                     });
                 }
 

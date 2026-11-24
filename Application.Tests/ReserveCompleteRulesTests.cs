@@ -1,4 +1,4 @@
-using Application.Services.CompanionSrvs.CompanionReserveDebtSrv;
+using Application.Services.ReserveDebtSrv;
 using Application.Services.ReserveCompleteSrv;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Context;
@@ -79,6 +79,14 @@ public class ReserveCompleteRulesTests
     }
 
     [Fact]
+    public void AddedPackages_CannotExpandTheCustomersAcceptedDebtLimit()
+    {
+        var result = ReserveCompleteRules.Evaluate(5_000_000, 200_000,
+            new ReserveCompleteDto { FinalAmount = 5_000_000, NotReceived = true }, 1_000_000);
+        Assert.Equal(Resource.Notification.ReserveCompleteDebtAbovePrice, result.Error);
+    }
+
+    [Fact]
     public void FinalBelowOnline_HasSpecificError() =>
         Assert.Equal(Resource.Notification.ReserveCompleteFinalBelowOnline, Eval(new ReserveCompleteDto { FinalAmount = 100_000 }).Error);
 
@@ -101,10 +109,19 @@ public class ReserveCompleteRulesTests
     }
 
     [Fact]
-    public void CollectedKey_CompanionUnchanged_OthersDistinct()
+    public void FinalShares_ChargesCommissionOnFinalAmountAndKeepsOnlineRebateAdjustment()
     {
-        Assert.Equal(CompanionReserveDebtRules.CollectedKey(5), CompanionReserveDebtRules.CollectedKey(5, ReserveDebtKindEnum.Companion));
-        Assert.NotEqual(CompanionReserveDebtRules.CollectedKey(5, ReserveDebtKindEnum.Coach), CompanionReserveDebtRules.CollectedKey(5, ReserveDebtKindEnum.Clinic));
+        // ۲۰٪ از ۲۰۰٬۰۰۰ آنلاین = ۴۰٬۰۰۰؛ ۱۰٬۰۰۰ تخفیف از سهم سایت کم شده است.
+        var shares = ReserveCompleteRules.FinalShares(1_000_000, 200_000, 190_000, 30_000, 20m);
+        Assert.Equal(190_000, shares.Site);
+        Assert.Equal(0, shares.Provider);
+        Assert.Equal(190_000, shares.Provider + shares.Site);
+    }
+
+    [Fact]
+    public void CollectedKeys_DistinguishModernKinds()
+    {
+        Assert.NotEqual(ReserveDebtRules.CollectedKey(5, ReserveDebtKindEnum.Coach), ReserveDebtRules.CollectedKey(5, ReserveDebtKindEnum.Clinic));
     }
 
     [Fact]

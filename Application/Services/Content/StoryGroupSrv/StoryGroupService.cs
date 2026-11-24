@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Service;
 using Application.Services.Content.StoryGroupSrv.Dto;
 using Application.Services.Content.StoryGroupSrv.Iface;
@@ -46,7 +46,7 @@ namespace Application.Services.Content.StoryGroupSrv
                 .ToListAsync();
             var firstIds = counts.Select(c => c.FirstId).ToList();
             var firstItems = await _context.StoryItems.AsNoTracking()
-                .Include(s => s.Picture).Include(s => s.File).Include(s => s.Companion).Include(s => s.Pansion).Include(s => s.Store)
+                .Include(s => s.Picture).Include(s => s.File).Include(s => s.Clinic).ThenInclude(s => s.Picture).Include(s => s.Coach).ThenInclude(s => s.Picture).Include(s => s.Groomer).ThenInclude(s => s.Picture).Include(s => s.School).ThenInclude(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).ThenInclude(s => s.Picture).Include(s => s.Pansion).Include(s => s.Store)
                 .Where(s => firstIds.Contains(s.Id))
                 .ToListAsync();
 

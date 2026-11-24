@@ -46,7 +46,6 @@ namespace Api.Areas.Admin.Controllers
         public async Task<IActionResult> Post(SchoolDto dto)
         {
             // پنل قدیمی ۰ می‌فرستاد؛ مالک = ارائه‌دهنده (الزامی در پنل)، نمایندگی اختیاری
-            if (dto.CompanionId <= 0) dto.CompanionId = null;
             if (dto.ProviderId <= 0) dto.ProviderId = null;
             var result = await _schoolService.InsertAsyncDto(dto);
             return Ok(result);
@@ -65,8 +64,6 @@ namespace Api.Areas.Admin.Controllers
             // ادمین می‌تواند ارائه‌دهنده را در ویرایشگر عوض کند؛ اگر نفرستاد، مالک ذخیره‌شده می‌ماند
             if (dto.ProviderId is not > 0)
                 dto.ProviderId = existing.Data.ProviderId;
-            if (dto.CompanionId is not > 0)
-                dto.CompanionId = existing.Data.CompanionId;
             var school = _schoolService.UpdateDto(dto);
             return Ok(school);
         }

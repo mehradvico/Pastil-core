@@ -9,7 +9,6 @@ using System.Collections.Generic;
 namespace Entities.Entities.CoachField
 {
     /// <summary>
-    /// مربی حیوانات (Coach): نمایندگی مستقل زیر یک ارائه‌دهنده؛ جدا شده از Companion.
     /// خدمات، پرسنل، ساعت کاری، رزرو و پرداخت هر کدام جدول خودشان را دارند (Coach*).
     /// </summary>
     public class Coach : Seo_Full_Field
@@ -17,8 +16,6 @@ namespace Entities.Entities.CoachField
         public long? ProviderId { get; set; }
         /// <summary>کاربر مالک (همان کاربر ارائه‌دهنده).</summary>
         public long OwnerId { get; set; }
-        /// <summary>اگر از انتقال داده‌ی Companion ساخته شده: شناسه‌ی ردیف قدیمی (برای ردیابی و مخفی‌کردن از لیست نمایندگی‌ها).</summary>
-        public long? LegacyCompanionId { get; set; }
         public string ReferralCode { get; set; }
 
         public long? PictureId { get; set; }

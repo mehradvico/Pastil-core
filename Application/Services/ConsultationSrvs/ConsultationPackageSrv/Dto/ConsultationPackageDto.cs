@@ -14,7 +14,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto
         public bool Active { get; set; }
         // فقط خواندنی برای نماینده؛ با PUT Admin/ConsultationVenue/{kind}/{venueId}/Packages/Approve عوض می‌شود
         public bool Approved { get; set; }
-        // «قابل رزرو»: true ⇒ کاربر هنگام خرید ساعت انتخاب می‌کند (بازه‌های کاری: /api/Companion/ConsultationAvailability).
+        // «قابل رزرو»: true ⇒ کاربر هنگام خرید ساعت انتخاب می‌کند (بازه‌های کاری: /api/Provider/ConsultationAvailability).
         // در ورودی null یعنی «تغییر نده» (ویرایش) / false (ساخت)؛ در خروجی همیشه true/false است.
         public bool? Bookable { get; set; }
         // نام پکیج (الزامی، ۲ تا ۱۰۰ کاراکتر)، توضیح اختیاری (تا ۵۰۰ کاراکتر)
@@ -32,7 +32,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto
     {
         public long Id { get; set; }
         // مالک پکیج: دقیقاً یکی پر است (نمایندگی قدیمی / کلینیک / مربی)
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long? ClinicId { get; set; }
         public long? CoachId { get; set; }
         public int ChannelId { get; set; }
@@ -43,7 +43,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto
         public PictureVDto Picture { get; set; }
         public int SortOrder { get; set; }
         // true اگر همین الان حداقل یک نفر از تیم کلینیک «آنلاینم» را زده باشد (چراغ سبز مشاوره)
-        public bool CompanionOnline { get; set; }
+        public bool ProviderOnline { get; set; }
         // true ⇒ باید برای خرید ساعت انتخاب شود (GET /api/EndUser/ConsultationBooking/Days و /Slots) و ScheduledStart در خرید ارسال شود
         public bool Bookable { get; set; }
     }

@@ -1,0 +1,343 @@
+{
+  "implemented": [
+    "PushAutomationONB2",
+    "PushAutomationONB3",
+    "PushAutomationGiftActivationReminder",
+    "PushAutomationONB5",
+    "PushAutomationONB6Variant2",
+    "PushAutomationONB6",
+    "PushAutomationPAY4",
+    "PushAutomationWIN1",
+    "PushAutomationRES2",
+    "PushAutomationSTO2",
+    "PushAutomationRES1",
+    "PushAutomationRES7",
+    "PushAutomationRES8",
+    "PushAutomationWIN3",
+    "PushAutomationCRS2",
+    "PushAutomationSTO4",
+    "PushAutomationPAY2",
+    "PushAutomationSTO6",
+    "PushAutomationPRV11",
+    "PushAutomationPRV5",
+    "PushAutomationStoreProfileIncomplete",
+    "PushAutomationCRS3",
+    "PushAutomationCRS4",
+    "PushAutomationCRS1",
+    "PushAutomationAFT5",
+    "PushAutomationOrderReceiptQuestion",
+    "PushAutomationAFT7",
+    "PushAutomationSTO5",
+    "PushAutomationPRV2",
+    "PushAutomationPRV2Variant2",
+    "PushAutomationAFT12",
+    "PushAutomationAFT11",
+    "PushAutomationAFT13",
+    "PushAutomationPRV12",
+    "PushAutomationPRV7",
+    "PushAutomationPRV13",
+    "PushAutomationPRV8",
+    "PushAutomationPRV9",
+    "PushAutomationPRV6",
+    "PushAutomationRES4DayBefore",
+    "PushAutomationRES4",
+    "PushAutomationAFT4",
+    "PushAutomationAFT4AtTime",
+    "PushAutomationPRV4",
+    "PushAutomationPRV1",
+    "PushAutomationAFT3",
+    "PushAutomationAFT1",
+    "PushAutomationRES6",
+    "PushAutomationAFT2",
+    "PushAutomationRES5",
+    "PushAutomationPRV3",
+    "PushAutomationPansionArrivalReminder",
+    "PushAutomationAFT9",
+    "PushAutomationPRV3Variant2",
+    "PushAutomationAdminEscalation",
+    "PushAutomationRES8Variant2",
+    "PushAutomationAFT10",
+    "PushAutomationAFT10Variant2",
+    "PushAutomationPansionReportRequest",
+    "PushAutomationAFT7Variant2",
+    "PushAutomationRES9",
+    "PushAutomationCAR3",
+    "PushAutomationPRV10",
+    "PushAutomationBroadcastContact"
+  ],
+  "marketing": [
+    "PushAutomationONB2",
+    "PushAutomationONB3",
+    "PushAutomationONB6",
+    "PushAutomationONB6Variant2",
+    "PushAutomationGiftActivationReminder",
+    "PushAutomationPAY4",
+    "PushAutomationWIN1",
+    "PushAutomationSTO2",
+    "PushAutomationSTO4",
+    "PushAutomationSTO5",
+    "PushAutomationRES2",
+    "PushAutomationRES6",
+    "PushAutomationRES7",
+    "PushAutomationRES8",
+    "PushAutomationAFT11",
+    "PushAutomationAFT12",
+    "PushAutomationPRV9",
+    "PushAutomationSTO6",
+    "PushAutomationPAY2",
+    "PushAutomationStoreProfileIncomplete",
+    "PushAutomationPRV6",
+    "PushAutomationPRV5",
+    "PushAutomationPRV11",
+    "PushAutomationRES1",
+    "PushAutomationRES5",
+    "PushAutomationONB5",
+    "PushAutomationWIN3",
+    "PushAutomationCRS1",
+    "PushAutomationCRS2",
+    "PushAutomationCRS3",
+    "PushAutomationCRS4",
+    "PushAutomationPRV8",
+    "PushAutomationBroadcastContact",
+    "PushAutomationPRV13",
+    "PushAutomationRES8Variant2",
+    "PushAutomationRES9",
+    "PushAutomationCAR3",
+    "PushAutomationPRV10",
+    "PushAutomationPansionReportRequest"
+  ],
+  "overrides": {
+    "PushAutomationONB2": {
+      "body": "{0}، با ثبت و تکمیل پروفایل پتت می‌تونی {1} تومان اعتبار هدیه بگیری. شرایط رو ببین.",
+      "tokens": [
+        "نام کاربر",
+        "مبلغ واقعی هدیه"
+      ]
+    },
+    "PushAutomationONB3": {
+      "body": "با تکمیل {0} برای {1}، هدیه {2} تومانی پروفایل پتت رو دریافت کن.",
+      "tokens": [
+        "فیلدهای ناقص فارسی",
+        "نام پت",
+        "مبلغ واقعی هدیه"
+      ]
+    },
+    "PushAutomationONB6": {
+      "body": "{0} تومان از اعتبار هدیه‌ات تا {1} اعتبار داره. شرایط مصرف رو در باشگاه ببین.",
+      "tokens": [
+        "مانده واقعی اعتبار",
+        "تاریخ و ساعت انقضا"
+      ]
+    },
+    "PushAutomationONB6Variant2": {
+      "body": "فرصت آخر استفاده از اعتبار هدیه: {0} تومان تا {1}.",
+      "tokens": [
+        "مانده واقعی اعتبار",
+        "تاریخ و ساعت انقضا"
+      ]
+    },
+    "PushAutomationSTO2": {
+      "body": "{0} رو دوباره ببین؛ موجودی و پیشنهادهای فعلی رو بررسی کن.",
+      "tokens": [
+        "نام محصول"
+      ]
+    },
+    "PushAutomationSTO4": {
+      "body": "وقت خرید دوباره {0} رسیده؟ محصول رو در فروشگاه ببین.",
+      "tokens": [
+        "نام محصول"
+      ]
+    },
+    "PushAutomationRES8": {
+      "body": "برای چکاپ بعدی {0}، نوبت‌های {1} رو ببین.",
+      "tokens": [
+        "نام پت",
+        "نام کلینیک"
+      ]
+    },
+    "PushAutomationPAY4": {
+      "body": "اشتراک پاستیل AI تا {0} اعتبار داره. برای تمدید، طرح‌ها رو ببین.",
+      "tokens": [
+        "تاریخ و ساعت پایان اشتراک"
+      ]
+    },
+    "PushAutomationWIN1": {
+      "body": "به پاستیل سر بزن؛ خبرها، خدمات و وضعیت باشگاهت رو ببین.",
+      "tokens": []
+    },
+    "PushAutomationAFT9": {
+      "body": "فردا موعد پایان اقامت {0} در {1} است. ساعت و جزئیات تحویل رو در رزرو ببین.",
+      "tokens": [
+        "نام پت",
+        "نام پانسیون"
+      ]
+    },
+    "PushAutomationAFT13": {
+      "body": "ثبت‌نام {0} در دوره {1} قطعی شد. برنامه جلسه‌ها رو در جزئیات دوره ببین.",
+      "tokens": [
+        "نام پت",
+        "نام دوره"
+      ]
+    },
+    "PushAutomationRES4": {
+      "body": "نوبت {0} در {1} نزدیکه. ساعت نوبت: {2}. مسیر و جزئیات رو بررسی کن.",
+      "tokens": [
+        "نام پت",
+        "نام مرکز",
+        "ساعت نوبت"
+      ]
+    },
+    "PushAutomationAFT4": {
+      "body": "جلسه آنلاین {0} با {1} به‌زودی شروع میشه. از جزئیات رزرو وارد شو.",
+      "tokens": [
+        "نام پت",
+        "نام مرکز"
+      ]
+    },
+    "PushAutomationPAY2": {
+      "body": "{0} تومان موجودی کیف پول داری. برای خرید یا رزرو بعدی جزئیات رو ببین.",
+      "tokens": [
+        "موجودی واقعی به تومان"
+      ]
+    },
+    "PushAutomationSTO6": {
+      "body": "برای {0} در حال حاضر {1}٪ تخفیف هست. شرایط و موجودی رو ببین.",
+      "tokens": [
+        "نام محصول",
+        "درصد تخفیف فعلی"
+      ]
+    },
+    "PushAutomationRES9": {
+      "body": "{0}",
+      "tokens": [
+        "متن کمپین تأییدشده با نام پت"
+      ]
+    },
+    "PushAutomationCAR3": {
+      "body": "{0}",
+      "tokens": [
+        "متن سلامت تأییدشده با نام پت"
+      ]
+    },
+    "PushAutomationRES8Variant2": {
+      "body": "برای ادامه آموزش {0} با {1}، زمان جلسه بعد رو هماهنگ کن.",
+      "tokens": [
+        "نام پت",
+        "نام مربی"
+      ]
+    },
+    "PushAutomationPRV10": {
+      "body": "برای هفته آینده زمان آزاد قابل رزروی پیدا نشد. ظرفیت و برنامه کاری‌تان را بررسی کنید.",
+      "tokens": []
+    }
+  },
+  "extras": [
+    {
+      "label": "PushAutomationRES4DayBefore",
+      "id": 253,
+      "journey": "RES-4",
+      "title": "یادآوری نوبت فردا",
+      "body": "فردا ساعت {2} نوبت {0} در {1} است. جزئیات رو بررسی کن.",
+      "tokens": [
+        "نام پت",
+        "نام مرکز",
+        "ساعت نوبت"
+      ]
+    },
+    {
+      "label": "PushAutomationAFT4AtTime",
+      "id": 254,
+      "journey": "AFT-4",
+      "title": "زمان جلسه آنلاین رسید",
+      "body": "زمان جلسه آنلاین {0} با {1} رسیده. از جزئیات رزرو وارد شو.",
+      "tokens": [
+        "نام پت",
+        "نام مرکز"
+      ]
+    },
+    {
+      "label": "PushAutomationPansionArrivalReminder",
+      "id": 255,
+      "journey": "RES-4",
+      "title": "یادآوری ورود به پانسیون",
+      "body": "فردا موعد ورود {0} به {1} است. کارت واکسن و غذای همیشگی‌اش رو همراه داشته باش.",
+      "tokens": [
+        "نام پت",
+        "نام پانسیون"
+      ]
+    },
+    {
+      "label": "PushAutomationGiftActivationReminder",
+      "id": 256,
+      "journey": "ONB-4",
+      "title": "هدیه‌ات رو فعال می‌کنی؟",
+      "body": "هدیه تکمیل پروفایل پتت هنوز فعال نشده. مبلغ، مهلت و شرایط رو در باشگاه ببین.",
+      "tokens": []
+    },
+    {
+      "label": "PushAutomationOrderReceiptQuestion",
+      "id": 257,
+      "journey": "AFT-6",
+      "title": "سفارش به دستت رسید؟",
+      "body": "سفارش {0} رو تحویل گرفتی؟ وضعیت تحویل رو در جزئیات سفارش ثبت کن.",
+      "tokens": [
+        "شماره سفارش"
+      ]
+    },
+    {
+      "id": 258,
+      "label": "PushAutomationAdminEscalation",
+      "journey": "PRV-1",
+      "title": "پیگیری عملیاتی لازم است",
+      "body": "{0} - مرجع {1}: {2}.",
+      "tokens": [
+        "نوع مرکز یا سفارش",
+        "شناسه مرجع",
+        "علت پیگیری"
+      ]
+    },
+    {
+      "id": 259,
+      "label": "PushAutomationStoreProfileIncomplete",
+      "journey": "PRV-9",
+      "title": "فروشگاهت رو آماده سفارش کن",
+      "body": "{0} هنوز کالای فعال و موجود ندارد. موجودی و کاتالوگ رو تکمیل کنید.",
+      "tokens": [
+        "نام فروشگاه"
+      ]
+    },
+    {
+      "id": 260,
+      "label": "PushAutomationBroadcastContact",
+      "journey": "CLB-16",
+      "title": "پیام زمان‌بندی‌شده",
+      "body": "{0}",
+      "tokens": [
+        "متن پیام پنل؛ این الگو فقط سابقه تماس را نگه می‌دارد"
+      ]
+    },
+    {
+      "id": 261,
+      "label": "PushAutomationPansionReportRequest",
+      "journey": "AFT-10",
+      "title": "گزارش تصویری اقامت",
+      "body": "گزارش امروز {0} پت هنوز ثبت نشده. عکس و وضعیتشان را در بخش رزروها اضافه کنید.",
+      "tokens": [
+        "تعداد اقامت‌های بدون گزارش امروز"
+      ]
+    }
+  ],
+  "deferred": {},
+  "coveredBy": {
+    "PushAutomationAFT1Variant2": "PushCompanionDebtCollected",
+    "PushAutomationPRV6Variant2": "PushAutomationAdminEscalation"
+  },
+  "completedSix": {
+    "RES-8": "ثبت جلسات واقعی بسته مربی، توقف با تکمیل بسته یا برنامه‌ریزی جلسه بعد، و یادآوری پس از ۱۰ روز بی‌اقدامی وصل شد.",
+    "RES-9": "کمپین تعطیلات با تقویم، مخاطب و تأیید ادمین وصل شد؛ با رزرو اقامت در همان بازه متوقف می‌شود.",
+    "CAR-3": "کمپین سلامت با نوع پت مشخص، یک کمپین در هر فصل برای هر نوع پت و تأیید ادمین وصل شد.",
+    "AFT-7": "بستن گزارش جاری عدم تحویل با نتیجه ثبت‌شده ادمین و اعلان یک‌باره نتیجه به مشتری وصل شد.",
+    "AFT-10": "ثبت ورود، عکس واقعی روزانه، نمایش گزارش به صاحب پت و یک خلاصه روزانه برای هر مشتری وصل شد.",
+    "PRV-10": "بررسی API واقعی ظرفیت همه بسته‌ها در هفت روز هفته بعد وصل شد؛ خطای API به معنی نبود ظرفیت تلقی نمی‌شود."
+  }
+}

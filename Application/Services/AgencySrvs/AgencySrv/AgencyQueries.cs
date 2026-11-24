@@ -1,4 +1,4 @@
-﻿using Application.Common.Enumerable;
+using Application.Common.Enumerable;
 using Application.Services.AgencySrvs.AgencySrv.Dto;
 using Entities.Entities;
 using Persistence.Interface;
@@ -16,14 +16,13 @@ namespace Application.Services.AgencySrvs.AgencySrv
     {
         public static IEnumerable<IQueryable<AgencyRow>> Sources(IDataBaseContext context, AgencyInputDto input)
         {
-            var companionOnly = input.IsPersonal.HasValue || input.GoldAccount == true || input.SilverAccount == true;
+            var specialistOnly = input.IsPersonal.HasValue || input.GoldAccount == true || input.SilverAccount == true;
             bool Wants(AgencyKindEnum kind) => input.Kind == null || input.Kind == kind;
 
-            if (Wants(AgencyKindEnum.Companion)) yield return Companions(context, input);
             if (Wants(AgencyKindEnum.Groomer)) yield return Groomers(context, input);
             if (Wants(AgencyKindEnum.Clinic)) yield return Clinics(context, input);
             if (Wants(AgencyKindEnum.Coach)) yield return Coaches(context, input);
-            if (!companionOnly)
+            if (!specialistOnly)
             {
                 if (Wants(AgencyKindEnum.Store)) yield return Stores(context, input);
                 if (Wants(AgencyKindEnum.Pansion)) yield return Pansions(context, input);
@@ -31,64 +30,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
             }
         }
 
-        public static IQueryable<AgencyRow> Companions(IDataBaseContext context, AgencyInputDto input)
-        {
-            var model = context.Companions.Where(c => !c.Deleted);
-            // آرایشگاهی که به Groomer منتقل شده، دیگر به‌عنوان Companion نمایش داده نمی‌شود (مگر نوع دیگری هم داشته باشد، مثل کلینیک).
-            model = model.Where(Application.Services.CompanionSrvs.CompanionSrv.CompanionMigrationFilter.NotFullyMigrated(context));
-            // Companionی که فقط «ظرف» پانسیون/مدرسه است (خودش خدمتی ندارد) به‌عنوان نمایندگی قدیمی نمایش داده نمی‌شود؛ خودِ پانسیون/مدرسه ردیف جدا دارد.
-            model = model.Where(Application.Services.CompanionSrvs.CompanionSrv.CompanionMigrationFilter.NotOnlyPansionSchoolContainer(context));
 
-            if (!string.IsNullOrWhiteSpace(input.Q))
-            {
-                var q = input.Q.Trim();
-                model = model.Where(c => c.Name.Contains(q) || c.Phone == q);
-            }
-            if (input.Available.HasValue)
-                model = model.Where(c => c.Active == input.Available.Value);
-            if (input.Approved.HasValue)
-                model = model.Where(c => c.Approved == input.Approved.Value);
-            if (input.ProviderId.HasValue)
-                model = model.Where(c => c.ProviderId == input.ProviderId.Value);
-            if (input.ProviderRoleId.HasValue)
-                model = model.Where(c => c.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value));
-            if (input.IsPersonal.HasValue)
-                model = model.Where(c => c.IsPersonal == input.IsPersonal.Value);
-
-            var now = DateTime.Now;
-            if (input.GoldAccount == true && input.SilverAccount == true)
-                model = model.Where(c => (c.GoldAccountDate != null && c.GoldAccountDate >= now) || (c.SilverAccountDate != null && c.SilverAccountDate >= now));
-            else if (input.GoldAccount == true)
-                model = model.Where(c => c.GoldAccountDate != null && c.GoldAccountDate >= now);
-            else if (input.SilverAccount == true)
-                model = model.Where(c => c.SilverAccountDate != null && c.SilverAccountDate >= now);
-
-            return model.Select(c => new AgencyRow
-            {
-                Kind = (int)AgencyKindEnum.Companion,
-                Id = c.Id,
-                Name = c.Name,
-                Phone = c.Phone,
-                ProviderId = c.ProviderId,
-                Active = c.Active,
-                Approved = c.Approved,
-                ActivationValue = c.ActivationValue,
-                IsPersonal = c.IsPersonal,
-                RateAvg = c.RateAvg,
-                RateCount = c.RateCount,
-                GoldAccountDate = c.GoldAccountDate,
-                SilverAccountDate = c.SilverAccountDate,
-                OwnerId = c.OwnerId,
-                OwnerFirstName = c.Owner.FirstName,
-                OwnerLastName = c.Owner.LastName,
-                OwnerMobile = c.Owner.Mobile,
-                CityName = c.City.Name,
-                StateName = c.City.State.Name,
-                NeighborhoodName = c.Neighborhood.Name,
-                PictureUrl = c.Picture == null ? null : c.Picture.Url + "/" + c.Picture.Name,
-                IconUrl = c.Icon == null ? null : c.Icon.Url + "/" + c.Icon.Name,
-            });
-        }
 
         public static IQueryable<AgencyRow> Stores(IDataBaseContext context, AgencyInputDto input)
         {
@@ -308,26 +250,24 @@ namespace Application.Services.AgencySrvs.AgencySrv
             if (!string.IsNullOrWhiteSpace(input.Q))
             {
                 var q = input.Q.Trim();
-                model = model.Where(p => p.Name.Contains(q) || (p.Companion != null && p.Companion.Phone == q) || (p.Provider != null && p.Provider.User.Mobile == q));
+                model = model.Where(p => p.Name.Contains(q) || (p.Provider != null && p.Provider.User.Mobile == q));
             }
             if (input.Available.HasValue)
                 model = model.Where(p => p.Active == input.Available.Value);
             if (input.Approved.HasValue)
                 model = model.Where(p => p.Approve == input.Approved.Value);
             if (input.ProviderId.HasValue)
-                model = model.Where(p => p.ProviderId == input.ProviderId.Value || (p.ProviderId == null && p.Companion.ProviderId == input.ProviderId.Value));
+                model = model.Where(p => p.ProviderId == input.ProviderId.Value);
             if (input.ProviderRoleId.HasValue)
-                model = model.Where(p => p.ProviderId != null
-                    ? p.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value)
-                    : p.Companion.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value));
+                model = model.Where(p => p.ProviderId != null && p.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value));
 
             return model.Select(p => new AgencyRow
             {
                 Kind = (int)AgencyKindEnum.Pansion,
                 Id = p.Id,
                 Name = p.Name,
-                Phone = p.Provider != null ? p.Provider.User.Mobile : p.Companion.Phone,
-                ProviderId = p.ProviderId ?? p.Companion.ProviderId,
+                Phone = p.Provider != null ? p.Provider.User.Mobile : null,
+                ProviderId = p.ProviderId,
                 Active = p.Active,
                 Approved = p.Approve,
                 ActivationValue = p.ApprovalValue,
@@ -336,10 +276,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 RateCount = p.RateCount,
                 GoldAccountDate = null,
                 SilverAccountDate = null,
-                OwnerId = p.Provider != null ? p.Provider.UserId : p.Companion != null ? p.Companion.OwnerId : 0,
-                OwnerFirstName = p.Provider != null ? p.Provider.User.FirstName : p.Companion.Owner.FirstName,
-                OwnerLastName = p.Provider != null ? p.Provider.User.LastName : p.Companion.Owner.LastName,
-                OwnerMobile = p.Provider != null ? p.Provider.User.Mobile : p.Companion.Owner.Mobile,
+                OwnerId = p.Provider != null ? p.Provider.UserId : 0,
+                OwnerFirstName = p.Provider != null ? p.Provider.User.FirstName : null,
+                OwnerLastName = p.Provider != null ? p.Provider.User.LastName : null,
+                OwnerMobile = p.Provider != null ? p.Provider.User.Mobile : null,
                 CityName = p.City.Name,
                 StateName = p.City.State.Name,
                 NeighborhoodName = null,
@@ -355,27 +295,24 @@ namespace Application.Services.AgencySrvs.AgencySrv
             if (!string.IsNullOrWhiteSpace(input.Q))
             {
                 var q = input.Q.Trim();
-                model = model.Where(p => p.Name.Contains(q) || (p.Companion != null && p.Companion.Phone == q) || (p.Provider != null && p.Provider.User.Mobile == q));
+                model = model.Where(p => p.Name.Contains(q) || (p.Provider != null && p.Provider.User.Mobile == q));
             }
             if (input.Available.HasValue)
                 model = model.Where(p => p.Active == input.Available.Value);
             if (input.Approved.HasValue)
                 model = model.Where(p => p.Approve == input.Approved.Value);
             if (input.ProviderId.HasValue)
-                model = model.Where(p => p.ProviderId == input.ProviderId.Value || (p.ProviderId == null && p.Companion.ProviderId == input.ProviderId.Value));
+                model = model.Where(p => p.ProviderId == input.ProviderId.Value);
             if (input.ProviderRoleId.HasValue)
-                model = model.Where(p => p.ProviderId != null
-                    ? p.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value)
-                    : p.Companion.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value));
+                model = model.Where(p => p.ProviderId != null && p.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value));
 
             return model.Select(p => new AgencyRow
             {
                 Kind = (int)AgencyKindEnum.School,
                 Id = p.Id,
                 Name = p.Name,
-                // مدرسه‌ی جدید مالکش ارائه‌دهنده است (CompanionId خالی)؛ مدرسه‌ی قدیمی از نمایندگی‌اش
-                Phone = p.Companion != null ? p.Companion.Phone : p.Provider.User.Mobile,
-                ProviderId = p.ProviderId ?? p.Companion.ProviderId,
+                Phone = p.Provider != null ? p.Provider.User.Mobile : null,
+                ProviderId = p.ProviderId,
                 Active = p.Active,
                 Approved = p.Approve,
                 ActivationValue = p.ApprovalValue,
@@ -384,10 +321,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 RateCount = p.RateCount,
                 GoldAccountDate = null,
                 SilverAccountDate = null,
-                OwnerId = p.Companion != null ? p.Companion.OwnerId : p.Provider != null ? p.Provider.UserId : 0,
-                OwnerFirstName = p.Companion != null ? p.Companion.Owner.FirstName : p.Provider.User.FirstName,
-                OwnerLastName = p.Companion != null ? p.Companion.Owner.LastName : p.Provider.User.LastName,
-                OwnerMobile = p.Companion != null ? p.Companion.Owner.Mobile : p.Provider.User.Mobile,
+                OwnerId = p.Provider != null ? p.Provider.UserId : 0,
+                OwnerFirstName = p.Provider != null ? p.Provider.User.FirstName : null,
+                OwnerLastName = p.Provider != null ? p.Provider.User.LastName : null,
+                OwnerMobile = p.Provider != null ? p.Provider.User.Mobile : null,
                 CityName = p.City.Name,
                 StateName = p.City.State.Name,
                 NeighborhoodName = null,
@@ -401,26 +338,23 @@ namespace Application.Services.AgencySrvs.AgencySrv
         /// </summary>
         public static IQueryable<AgencyRow> Combined(IDataBaseContext context, AgencyInputDto input)
         {
-            var companionOnly = input.IsPersonal.HasValue || input.GoldAccount == true || input.SilverAccount == true;
+            var specialistOnly = input.IsPersonal.HasValue || input.GoldAccount == true || input.SilverAccount == true;
             bool Wants(AgencyKindEnum kind) => input.Kind == null || input.Kind == kind;
 
             IQueryable<AgencyRow> result = null;
             void Add(IQueryable<AgencyRow> query) => result = result == null ? query : result.Concat(query);
 
-            if (Wants(AgencyKindEnum.Companion)) Add(Companions(context, input));
-            // آرایشگاه هم مثل Companion «شخصی» و اشتراک دارد، پس فیلترهای مخصوص نمایندگی آن را حذف نمی‌کنند.
             if (Wants(AgencyKindEnum.Groomer)) Add(Groomers(context, input));
             if (Wants(AgencyKindEnum.Clinic)) Add(Clinics(context, input));
             if (Wants(AgencyKindEnum.Coach)) Add(Coaches(context, input));
-            if (!companionOnly)
+            if (!specialistOnly)
             {
                 if (Wants(AgencyKindEnum.Store)) Add(Stores(context, input));
                 if (Wants(AgencyKindEnum.Pansion)) Add(Pansions(context, input));
                 if (Wants(AgencyKindEnum.School)) Add(Schools(context, input));
             }
 
-            // فیلتر مخصوص Companion روی نوع دیگر: نتیجه‌ی خالی، نه خطا.
-            return result ?? Companions(context, input).Where(r => false);
+            return result ?? Stores(context, input).Where(r => false);
         }
     
         public static IOrderedQueryable<AgencyRow> Order(IQueryable<AgencyRow> model, SortEnum sort, DateTime now)

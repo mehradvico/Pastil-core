@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Input;
+using Application.Common.Dto.Input;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
@@ -8,7 +8,7 @@ using Application.Services.Order.RebateSrv.Iface;
 using AutoMapper;
 using DocumentFormat.OpenXml.Drawing.Charts;
 using Entities.Entities;
-using Entities.Entities.CompanionField;
+using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.PansionField;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
@@ -73,6 +73,8 @@ namespace Application.Services.Order.RebateSrv
                     UserMobile = s.User == null ? null : s.User.Mobile,
                     TargetType = s.TargetType,
                     TargetId = s.TargetId,
+                    ScopeType = s.ScopeType,
+                    ScopeId = s.ScopeId,
                     SiteFundedPercent = s.SiteFundedPercent,
                     ProviderFundedPercent = s.ProviderFundedPercent,
                     TypeId = s.TypeId
@@ -82,6 +84,38 @@ namespace Application.Services.Order.RebateSrv
 
         public Task<BaseResultDto<RebateDto>> InsertForStoreAsync(RebateDto dto, long storeId) =>
             InsertForTargetAsync(dto, ClubRewardTargetTypeEnum.Store, storeId);
+
+        public async Task<BaseResultDto<List<RebateScopeOptionDto>>> GetScopeOptionsAsync(ClubRewardTargetTypeEnum type, long id)
+        {
+            var options = new List<RebateScopeOptionDto>();
+            if (type == ClubRewardTargetTypeEnum.Pansion)
+            {
+                options.Add(new() { ScopeType = VenueRebateScopeEnum.Daycare, Name = "مهد روزانه" });
+                options.Add(new() { ScopeType = VenueRebateScopeEnum.Boarding, Name = "اقامت پانسیون" });
+            }
+            else if (type == ClubRewardTargetTypeEnum.School)
+                options.AddRange(await _context.SchoolCourses.AsNoTracking().Where(x => x.SchoolId == id && !x.Deleted)
+                    .Select(x => new RebateScopeOptionDto { ScopeType = VenueRebateScopeEnum.Course, ScopeId = x.Id, Name = x.Name }).ToListAsync());
+            else if (type == ClubRewardTargetTypeEnum.Clinic)
+                options.AddRange(await _context.ClinicServices.AsNoTracking().Where(x => x.ClinicId == id && !x.Deleted)
+                    .Select(x => new RebateScopeOptionDto { ScopeType = VenueRebateScopeEnum.Service, ScopeId = x.Id, Name = x.Assistance.Name }).ToListAsync());
+            else if (type == ClubRewardTargetTypeEnum.Coach)
+                options.AddRange(await _context.CoachServices.AsNoTracking().Where(x => x.CoachId == id && !x.Deleted)
+                    .Select(x => new RebateScopeOptionDto { ScopeType = VenueRebateScopeEnum.Service, ScopeId = x.Id, Name = x.Assistance.Name }).ToListAsync());
+            else if (type == ClubRewardTargetTypeEnum.Groomer)
+                options.AddRange(await _context.GroomerServices.AsNoTracking().Where(x => x.GroomerId == id && !x.Deleted)
+                    .Select(x => new RebateScopeOptionDto { ScopeType = VenueRebateScopeEnum.Service, ScopeId = x.Id, Name = x.Assistance.Name }).ToListAsync());
+            if (type == ClubRewardTargetTypeEnum.Clinic)
+                options.AddRange(await _context.ClinicServices.AsNoTracking().Where(x => x.ClinicId == id && !x.Deleted)
+                    .Select(x => new RebateScopeOptionDto { ScopeType = VenueRebateScopeEnum.Specialty, ScopeId = x.AssistanceId, Name = x.Assistance.Name }).Distinct().ToListAsync());
+            if (type == ClubRewardTargetTypeEnum.Coach)
+                options.AddRange(await _context.CoachServices.AsNoTracking().Where(x => x.CoachId == id && !x.Deleted)
+                    .Select(x => new RebateScopeOptionDto { ScopeType = VenueRebateScopeEnum.Specialty, ScopeId = x.AssistanceId, Name = x.Assistance.Name }).Distinct().ToListAsync());
+            if (type == ClubRewardTargetTypeEnum.Groomer)
+                options.AddRange(await _context.GroomerServices.AsNoTracking().Where(x => x.GroomerId == id && !x.Deleted)
+                    .Select(x => new RebateScopeOptionDto { ScopeType = VenueRebateScopeEnum.Specialty, ScopeId = x.AssistanceId, Name = x.Assistance.Name }).Distinct().ToListAsync());
+            return new BaseResultDto<List<RebateScopeOptionDto>>(true, options);
+        }
 
         public async Task<BaseResultDto<RebateDto>> InsertForTargetAsync(RebateDto dto, ClubRewardTargetTypeEnum targetType, long targetId)
         {
@@ -112,6 +146,9 @@ namespace Application.Services.Order.RebateSrv
             if (!exists || !typeId.HasValue)
                 return new BaseResultDto<RebateDto>(isSuccess: false, val: Resource.Notification.InvalidData, data: dto);
 
+            if (!await IsOwnedScopeAsync(targetType, targetId, dto.ScopeType, dto.ScopeId))
+                return new BaseResultDto<RebateDto>(false, "هدف خدمت یا دوره متعلق به این مرکز نیست.", dto);
+
             // کد فقط برای همین نمایندگی معتبر است؛ هرچه کلاینت برای نوع/هدف/محصول بفرستد نادیده گرفته می‌شود
             dto.Id = 0;
             dto.TypeId = typeId.Value;
@@ -119,6 +156,7 @@ namespace Application.Services.Order.RebateSrv
             dto.TargetId = targetId;
             dto.ProductId = null;
             dto.ClubRewardId = null;
+            if (targetType == ClubRewardTargetTypeEnum.Store) { dto.ScopeType = null; dto.ScopeId = null; }
             if (targetType is ClubRewardTargetTypeEnum.Coach or ClubRewardTargetTypeEnum.Clinic or
                 ClubRewardTargetTypeEnum.Groomer or ClubRewardTargetTypeEnum.Pansion or ClubRewardTargetTypeEnum.School)
             {
@@ -132,6 +170,37 @@ namespace Application.Services.Order.RebateSrv
             }
             return await InsertAsyncDto(dto);
         }
+
+        private async Task<bool> IsOwnedScopeAsync(ClubRewardTargetTypeEnum venue, long venueId, VenueRebateScopeEnum? scope, long? scopeId)
+        {
+            if (scope == null) return scopeId == null;
+            if (scope is VenueRebateScopeEnum.Daycare or VenueRebateScopeEnum.Boarding)
+                return venue == ClubRewardTargetTypeEnum.Pansion && scopeId == null;
+            if (scopeId is null or <= 0) return false;
+            return (venue, scope) switch
+            {
+                (ClubRewardTargetTypeEnum.Clinic, VenueRebateScopeEnum.Service) => await _context.ClinicServices.AsNoTracking().AnyAsync(x => x.Id == scopeId && x.ClinicId == venueId),
+                (ClubRewardTargetTypeEnum.Coach, VenueRebateScopeEnum.Service) => await _context.CoachServices.AsNoTracking().AnyAsync(x => x.Id == scopeId && x.CoachId == venueId),
+                (ClubRewardTargetTypeEnum.Groomer, VenueRebateScopeEnum.Service) => await _context.GroomerServices.AsNoTracking().AnyAsync(x => x.Id == scopeId && x.GroomerId == venueId),
+                (ClubRewardTargetTypeEnum.Clinic, VenueRebateScopeEnum.Specialty) => await _context.ClinicServices.AsNoTracking().AnyAsync(x => x.ClinicId == venueId && x.AssistanceId == scopeId),
+                (ClubRewardTargetTypeEnum.Coach, VenueRebateScopeEnum.Specialty) => await _context.CoachServices.AsNoTracking().AnyAsync(x => x.CoachId == venueId && x.AssistanceId == scopeId),
+                (ClubRewardTargetTypeEnum.Groomer, VenueRebateScopeEnum.Specialty) => await _context.GroomerServices.AsNoTracking().AnyAsync(x => x.GroomerId == venueId && x.AssistanceId == scopeId),
+                (ClubRewardTargetTypeEnum.School, VenueRebateScopeEnum.Course) => await _context.SchoolCourses.AsNoTracking().AnyAsync(x => x.Id == scopeId && x.SchoolId == venueId),
+                _ => false
+            };
+        }
+
+        private static bool MatchesScope(Rebate rebate, long? serviceId = null, long? specialtyId = null, long? courseId = null, bool? daycare = null) =>
+            rebate.ScopeType switch
+            {
+                null => true,
+                VenueRebateScopeEnum.Service => rebate.ScopeId == serviceId,
+                VenueRebateScopeEnum.Specialty => rebate.ScopeId == specialtyId,
+                VenueRebateScopeEnum.Course => rebate.ScopeId == courseId,
+                VenueRebateScopeEnum.Daycare => daycare == true,
+                VenueRebateScopeEnum.Boarding => daycare == false,
+                _ => false
+            };
 
         public async Task<BaseResultDto> SetActiveAsync(long id, bool active, long? storeId = null)
         {
@@ -292,34 +361,8 @@ namespace Application.Services.Order.RebateSrv
 
             return new BaseResultDto<RebateVDto>(true, Resource.Notification.Success, rebateDto);
         }
-        public BaseResultDto<RebateVDto> GetRebateByCodeAsync(CompanionReserve companionReserve, string code)
-        {
-            DateTime justNow = DateTime.Now.Date;
-            double basePrice = companionReserve.PrePaymentPrice;
-            var rebate = GetRebateByCodeValue(code);
 
-            var commonCheck = ValidateRebateCommon(
-                rebate: rebate,
-                typeLabel: RebateTypeLabels.CompanionReserve,
-                justNow: justNow,
-                userId: companionReserve.BookerId,
-                rebateUserId: rebate?.UserId,
-                basePrice: basePrice
-            );
 
-            if (!commonCheck.IsSuccess)
-                return commonCheck;
-
-            if (!IsClubTargetValid(rebate, companionReserve))
-                return new BaseResultDto<RebateVDto>(false, Resource.Notification.NotPossibleUseRebateCode, null);
-
-            var rebateDto = mapper.Map<RebateVDto>(rebate);
-            rebateDto.FinalPrice = ApplyClubMaximum(rebate, rebateDto.IsPriceRebate
-                ? rebateDto.PriceValue
-                : Math.Round(basePrice * (rebateDto.PriceValue / 100)));
-
-            return new BaseResultDto<RebateVDto>(true, Resource.Notification.Success, rebateDto);
-        }
         bool CodeIsUnique(string codeValue)
         {
             var item = GetRebateByCodeValue(codeValue);
@@ -416,31 +459,7 @@ namespace Application.Services.Order.RebateSrv
             return new BaseResultDto<RebateVDto>(true, Resource.Notification.Success, rebateDto);
         }
 
-        public BaseResultDto<RebateVDto> GetRebateByCodeAsync(CompanionInsurancePackageSale insurance, string Code)
-        {
-            DateTime justNow = DateTime.Now.Date;
-            double basePrice = insurance.Price;
-            var rebate = GetRebateByCodeValue(Code);
 
-            var commonCheck = ValidateRebateCommon(
-                rebate: rebate,
-                typeLabel: RebateTypeLabels.InsurancePackageSale,
-                justNow: justNow,
-                userId: insurance.UserPet.UserId,
-                rebateUserId: rebate?.UserId,
-                basePrice: basePrice
-            );
-
-            if (!commonCheck.IsSuccess)
-                return commonCheck;
-
-            var rebateDto = mapper.Map<RebateVDto>(rebate);
-            rebateDto.FinalPrice = ApplyClubMaximum(rebate, rebateDto.IsPriceRebate
-                ? rebateDto.PriceValue
-                : Math.Round(basePrice * (rebateDto.PriceValue / 100)));
-
-            return new BaseResultDto<RebateVDto>(true, Resource.Notification.Success, rebateDto);
-        }
 
         public BaseResultDto<RebateVDto> GetRebateByCodeAsync(Trip trip, string Code)
         {
@@ -486,7 +505,7 @@ namespace Application.Services.Order.RebateSrv
             if (!commonCheck.IsSuccess)
                 return commonCheck;
 
-            if (!IsClubTargetValid(rebate, pansion))
+            if (!IsClubTargetValid(rebate, pansion) || !MatchesScope(rebate, daycare: pansion.SchoolCreateDate.HasValue))
                 return new BaseResultDto<RebateVDto>(false, Resource.Notification.NotPossibleUseRebateCode, null);
 
             var rebateDto = mapper.Map<RebateVDto>(rebate);
@@ -518,7 +537,7 @@ namespace Application.Services.Order.RebateSrv
                 item.TargetType == ClubRewardTargetTypeEnum.Global ||
                 item.TargetType == ClubRewardTargetTypeEnum.Groomer && item.TargetId == groomerReserve.GroomerId ||
                 item.TargetType == ClubRewardTargetTypeEnum.Assistance && item.TargetId == assistanceId);
-            if (!targetOk)
+            if (!targetOk || !MatchesScope(rebate, groomerReserve.GroomerServiceId, assistanceId))
                 return new BaseResultDto<RebateVDto>(false, Resource.Notification.NotPossibleUseRebateCode, null);
 
             var rebateDto = mapper.Map<RebateVDto>(rebate);
@@ -550,7 +569,7 @@ namespace Application.Services.Order.RebateSrv
                 item.TargetType == ClubRewardTargetTypeEnum.Global ||
                 item.TargetType == ClubRewardTargetTypeEnum.Clinic && item.TargetId == clinicReserve.ClinicId ||
                 item.TargetType == ClubRewardTargetTypeEnum.Assistance && item.TargetId == assistanceId);
-            if (!targetOk)
+            if (!targetOk || !MatchesScope(rebate, clinicReserve.ClinicServiceId, assistanceId))
                 return new BaseResultDto<RebateVDto>(false, Resource.Notification.NotPossibleUseRebateCode, null);
 
             var rebateDto = mapper.Map<RebateVDto>(rebate);
@@ -581,7 +600,7 @@ namespace Application.Services.Order.RebateSrv
                 item.TargetType == ClubRewardTargetTypeEnum.Global ||
                 item.TargetType == ClubRewardTargetTypeEnum.Coach && item.TargetId == coachReserve.CoachId ||
                 item.TargetType == ClubRewardTargetTypeEnum.Assistance && item.TargetId == assistanceId);
-            if (!targetOk)
+            if (!targetOk || !MatchesScope(rebate, coachReserve.CoachServiceId, assistanceId))
                 return new BaseResultDto<RebateVDto>(false, Resource.Notification.NotPossibleUseRebateCode, null);
 
             var rebateDto = mapper.Map<RebateVDto>(rebate);
@@ -592,7 +611,7 @@ namespace Application.Services.Order.RebateSrv
             return new BaseResultDto<RebateVDto>(true, Resource.Notification.Success, rebateDto);
         }
 
-        public BaseResultDto<RebateVDto> GetRebateByCodeAsync(double basePrice, long userId, string typeLabel, string code, long? targetId = null)
+        public BaseResultDto<RebateVDto> GetRebateByCodeAsync(double basePrice, long userId, string typeLabel, string code, long? targetId = null, long? courseId = null)
         {
             var rebate = GetRebateByCodeValue(code);
             var commonCheck = ValidateRebateCommon(
@@ -604,7 +623,7 @@ namespace Application.Services.Order.RebateSrv
                 basePrice);
             if (!commonCheck.IsSuccess)
                 return commonCheck;
-            if (!IsClubTargetValid(rebate, typeLabel, targetId))
+            if (!IsClubTargetValid(rebate, typeLabel, targetId) || !MatchesScope(rebate, courseId: courseId))
                 return new BaseResultDto<RebateVDto>(false, Resource.Notification.NotPossibleUseRebateCode, null);
 
             var rebateDto = mapper.Map<RebateVDto>(rebate);
@@ -654,8 +673,7 @@ namespace Application.Services.Order.RebateSrv
             ClubRewardTargetTypeEnum.Groomer => typeLabel == RebateTypeLabels.GroomerReserve,
             ClubRewardTargetTypeEnum.Pansion => typeLabel == RebateTypeLabels.PansionReserve,
             ClubRewardTargetTypeEnum.School => typeLabel == RebateTypeLabels.SchoolReserve,
-            ClubRewardTargetTypeEnum.Companion or ClubRewardTargetTypeEnum.CompanionPackage => typeLabel == RebateTypeLabels.CompanionReserve,
-            ClubRewardTargetTypeEnum.Assistance => typeLabel is RebateTypeLabels.CoachReserve or RebateTypeLabels.ClinicReserve or RebateTypeLabels.GroomerReserve or RebateTypeLabels.CompanionReserve,
+            ClubRewardTargetTypeEnum.Assistance => typeLabel is RebateTypeLabels.CoachReserve or RebateTypeLabels.ClinicReserve or RebateTypeLabels.GroomerReserve,
             ClubRewardTargetTypeEnum.PastilAIPlan => typeLabel == RebateTypeLabels.PastilAI,
             _ => false
         };
@@ -688,23 +706,7 @@ namespace Application.Services.Order.RebateSrv
             });
         }
 
-        private bool IsClubTargetValid(Rebate rebate, CompanionReserve reserve)
-        {
-            var targets = TargetsOf(rebate);
-            if (targets == null || targets.Count == 0 || targets.Any(item => item.TargetType == ClubRewardTargetTypeEnum.Global))
-                return true;
-            var assistance = _context.CompanionAssistances.AsNoTracking()
-                .FirstOrDefault(item => item.Id == reserve.CompanionAssistanceId);
-            if (assistance == null)
-                return false;
-            return targets.Any(target => target.TargetType switch
-            {
-                ClubRewardTargetTypeEnum.Companion => target.TargetId == assistance.CompanionId,
-                ClubRewardTargetTypeEnum.Assistance => target.TargetId == assistance.AssistanceId,
-                ClubRewardTargetTypeEnum.CompanionPackage => reserve.CompanionAssistancePackages != null && reserve.CompanionAssistancePackages.Any(item => item.Id == target.TargetId),
-                _ => false
-            });
-        }
+
 
         private static bool IsClubTargetValid(Rebate rebate, PansionReserve reserve)
         {
@@ -737,14 +739,7 @@ namespace Application.Services.Order.RebateSrv
             }
         }
 
-        public void IncreaseUseCount(CompanionReserve reserve)
-        {
-            if (reserve.Rebate != null)
-            {
-                UpdateUsageStatistics(reserve.Rebate, reserve.BookerId);
-                CompleteClubCoupon(reserve.Rebate.Id, reserve.RebatePrice, null, reserve.Id);
-            }
-        }
+
 
         public void IncreaseUseCount(Cargo cargo)
         {
@@ -758,11 +753,7 @@ namespace Application.Services.Order.RebateSrv
                 UpdateUsageStatistics(trip.Rebate, trip.UserPet.UserId);
         }
 
-        public void IncreaseUseCount(CompanionInsurancePackageSale insurance)
-        {
-            if (insurance.Rebate != null)
-                UpdateUsageStatistics(insurance.Rebate, insurance.UserPet.UserId);
-        }
+
 
         public void IncreaseUseCount(PansionReserve pansion)
         {

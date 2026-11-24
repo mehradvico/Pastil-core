@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.Accounting.TicketSrv.Dto;
 using Application.Services.Accounting.TicketSrv.Iface;
 using Microsoft.AspNetCore.Authorization;

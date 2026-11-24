@@ -8,19 +8,18 @@ using System.Threading.Tasks;
 namespace Application.Services.Setting.NoticeSrv
 {
     /// <summary>
-    /// اعلان ادمین «رزرو جدید» برای رزروهای کلینیک/مربی/آرایشگاه (بعد از پرداخت، همان لحظه‌ی ReservePaidAsync).
-    /// ردیف‌های NoticeType: scripts/AdminNoticeImportance.sql. هرگز خطا پرت نمی‌کند.
+    /// اعلان ادمین «رزرو جدید» پس از پرداخت.
     /// </summary>
     public static class VenueReserveAdminNotice
     {
-        public static async Task CreateAsync(INoticeEventService notices, ILogger logger, string kind, long reserveId, long bookerId, string bookerName, string venueName, DateTime doDate)
+        public static async Task CreateAsync(INoticeEventService notices, ILogger logger, string kind, long reserveId, long bookerId, string bookerName, string venueName, DateTime? doDate = null)
         {
             if (notices == null)
                 return;
             var label = $"{kind}Reserve.Registered";
             try
             {
-                await notices.CreateAsync(new NoticeCreateDto
+                var result = await notices.CreateAsync(new NoticeCreateDto
                 {
                     Label = label,
                     ActorUserId = bookerId,
@@ -31,9 +30,11 @@ namespace Application.Services.Setting.NoticeSrv
                     {
                         { "userName", bookerName ?? string.Empty },
                         { "venueName", venueName ?? string.Empty },
-                        { "reserveDate", doDate.ToString("yyyy/MM/dd HH:mm") }
+                        { "reserveDate", doDate?.ToString("yyyy/MM/dd HH:mm") ?? string.Empty }
                     }
                 });
+                if (!result.IsSuccess)
+                    logger.LogWarning("Admin notice {Label} was not created for reserve {ReserveId}.", label, reserveId);
             }
             catch (Exception ex)
             {

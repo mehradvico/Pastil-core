@@ -62,18 +62,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
                              .Select(s => new { s.Id, Code = s.ProductOrderStore.ProductOrder.OrderCode }).ToList())
                     codes.OrderItems[row.Id] = row.Code;
 
-            var companionReserveIds = Ids(inputs.Select(i => i.CompanionReserveId)
-                .Concat(inputs.Select(i => WalletDescriptionRules.TryGetLedgerId(i.Name, WalletDescriptionRules.CompanionDebtPrefix))));
-            if (companionReserveIds.Count > 0)
-                foreach (var row in _context.CompanionReserves.AsNoTracking().Where(s => companionReserveIds.Contains(s.Id)).Select(s => new { s.Id, s.ReserveCode }).ToList())
-                    codes.CompanionReserves[row.Id] = row.ReserveCode;
-
-            var packageItemIds = Ids(inputs.Select(i => WalletDescriptionRules.TryGetLedgerId(i.Name, WalletDescriptionRules.CompanionPackageRefundPrefix)));
-            if (packageItemIds.Count > 0)
-                foreach (var row in _context.CompanionReservePackageItems.AsNoTracking().Where(s => packageItemIds.Contains(s.Id))
-                             .Select(s => new { s.Id, s.PackageName, s.CompanionReserve.ReserveCode }).ToList())
-                    codes.CompanionPackageItems[row.Id] = (row.ReserveCode, row.PackageName);
-
             var clinicPackageItemIds = Ids(inputs.Select(i => WalletDescriptionRules.TryGetLedgerId(i.Name, WalletDescriptionRules.ClinicPackageRefundPrefix)));
             if (clinicPackageItemIds.Count > 0)
                 foreach (var row in _context.ClinicReserveItems.AsNoTracking().Where(s => clinicPackageItemIds.Contains(s.Id))
@@ -129,11 +117,9 @@ namespace Application.Services.ProductSrvs.WalletSrv
             IsIncrease = row.IsIncrease,
             PaymentId = row.PaymentId,
             ProductOrderId = row.ProductOrderId,
-            CompanionReserveId = row.CompanionReserveId,
             PansionReserveId = row.PansionReserveId,
             TripId = row.TripId,
             CargoId = row.CargoId,
-            CompanionInsurancePackageSaleId = row.CompanionInsurancePackageSaleId,
             PastilAiSubscriptionId = row.PastilAiSubscriptionId,
             SchoolReserveId = row.SchoolReserveId,
             GroomerReserveId = row.GroomerReserveId,
@@ -148,11 +134,9 @@ namespace Application.Services.ProductSrvs.WalletSrv
             IsIncrease = dto.IsIncrease,
             PaymentId = dto.PaymentId,
             ProductOrderId = dto.ProductOrderId,
-            CompanionReserveId = dto.CompanionReserveId,
             PansionReserveId = dto.PansionReserveId,
             TripId = dto.TripId,
             CargoId = dto.CargoId,
-            CompanionInsurancePackageSaleId = dto.CompanionInsurancePackageSaleId,
             PastilAiSubscriptionId = dto.PastilAiSubscriptionId,
             SchoolReserveId = dto.SchoolReserveId,
             GroomerReserveId = dto.GroomerReserveId,

@@ -87,51 +87,6 @@ namespace Persistence.Migrations
                     b.ToTable("CategoryProduct");
                 });
 
-            modelBuilder.Entity("CodeCompanionAssistance", b =>
-                {
-                    b.Property<long>("CodesId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionAssistancesId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("CodesId", "CompanionAssistancesId");
-
-                    b.HasIndex("CompanionAssistancesId");
-
-                    b.ToTable("CodeCompanionAssistance");
-                });
-
-            modelBuilder.Entity("CompanionAssistancePackageCompanionReserve", b =>
-                {
-                    b.Property<long>("CompanionAssistancePackagesId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionReservesId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("CompanionAssistancePackagesId", "CompanionReservesId");
-
-                    b.HasIndex("CompanionReservesId");
-
-                    b.ToTable("CompanionAssistancePackageCompanionReserve");
-                });
-
-            modelBuilder.Entity("CompanionReserveUserPet", b =>
-                {
-                    b.Property<long>("CompanionReservesId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("UserPetsId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("CompanionReservesId", "UserPetsId");
-
-                    b.HasIndex("UserPetsId");
-
-                    b.ToTable("CompanionReserveUserPet");
-                });
-
             modelBuilder.Entity("Entities.Entities.Address", b =>
                 {
                     b.Property<long>("Id")
@@ -1014,9 +969,6 @@ namespace Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
-                    b.Property<long?>("LegacyCompanionId")
-                        .HasColumnType("bigint");
-
                     b.Property<bool>("LicenseApproved")
                         .HasColumnType("bit");
 
@@ -1129,10 +1081,6 @@ namespace Persistence.Migrations
                     b.HasIndex("BackgroundPictureId");
 
                     b.HasIndex("IconId");
-
-                    b.HasIndex("LegacyCompanionId")
-                        .IsUnique()
-                        .HasFilter("[LegacyCompanionId] IS NOT NULL");
 
                     b.HasIndex("NeighborhoodId");
 
@@ -1293,6 +1241,9 @@ namespace Persistence.Migrations
 
                     b.Property<double?>("FinalAmount")
                         .HasColumnType("float");
+
+                    b.Property<bool>("FinalCommissionApplied")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("FromWallet")
                         .HasColumnType("bit");
@@ -2081,9 +2032,6 @@ namespace Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
-                    b.Property<long?>("LegacyCompanionId")
-                        .HasColumnType("bigint");
-
                     b.Property<bool>("LicenseApproved")
                         .HasColumnType("bit");
 
@@ -2196,10 +2144,6 @@ namespace Persistence.Migrations
                     b.HasIndex("BackgroundPictureId");
 
                     b.HasIndex("IconId");
-
-                    b.HasIndex("LegacyCompanionId")
-                        .IsUnique()
-                        .HasFilter("[LegacyCompanionId] IS NOT NULL");
 
                     b.HasIndex("NeighborhoodId");
 
@@ -2363,6 +2307,9 @@ namespace Persistence.Migrations
 
                     b.Property<double?>("FinalAmount")
                         .HasColumnType("float");
+
+                    b.Property<bool>("FinalCommissionApplied")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("FromWallet")
                         .HasColumnType("bit");
@@ -3131,413 +3078,7 @@ namespace Persistence.Migrations
                     b.ToTable("CommentLikes");
                 });
 
-            modelBuilder.Entity("Entities.Entities.Companion", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ActivationValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("AddressValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Approved")
-                        .HasColumnType("bit");
-
-                    b.Property<long?>("BackgroundPictureId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CityId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CodeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("CommentCount")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Description")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime?>("GoldAccountDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<long?>("IconId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("IsPersonal")
-                        .HasColumnType("bit");
-
-                    b.Property<Point>("Location")
-                        .HasColumnType("geography");
-
-                    b.Property<string>("Name")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long?>("NeighborhoodId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("OwnerId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("PetId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Phone")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long?>("PictureId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("ProviderId")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("RateAvg")
-                        .HasColumnType("float");
-
-                    b.Property<int>("RateCount")
-                        .HasColumnType("int");
-
-                    b.Property<string>("ReferralCode")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
-
-                    b.Property<string>("SearchKey")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("SeoCanonical")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("SeoDescription")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("SeoH1")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("SeoMinDescription")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("SeoNoFollow")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("SeoNoIndex")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("SeoPictureAlt")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("SeoTitle")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("SeoUrlText")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("ShowToSite")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime?>("SilverAccountCreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("SilverAccountDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Summary")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BackgroundPictureId");
-
-                    b.HasIndex("CityId");
-
-                    b.HasIndex("CodeId");
-
-                    b.HasIndex("IconId");
-
-                    b.HasIndex("NeighborhoodId");
-
-                    b.HasIndex("OwnerId");
-
-                    b.HasIndex("PetId");
-
-                    b.HasIndex("PictureId");
-
-                    b.HasIndex("ProviderId");
-
-                    b.HasIndex("ReferralCode")
-                        .IsUnique();
-
-                    b.ToTable("Companions");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistance", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ActivationValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("Approved")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("AssistanceId")
-                        .HasColumnType("bigint");
-
-                    b.Property<decimal>("CommissionPercent")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("decimal(5,2)");
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionTypeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsSinglePackage")
-                        .HasColumnType("bit");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AssistanceId");
-
-                    b.HasIndex("CompanionId");
-
-                    b.HasIndex("CompanionTypeId");
-
-                    b.ToTable("CompanionAssistances");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistancePackage", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ActivationValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("CompanionAssistanceId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Discription")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Name")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("PetSize")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long?>("PictureId")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("PrePaymentPrice")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Price")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionAssistanceId");
-
-                    b.HasIndex("PictureId");
-
-                    b.ToTable("CompanionAssistancePackages");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistancePackageOnline", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsInstant")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Name")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<double>("Price")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("CompanionAssistancePackageOnlines");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistancePackageOnlineSelection", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ActivationValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("CompanionAssistancePackageId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionAssistancePackageOnlineId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<double>("Price")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionAssistancePackageId");
-
-                    b.HasIndex("CompanionAssistancePackageOnlineId");
-
-                    b.ToTable("CompanionAssistancePackageOnlineSelections");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistancePackageType", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionAssistancePackageId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionAssistanceTypeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<double>("PrePaymentPrice")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Price")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionAssistanceTypeId");
-
-                    b.HasIndex("CompanionAssistancePackageId", "CompanionAssistanceTypeId");
-
-                    b.ToTable("CompanionAssistancePackageTypes");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistanceTime", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("CompanionAssistanceId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("EndTime")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("StartTime")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("WeekDayId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionAssistanceId");
-
-                    b.HasIndex("WeekDayId");
-
-                    b.ToTable("CompanionAssistanceTimes");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistanceUser", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ActivationValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("CompanionAssistanceId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionAssistanceId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("CompanionAssistanceUsers");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.AssistanceExpertise", b =>
+            modelBuilder.Entity("Entities.Entities.ServiceCatalogField.AssistanceExpertise", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -3561,362 +3102,7 @@ namespace Persistence.Migrations
                     b.ToTable("AssistanceExpertises");
                 });
 
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionAssistancePackagePicture", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionAssistancePackageId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("PictureId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionAssistancePackageId");
-
-                    b.HasIndex("PictureId");
-
-                    b.ToTable("CompanionAssistancePackagePictures");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionAssistanceReport", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionAssistanceId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("ReportValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionAssistanceId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("CompanionAssistanceReports");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionInsurancePackage", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ActivationValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("DayCount")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Description")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Name")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("PetId")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("Price")
-                        .HasColumnType("float");
-
-                    b.Property<int>("Priority")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Summary")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionId");
-
-                    b.HasIndex("PetId");
-
-                    b.ToTable("CompanionInsurancePackages");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionInsurancePackageSale", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("AddressId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionInsurancePackageId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<double>("Discount")
-                        .HasColumnType("float");
-
-                    b.Property<DateTime>("EndDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("FromWallet")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsPaid")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime?>("ManualPayDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<double>("PaymentPrice")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Price")
-                        .HasColumnType("float");
-
-                    b.Property<long?>("RebateId")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("RebatePrice")
-                        .HasColumnType("float");
-
-                    b.Property<DateTime>("StartDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<long>("UserPetId")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("WalletPrice")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AddressId");
-
-                    b.HasIndex("CompanionInsurancePackageId");
-
-                    b.HasIndex("RebateId");
-
-                    b.HasIndex("UserPetId");
-
-                    b.ToTable("CompanionInsurancePackageSales");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionPet", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("PetId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionId");
-
-                    b.HasIndex("PetId");
-
-                    b.ToTable("CompanionPets");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionReport", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("ReportValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("CompanionReports");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionType", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("TypeId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionId");
-
-                    b.HasIndex("TypeId");
-
-                    b.ToTable("CompanionTypes");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionUser", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("ActivationValue")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("ConsultationOnline")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime?>("ConsultationOnlineExpiresAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<long?>("ExpertiseId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool?>("UserAccept")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionId");
-
-                    b.HasIndex("ExpertiseId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("CompanionUsers");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionUserExpertise", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("ExpertiseId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ExpertiseId");
-
-                    b.HasIndex("CompanionUserId", "ExpertiseId")
-                        .IsUnique();
-
-                    b.ToTable("CompanionUserExpertises");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionZone", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CityId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<long?>("NeighborhoodId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("StateId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CityId");
-
-                    b.HasIndex("CompanionId");
-
-                    b.HasIndex("NeighborhoodId");
-
-                    b.HasIndex("StateId");
-
-                    b.ToTable("CompanionZones");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.Expertise", b =>
+            modelBuilder.Entity("Entities.Entities.ServiceCatalogField.Expertise", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -3950,522 +3136,6 @@ namespace Persistence.Migrations
                     b.ToTable("Expertises");
                 });
 
-            modelBuilder.Entity("Entities.Entities.CompanionReserve", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long?>("AddressId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("AssistanceDetail")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long?>("BatchId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("BookerDetail")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("BookerId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime?>("CallEndDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("CallStartDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("CancelDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("CancelDetail")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("CompanionAssistanceId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CompanionAssistancePackageOnlineSelectionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CompanionAssistanceTimeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionAssistanceTypeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CompanionAssistanceUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("CompanionShare")
-                        .HasColumnType("float");
-
-                    b.Property<long?>("CompanionTimeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<double>("Discount")
-                        .HasColumnType("float");
-
-                    b.Property<DateTime>("DoDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("DoneDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("FromWallet")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsCancel")
-                        .HasColumnType("bit");
-
-                    b.Property<bool?>("IsFemale")
-                        .HasColumnType("bit");
-
-                    b.Property<bool>("IsReserved")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime?>("OperatorChangeStateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("OperatorDebtPaidByWallet")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime?>("OperatorDebtPaidDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("OperatorDetail")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<double>("OperatorFinalPrice")
-                        .HasColumnType("float");
-
-                    b.Property<long>("OperatorStateId")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("OperatorStuffPrice")
-                        .HasColumnType("float");
-
-                    b.Property<bool>("OperatorUnpaid")
-                        .HasColumnType("bit");
-
-                    b.Property<double>("OperatorUnpaidAmount")
-                        .HasColumnType("float");
-
-                    b.Property<DateTime?>("OperatorUnpaidDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<double>("OperatorWagesPrice")
-                        .HasColumnType("float");
-
-                    b.Property<double>("PackagePrice")
-                        .HasColumnType("float");
-
-                    b.Property<double>("PaymentPrice")
-                        .HasColumnType("float");
-
-                    b.Property<bool>("Permitted")
-                        .HasColumnType("bit");
-
-                    b.Property<double>("PrePaymentPrice")
-                        .HasColumnType("float");
-
-                    b.Property<long?>("RebateId")
-                        .HasColumnType("bigint");
-
-                    b.Property<double>("RebatePrice")
-                        .HasColumnType("float");
-
-                    b.Property<string>("ReserveCode")
-                        .HasMaxLength(40)
-                        .HasColumnType("nvarchar(40)");
-
-                    b.Property<double>("SiteShare")
-                        .HasColumnType("float");
-
-                    b.Property<long>("StateId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool?>("UserResponse")
-                        .HasColumnType("bit");
-
-                    b.Property<double>("WalletPrice")
-                        .HasColumnType("float");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AddressId");
-
-                    b.HasIndex("BatchId");
-
-                    b.HasIndex("BookerId");
-
-                    b.HasIndex("CompanionAssistanceId");
-
-                    b.HasIndex("CompanionAssistancePackageOnlineSelectionId");
-
-                    b.HasIndex("CompanionAssistanceTimeId");
-
-                    b.HasIndex("CompanionAssistanceTypeId");
-
-                    b.HasIndex("CompanionAssistanceUserId");
-
-                    b.HasIndex("CompanionTimeId");
-
-                    b.HasIndex("OperatorStateId");
-
-                    b.HasIndex("RebateId");
-
-                    b.HasIndex("ReserveCode")
-                        .IsUnique()
-                        .HasFilter("[ReserveCode] IS NOT NULL");
-
-                    b.HasIndex("StateId");
-
-                    b.ToTable("CompanionReserves");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveBatch", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("CompanionReserveBatches");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveCommentRate", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("AssistanceQuestionnaireId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionReserveCommentId")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("Rate")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AssistanceQuestionnaireId");
-
-                    b.HasIndex("CompanionReserveCommentId");
-
-                    b.ToTable("CompanionReserveCommentRates");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveMessage", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionReserveId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionReserveMessageTypeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("Content")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime?>("DeliveredDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("ReadDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<long?>("ReplyToMessageId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("SenderUserId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionReserveId");
-
-                    b.HasIndex("CompanionReserveMessageTypeId");
-
-                    b.HasIndex("ReplyToMessageId");
-
-                    b.HasIndex("SenderUserId");
-
-                    b.ToTable("CompanionReserveMessages");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveMessageAttachment", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionReserveMessageId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("ContentType")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<int?>("Duration")
-                        .HasColumnType("int");
-
-                    b.Property<string>("FileName")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("FileSize")
-                        .HasColumnType("bigint");
-
-                    b.Property<int?>("Height")
-                        .HasColumnType("int");
-
-                    b.Property<int>("Order")
-                        .HasColumnType("int");
-
-                    b.Property<string>("ThumbnailUrl")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Url")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int?>("Width")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionReserveMessageId");
-
-                    b.ToTable("CompanionReserveMessageAttachments");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveMessageReaction", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long>("CompanionReserveMessageId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Reaction")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("ReactorUserId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionReserveMessageId");
-
-                    b.HasIndex("ReactorUserId");
-
-                    b.ToTable("CompanionReserveMessageReactions");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReservePackageItem", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<bool>("AddedAfterPayment")
-                        .HasColumnType("bit");
-
-                    b.Property<long>("CompanionAssistancePackageId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionReserveId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("PackageName")
-                        .HasMaxLength(300)
-                        .HasColumnType("nvarchar(300)");
-
-                    b.Property<int>("PetCount")
-                        .HasColumnType("int");
-
-                    b.Property<double>("PrePaymentPrice")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Price")
-                        .HasColumnType("float");
-
-                    b.Property<double>("RefundAmount")
-                        .HasColumnType("float");
-
-                    b.Property<DateTime?>("RefundDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("StatusChangedByAdmin")
-                        .HasColumnType("bit");
-
-                    b.Property<long?>("StatusChangedByUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime?>("StatusChangedDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("StatusReason")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionAssistancePackageId");
-
-                    b.HasIndex("StatusChangedByUserId");
-
-                    b.HasIndex("CompanionReserveId", "CompanionAssistancePackageId");
-
-                    b.ToTable("CompanionReservePackageItems");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveReschedule", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<int>("ActorKind")
-                        .HasColumnType("int");
-
-                    b.Property<long>("ActorUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("CompanionReserveId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("DriverNotified")
-                        .HasColumnType("bit");
-
-                    b.Property<long?>("LinkedTripId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("NewCompanionTimeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("NewDoDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime>("NewStartAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<long?>("OldCompanionTimeId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime>("OldDoDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("OldStartAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Reason")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("UserNotified")
-                        .HasColumnType("bit");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionReserveId");
-
-                    b.ToTable("CompanionReserveReschedules");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionTime", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<bool>("Active")
-                        .HasColumnType("bit");
-
-                    b.Property<int>("Capacity")
-                        .HasColumnType("int");
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("Deleted")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("EndTime")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("StartTime")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<long>("WeekDayId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CompanionId");
-
-                    b.HasIndex("WeekDayId");
-
-                    b.ToTable("CompanionTimes");
-                });
-
             modelBuilder.Entity("Entities.Entities.ConsultationAvailability", b =>
                 {
                     b.Property<long>("Id")
@@ -4486,7 +3156,7 @@ namespace Persistence.Migrations
                     b.Property<long?>("CoachId")
                         .HasColumnType("bigint");
 
-                    b.Property<long?>("CompanionId")
+                    b.Property<long?>("ProviderId")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreateDate")
@@ -4510,11 +3180,11 @@ namespace Persistence.Migrations
 
                     b.HasIndex("CoachId", "WeekDayId");
 
-                    b.HasIndex("CompanionId", "WeekDayId");
+                    b.HasIndex("ProviderId", "WeekDayId");
 
                     b.ToTable("ConsultationAvailabilities", t =>
                         {
-                            t.HasCheckConstraint("CK_ConsultationAvailabilities_Owner", "(CASE WHEN [CompanionId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1");
+                            t.HasCheckConstraint("CK_ConsultationAvailabilities_Owner", "(CASE WHEN [ProviderId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1");
                         });
                 });
 
@@ -4548,7 +3218,7 @@ namespace Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
-                    b.Property<long?>("CompanionId")
+                    b.Property<long?>("ProviderId")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreateDate")
@@ -4588,11 +3258,11 @@ namespace Persistence.Migrations
 
                     b.HasIndex("CoachId", "ChannelId");
 
-                    b.HasIndex("CompanionId", "ChannelId");
+                    b.HasIndex("ProviderId", "ChannelId");
 
                     b.ToTable("ConsultationPackages", t =>
                         {
-                            t.HasCheckConstraint("CK_ConsultationPackages_Owner", "(CASE WHEN [CompanionId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1");
+                            t.HasCheckConstraint("CK_ConsultationPackages_Owner", "(CASE WHEN [ProviderId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1");
                         });
                 });
 
@@ -4627,10 +3297,10 @@ namespace Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
-                    b.Property<long?>("CompanionId")
+                    b.Property<long?>("ProviderId")
                         .HasColumnType("bigint");
 
-                    b.Property<double>("CompanionShare")
+                    b.Property<double>("ProviderShare")
                         .HasColumnType("float");
 
                     b.Property<long>("ConsultationPackageId")
@@ -4741,9 +3411,9 @@ namespace Persistence.Migrations
 
                     b.HasIndex("CoachId", "Status");
 
-                    b.HasIndex("CompanionId", "ScheduledStart");
+                    b.HasIndex("ProviderId", "ScheduledStart");
 
-                    b.HasIndex("CompanionId", "Status");
+                    b.HasIndex("ProviderId", "Status");
 
                     b.HasIndex("Status", "ExpireDate");
 
@@ -4753,7 +3423,7 @@ namespace Persistence.Migrations
 
                     b.ToTable("ConsultationPurchases", t =>
                         {
-                            t.HasCheckConstraint("CK_ConsultationPurchases_Owner", "(CASE WHEN [CompanionId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1");
+                            t.HasCheckConstraint("CK_ConsultationPurchases_Owner", "(CASE WHEN [ProviderId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1");
                         });
                 });
 
@@ -5037,9 +3707,6 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Discount", b =>
                 {
-                    b.Property<bool>("FundedByPastil")
-                        .HasColumnType("bit");
-
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5063,6 +3730,9 @@ namespace Persistence.Migrations
 
                     b.Property<DateTime?>("EndDate")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("FundedByPastil")
+                        .HasColumnType("bit");
 
                     b.Property<int>("Percent")
                         .HasColumnType("int");
@@ -5291,6 +3961,9 @@ namespace Persistence.Migrations
 
                     b.Property<long?>("NeighborhoodId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("OnlineExpiresAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("OwnerDetail")
                         .HasColumnType("nvarchar(max)");
@@ -5821,9 +4494,6 @@ namespace Persistence.Migrations
                     b.Property<bool>("IsPersonal")
                         .HasColumnType("bit");
 
-                    b.Property<long?>("LegacyCompanionId")
-                        .HasColumnType("bigint");
-
                     b.Property<bool>("LicenseApproved")
                         .HasColumnType("bit");
 
@@ -5945,10 +4615,6 @@ namespace Persistence.Migrations
                     b.HasIndex("BackgroundPictureId");
 
                     b.HasIndex("IconId");
-
-                    b.HasIndex("LegacyCompanionId")
-                        .IsUnique()
-                        .HasFilter("[LegacyCompanionId] IS NOT NULL");
 
                     b.HasIndex("NeighborhoodId");
 
@@ -6206,6 +4872,9 @@ namespace Persistence.Migrations
 
                     b.Property<double?>("FinalAmount")
                         .HasColumnType("float");
+
+                    b.Property<bool>("FinalCommissionApplied")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("FromWallet")
                         .HasColumnType("bit");
@@ -7071,55 +5740,6 @@ namespace Persistence.Migrations
                     b.ToTable("MissingProductPictures");
                 });
 
-            modelBuilder.Entity("Entities.Entities.ProductImageSuggestion", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTime>("CreateDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<long>("PictureId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("ProductId")
-                        .HasColumnType("bigint");
-
-                    b.Property<string>("RejectionReason")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.Property<long?>("ReplacedPictureId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("ReviewedByUserId")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTime?>("ReviewedDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("int");
-
-                    b.Property<long>("StoreId")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PictureId");
-
-                    b.HasIndex("ProductId");
-
-                    b.HasIndex("Status", "Id");
-
-                    b.HasIndex("StoreId", "ProductId", "Status");
-
-                    b.ToTable("ProductImageSuggestions");
-                });
-
             modelBuilder.Entity("Entities.Entities.Neighborhood", b =>
                 {
                     b.Property<long>("Id")
@@ -7315,6 +5935,223 @@ namespace Persistence.Migrations
                     b.ToTable("NoticeTypes");
                 });
 
+            modelBuilder.Entity("Entities.Entities.NotificationWorkflowField.CoachTrainingSession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Cancelled")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("CoachReserveId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("RecordedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ScheduledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("SessionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordedByUserId");
+
+                    b.HasIndex("Cancelled", "ScheduledAt");
+
+                    b.HasIndex("CoachReserveId", "SessionNumber")
+                        .IsUnique();
+
+                    b.ToTable("CoachTrainingSessions", t =>
+                        {
+                            t.HasCheckConstraint("CK_CoachTrainingSessions_Number", "[SessionNumber] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Entities.Entities.NotificationWorkflowField.NotificationCampaign", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("ApprovedByAdminId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("CreatedByAdminId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("EndsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("HolidayFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("HolidayTo")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("PetTypeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedByAdminId");
+
+                    b.HasIndex("CreatedByAdminId");
+
+                    b.HasIndex("DeduplicationKey")
+                        .IsUnique();
+
+                    b.HasIndex("PetTypeId");
+
+                    b.HasIndex("Active", "StartsAtUtc", "EndsAtUtc");
+
+                    b.ToTable("NotificationCampaigns", t =>
+                        {
+                            t.HasCheckConstraint("CK_NotificationCampaigns_Approval", "[Active] = 0 OR ([ApprovedAtUtc] IS NOT NULL AND [ApprovedByAdminId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_NotificationCampaigns_Kind", "([Kind] = 1 AND [HolidayFrom] IS NOT NULL AND [HolidayTo] IS NOT NULL AND [HolidayTo] >= [HolidayFrom]) OR ([Kind] = 2 AND [PetTypeId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_NotificationCampaigns_Window", "[EndsAtUtc] > [StartsAtUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("Entities.Entities.NotificationWorkflowField.OrderDeliveryResolution", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ProductOrderId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("ReportedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("ResolvedByAdminId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResolvedAtUtc");
+
+                    b.HasIndex("ResolvedByAdminId");
+
+                    b.HasIndex("ProductOrderId", "ReportedAt")
+                        .IsUnique();
+
+                    b.ToTable("OrderDeliveryResolutions");
+                });
+
+            modelBuilder.Entity("Entities.Entities.NotificationWorkflowField.PansionStayEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<long>("PansionReserveId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("PictureId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RecordedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ReportDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("PansionReserveId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PansionStayEvents_OneArrival")
+                        .HasFilter("[Kind] = 1");
+
+                    b.HasIndex("PictureId");
+
+                    b.HasIndex("RecordedByUserId");
+
+                    b.HasIndex("PansionReserveId", "Kind", "ReportDate")
+                        .IsUnique();
+
+                    b.ToTable("PansionStayEvents", t =>
+                        {
+                            t.HasCheckConstraint("CK_PansionStayEvents_KindPicture", "[Kind] = 1 OR ([Kind] = 2 AND [PictureId] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Entities.Entities.NotifyMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -7468,9 +6305,6 @@ namespace Persistence.Migrations
                     b.Property<decimal>("CommissionPercent")
                         .HasColumnType("decimal(5,2)");
 
-                    b.Property<long?>("CompanionId")
-                        .HasColumnType("bigint");
-
                     b.Property<decimal>("DailyCommissionPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
@@ -7540,15 +6374,13 @@ namespace Persistence.Migrations
 
                     b.HasIndex("CityId");
 
-                    b.HasIndex("CompanionId");
-
                     b.HasIndex("PictureId");
 
                     b.HasIndex("ProviderId");
 
                     b.HasIndex("StateId");
 
-                    b.ToTable("Pansions");
+                    b.ToTable("Pansions", t => t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL"));
                 });
 
             modelBuilder.Entity("Entities.Entities.PansionField.PansionPet", b =>
@@ -7633,8 +6465,17 @@ namespace Persistence.Migrations
                     b.Property<string>("CancelDetail")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<double>("CompanionShare")
+                    b.Property<decimal>("CommissionPercent")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<double>("ProviderShare")
                         .HasColumnType("float");
+
+                    b.Property<string>("CompleteDetail")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long?>("CompletedByUserId")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("datetime2");
@@ -7642,11 +6483,29 @@ namespace Persistence.Migrations
                     b.Property<int>("DayCount")
                         .HasColumnType("int");
 
+                    b.Property<double>("DebtAmount")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("DebtPaidByWallet")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("DebtPaidDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<double>("Discount")
                         .HasColumnType("float");
 
+                    b.Property<DateTime?>("DoneDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("EndTime")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<double?>("FinalAmount")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("FinalCommissionApplied")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime?>("FromDate")
                         .HasColumnType("datetime2");
@@ -7661,6 +6520,9 @@ namespace Persistence.Migrations
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsReserved")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("NotReceived")
                         .HasColumnType("bit");
 
                     b.Property<DateTime?>("OwnerApprovalDeadline")
@@ -7691,6 +6553,9 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<double>("RebatePrice")
+                        .HasColumnType("float");
+
+                    b.Property<double>("ReceivedAtVenue")
                         .HasColumnType("float");
 
                     b.Property<string>("ReserveCode")
@@ -8251,6 +7116,183 @@ namespace Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ClubFreeDeliveryBenefit_RemainingUsageCount", "[RemainingUsageCount] >= 0");
                         });
+                });
+
+            modelBuilder.Entity("Entities.Entities.PastilClubField.ClubLoyaltySettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BronzeRateBps")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CapAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("CapBps")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CommissionShareBps")
+                        .HasColumnType("int");
+
+                    b.Property<long>("GoldMinimumGross")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("GoldMinimumOrders")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GoldRateBps")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MinimumPaidForPoints")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PointValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ProductReturnWindowDays")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ReferralMaximumPoints")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ReferralMinimumPaid")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ReferralRateBps")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SilverMinimumOrders")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SilverRateBps")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TierWindowDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("UpdatedByAdminId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ClubLoyaltySettings");
+                });
+
+            modelBuilder.Entity("Entities.Entities.PastilClubField.ClubOrderPointSnapshot", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(220)
+                        .HasColumnType("nvarchar(220)");
+
+                    b.Property<DateTime?>("AvailableAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Awarded")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("Cap")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CapAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("CapBps")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Commission")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("CommissionShareBps")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CommissionSnapshotJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("DiscountTotal")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Gross")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MinimumPaidForPoints")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("PaidAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("PaidItems")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PointValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PointsToEarn")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ProductReturnWindowDays")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ReferralMaximumPoints")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ReferralMinimumPaid")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("ReferralProcessed")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ReferralRateBps")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ReferrerPointsGranted")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ReferrerUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Reversed")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("SettingsVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("SourceType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Tier")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("TierRateBps")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CompletedAtUtc");
+
+                    b.HasIndex("Awarded", "Reversed", "AvailableAtUtc");
+
+                    b.ToTable("ClubOrderPointSnapshots");
                 });
 
             modelBuilder.Entity("Entities.Entities.PastilClubField.ClubPointAccount", b =>
@@ -9410,6 +8452,26 @@ namespace Persistence.Migrations
                     b.ToTable("PastilMatchRequests");
                 });
 
+
+            modelBuilder.Entity("Entities.Entities.PaymentLinkAttribution", b =>
+                {
+                    b.Property<long>("PaymentId").ValueGeneratedNever().HasColumnType("bigint");
+                    b.Property<DateTime>("CapturedAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("LinkId").HasColumnType("uniqueidentifier");
+                    b.Property<long>("VendorId").HasColumnType("bigint");
+                    b.Property<string>("VendorKind").IsRequired().IsUnicode(false).HasMaxLength(12).HasColumnType("varchar(12)");
+                    b.HasKey("PaymentId");
+                    b.HasIndex("VendorKind", "VendorId", "LinkId");
+                    b.ToTable("PaymentLinkAttributions", table => table.HasCheckConstraint("CK_PaymentLinkAttributions_Vendor", "[VendorId] > 0 AND [VendorKind] IN ('pansion','school','coach','groomer','clinic','store')"));
+                });
+
+            modelBuilder.Entity("Entities.Entities.PaymentLinkAttribution", b =>
+                {
+                    b.HasOne("Entities.Entities.Payment", "Payment").WithMany().HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired().HasConstraintName("FK_PaymentLinkAttributions_Payments");
+                    b.Navigation("Payment");
+                });
+
             modelBuilder.Entity("Entities.Entities.Payment", b =>
                 {
                     b.Property<long>("Id")
@@ -9442,12 +8504,6 @@ namespace Persistence.Migrations
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<long?>("CargoId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CompanionInsurancePackageSaleId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CompanionReserveId")
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreateDate")
@@ -10146,9 +9202,6 @@ namespace Persistence.Migrations
                     b.Property<long?>("ClinicReserveId")
                         .HasColumnType("bigint");
 
-                    b.Property<long?>("CompanionReserveId")
-                        .HasColumnType("bigint");
-
                     b.Property<long?>("ConsultationPurchaseId")
                         .HasColumnType("bigint");
 
@@ -10172,10 +9225,6 @@ namespace Persistence.Migrations
                     b.HasIndex("ClinicReserveId")
                         .IsUnique()
                         .HasFilter("[ClinicReserveId] IS NOT NULL AND [Deleted] = 0");
-
-                    b.HasIndex("CompanionReserveId")
-                        .IsUnique()
-                        .HasFilter("[CompanionReserveId] IS NOT NULL AND [Deleted] = 0");
 
                     b.HasIndex("ConsultationPurchaseId")
                         .IsUnique()
@@ -10494,14 +9543,57 @@ namespace Persistence.Migrations
                     b.ToTable("ProductFiles");
                 });
 
-            modelBuilder.Entity("Entities.Entities.ProductItem", b =>
+            modelBuilder.Entity("Entities.Entities.ProductImageSuggestion", b =>
                 {
-                    b.Property<double>("PastilDiscountAmount")
-                        .HasColumnType("float");
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
 
-                    b.Property<int>("PastilDiscountPercent")
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("PictureId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long?>("ReplacedPictureId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ReviewedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ReviewedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<long>("StoreId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PictureId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("Status", "Id");
+
+                    b.HasIndex("StoreId", "ProductId", "Status");
+
+                    b.ToTable("ProductImageSuggestions");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ProductItem", b =>
+                {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -10514,6 +9606,13 @@ namespace Persistence.Migrations
                     b.Property<long>("BasePrice")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ConditionDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("ConditionStatus")
+                        .HasColumnType("int");
+
                     b.Property<bool>("Deleted")
                         .HasColumnType("bit");
 
@@ -10524,6 +9623,15 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<int>("DiscountPercent")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ExpiryRange")
+                        .HasColumnType("int");
+
+                    b.Property<double>("PastilDiscountAmount")
+                        .HasColumnType("float");
+
+                    b.Property<int>("PastilDiscountPercent")
                         .HasColumnType("int");
 
                     b.Property<long>("Price")
@@ -10591,9 +9699,6 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ProductOrder", b =>
                 {
-                    b.Property<double>("PastilFundedAmount")
-                        .HasColumnType("float");
-
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
@@ -10651,6 +9756,18 @@ namespace Persistence.Migrations
 
                     b.Property<string>("ParentOrderId")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<double?>("SiteFundedDiscount")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("ProviderFundedDiscount")
+                        .HasColumnType("float");
+
+                    b.Property<decimal?>("RebateSiteFundedPercent")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<double>("PastilFundedAmount")
+                        .HasColumnType("float");
 
                     b.Property<double>("PaymentPrice")
                         .HasColumnType("float");
@@ -10755,9 +9872,6 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ProductOrderItem", b =>
                 {
-                    b.Property<double>("PastilDiscountUnit")
-                        .HasColumnType("float");
-
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -10785,6 +9899,9 @@ namespace Persistence.Migrations
                     b.Property<bool>("Edited")
                         .HasColumnType("bit");
 
+                    b.Property<double>("PastilDiscountUnit")
+                        .HasColumnType("float");
+
                     b.Property<double>("Price")
                         .HasColumnType("float");
 
@@ -10810,6 +9927,9 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal?>("CommissionPercent")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<double>("BasePrice")
                         .HasColumnType("float");
@@ -11013,6 +10133,10 @@ namespace Persistence.Migrations
 
                     b.Property<bool>("Approved")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("ConsultationOnline").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(false);
+
+                    b.Property<DateTime?>("ConsultationOnlineExpiresAt").HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("datetime2");
@@ -11816,17 +10940,23 @@ namespace Persistence.Migrations
                     b.Property<double>("PriceValue")
                         .HasColumnType("float");
 
-                    b.Property<decimal?>("ProviderFundedPercent")
-                        .HasColumnType("decimal(5,2)");
-
                     b.Property<long?>("ProductId")
                         .HasColumnType("bigint");
 
-                    b.Property<DateTime>("StartDatetime")
-                        .HasColumnType("datetime2");
+                    b.Property<decimal?>("ProviderFundedPercent")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<long?>("ScopeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("ScopeType")
+                        .HasColumnType("int");
 
                     b.Property<decimal?>("SiteFundedPercent")
                         .HasColumnType("decimal(5,2)");
+
+                    b.Property<DateTime>("StartDatetime")
+                        .HasColumnType("datetime2");
 
                     b.Property<long?>("TargetId")
                         .HasColumnType("bigint");
@@ -11959,6 +11089,313 @@ namespace Persistence.Migrations
                     b.ToTable("ReminderTypes");
                 });
 
+            modelBuilder.Entity("Entities.Entities.ReservationTimeChange", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("CurrentStart").HasColumnType("datetime2");
+                    b.Property<DateTime?>("DecidedAt").HasColumnType("datetime2");
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<long?>("ProposedByUserId").HasColumnType("bigint");
+                    b.Property<DateTime>("ProposedStart").HasColumnType("datetime2");
+                    b.Property<string>("Reason").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime>("RequestedAt").HasColumnType("datetime2");
+                    b.Property<long>("ReserveId").HasColumnType("bigint");
+                    b.Property<long?>("SlotId").HasColumnType("bigint");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "ReserveId").IsUnique().HasFilter("[Status] = N'pending'");
+                    b.HasIndex("Kind", "ReserveId", "RequestedAt");
+                    b.ToTable("ReservationTimeChanges");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationRefundRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<double>("Amount")
+                        .HasColumnType("float");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("DecidedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("DueAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTime?>("NoticeNotifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<long>("ReserveId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("WalletId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceKey")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "NoticeNotifiedAt");
+
+                    b.HasIndex("Kind", "ReserveId", "CreatedAt");
+
+                    b.ToTable("ReservationRefundRequests");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReserveExtraPackage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<double>("Price")
+                        .HasColumnType("float");
+
+                    b.Property<long>("VenueId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "VenueId");
+
+                    b.ToTable("ReserveExtraPackages");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReserveExtraPackageItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("ChangedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<long>("PackageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("Price")
+                        .HasColumnType("float");
+
+                    b.Property<string>("RemovalReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("Removed")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("ReserveId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "ReserveId");
+
+                    b.ToTable("ReserveExtraPackageItems");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReserveInvoice", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("DiscountAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<decimal?>("FinalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("FinancialsConfirmedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("FinancialsConfirmedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("InvoiceCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("LineItemsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("ReserveId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("Subtotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("TaxAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("TaxPercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("decimal(9,4)");
+
+                    b.Property<long>("UploadedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "ReserveId")
+                        .IsUnique();
+
+                    b.ToTable("ReserveInvoices");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservePackageAdjustment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<long>("ActorUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("ByAdmin")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<double>("OnlineAmount")
+                        .HasColumnType("float");
+
+                    b.Property<long>("PackageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PackageName")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<double>("PackagePrice")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<double>("RefundAmount")
+                        .HasColumnType("float");
+
+                    b.Property<long>("ReserveId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "ReserveId", "CreatedAt");
+
+                    b.ToTable("ReservePackageAdjustments");
+                });
+
             modelBuilder.Entity("Entities.Entities.SchoolField.School", b =>
                 {
                     b.Property<long>("Id")
@@ -11987,9 +11424,6 @@ namespace Persistence.Migrations
 
                     b.Property<decimal>("CommissionPercent")
                         .HasColumnType("decimal(5,2)");
-
-                    b.Property<long?>("CompanionId")
-                        .HasColumnType("bigint");
 
                     b.Property<DateTime?>("DeleteDate")
                         .HasColumnType("datetime2");
@@ -12037,15 +11471,13 @@ namespace Persistence.Migrations
 
                     b.HasIndex("CityId");
 
-                    b.HasIndex("CompanionId");
-
                     b.HasIndex("PictureId");
 
                     b.HasIndex("ProviderId");
 
                     b.HasIndex("StateId");
 
-                    b.ToTable("Schools");
+                    b.ToTable("Schools", t => t.HasCheckConstraint("CK_Schools_Owner", "[ProviderId] IS NOT NULL"));
                 });
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolAttendance", b =>
@@ -12595,14 +12027,41 @@ namespace Persistence.Migrations
                     b.Property<string>("CancelDetail")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<double>("CompanionShare")
+                    b.Property<decimal>("CommissionPercent")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<double>("ProviderShare")
                         .HasColumnType("float");
+
+                    b.Property<string>("CompleteDetail")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long?>("CompletedByUserId")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<double>("DebtAmount")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("DebtPaidByWallet")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("DebtPaidDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<double>("Discount")
                         .HasColumnType("float");
+
+                    b.Property<DateTime?>("DoneDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<double?>("FinalAmount")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("FinalCommissionApplied")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("FromWallet")
                         .HasColumnType("bit");
@@ -12611,6 +12070,9 @@ namespace Persistence.Migrations
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsReserved")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("NotReceived")
                         .HasColumnType("bit");
 
                     b.Property<double>("PaymentPrice")
@@ -12628,8 +12090,14 @@ namespace Persistence.Migrations
                     b.Property<double>("RebatePrice")
                         .HasColumnType("float");
 
+                    b.Property<double>("ReceivedAtVenue")
+                        .HasColumnType("float");
+
                     b.Property<string>("ReserveCode")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ScheduledAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<long>("SchoolCourseId")
                         .HasColumnType("bigint");
@@ -12894,11 +12362,10 @@ namespace Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
-                    b.Property<long?>("ReferredByCompanionId")
-                        .HasColumnType("bigint");
-
                     b.Property<long?>("ReferredByStoreId")
                         .HasColumnType("bigint");
+
+                    b.Property<long?>("ReferredByClinicId").HasColumnType("bigint");
 
                     b.Property<long?>("ReferredByUserId")
                         .HasColumnType("bigint");
@@ -12930,15 +12397,15 @@ namespace Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[ReferralCode] IS NOT NULL");
 
-                    b.HasIndex("ReferredByCompanionId");
-
                     b.HasIndex("ReferredByStoreId");
+
+                    b.HasIndex("ReferredByClinicId");
 
                     b.HasIndex("ReferredByUserId");
 
                     b.HasIndex("RoleId");
 
-                    b.HasIndex("RegistrationReferralSource", "ReferredByUserId", "ReferredByCompanionId", "ReferredByStoreId");
+                    b.HasIndex("RegistrationReferralSource", "ReferredByUserId", "ReferredByClinicId", "ReferredByStoreId");
 
                     b.ToTable("Users");
                 });
@@ -13032,9 +12499,6 @@ namespace Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
-                    b.Property<long?>("CompanionId")
-                        .HasColumnType("bigint");
-
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("datetime2");
 
@@ -13060,8 +12524,6 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("CompanionId");
 
                     b.HasIndex("StoreId");
 
@@ -13120,16 +12582,13 @@ namespace Persistence.Migrations
                     b.ToTable("SettlementCoaches");
                 });
 
-            modelBuilder.Entity("Entities.Entities.SettlementCompanion", b =>
+            modelBuilder.Entity("Entities.Entities.SettlementReservation", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<long?>("CompanionReserveId")
-                        .HasColumnType("bigint");
 
                     b.Property<long?>("ConsultationPurchaseId")
                         .HasColumnType("bigint");
@@ -13145,8 +12604,6 @@ namespace Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CompanionReserveId");
-
                     b.HasIndex("ConsultationPurchaseId");
 
                     b.HasIndex("PansionReserveId");
@@ -13155,7 +12612,7 @@ namespace Persistence.Migrations
 
                     b.HasIndex("SettlementId");
 
-                    b.ToTable("SettlementCompanions");
+                    b.ToTable("SettlementReservations");
                 });
 
             modelBuilder.Entity("Entities.Entities.SettlementConsultation", b =>
@@ -13540,6 +12997,28 @@ namespace Persistence.Migrations
                     b.HasIndex("DayOfWeek", "StartTime", "EndTime");
 
                     b.ToTable("ShippingSlots");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ShippingField.StoreClosedDate", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<long>("StoreId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("StoreClosedDates");
                 });
 
             modelBuilder.Entity("Entities.Entities.ShippingField.StoreWorkingHour", b =>
@@ -13968,9 +13447,6 @@ namespace Persistence.Migrations
                     b.Property<bool>("Active")
                         .HasColumnType("bit");
 
-                    b.Property<long?>("CompanionId")
-                        .HasColumnType("bigint");
-
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("datetime2");
 
@@ -14010,9 +13486,27 @@ namespace Persistence.Migrations
                     b.Property<int>("ViewCount")
                         .HasColumnType("int");
 
-                    b.HasKey("Id");
+                    b.Property<long?>("ClinicId").HasColumnType("bigint");
 
-                    b.HasIndex("CompanionId");
+                    b.HasIndex("ClinicId");
+
+                    b.Property<long?>("CoachId").HasColumnType("bigint");
+
+                    b.HasIndex("CoachId");
+
+                    b.Property<long?>("GroomerId").HasColumnType("bigint");
+
+                    b.HasIndex("GroomerId");
+
+                    b.Property<long?>("SchoolId").HasColumnType("bigint");
+
+                    b.HasIndex("SchoolId");
+
+                    b.Property<long?>("ProviderId").HasColumnType("bigint");
+
+                    b.HasIndex("ProviderId");
+
+                    b.HasKey("Id");
 
                     b.HasIndex("FileId");
 
@@ -14184,7 +13678,7 @@ namespace Persistence.Migrations
                     b.Property<long?>("ClinicReserveId")
                         .HasColumnType("bigint");
 
-                    b.Property<long?>("CompanionReserveId")
+                    b.Property<long?>("CoachReserveId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("ConnectionId")
@@ -14217,17 +13711,11 @@ namespace Persistence.Migrations
                     b.Property<long?>("FromCityId")
                         .HasColumnType("bigint");
 
-                    b.Property<long?>("CoachReserveId")
-                        .HasColumnType("bigint");
-
-                    b.Property<bool>("PaidWithReserve")
+                    b.Property<bool>("FromWallet")
                         .HasColumnType("bit");
 
                     b.Property<long?>("GroomerReserveId")
                         .HasColumnType("bigint");
-
-                    b.Property<bool>("FromWallet")
-                        .HasColumnType("bit");
 
                     b.Property<bool>("IsOnline")
                         .HasColumnType("bit");
@@ -14245,6 +13733,9 @@ namespace Persistence.Migrations
                         .HasColumnType("geography");
 
                     b.Property<bool>("OwnerRidesAlong")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("PaidWithReserve")
                         .HasColumnType("bit");
 
                     b.Property<long?>("PansionReserveId")
@@ -14343,13 +13834,11 @@ namespace Persistence.Migrations
 
                     b.HasIndex("ClinicReserveId");
 
-                    b.HasIndex("CompanionReserveId");
+                    b.HasIndex("CoachReserveId");
 
                     b.HasIndex("DriverId");
 
                     b.HasIndex("DriverStatusId");
-
-                    b.HasIndex("CoachReserveId");
 
                     b.HasIndex("FromCityId");
 
@@ -14938,6 +14427,28 @@ namespace Persistence.Migrations
                     b.ToTable("VarietyItems");
                 });
 
+            modelBuilder.Entity("Entities.Entities.WeekDay", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Label")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("WeekDays");
+                });
+
             modelBuilder.Entity("Entities.Entities.Wallet", b =>
                 {
                     b.Property<long>("Id")
@@ -14956,12 +14467,6 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<long?>("CoachReserveId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CompanionInsurancePackageSaleId")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("CompanionReserveId")
                         .HasColumnType("bigint");
 
                     b.Property<long?>("ConsultationPurchaseId")
@@ -15024,14 +14529,6 @@ namespace Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[CoachReserveId] IS NOT NULL");
 
-                    b.HasIndex("CompanionInsurancePackageSaleId")
-                        .IsUnique()
-                        .HasFilter("[CompanionInsurancePackageSaleId] IS NOT NULL");
-
-                    b.HasIndex("CompanionReserveId")
-                        .IsUnique()
-                        .HasFilter("[CompanionReserveId] IS NOT NULL");
-
                     b.HasIndex("ConsultationPurchaseId")
                         .IsUnique()
                         .HasFilter("[ConsultationPurchaseId] IS NOT NULL");
@@ -15072,28 +14569,6 @@ namespace Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Wallet_Amount", "[Amount] >= 0");
                         });
-                });
-
-            modelBuilder.Entity("Entities.Entities.WeekDay", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("Label")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Name")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("Number")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("WeekDays");
                 });
 
             modelBuilder.Entity("HashtagPost", b =>
@@ -15228,30 +14703,6 @@ namespace Persistence.Migrations
                         .HasFilter("[CoachReserveId] IS NOT NULL");
 
                     b.ToTable("CoachComments");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionComment", b =>
-                {
-                    b.HasBaseType("Entities.Entities.Comment");
-
-                    b.Property<long>("CompanionId")
-                        .HasColumnType("bigint");
-
-                    b.HasIndex("CompanionId");
-
-                    b.ToTable("CompanionComments");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionReserveComment", b =>
-                {
-                    b.HasBaseType("Entities.Entities.Comment");
-
-                    b.Property<long>("CompanionReserveId")
-                        .HasColumnType("bigint");
-
-                    b.HasIndex("CompanionReserveId");
-
-                    b.ToTable("CompanionReserveComments", (string)null);
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerComment", b =>
@@ -15436,51 +14887,6 @@ namespace Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ProductsId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("CodeCompanionAssistance", b =>
-                {
-                    b.HasOne("Entities.Entities.Code", null)
-                        .WithMany()
-                        .HasForeignKey("CodesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionAssistance", null)
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistancesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("CompanionAssistancePackageCompanionReserve", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistancePackage", null)
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistancePackagesId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionReserve", null)
-                        .WithMany()
-                        .HasForeignKey("CompanionReservesId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("CompanionReserveUserPet", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionReserve", null)
-                        .WithMany()
-                        .HasForeignKey("CompanionReservesId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.UserPet", null)
-                        .WithMany()
-                        .HasForeignKey("UserPetsId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -16085,21 +15491,22 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicTime", b =>
                 {
-                    b.HasOne("Entities.Entities.ClinicField.Clinic", "Clinic")
-                        .WithMany("ClinicTimes")
-                        .HasForeignKey("ClinicId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("Entities.Entities.WeekDay", "WeekDay")
                         .WithMany()
                         .HasForeignKey("WeekDayId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("WeekDay");
+
+                    b.HasOne("Entities.Entities.ClinicField.Clinic", "Clinic")
+                        .WithMany("ClinicTimes")
+                        .HasForeignKey("ClinicId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Clinic");
 
-                    b.Navigation("WeekDay");
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicType", b =>
@@ -16129,7 +15536,7 @@ namespace Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
+                    b.HasOne("Entities.Entities.ServiceCatalogField.Expertise", "Expertise")
                         .WithMany()
                         .HasForeignKey("ExpertiseId")
                         .OnDelete(DeleteBehavior.Restrict);
@@ -16155,7 +15562,7 @@ namespace Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
+                    b.HasOne("Entities.Entities.ServiceCatalogField.Expertise", "Expertise")
                         .WithMany()
                         .HasForeignKey("ExpertiseId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -16557,21 +15964,22 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachTime", b =>
                 {
-                    b.HasOne("Entities.Entities.CoachField.Coach", "Coach")
-                        .WithMany("CoachTimes")
-                        .HasForeignKey("CoachId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("Entities.Entities.WeekDay", "WeekDay")
                         .WithMany()
                         .HasForeignKey("WeekDayId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("WeekDay");
+
+                    b.HasOne("Entities.Entities.CoachField.Coach", "Coach")
+                        .WithMany("CoachTimes")
+                        .HasForeignKey("CoachId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Coach");
 
-                    b.Navigation("WeekDay");
                 });
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachUser", b =>
@@ -16582,7 +15990,7 @@ namespace Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
+                    b.HasOne("Entities.Entities.ServiceCatalogField.Expertise", "Expertise")
                         .WithMany()
                         .HasForeignKey("ExpertiseId")
                         .OnDelete(DeleteBehavior.Restrict);
@@ -16608,7 +16016,7 @@ namespace Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
+                    b.HasOne("Entities.Entities.ServiceCatalogField.Expertise", "Expertise")
                         .WithMany()
                         .HasForeignKey("ExpertiseId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -16700,185 +16108,7 @@ namespace Persistence.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Entities.Entities.Companion", b =>
-                {
-                    b.HasOne("Entities.Entities.Picture", "BackgroundPicture")
-                        .WithMany()
-                        .HasForeignKey("BackgroundPictureId");
-
-                    b.HasOne("Entities.Entities.LocationField.City", "City")
-                        .WithMany()
-                        .HasForeignKey("CityId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Code", null)
-                        .WithMany("Companions")
-                        .HasForeignKey("CodeId");
-
-                    b.HasOne("Entities.Entities.Picture", "Icon")
-                        .WithMany()
-                        .HasForeignKey("IconId");
-
-                    b.HasOne("Entities.Entities.Neighborhood", "Neighborhood")
-                        .WithMany()
-                        .HasForeignKey("NeighborhoodId");
-
-                    b.HasOne("Entities.Entities.Security.User", "Owner")
-                        .WithMany("Companions")
-                        .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Pet", null)
-                        .WithMany("Companions")
-                        .HasForeignKey("PetId");
-
-                    b.HasOne("Entities.Entities.Picture", "Picture")
-                        .WithMany()
-                        .HasForeignKey("PictureId");
-
-                    b.HasOne("Entities.Entities.ProviderField.Provider", "Provider")
-                        .WithMany("Companions")
-                        .HasForeignKey("ProviderId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("BackgroundPicture");
-
-                    b.Navigation("City");
-
-                    b.Navigation("Icon");
-
-                    b.Navigation("Neighborhood");
-
-                    b.Navigation("Owner");
-
-                    b.Navigation("Picture");
-
-                    b.Navigation("Provider");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistance", b =>
-                {
-                    b.HasOne("Entities.Entities.Assistance", "Assistance")
-                        .WithMany()
-                        .HasForeignKey("AssistanceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionAssistances")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Code", "CompanionType")
-                        .WithMany()
-                        .HasForeignKey("CompanionTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Assistance");
-
-                    b.Navigation("Companion");
-
-                    b.Navigation("CompanionType");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistancePackage", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistance", "CompanionAssistance")
-                        .WithMany("CompanionAssistancePackages")
-                        .HasForeignKey("CompanionAssistanceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Picture", "Picture")
-                        .WithMany()
-                        .HasForeignKey("PictureId");
-
-                    b.Navigation("CompanionAssistance");
-
-                    b.Navigation("Picture");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistancePackageOnlineSelection", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistancePackage", "CompanionAssistancePackage")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistancePackageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionAssistancePackageOnline", "CompanionAssistancePackageOnline")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistancePackageOnlineId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionAssistancePackage");
-
-                    b.Navigation("CompanionAssistancePackageOnline");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistancePackageType", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistancePackage", "CompanionAssistancePackage")
-                        .WithMany("PackageTypes")
-                        .HasForeignKey("CompanionAssistancePackageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Code", "CompanionAssistanceType")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistanceTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionAssistancePackage");
-
-                    b.Navigation("CompanionAssistanceType");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistanceTime", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistance", "CompanionAssistance")
-                        .WithMany("CompanionAssistanceTimes")
-                        .HasForeignKey("CompanionAssistanceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.WeekDay", "WeekDay")
-                        .WithMany()
-                        .HasForeignKey("WeekDayId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionAssistance");
-
-                    b.Navigation("WeekDay");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistanceUser", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistance", "CompanionAssistance")
-                        .WithMany("CompanionAssistanceUsers")
-                        .HasForeignKey("CompanionAssistanceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Security.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionAssistance");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.AssistanceExpertise", b =>
+            modelBuilder.Entity("Entities.Entities.ServiceCatalogField.AssistanceExpertise", b =>
                 {
                     b.HasOne("Entities.Entities.Assistance", "Assistance")
                         .WithMany()
@@ -16886,7 +16116,7 @@ namespace Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
+                    b.HasOne("Entities.Entities.ServiceCatalogField.Expertise", "Expertise")
                         .WithMany()
                         .HasForeignKey("ExpertiseId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -16897,232 +16127,7 @@ namespace Persistence.Migrations
                     b.Navigation("Expertise");
                 });
 
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionAssistancePackagePicture", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistancePackage", "CompanionAssistancePackage")
-                        .WithMany("CompanionAssistancePackagePictures")
-                        .HasForeignKey("CompanionAssistancePackageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Picture", "Picture")
-                        .WithMany()
-                        .HasForeignKey("PictureId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionAssistancePackage");
-
-                    b.Navigation("Picture");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionAssistanceReport", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistance", "CompanionAssistance")
-                        .WithMany("CompanionAssistanceReports")
-                        .HasForeignKey("CompanionAssistanceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Security.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionAssistance");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionInsurancePackage", b =>
-                {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionInsurancePackages")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Pet", "Pet")
-                        .WithMany()
-                        .HasForeignKey("PetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Companion");
-
-                    b.Navigation("Pet");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionInsurancePackageSale", b =>
-                {
-                    b.HasOne("Entities.Entities.Address", "Address")
-                        .WithMany()
-                        .HasForeignKey("AddressId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionField.CompanionInsurancePackage", "CompanionInsurancePackage")
-                        .WithMany()
-                        .HasForeignKey("CompanionInsurancePackageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Rebate", "Rebate")
-                        .WithMany()
-                        .HasForeignKey("RebateId");
-
-                    b.HasOne("Entities.Entities.UserPet", "UserPet")
-                        .WithMany()
-                        .HasForeignKey("UserPetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Address");
-
-                    b.Navigation("CompanionInsurancePackage");
-
-                    b.Navigation("Rebate");
-
-                    b.Navigation("UserPet");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionPet", b =>
-                {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionPets")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Pet", "Pet")
-                        .WithMany()
-                        .HasForeignKey("PetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Companion");
-
-                    b.Navigation("Pet");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionReport", b =>
-                {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionReports")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Security.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Companion");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionType", b =>
-                {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionTypes")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Code", "Type")
-                        .WithMany()
-                        .HasForeignKey("TypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Companion");
-
-                    b.Navigation("Type");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionUser", b =>
-                {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionUsers")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
-                        .WithMany("CompanionUsers")
-                        .HasForeignKey("ExpertiseId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Entities.Entities.Security.User", "User")
-                        .WithMany("CompanionUsers")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Companion");
-
-                    b.Navigation("Expertise");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionUserExpertise", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionField.CompanionUser", "CompanionUser")
-                        .WithMany("Expertises")
-                        .HasForeignKey("CompanionUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
-                        .WithMany()
-                        .HasForeignKey("ExpertiseId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionUser");
-
-                    b.Navigation("Expertise");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionZone", b =>
-                {
-                    b.HasOne("Entities.Entities.LocationField.City", "City")
-                        .WithMany()
-                        .HasForeignKey("CityId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionZones")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Neighborhood", "Neighborhood")
-                        .WithMany()
-                        .HasForeignKey("NeighborhoodId");
-
-                    b.HasOne("Entities.Entities.State", "State")
-                        .WithMany()
-                        .HasForeignKey("StateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("City");
-
-                    b.Navigation("Companion");
-
-                    b.Navigation("Neighborhood");
-
-                    b.Navigation("State");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.Expertise", b =>
+            modelBuilder.Entity("Entities.Entities.ServiceCatalogField.Expertise", b =>
                 {
                     b.HasOne("Entities.Entities.ProviderField.ProviderRole", "ProviderRole")
                         .WithMany()
@@ -17132,240 +16137,12 @@ namespace Persistence.Migrations
                     b.Navigation("ProviderRole");
                 });
 
-            modelBuilder.Entity("Entities.Entities.CompanionReserve", b =>
-                {
-                    b.HasOne("Entities.Entities.Address", "Address")
-                        .WithMany()
-                        .HasForeignKey("AddressId");
-
-                    b.HasOne("Entities.Entities.CompanionReserveBatch", "Batch")
-                        .WithMany("CompanionReserves")
-                        .HasForeignKey("BatchId");
-
-                    b.HasOne("Entities.Entities.Security.User", "Booker")
-                        .WithMany()
-                        .HasForeignKey("BookerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionAssistance", "CompanionAssistance")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistanceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionAssistancePackageOnlineSelection", "CompanionAssistancePackageOnlineSelection")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistancePackageOnlineSelectionId");
-
-                    b.HasOne("Entities.Entities.CompanionAssistanceTime", "CompanionAssistanceTime")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistanceTimeId");
-
-                    b.HasOne("Entities.Entities.Code", "CompanionAssistanceType")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistanceTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionAssistanceUser", "CompanionAssistanceUser")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistanceUserId");
-
-                    b.HasOne("Entities.Entities.CompanionTime", "CompanionTime")
-                        .WithMany()
-                        .HasForeignKey("CompanionTimeId");
-
-                    b.HasOne("Entities.Entities.Code", "OperatorState")
-                        .WithMany()
-                        .HasForeignKey("OperatorStateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Rebate", "Rebate")
-                        .WithMany()
-                        .HasForeignKey("RebateId");
-
-                    b.HasOne("Entities.Entities.Code", "State")
-                        .WithMany()
-                        .HasForeignKey("StateId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Address");
-
-                    b.Navigation("Batch");
-
-                    b.Navigation("Booker");
-
-                    b.Navigation("CompanionAssistance");
-
-                    b.Navigation("CompanionAssistancePackageOnlineSelection");
-
-                    b.Navigation("CompanionAssistanceTime");
-
-                    b.Navigation("CompanionAssistanceType");
-
-                    b.Navigation("CompanionAssistanceUser");
-
-                    b.Navigation("CompanionTime");
-
-                    b.Navigation("OperatorState");
-
-                    b.Navigation("Rebate");
-
-                    b.Navigation("State");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveBatch", b =>
-                {
-                    b.HasOne("Entities.Entities.Security.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveCommentRate", b =>
-                {
-                    b.HasOne("Entities.Entities.AssistanceQuestionnaire", "AssistanceQuestionnaire")
-                        .WithMany("CompanionReserveCommentRates")
-                        .HasForeignKey("AssistanceQuestionnaireId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionField.CompanionReserveComment", "CompanionReserveComment")
-                        .WithMany("CompanionReserveCommentRates")
-                        .HasForeignKey("CompanionReserveCommentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("AssistanceQuestionnaire");
-
-                    b.Navigation("CompanionReserveComment");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveMessage", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionReserve", "CompanionReserve")
-                        .WithMany()
-                        .HasForeignKey("CompanionReserveId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Code", "CompanionReserveMessageType")
-                        .WithMany()
-                        .HasForeignKey("CompanionReserveMessageTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionReserveMessage", "ReplyToMessage")
-                        .WithMany()
-                        .HasForeignKey("ReplyToMessageId");
-
-                    b.HasOne("Entities.Entities.Security.User", "SenderUser")
-                        .WithMany()
-                        .HasForeignKey("SenderUserId");
-
-                    b.Navigation("CompanionReserve");
-
-                    b.Navigation("CompanionReserveMessageType");
-
-                    b.Navigation("ReplyToMessage");
-
-                    b.Navigation("SenderUser");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveMessageAttachment", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionReserveMessage", "CompanionReserveMessage")
-                        .WithMany("Attachments")
-                        .HasForeignKey("CompanionReserveMessageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionReserveMessage");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveMessageReaction", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionReserveMessage", "CompanionReserveMessage")
-                        .WithMany("Reactions")
-                        .HasForeignKey("CompanionReserveMessageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Security.User", "ReactorUser")
-                        .WithMany()
-                        .HasForeignKey("ReactorUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionReserveMessage");
-
-                    b.Navigation("ReactorUser");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReservePackageItem", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionAssistancePackage", "CompanionAssistancePackage")
-                        .WithMany()
-                        .HasForeignKey("CompanionAssistancePackageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.CompanionReserve", "CompanionReserve")
-                        .WithMany()
-                        .HasForeignKey("CompanionReserveId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Security.User", "StatusChangedByUser")
-                        .WithMany()
-                        .HasForeignKey("StatusChangedByUserId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("CompanionAssistancePackage");
-
-                    b.Navigation("CompanionReserve");
-
-                    b.Navigation("StatusChangedByUser");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveReschedule", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionReserve", "CompanionReserve")
-                        .WithMany()
-                        .HasForeignKey("CompanionReserveId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("CompanionReserve");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionTime", b =>
-                {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionTimes")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.WeekDay", "WeekDay")
-                        .WithMany()
-                        .HasForeignKey("WeekDayId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Companion");
-
-                    b.Navigation("WeekDay");
-                });
-
             modelBuilder.Entity("Entities.Entities.ConsultationAvailability", b =>
                 {
+                    b.HasOne("Entities.Entities.ProviderField.Provider", "Provider").WithMany().HasForeignKey("ProviderId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Provider");
+
                     b.HasOne("Entities.Entities.ClinicField.Clinic", "Clinic")
                         .WithMany()
                         .HasForeignKey("ClinicId")
@@ -17374,22 +16151,20 @@ namespace Persistence.Migrations
                     b.HasOne("Entities.Entities.CoachField.Coach", "Coach")
                         .WithMany()
                         .HasForeignKey("CoachId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany()
-                        .HasForeignKey("CompanionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Clinic");
 
                     b.Navigation("Coach");
 
-                    b.Navigation("Companion");
                 });
 
             modelBuilder.Entity("Entities.Entities.ConsultationPackage", b =>
                 {
+                    b.HasOne("Entities.Entities.ProviderField.Provider", "Provider").WithMany().HasForeignKey("ProviderId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Provider");
+
                     b.HasOne("Entities.Entities.ClinicField.Clinic", "Clinic")
                         .WithMany()
                         .HasForeignKey("ClinicId")
@@ -17398,11 +16173,6 @@ namespace Persistence.Migrations
                     b.HasOne("Entities.Entities.CoachField.Coach", "Coach")
                         .WithMany()
                         .HasForeignKey("CoachId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany()
-                        .HasForeignKey("CompanionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Entities.Entities.Picture", "Picture")
@@ -17414,13 +16184,15 @@ namespace Persistence.Migrations
 
                     b.Navigation("Coach");
 
-                    b.Navigation("Companion");
-
                     b.Navigation("Picture");
                 });
 
             modelBuilder.Entity("Entities.Entities.ConsultationPurchase", b =>
                 {
+                    b.HasOne("Entities.Entities.ProviderField.Provider", "Provider").WithMany().HasForeignKey("ProviderId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Provider");
+
                     b.HasOne("Entities.Entities.Security.User", "AgentUser")
                         .WithMany()
                         .HasForeignKey("AgentUserId")
@@ -17434,11 +16206,6 @@ namespace Persistence.Migrations
                     b.HasOne("Entities.Entities.CoachField.Coach", "Coach")
                         .WithMany()
                         .HasForeignKey("CoachId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany()
-                        .HasForeignKey("CompanionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Entities.Entities.ConsultationPackage", "ConsultationPackage")
@@ -17468,8 +16235,6 @@ namespace Persistence.Migrations
                     b.Navigation("Clinic");
 
                     b.Navigation("Coach");
-
-                    b.Navigation("Companion");
 
                     b.Navigation("ConsultationPackage");
 
@@ -18240,26 +17005,27 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerTime", b =>
                 {
-                    b.HasOne("Entities.Entities.GroomerField.Groomer", "Groomer")
-                        .WithMany("GroomerTimes")
-                        .HasForeignKey("GroomerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("Entities.Entities.WeekDay", "WeekDay")
                         .WithMany()
                         .HasForeignKey("WeekDayId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("WeekDay");
+
+                    b.HasOne("Entities.Entities.GroomerField.Groomer", "Groomer")
+                        .WithMany("GroomerTimes")
+                        .HasForeignKey("GroomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Groomer");
 
-                    b.Navigation("WeekDay");
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerUser", b =>
                 {
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
+                    b.HasOne("Entities.Entities.ServiceCatalogField.Expertise", "Expertise")
                         .WithMany()
                         .HasForeignKey("ExpertiseId")
                         .OnDelete(DeleteBehavior.Restrict);
@@ -18285,7 +17051,7 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerUserExpertise", b =>
                 {
-                    b.HasOne("Entities.Entities.CompanionField.Expertise", "Expertise")
+                    b.HasOne("Entities.Entities.ServiceCatalogField.Expertise", "Expertise")
                         .WithMany()
                         .HasForeignKey("ExpertiseId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -18459,33 +17225,6 @@ namespace Persistence.Migrations
                     b.Navigation("Picture");
                 });
 
-            modelBuilder.Entity("Entities.Entities.ProductImageSuggestion", b =>
-                {
-                    b.HasOne("Entities.Entities.Picture", "Picture")
-                        .WithMany()
-                        .HasForeignKey("PictureId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Product", "Product")
-                        .WithMany()
-                        .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Store", "Store")
-                        .WithMany()
-                        .HasForeignKey("StoreId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Picture");
-
-                    b.Navigation("Product");
-
-                    b.Navigation("Store");
-                });
-
             modelBuilder.Entity("Entities.Entities.Neighborhood", b =>
                 {
                     b.HasOne("Entities.Entities.LocationField.City", "City")
@@ -18532,6 +17271,75 @@ namespace Persistence.Migrations
                     b.Navigation("Admin");
 
                     b.Navigation("Notice");
+                });
+
+            modelBuilder.Entity("Entities.Entities.NotificationWorkflowField.CoachTrainingSession", b =>
+                {
+                    b.HasOne("Entities.Entities.CoachField.CoachReserve", null)
+                        .WithMany()
+                        .HasForeignKey("CoachReserveId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entities.Entities.Security.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entities.Entities.NotificationWorkflowField.NotificationCampaign", b =>
+                {
+                    b.HasOne("Entities.Entities.Security.User", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByAdminId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Entities.Entities.Security.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByAdminId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entities.Entities.Pet", null)
+                        .WithMany()
+                        .HasForeignKey("PetTypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Entities.Entities.NotificationWorkflowField.OrderDeliveryResolution", b =>
+                {
+                    b.HasOne("Entities.Entities.ProductOrder", null)
+                        .WithMany()
+                        .HasForeignKey("ProductOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entities.Entities.Security.User", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByAdminId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entities.Entities.NotificationWorkflowField.PansionStayEvent", b =>
+                {
+                    b.HasOne("Entities.Entities.PansionField.PansionReserve", null)
+                        .WithMany()
+                        .HasForeignKey("PansionReserveId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entities.Entities.Picture", null)
+                        .WithMany()
+                        .HasForeignKey("PictureId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Entities.Entities.Security.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Entities.Entities.NotifyMessage", b =>
@@ -18591,10 +17399,6 @@ namespace Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("Pansions")
-                        .HasForeignKey("CompanionId");
-
                     b.HasOne("Entities.Entities.Picture", "Picture")
                         .WithMany()
                         .HasForeignKey("PictureId");
@@ -18610,8 +17414,6 @@ namespace Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("City");
-
-                    b.Navigation("Companion");
 
                     b.Navigation("Picture");
 
@@ -18873,6 +17675,15 @@ namespace Persistence.Migrations
                     b.Navigation("Store");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Entities.Entities.PastilClubField.ClubOrderPointSnapshot", b =>
+                {
+                    b.HasOne("Entities.Entities.Security.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Entities.Entities.PastilClubField.ClubPointAccount", b =>
@@ -19517,21 +18328,22 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.PetResanServiceField.PetResanServiceSchedule", b =>
                 {
-                    b.HasOne("Entities.Entities.PetResanServiceField.PetResanService", "PetResanService")
-                        .WithMany("Schedules")
-                        .HasForeignKey("PetResanServiceId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("Entities.Entities.WeekDay", "WeekDay")
                         .WithMany()
                         .HasForeignKey("WeekDayId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("WeekDay");
+
+                    b.HasOne("Entities.Entities.PetResanServiceField.PetResanService", "PetResanService")
+                        .WithMany("Schedules")
+                        .HasForeignKey("PetResanServiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("PetResanService");
 
-                    b.Navigation("WeekDay");
                 });
 
             modelBuilder.Entity("Entities.Entities.PetTag", b =>
@@ -19629,11 +18441,6 @@ namespace Persistence.Migrations
                         .HasForeignKey("ClinicReserveId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Entities.Entities.CompanionReserve", "CompanionReserve")
-                        .WithMany()
-                        .HasForeignKey("CompanionReserveId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Entities.Entities.ConsultationPurchase", "ConsultationPurchase")
                         .WithMany()
                         .HasForeignKey("ConsultationPurchaseId")
@@ -19642,8 +18449,6 @@ namespace Persistence.Migrations
                     b.Navigation("AuthorUser");
 
                     b.Navigation("ClinicReserve");
-
-                    b.Navigation("CompanionReserve");
 
                     b.Navigation("ConsultationPurchase");
                 });
@@ -19779,6 +18584,33 @@ namespace Persistence.Migrations
                     b.Navigation("Parent");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ProductImageSuggestion", b =>
+                {
+                    b.HasOne("Entities.Entities.Picture", "Picture")
+                        .WithMany()
+                        .HasForeignKey("PictureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entities.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Entities.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Picture");
+
+                    b.Navigation("Product");
+
+                    b.Navigation("Store");
                 });
 
             modelBuilder.Entity("Entities.Entities.ProductItem", b =>
@@ -20282,10 +19114,6 @@ namespace Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany()
-                        .HasForeignKey("CompanionId");
-
                     b.HasOne("Entities.Entities.Picture", "Picture")
                         .WithMany()
                         .HasForeignKey("PictureId");
@@ -20301,8 +19129,6 @@ namespace Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("City");
-
-                    b.Navigation("Companion");
 
                     b.Navigation("Picture");
 
@@ -20631,15 +19457,14 @@ namespace Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("PictureId");
 
-                    b.HasOne("Entities.Entities.Companion", null)
-                        .WithMany()
-                        .HasForeignKey("ReferredByCompanionId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Entities.Entities.Store", null)
                         .WithMany()
                         .HasForeignKey("ReferredByStoreId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Entities.Entities.ClinicField.Clinic", "ReferredByClinic").WithMany().HasForeignKey("ReferredByClinicId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ReferredByClinic");
 
                     b.HasOne("Entities.Entities.Security.User", null)
                         .WithMany()
@@ -20695,9 +19520,6 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Settlement", b =>
                 {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany()
-                        .HasForeignKey("CompanionId");
 
                     b.HasOne("Entities.Entities.ProviderField.Provider", "Provider")
                         .WithMany()
@@ -20713,8 +19535,6 @@ namespace Persistence.Migrations
                         .HasForeignKey("UserBankCardId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("Companion");
 
                     b.Navigation("Provider");
 
@@ -20761,11 +19581,8 @@ namespace Persistence.Migrations
                     b.Navigation("Settlement");
                 });
 
-            modelBuilder.Entity("Entities.Entities.SettlementCompanion", b =>
+            modelBuilder.Entity("Entities.Entities.SettlementReservation", b =>
                 {
-                    b.HasOne("Entities.Entities.CompanionReserve", "CompanionReserve")
-                        .WithMany()
-                        .HasForeignKey("CompanionReserveId");
 
                     b.HasOne("Entities.Entities.ConsultationPurchase", "ConsultationPurchase")
                         .WithMany()
@@ -20784,8 +19601,6 @@ namespace Persistence.Migrations
                         .HasForeignKey("SettlementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("CompanionReserve");
 
                     b.Navigation("ConsultationPurchase");
 
@@ -20914,6 +19729,17 @@ namespace Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Entities.Entities.ShippingField.StoreClosedDate", b =>
+                {
+                    b.HasOne("Entities.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Store");
+                });
+
             modelBuilder.Entity("Entities.Entities.ShippingField.StoreWorkingHour", b =>
                 {
                     b.HasOne("Entities.Entities.Store", "Store")
@@ -21028,9 +19854,26 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.StoryItem", b =>
                 {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany()
-                        .HasForeignKey("CompanionId");
+
+                    b.HasOne("Entities.Entities.ClinicField.Clinic", "Clinic").WithMany().HasForeignKey("ClinicId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Clinic");
+
+                    b.HasOne("Entities.Entities.CoachField.Coach", "Coach").WithMany().HasForeignKey("CoachId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Coach");
+
+                    b.HasOne("Entities.Entities.GroomerField.Groomer", "Groomer").WithMany().HasForeignKey("GroomerId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Groomer");
+
+                    b.HasOne("Entities.Entities.SchoolField.School", "School").WithMany().HasForeignKey("SchoolId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("School");
+
+                    b.HasOne("Entities.Entities.ProviderField.Provider", "Provider").WithMany().HasForeignKey("ProviderId").OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Provider");
 
                     b.HasOne("Entities.Entities.File", "File")
                         .WithMany()
@@ -21038,7 +19881,7 @@ namespace Persistence.Migrations
 
                     b.HasOne("Entities.Entities.PansionField.Pansion", "Pansion")
                         .WithMany()
-                        .HasForeignKey("PansionId");
+                        .HasForeignKey("PansionId").OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Entities.Entities.Picture", "Picture")
                         .WithMany()
@@ -21046,15 +19889,13 @@ namespace Persistence.Migrations
 
                     b.HasOne("Entities.Entities.Store", "Store")
                         .WithMany()
-                        .HasForeignKey("StoreId");
+                        .HasForeignKey("StoreId").OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Entities.Entities.StoryGroup", "StoryGroup")
                         .WithMany("StoryItems")
                         .HasForeignKey("StoryGroupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("Companion");
 
                     b.Navigation("File");
 
@@ -21180,24 +20021,14 @@ namespace Persistence.Migrations
                         .HasForeignKey("ClinicReserveId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Entities.Entities.CompanionReserve", "CompanionReserve")
-                        .WithMany()
-                        .HasForeignKey("CompanionReserveId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Entities.Entities.Driver", "Driver")
-                        .WithMany()
-                        .HasForeignKey("DriverId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Entities.Entities.CoachField.CoachReserve", "CoachReserve")
                         .WithMany()
                         .HasForeignKey("CoachReserveId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Entities.Entities.GroomerField.GroomerReserve", "GroomerReserve")
+                    b.HasOne("Entities.Entities.Driver", "Driver")
                         .WithMany()
-                        .HasForeignKey("GroomerReserveId")
+                        .HasForeignKey("DriverId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Entities.Entities.Code", "DriverStatus")
@@ -21209,6 +20040,11 @@ namespace Persistence.Migrations
                     b.HasOne("Entities.Entities.LocationField.City", "FromCity")
                         .WithMany()
                         .HasForeignKey("FromCityId");
+
+                    b.HasOne("Entities.Entities.GroomerField.GroomerReserve", "GroomerReserve")
+                        .WithMany()
+                        .HasForeignKey("GroomerReserveId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Entities.Entities.PansionField.PansionReserve", "PansionReserve")
                         .WithMany()
@@ -21263,15 +20099,13 @@ namespace Persistence.Migrations
 
                     b.Navigation("ClinicReserve");
 
-                    b.Navigation("CompanionReserve");
+                    b.Navigation("CoachReserve");
 
                     b.Navigation("Driver");
 
                     b.Navigation("DriverStatus");
 
                     b.Navigation("FromCity");
-
-                    b.Navigation("CoachReserve");
 
                     b.Navigation("GroomerReserve");
 
@@ -21559,14 +20393,6 @@ namespace Persistence.Migrations
                         .HasForeignKey("CoachReserveId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Entities.Entities.CompanionField.CompanionInsurancePackageSale", "CompanionInsurancePackageSale")
-                        .WithOne("Wallet")
-                        .HasForeignKey("Entities.Entities.Wallet", "CompanionInsurancePackageSaleId");
-
-                    b.HasOne("Entities.Entities.CompanionReserve", "CompanionReserve")
-                        .WithOne("Wallet")
-                        .HasForeignKey("Entities.Entities.Wallet", "CompanionReserveId");
-
                     b.HasOne("Entities.Entities.ConsultationPurchase", "ConsultationPurchase")
                         .WithMany()
                         .HasForeignKey("ConsultationPurchaseId")
@@ -21613,10 +20439,6 @@ namespace Persistence.Migrations
                     b.Navigation("ClinicReserve");
 
                     b.Navigation("CoachReserve");
-
-                    b.Navigation("CompanionInsurancePackageSale");
-
-                    b.Navigation("CompanionReserve");
 
                     b.Navigation("ConsultationPurchase");
 
@@ -21773,34 +20595,6 @@ namespace Persistence.Migrations
                     b.Navigation("Coach");
 
                     b.Navigation("CoachReserve");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionComment", b =>
-                {
-                    b.HasOne("Entities.Entities.Companion", "Companion")
-                        .WithMany("CompanionComments")
-                        .HasForeignKey("CompanionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Companion");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionReserveComment", b =>
-                {
-                    b.HasOne("Entities.Entities.CompanionReserve", "CompanionReserve")
-                        .WithMany()
-                        .HasForeignKey("CompanionReserveId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Entities.Entities.Comment", null)
-                        .WithOne()
-                        .HasForeignKey("Entities.Entities.CompanionField.CompanionReserveComment", "Id")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("CompanionReserve");
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerComment", b =>
@@ -21963,7 +20757,7 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.AssistanceQuestionnaire", b =>
                 {
-                    b.Navigation("CompanionReserveCommentRates");
+
                 });
 
             modelBuilder.Entity("Entities.Entities.Brand", b =>
@@ -22095,7 +20889,7 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Code", b =>
                 {
-                    b.Navigation("Companions");
+
                 });
 
             modelBuilder.Entity("Entities.Entities.CodeGroup", b =>
@@ -22108,77 +20902,9 @@ namespace Persistence.Migrations
                     b.Navigation("CommentLikes");
                 });
 
-            modelBuilder.Entity("Entities.Entities.Companion", b =>
+            modelBuilder.Entity("Entities.Entities.ServiceCatalogField.Expertise", b =>
                 {
-                    b.Navigation("CompanionAssistances");
 
-                    b.Navigation("CompanionComments");
-
-                    b.Navigation("CompanionInsurancePackages");
-
-                    b.Navigation("CompanionPets");
-
-                    b.Navigation("CompanionReports");
-
-                    b.Navigation("CompanionTimes");
-
-                    b.Navigation("CompanionTypes");
-
-                    b.Navigation("CompanionUsers");
-
-                    b.Navigation("CompanionZones");
-
-                    b.Navigation("Pansions");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistance", b =>
-                {
-                    b.Navigation("CompanionAssistancePackages");
-
-                    b.Navigation("CompanionAssistanceReports");
-
-                    b.Navigation("CompanionAssistanceTimes");
-
-                    b.Navigation("CompanionAssistanceUsers");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionAssistancePackage", b =>
-                {
-                    b.Navigation("CompanionAssistancePackagePictures");
-
-                    b.Navigation("PackageTypes");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionInsurancePackageSale", b =>
-                {
-                    b.Navigation("Wallet");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionUser", b =>
-                {
-                    b.Navigation("Expertises");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionField.Expertise", b =>
-                {
-                    b.Navigation("CompanionUsers");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserve", b =>
-                {
-                    b.Navigation("Wallet");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveBatch", b =>
-                {
-                    b.Navigation("CompanionReserves");
-                });
-
-            modelBuilder.Entity("Entities.Entities.CompanionReserveMessage", b =>
-                {
-                    b.Navigation("Attachments");
-
-                    b.Navigation("Reactions");
                 });
 
             modelBuilder.Entity("Entities.Entities.ConsultationPurchase", b =>
@@ -22412,7 +21138,7 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Pet", b =>
                 {
-                    b.Navigation("Companions");
+
                 });
 
             modelBuilder.Entity("Entities.Entities.PetResanServiceField.PetResanService", b =>
@@ -22481,8 +21207,6 @@ namespace Persistence.Migrations
                     b.Navigation("Clinics");
 
                     b.Navigation("Coaches");
-
-                    b.Navigation("Companions");
 
                     b.Navigation("Groomers");
 
@@ -22580,10 +21304,6 @@ namespace Persistence.Migrations
 
                     b.Navigation("ClubPointAccount");
 
-                    b.Navigation("CompanionUsers");
-
-                    b.Navigation("Companions");
-
                     b.Navigation("Driver");
 
                     b.Navigation("ProductLikes");
@@ -22664,9 +21384,9 @@ namespace Persistence.Migrations
                     b.Navigation("VarietyItems");
                 });
 
-            modelBuilder.Entity("Entities.Entities.CompanionField.CompanionReserveComment", b =>
+            modelBuilder.Entity("Entities.Entities.ReservationTimeChange", b =>
                 {
-                    b.Navigation("CompanionReserveCommentRates");
+
                 });
 #pragma warning restore 612, 618
         }

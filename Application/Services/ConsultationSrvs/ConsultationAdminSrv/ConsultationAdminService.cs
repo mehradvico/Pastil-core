@@ -48,7 +48,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                     .Select(s => new Row
                     {
                         Purchase = s,
-                        CompanionName = s.Companion != null ? s.Companion.Name : s.Clinic != null ? s.Clinic.Name : s.Coach.Name,
+                        ProviderName = s.Provider != null ? (s.Provider.User.FirstName + " " + s.Provider.User.LastName).Trim() : s.Clinic != null ? s.Clinic.Name : s.Coach.Name,
                         FirstName = s.User.FirstName,
                         LastName = s.User.LastName,
                         Mobile = s.User.Mobile,
@@ -84,7 +84,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                     .Select(s => new Row
                     {
                         Purchase = s,
-                        CompanionName = s.Companion != null ? s.Companion.Name : s.Clinic != null ? s.Clinic.Name : s.Coach.Name,
+                        ProviderName = s.Provider != null ? (s.Provider.User.FirstName + " " + s.Provider.User.LastName).Trim() : s.Clinic != null ? s.Clinic.Name : s.Coach.Name,
                         FirstName = s.User.FirstName,
                         LastName = s.User.LastName,
                         Mobile = s.User.Mobile,
@@ -182,7 +182,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                         Price = g.Sum(x => x.Price),
                         Rebate = g.Sum(x => x.RebatePrice),
                         Paid = g.Sum(x => x.PaymentPrice),
-                        CompanionShare = g.Sum(x => x.CompanionShare),
+                        ProviderShare = g.Sum(x => x.ProviderShare),
                         SiteShare = g.Sum(x => x.SiteShare),
                         Minutes = g.Sum(x => x.DurationMinutes)
                     })
@@ -193,7 +193,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                     .SumAsync(s => (long?)s.OnlineSession.CallSeconds) ?? 0;
 
                 var summary = ConsultationAdminReport.BuildSummary(groups.Select(g => new ConsultationAdminReport.StatusGroup(
-                    g.Status, g.Permitted, g.Count, g.Price, g.Rebate, g.Paid, g.CompanionShare, g.SiteShare, g.Minutes)));
+                    g.Status, g.Permitted, g.Count, g.Price, g.Rebate, g.Paid, g.ProviderShare, g.SiteShare, g.Minutes)));
                 summary.TalkSeconds = talkSeconds;
                 return new BaseResultDto<ConsultationPurchaseAdminSummaryDto>(true, summary);
             }
@@ -205,7 +205,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
 
         private static IQueryable<ConsultationPurchase> ApplyFilters(IQueryable<ConsultationPurchase> query, ConsultationPurchaseAdminInputDto dto)
         {
-            if (dto.CompanionId.HasValue) query = query.Where(s => s.CompanionId == dto.CompanionId.Value);
+            if (dto.ProviderId.HasValue) query = query.Where(s => s.ProviderId == dto.ProviderId.Value);
             if (dto.ClinicId.HasValue) query = query.Where(s => s.ClinicId == dto.ClinicId.Value);
             if (dto.CoachId.HasValue) query = query.Where(s => s.CoachId == dto.CoachId.Value);
             if (dto.UserId.HasValue) query = query.Where(s => s.UserId == dto.UserId.Value);
@@ -217,7 +217,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             {
                 var q = dto.Q.Trim();
                 query = query.Where(s => s.PurchaseCode.Contains(q) || s.PackageName.Contains(q) || s.User.Mobile.Contains(q) ||
-                                         s.User.FirstName.Contains(q) || s.User.LastName.Contains(q) || s.Companion.Name.Contains(q) ||
+                                         s.User.FirstName.Contains(q) || s.User.LastName.Contains(q) || (s.Provider.User.FirstName + " " + s.Provider.User.LastName).Trim().Contains(q) ||
                                          s.Clinic.Name.Contains(q) || s.Coach.Name.Contains(q));
             }
             return query;
@@ -227,42 +227,42 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
         {
             try
             {
-                var companions = _context.Companions.AsNoTracking().Where(c => !c.Deleted && c.Active && c.Approved);
+                var providers = _context.Providers.AsNoTracking().Where(c => !c.Deleted && c.Active && c.Approved);
                 if (!string.IsNullOrWhiteSpace(q))
                 {
                     var term = q.Trim();
-                    companions = companions.Where(c => c.Name.Contains(term));
+                    providers = providers.Where(c => (c.User.FirstName + " " + c.User.LastName).Contains(term));
                 }
 
-                var clinics = await companions
-                    .OrderBy(c => c.Name)
+                var clinics = await providers
+                    .OrderBy(c => c.User.FirstName).ThenBy(c => c.User.LastName)
                     .Take(MaxClinics)
-                    .Select(c => new ConsultationClinicAdminVDto { CompanionId = c.Id, CompanionName = c.Name })
+                    .Select(c => new ConsultationClinicAdminVDto { ProviderId = c.Id, ProviderName = (c.User.FirstName + " " + c.User.LastName).Trim() })
                     .ToListAsync();
 
-                var ids = clinics.Select(c => c.CompanionId).ToList();
+                var ids = clinics.Select(c => c.ProviderId).ToList();
                 var packages = await _context.ConsultationPackages.AsNoTracking()
-                    .Where(s => s.CompanionId != null && ids.Contains(s.CompanionId.Value) && !s.Deleted && s.Active)
-                    .Select(s => new { CompanionId = s.CompanionId.Value, s.Price })
+                    .Where(s => s.ProviderId != null && ids.Contains(s.ProviderId.Value) && !s.Deleted && s.Active)
+                    .Select(s => new { ProviderId = s.ProviderId.Value, s.Price })
                     .ToListAsync();
                 var counts = await _context.ConsultationPurchases.AsNoTracking()
-                    .Where(s => s.CompanionId != null && ids.Contains(s.CompanionId.Value))
-                    .GroupBy(s => s.CompanionId.Value)
-                    .Select(g => new { CompanionId = g.Key, Count = g.Count() })
-                    .ToDictionaryAsync(x => x.CompanionId, x => x.Count);
+                    .Where(s => s.ProviderId != null && ids.Contains(s.ProviderId.Value))
+                    .GroupBy(s => s.ProviderId.Value)
+                    .Select(g => new { ProviderId = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.ProviderId, x => x.Count);
 
                 foreach (var c in clinics)
                 {
-                    var mine = packages.Where(p => p.CompanionId == c.CompanionId).ToList();
+                    var mine = packages.Where(p => p.ProviderId == c.ProviderId).ToList();
                     c.ActivePackages = mine.Count;
                     c.MinPrice = mine.Count > 0 ? mine.Min(p => p.Price) : 0;
                     c.MaxPrice = mine.Count > 0 ? mine.Max(p => p.Price) : 0;
-                    c.PurchasesCount = counts.TryGetValue(c.CompanionId, out var n) ? n : 0;
+                    c.PurchasesCount = counts.TryGetValue(c.ProviderId, out var n) ? n : 0;
                 }
 
                 // کلینیک‌های دارای بسته‌ی فعال اول
                 return new BaseResultDto<List<ConsultationClinicAdminVDto>>(true,
-                    clinics.OrderByDescending(c => c.ActivePackages).ThenBy(c => c.CompanionName).ToList());
+                    clinics.OrderByDescending(c => c.ActivePackages).ThenBy(c => c.ProviderName).ToList());
             }
             catch (Exception ex)
             {
@@ -270,18 +270,18 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             }
         }
 
-        public async Task<BaseResultDto<List<ConsultationPackageAdminVDto>>> GetClinicPackagesAsync(long companionId)
+        public async Task<BaseResultDto<List<ConsultationPackageAdminVDto>>> GetClinicPackagesAsync(long providerId)
         {
             try
             {
-                var name = await GetClinicNameAsync(companionId);
+                var name = await GetClinicNameAsync(providerId);
                 if (name == null)
                     return new BaseResultDto<List<ConsultationPackageAdminVDto>>(false, Resource.Notification.NothingFound, null);
 
-                var list = await _packageService.GetListAsync(ConsultationOwner.Companion(companionId));
+                var list = await _packageService.GetListAsync(ConsultationOwner.Provider(providerId));
                 if (!list.IsSuccess)
                     return new BaseResultDto<List<ConsultationPackageAdminVDto>>(false, Resource.Notification.Unsuccess, null);
-                return new BaseResultDto<List<ConsultationPackageAdminVDto>>(true, list.Data.Select(i => ToAdminItem(i, companionId, name)).ToList());
+                return new BaseResultDto<List<ConsultationPackageAdminVDto>>(true, list.Data.Select(i => ToAdminItem(i, providerId, name)).ToList());
             }
             catch (Exception ex)
             {
@@ -289,33 +289,33 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             }
         }
 
-        public async Task<BaseResultDto<ConsultationPackageAdminVDto>> CreateClinicPackageAsync(long companionId, ConsultationPackageItemDto dto)
+        public async Task<BaseResultDto<ConsultationPackageAdminVDto>> CreateClinicPackageAsync(long providerId, ConsultationPackageItemDto dto)
         {
-            var name = await GetClinicNameAsync(companionId);
+            var name = await GetClinicNameAsync(providerId);
             if (name == null)
                 return new BaseResultDto<ConsultationPackageAdminVDto>(false, Resource.Notification.NothingFound, null);
 
             // اعتبارسنجی و ذخیره همان سرویس نماینده است
-            var saved = await _packageService.CreateAsync(ConsultationOwner.Companion(companionId), dto);
+            var saved = await _packageService.CreateAsync(ConsultationOwner.Provider(providerId), dto);
             return saved.IsSuccess
-                ? new BaseResultDto<ConsultationPackageAdminVDto>(true, ToAdminItem(saved.Data, companionId, name))
+                ? new BaseResultDto<ConsultationPackageAdminVDto>(true, ToAdminItem(saved.Data, providerId, name))
                 : new BaseResultDto<ConsultationPackageAdminVDto>(false, saved.Messages, null);
         }
 
-        public async Task<BaseResultDto<ConsultationPackageAdminVDto>> UpdateClinicPackageAsync(long companionId, ConsultationPackageItemDto dto)
+        public async Task<BaseResultDto<ConsultationPackageAdminVDto>> UpdateClinicPackageAsync(long providerId, ConsultationPackageItemDto dto)
         {
-            var name = await GetClinicNameAsync(companionId);
+            var name = await GetClinicNameAsync(providerId);
             if (name == null)
                 return new BaseResultDto<ConsultationPackageAdminVDto>(false, Resource.Notification.NothingFound, null);
 
-            var saved = await _packageService.UpdateAsync(ConsultationOwner.Companion(companionId), dto);
+            var saved = await _packageService.UpdateAsync(ConsultationOwner.Provider(providerId), dto);
             return saved.IsSuccess
-                ? new BaseResultDto<ConsultationPackageAdminVDto>(true, ToAdminItem(saved.Data, companionId, name))
+                ? new BaseResultDto<ConsultationPackageAdminVDto>(true, ToAdminItem(saved.Data, providerId, name))
                 : new BaseResultDto<ConsultationPackageAdminVDto>(false, saved.Messages, null);
         }
 
-        public Task<BaseResultDto> DeleteClinicPackageAsync(long companionId, long id) =>
-            _packageService.DeleteAsync(ConsultationOwner.Companion(companionId), id);
+        public Task<BaseResultDto> DeleteClinicPackageAsync(long providerId, long id) =>
+            _packageService.DeleteAsync(ConsultationOwner.Provider(providerId), id);
 
         private static ConsultationOwner? ParseVenue(string kind, long venueId) =>
             (kind ?? string.Empty).Trim().ToLowerInvariant() switch
@@ -441,17 +441,17 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             }
         }
 
-        private Task<string> GetClinicNameAsync(long companionId) =>
-            _context.Companions.AsNoTracking()
-                .Where(c => c.Id == companionId && !c.Deleted)
-                .Select(c => c.Name)
+        private Task<string> GetClinicNameAsync(long providerId) =>
+            _context.Providers.AsNoTracking()
+                .Where(c => c.Id == providerId && !c.Deleted)
+                .Select(c => (c.User.FirstName + " " + c.User.LastName).Trim())
                 .FirstOrDefaultAsync();
 
-        private static ConsultationPackageAdminVDto ToAdminItem(ConsultationPackageItemDto i, long companionId, string name) => new()
+        private static ConsultationPackageAdminVDto ToAdminItem(ConsultationPackageItemDto i, long providerId, string name) => new()
         {
             Id = i.Id,
-            CompanionId = companionId,
-            CompanionName = name,
+            ProviderId = providerId,
+            ProviderName = name,
             ChannelId = i.ChannelId,
             DurationMinutes = i.DurationMinutes,
             Price = i.Price,
@@ -466,7 +466,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
         private sealed class Row
         {
             public ConsultationPurchase Purchase { get; set; }
-            public string CompanionName { get; set; }
+            public string ProviderName { get; set; }
             public string FirstName { get; set; }
             public string LastName { get; set; }
             public string Mobile { get; set; }
@@ -485,10 +485,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             {
                 Id = s.Id,
                 PurchaseCode = s.PurchaseCode,
-                CompanionId = s.CompanionId,
+                ProviderId = s.ProviderId,
                 ClinicId = s.ClinicId,
                 CoachId = s.CoachId,
-                CompanionName = r.CompanionName,
+                ProviderName = r.ProviderName,
                 UserId = s.UserId,
                 UserFullName = $"{r.FirstName} {r.LastName}".Trim(),
                 UserMobile = r.Mobile,
@@ -501,7 +501,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                 WalletPrice = s.WalletPrice,
                 PaymentPrice = s.PaymentPrice,
                 CommissionPercent = s.CommissionPercent,
-                CompanionShare = s.CompanionShare,
+                ProviderShare = s.ProviderShare,
                 SiteShare = s.SiteShare,
                 NetPaid = ConsultationAdminReport.NetPaid(s.Status, s.PaymentPrice),
                 RefundedAmount = ConsultationAdminReport.RefundedAmount(s.Status, s.PaymentPrice),

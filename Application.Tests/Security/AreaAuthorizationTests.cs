@@ -88,15 +88,15 @@ public class AreaAuthorizationTests
     [Theory]
     [InlineData("Seller", 0, null, false, 0, false)]
     [InlineData("Seller", 12, null, false, 0, true)]
-    [InlineData("Companion", 0, null, false, 0, false)]
-    [InlineData("Companion", 0, 9, false, 0, true)]
-    [InlineData("Companion", 0, null, true, 0, true)]
+    [InlineData("Provider", 0, null, false, 0, false)]
+    [InlineData("Provider", 0, 9, false, 0, true)]
+    [InlineData("Provider", 0, null, true, 0, false)]
     [InlineData("Driver", 0, null, false, 0, false)]
     [InlineData("Driver", 0, null, false, 3, true)]
     [InlineData("EndUser", 0, null, false, 0, true)]
-    public void Area_membership_follows_store_companion_and_driver_ownership(string area, int storeId, int? companionId, bool companionUser, int driverId, bool expected)
+    public void Area_membership_follows_store_provider_and_driver_ownership(string area, int storeId, int? providerId, bool venueStaff, int driverId, bool expected)
     {
-        var user = new CurrentUserDto { UserId = 7, RoleId = 5, StoreId = storeId, CompanionId = companionId, IsCompanionUser = companionUser, DriverId = driverId };
+        var user = new CurrentUserDto { UserId = 7, RoleId = 5, StoreId = storeId, ProviderId = providerId, IsVenueStaff = venueStaff, DriverId = driverId };
 
         Assert.Equal(expected, AreaMembership.IsMember(area, user));
     }
@@ -156,9 +156,9 @@ public class AreaAuthorizationTests
 
     [Theory]
     [InlineData("Seller")]
-    [InlineData("Companion")]
+    [InlineData("Provider")]
     [InlineData("Driver")]
-    public void Seller_companion_and_driver_areas_get_the_membership_policy(string area)
+    public void Seller_provider_and_driver_areas_get_the_membership_policy(string area)
     {
         var model = new ControllerModel(typeof(AreaAuthorizationTests).GetTypeInfo(), new List<object>());
         model.RouteValues["area"] = area;

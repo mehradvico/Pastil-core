@@ -1,6 +1,5 @@
 namespace Application.Services.TripSrv.TripSrv.Dto
 {
-    // خلاصه‌ی سفر پت‌رسانِ متصل به یک رزرو خدمت/پانسیون/مدرسه (Trip.CompanionReserveId/PansionReserveId/SchoolReserveId).
     // PaidWithReserve = true: مبلغ سفر همراه خودِ رزرو (یک پرداخت) گرفته شده/می‌شود؛ false: پرداخت جدا بعد از قبول راننده.
     // مبلغ‌ها فقط برای مشتری و ادمین است؛ برای مرکز (مالک/پرسنل) HideAmounts صفرشان می‌کند.
     public class LinkedPetResanTripVDto

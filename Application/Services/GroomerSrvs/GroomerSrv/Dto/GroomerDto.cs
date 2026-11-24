@@ -123,7 +123,6 @@ namespace Application.Services.GroomerSrvs.GroomerSrv.Dto
     public class GroomerVDto : GroomerMinVDto
     {
         public string ActivationValue { get; set; }
-        public long? LegacyCompanionId { get; set; }
         public bool IsPersonal { get; set; }
         public long? StateId { get; set; }
         public long? NeighborhoodId { get; set; }

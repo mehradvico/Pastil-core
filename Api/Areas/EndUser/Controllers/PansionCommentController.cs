@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Interface;
 using Application.Services.Dto;
 using Application.Services.PansionSrvs.PansionCommentSrv.Dto;
@@ -40,7 +40,7 @@ namespace Api.Areas.EndUser.Controllers
             // فهرست عمومی = نظرهای تأییدشده‌ی همه؛ فقط با mine=true نظرهای خودِ کاربر (لایک‌های خودش هم همراه می‌آید).
             dto.Available = true;
             dto.AllStatus = false;
-            dto.CompanionId = null;
+            dto.ProviderId = null;
             dto.UserId = null;
             if (mine && _currentUser != null)
             {

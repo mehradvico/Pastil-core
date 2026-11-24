@@ -1,4 +1,4 @@
-﻿using AngleSharp.Dom;
+using AngleSharp.Dom;
 using Application.Common.Dto.Result;
 using Application.Common.Helpers;
 using Application.Common.Service;
@@ -38,7 +38,7 @@ namespace Application.Services.Content.StoryItemSrv
         {
 
             // File (ویدیوی استوری) هم Include می‌شود؛ قبلاً جزئیات استوری ویدیویی بدون file برمی‌گشت و وب‌اپ صفحه‌ی سیاه نشان می‌داد.
-            var item = await _baseQuery.Include(s => s.Picture).Include(s => s.File).Include(s => s.Companion).Include(s => s.Pansion).Include(s => s.Store).FirstOrDefaultAsync(s => s.Id == id);
+            var item = await _baseQuery.Include(s => s.Picture).Include(s => s.File).Include(s => s.Clinic).ThenInclude(s => s.Picture).Include(s => s.Coach).ThenInclude(s => s.Picture).Include(s => s.Groomer).ThenInclude(s => s.Picture).Include(s => s.School).ThenInclude(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).ThenInclude(s => s.Picture).Include(s => s.Pansion).Include(s => s.Store).FirstOrDefaultAsync(s => s.Id == id);
             if (item != null)
             {
                 if (view)
@@ -55,7 +55,7 @@ namespace Application.Services.Content.StoryItemSrv
         public async Task<BaseResultDto<StoryItemVDto>> FindAsyncAdminVDto(long id)
         {
 
-            var item = await _baseQuery.Include(s => s.Picture).Include(s => s.File).Include(s => s.Companion).Include(s => s.Pansion).Include(s => s.Store).FirstOrDefaultAsync(s => s.Id == id);
+            var item = await _baseQuery.Include(s => s.Picture).Include(s => s.File).Include(s => s.Clinic).ThenInclude(s => s.Picture).Include(s => s.Coach).ThenInclude(s => s.Picture).Include(s => s.Groomer).ThenInclude(s => s.Picture).Include(s => s.School).ThenInclude(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).ThenInclude(s => s.Picture).Include(s => s.Pansion).Include(s => s.Store).FirstOrDefaultAsync(s => s.Id == id);
             if (item != null)
             {
                 return new BaseResultDto<StoryItemVDto>(true, mapper.Map<StoryItemVDto>(item));
@@ -68,7 +68,7 @@ namespace Application.Services.Content.StoryItemSrv
             var now = DateTime.Now;
             // Picture/File قبلاً اینجا Include نمی‌شدن؛ یعنی حتی با PictureId/FileId معتبر،
             // نویگیشن‌شون توی نتیجه‌ی لیست همیشه null برمی‌گشت و پنل هیچ تصویری نداشت نشون بده.
-            var query = _context.StoryItems.Include(s => s.Companion).Include(s => s.Pansion).Include(s => s.Store).Include(s => s.StoryGroup).Include(s => s.Picture).Include(s => s.File).AsQueryable().Where(s => !s.Deleted);
+            var query = _context.StoryItems.Include(s => s.Clinic).ThenInclude(s => s.Picture).Include(s => s.Coach).ThenInclude(s => s.Picture).Include(s => s.Groomer).ThenInclude(s => s.Picture).Include(s => s.School).ThenInclude(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).ThenInclude(s => s.Picture).Include(s => s.Pansion).Include(s => s.Store).Include(s => s.StoryGroup).Include(s => s.Picture).Include(s => s.File).AsQueryable().Where(s => !s.Deleted);
 
             if (searchDto.Available.HasValue)
                 query = query.Where(s => s.Active == searchDto.Available);
@@ -91,8 +91,16 @@ namespace Application.Services.Content.StoryItemSrv
             if (searchDto.PansionId.HasValue)
                 query = query.Where(s => s.PansionId == searchDto.PansionId.Value);
 
-            if (searchDto.CompanionId.HasValue)
-                query = query.Where(s => s.CompanionId == searchDto.CompanionId.Value);
+            if (searchDto.ClinicId.HasValue)
+                query = query.Where(s => s.ClinicId == searchDto.ClinicId.Value);
+            if (searchDto.CoachId.HasValue)
+                query = query.Where(s => s.CoachId == searchDto.CoachId.Value);
+            if (searchDto.GroomerId.HasValue)
+                query = query.Where(s => s.GroomerId == searchDto.GroomerId.Value);
+            if (searchDto.SchoolId.HasValue)
+                query = query.Where(s => s.SchoolId == searchDto.SchoolId.Value);
+            if (searchDto.ProviderId.HasValue)
+                query = query.Where(s => s.ProviderId == searchDto.ProviderId.Value);
 
             if (searchDto.StoreId.HasValue)
                 query = query.Where(s => s.StoreId == searchDto.StoreId.Value);
@@ -150,10 +158,21 @@ namespace Application.Services.Content.StoryItemSrv
             }
         }
 
+        private static bool ValidTarget(StoryItemDto dto)
+        {
+            if (dto == null) return false;
+            var targets = new long?[] { dto.ClinicId, dto.CoachId, dto.GroomerId, dto.SchoolId, dto.ProviderId, dto.StoreId, dto.PansionId };
+            return targets.Count(id => id.HasValue) <= 1 && targets.All(id => !id.HasValue || id.Value > 0);
+        }
+
+        public override BaseResultDto UpdateDto(StoryItemDto dto) => ValidTarget(dto)
+            ? base.UpdateDto(dto) : new BaseResultDto(false, Resource.Notification.InvalidData);
+
         public override async Task<BaseResultDto<StoryItemDto>> InsertAsyncDto(StoryItemDto dto)
         {
             try
             {
+                if (!ValidTarget(dto)) return new BaseResultDto<StoryItemDto>(false, Resource.Notification.InvalidData, dto);
                 var modelCheker = ModelHelper<StoryItemDto>.ModelErrors(dto);
                 if (!modelCheker.IsSuccess)
                     return modelCheker;

@@ -59,7 +59,7 @@ namespace Application.Services.MarketingSrv
                 PaymentCallbackTypeEnum.Wallet => "/wallet",
                 PaymentCallbackTypeEnum.PastilAI => "/ai",
                 PaymentCallbackTypeEnum.ConsultationPurchase => "/consultations",
-                PaymentCallbackTypeEnum.CompanionReserve or PaymentCallbackTypeEnum.CompanionReserveBatch or
+
                 PaymentCallbackTypeEnum.PansionReserve or PaymentCallbackTypeEnum.SchoolReserve or
                 PaymentCallbackTypeEnum.GroomerReserve or PaymentCallbackTypeEnum.ClinicReserve or
                 PaymentCallbackTypeEnum.CoachReserve => "/reserve",

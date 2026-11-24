@@ -1,6 +1,6 @@
 using Application.Common.Dto.Result;
-using Application.Services.CompanionSrvs.AssistanceExpertiseSrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceExpertiseSrv.Iface;
+using Application.Services.ServiceCatalogSrvs.AssistanceExpertiseSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceExpertiseSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Threading.Tasks;

@@ -51,9 +51,9 @@ namespace Application.Common.Privacy
                     full.RegistrationReferralSource = default;
                     full.UsedReferralCode = null;
                     full.ReferredByUserId = null;
-                    full.ReferredByCompanionId = null;
+                    full.ReferredByClinicId = null;
                     full.ReferredByStoreId = null;
-                    full.CompanionId = null;
+                    full.ProviderId = null;
                     full.DriverId = null;
                     full.CreateDate = default;
                     full.RoleId = 0;

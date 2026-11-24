@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -9,7 +9,6 @@ namespace Application.Services.PansionSrvs.PansionSrv.Iface
     public interface IPansionSearchFields
     {
         public bool? IsDaycare { get; set; }
-        public long? CompanionId { get; set; }
         public long? ProviderId { get; set; }
         public bool? Approve { get; set; }
         public long? StateId { get; set; }

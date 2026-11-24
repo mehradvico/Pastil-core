@@ -4,6 +4,7 @@ using Application.Services.ProviderSrvs.ProviderFinanceSrv.Iface;
 using Entities.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System;
 
 namespace Api.Areas.Admin.Controllers
 {
@@ -50,6 +51,18 @@ namespace Api.Areas.Admin.Controllers
         public async Task<IActionResult> GetPending(long providerId, [FromQuery] SettlementKindEnum kind)
         {
             return Ok(await _service.GetPendingAsync(providerId, kind));
+        }
+
+        /// <summary>ریز حساب ارائه‌دهنده با فیلتر بخش، مرکز، وضعیت تسویه و جستجوی کد یا مشتری.</summary>
+        [HttpGet("{providerId}/transactions")]
+        [ProducesResponseType(typeof(BaseResultDto<ProviderTransactionSearchVDto>), 200)]
+        public async Task<IActionResult> GetTransactions(long providerId, [FromQuery] ProviderTransactionInputDto input)
+        {
+            if (input.Kind.HasValue && !Enum.IsDefined(typeof(SettlementKindEnum), input.Kind.Value))
+                return BadRequest();
+            if (input.VenueId.HasValue && !input.Kind.HasValue)
+                return BadRequest();
+            return Ok(await _service.GetTransactionsAsync(providerId, input));
         }
     }
 }

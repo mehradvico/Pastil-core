@@ -3,7 +3,6 @@ using Entities.Entities.CommonField;
 
 namespace Entities.Entities.CoachField
 {
-    /// <summary>محدوده‌ی پوشش خدمات در محل (معادل CompanionZone).</summary>
     public class CoachZone : Id_Field
     {
         public long CoachId { get; set; }

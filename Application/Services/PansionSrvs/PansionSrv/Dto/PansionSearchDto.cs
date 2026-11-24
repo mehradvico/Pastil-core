@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.PansionSrvs.PansionSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
@@ -17,7 +17,6 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         {
             this.IsDaycare = dto.IsDaycare;
             this.Approve = dto.Approve;
-            this.CompanionId = dto.CompanionId;
             this.ProviderId = dto.ProviderId;
             this.NeighborhoodIds = dto.NeighborhoodIds;
             this.StateId = dto.StateId;
@@ -27,7 +26,6 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
             this.ShowToSite = dto.ShowToSite;
         }
         public bool? IsDaycare { get; set; }
-        public long? CompanionId { get; set; }
         public long? ProviderId { get; set; }
         public bool? Approve { get; set; }
         public List<long> NeighborhoodIds { get; set; }

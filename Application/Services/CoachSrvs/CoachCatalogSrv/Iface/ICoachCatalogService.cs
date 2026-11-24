@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 namespace Application.Services.CoachSrvs.CoachCatalogSrv.Iface
 {
     /// <summary>
-    /// خدمات و بسته‌های قیمتی مربی (جایگزین CompanionAssistance / CompanionAssistancePackage).
     /// ownerUserId = null یعنی ادمین؛ در غیر این صورت فقط مالک همان مربی.
     /// </summary>
     public interface ICoachCatalogService

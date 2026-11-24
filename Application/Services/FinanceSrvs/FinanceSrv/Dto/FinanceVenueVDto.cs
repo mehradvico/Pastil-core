@@ -1,6 +1,6 @@
 namespace Application.Services.FinanceSrvs.FinanceSrv.Dto
 {
-    // یک مرکز در تب «مراکز و متخصصین» حسابداری؛ هر نوع از جدول خودش (نه Companion قدیمی)
+    // یک مرکز در تب «مراکز و متخصصین» حسابداری؛ هر نوع از جدول خودش
     public class FinanceVenueVDto
     {
         /// <summary>clinic | coach | groomer | pansion | school</summary>
@@ -27,6 +27,5 @@ namespace Application.Services.FinanceSrvs.FinanceSrv.Dto
         public int ReserveCount { get; set; }
 
         /// <summary>پانسیون/مدرسه: نمایندگی ظرف (برای صفحه‌ی حسابداری قدیمی)</summary>
-        public long? CompanionId { get; set; }
     }
 }

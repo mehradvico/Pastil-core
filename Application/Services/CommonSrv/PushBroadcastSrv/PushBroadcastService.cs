@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
@@ -107,8 +107,20 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             int sent = 0, failed = 0;
             var toDelete = new List<Entities.Entities.PushSubscription>();
 
-            foreach (var s in subs)
+            foreach (var recipient in subs.GroupBy(s => s.UserId))
             {
+                PushNotification scheduledContact = null;
+                if (msg.AutoSend || req.ScheduledDispatch)
+                {
+                    // Recurring panel campaigns share the same quiet hours and rolling allowance
+                    // as app reminders. Manual operator broadcasts retain their explicit workflow.
+                    if (!recipient.Key.HasValue) continue;
+                    scheduledContact = await Application.Services.MarketingSrv.MarketingPushPolicy.ReserveScheduledBroadcastAsync(_context, recipient.Key.Value, msg);
+                    if (scheduledContact == null) continue;
+                }
+                var delivered = false;
+                foreach (var s in recipient)
+                {
                 var result = s.Provider == (long)PushProviderEnum.Fcm
                     ? await _fcmSender.SendAsync(
                         s.FcmToken, payloadDto.Title, payloadDto.Body, payloadDto.Url, payloadDto.Icon, payloadDto.Tag,
@@ -118,6 +130,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
 
                 if (result == PushSendResult.Success)
                 {
+                    delivered = true;
                     sent++;
                     s.LastSeen = DateTime.UtcNow;
                 }
@@ -129,6 +142,13 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 else
                 {
                     failed++;
+                }
+                }
+                if (scheduledContact != null)
+                {
+                    scheduledContact.Status = delivered;
+                    scheduledContact.SentDate = DateTime.Now;
+                    scheduledContact.StatusText = delivered ? "SCHEDULED_BROADCAST_DELIVERED" : "SCHEDULED_BROADCAST_FAILED";
                 }
             }
 
@@ -151,7 +171,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             return $"{fileBaseUrl}{(path.StartsWith("/") ? path : "/" + path)}";
         }
 
-        // شناسه‌ی Code در دیتابیس لزوماً برابر مقدار enum نیست؛ اول Label (مثل PushMessageType_Companion) خوانده می‌شود
+        // شناسه‌ی Code در دیتابیس لزوماً برابر مقدار enum نیست؛ اول Label (مثل PushMessageType_Provider) خوانده می‌شود
         private async Task<PushMessageTypeEnum?> ResolveAudienceAsync(long typeId)
         {
             var label = await _context.Codes.AsNoTracking().Where(c => c.Id == typeId).Select(c => c.Label).FirstOrDefaultAsync();
@@ -164,11 +184,10 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
         // بودن با مالکیت کلینیک/فروشگاه یا عضویت در آن‌هاست، نه با RoleId. (RoleId هم برای نقش‌های دستی حفظ شده است.)
         private IQueryable<Entities.Entities.PushSubscription> ApplyTypeFilter(IQueryable<Entities.Entities.PushSubscription> query, PushMessageTypeEnum type)
         {
-            var companionOwners = _context.Companions.Where(c => !c.Deleted).Select(c => c.OwnerId);
-            var companionStaff = _context.CompanionUsers.Where(u => u.Active && !u.Deleted).Select(u => u.UserId);
+
             // مالک پانسیون: کاربر ارائه‌دهنده، وگرنه مالک نمایندگی (پانسیون قدیمی)
-            var pansionOwners = _context.Pansions.Where(p => p.Active && !p.Deleted && (p.Provider != null || p.Companion != null))
-                .Select(p => p.Provider != null ? p.Provider.UserId : p.Companion.OwnerId);
+            var pansionOwners = _context.Pansions.Where(p => p.Active && !p.Deleted && p.Provider != null)
+                .Select(p => p.Provider.UserId);
             // کاربران اپ ارائه‌دهنده (سیستم جدید)؛ هم‌راستا با UserTokenService.IsPartnerAsync
             var providerUsers = _context.Providers.Where(p => !p.Deleted && p.Active).Select(p => p.UserId)
                 .Concat(_context.ProviderUsers.Where(u => !u.Deleted && u.Active && u.UserAccept == true && !u.Provider.Deleted && u.Provider.Active).Select(u => u.UserId))
@@ -200,15 +219,12 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 case PushMessageTypeEnum.PushMessageType_Operator:
                     return query.Where(x => x.UserId != null && x.User.RoleId == (long)RoleEnum.Operator);
 
-                case PushMessageTypeEnum.PushMessageType_Companion:
-                    // مخاطب «ارائه‌دهندگان» (برچسب Code همچنان PushMessageType_Companion است): هر کسی که با اپ ارائه‌دهنده کار می‌کند —
+                case PushMessageTypeEnum.PushMessageType_Provider:
+                    // مخاطب «ارائه‌دهندگان» (برچسب Code همچنان PushMessageType_Provider است): هر کسی که با اپ ارائه‌دهنده کار می‌کند —
                     // همان تعریف IsPartnerAsync: صاحب Provider، همکار پذیرفته‌شده‌ی Provider، صاحب/پرسنل پذیرفته‌شده‌ی کلینیک/مربی/آرایشگاه،
-                    // و صاحب/پرسنل نمایندگی قدیمی (Companion) که هنوز ظرف پانسیون/مدرسه است.
                     return query.Where(x => x.UserId != null && (
-                        x.User.RoleId == (long)RoleEnum.Companion ||
-                        providerUsers.Contains(x.UserId.Value) ||
-                        companionOwners.Contains(x.UserId.Value) ||
-                        companionStaff.Contains(x.UserId.Value)));
+                        x.User.RoleId == (long)RoleEnum.Provider ||
+                        providerUsers.Contains(x.UserId.Value)));
 
                 case PushMessageTypeEnum.PushMessageType_Pansion:
                 {
@@ -253,8 +269,8 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 {
                     var members = RoleMembers(ProviderRoleLabels.School);
                     // مالک مدرسه: ارائه‌دهنده، وگرنه مالک نمایندگی (مدرسه‌ی قدیمی)
-                    var owners = _context.Schools.Where(sc => sc.Active && !sc.Deleted && (sc.ProviderId != null || sc.CompanionId != null))
-                        .Select(sc => sc.ProviderId != null ? sc.Provider.UserId : sc.Companion.OwnerId);
+                    var owners = _context.Schools.Where(sc => sc.Active && !sc.Deleted && sc.ProviderId != null)
+                        .Select(sc => sc.Provider.UserId);
                     return query.Where(x => x.UserId != null && (owners.Contains(x.UserId.Value) || members.Contains(x.UserId.Value)));
                 }
 
@@ -262,8 +278,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                     // فقط مشتری‌های معمولی: نه ادمین/اپراتور، نه نماینده/کارمند کلینیک، نه فروشنده
                     return query.Where(x => x.UserId != null &&
                         x.User.RoleId == (long)RoleEnum.Customer &&
-                        !companionOwners.Contains(x.UserId.Value) &&
-                        !companionStaff.Contains(x.UserId.Value) &&
                         !providerUsers.Contains(x.UserId.Value) &&
                         !x.User.Stores.Any(s => s.Active && !s.Deleted));
 

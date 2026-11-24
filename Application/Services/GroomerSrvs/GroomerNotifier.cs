@@ -1,7 +1,8 @@
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
+using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionReserveSrv;
+using Application.Services.ReserveRescheduleSrv;
 using Application.Services.Setting.MessageSenderSrv.Iface;
 using Application.Services.Setting.NoticeSrv;
 using Application.Services.Setting.NoticeSrv.Iface;
@@ -77,6 +78,10 @@ namespace Application.Services.GroomerSrvs
                 var r = await LoadAsync(reserveId);
                 if (r == null)
                     return;
+                await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueReservationAsync(
+                    _context, _logger, MessageTypeEnum.AdminNewGroomerReserve, r.Id);
+                await ReservationAdminPush.SendAsync(_context, _push, _logger,
+                    PushTypeEnum.PushRegisterReserveAdmin, r.Id, "آرایشگاه", r.BookerFirstName, r.GroomerName);
                 await VenueReserveAdminNotice.CreateAsync(_notices, _logger, "Groomer", r.Id, r.BookerId, r.BookerFirstName, r.GroomerName, r.DoDate);
                 await _push.SendPushAsync(PushTypeEnum.PushGroomerReserveApprovalRequired, r.OwnerId,
                     token1: r.GroomerName, token2: r.PetName, token3: r.Id.ToString());
@@ -205,7 +210,7 @@ namespace Application.Services.GroomerSrvs
                     .FirstOrDefaultAsync();
                 if (r?.AssigneeUserId == null)
                     return;
-                await _push.SendPushAsync(PushTypeEnum.PushCompanionReserveAssigned, r.AssigneeUserId.Value,
+                await _push.SendPushAsync(PushTypeEnum.PushVenueReserveAssigned, r.AssigneeUserId.Value,
                     token1: r.ServiceName, token2: r.BookerName);
             });
         }
@@ -231,10 +236,10 @@ namespace Application.Services.GroomerSrvs
 
         private static class Rules
         {
-            public static string SmsText(string value) => CompanionReserveRescheduleRules.SmsText(value);
-            public static string JalaliDate(DateTime date) => CompanionReserveRescheduleRules.JalaliDate(date);
-            public static string SmsTime(DateTime date) => CompanionReserveRescheduleRules.SmsTime(date);
-            public static string Time(DateTime date) => CompanionReserveRescheduleRules.Time(date);
+            public static string SmsText(string value) => ReservationScheduleRules.SmsText(value);
+            public static string JalaliDate(DateTime date) => ReservationScheduleRules.JalaliDate(date);
+            public static string SmsTime(DateTime date) => ReservationScheduleRules.SmsTime(date);
+            public static string Time(DateTime date) => ReservationScheduleRules.Time(date);
         }
     }
 }

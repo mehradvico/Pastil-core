@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.LocationPoint;
+using Application.Common.Dto.LocationPoint;
 
 namespace Application.Services.Accounting.UserSrv.Dto
 {

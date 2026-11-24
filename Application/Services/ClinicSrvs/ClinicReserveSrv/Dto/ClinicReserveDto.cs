@@ -74,6 +74,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv.Dto
 
     public class ClinicReserveVDto
     {
+        public Application.Services.ReserveRescheduleSrv.PendingRescheduleDto PendingReschedule { get; set; }
         public int RescheduleCount { get; set; }
         public DateTime? OriginalDoDate { get; set; }
         public DateTime? CallStartDate { get; set; }
@@ -145,6 +146,14 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv.Dto
         public DateTime? OwnerApprovalDeadline { get; set; }
         /// <summary>فقط برای ادمین/مالک: سهم‌ها بعد از پرداخت.</summary>
         public double ProviderShare { get; set; }
+        /// <summary>Final service revenue share, distinct from the online settlement balance.</summary>
+        public double FinalProviderShare => CommissionCalculated ? Math.Max(0, FinalAmount - SiteShare) : 0;
+        public double FinalSiteShare => CommissionCalculated ? SiteShare : 0;
+        public double SettlementBalance => CommissionCalculated ? ProviderShare : 0;
+        public bool CommissionCalculated => !HideCommission && Status == 2 && !IsCancel;
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HideCommission { get; set; }
+
         public double SiteShare { get; set; }
         public decimal CommissionPercent { get; set; }
         public bool Permitted { get; set; }

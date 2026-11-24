@@ -21,6 +21,11 @@ namespace Entities.Entities
         public int Quantity { get; set; }
         public bool Active { get; set; }
         public string Warranty { get; set; }
+        /// <summary>1: کمتر از شش ماه، 2: شش ماه تا یک سال، 3: بیش از یک سال؛ null: ثبت‌نشده.</summary>
+        public int? ExpiryRange { get; set; }
+        /// <summary>1: کاملاً سالم، 2: آسیب جزئی، 3: آسیب‌دیده؛ null: ثبت‌نشده.</summary>
+        public int? ConditionStatus { get; set; }
+        public string ConditionDescription { get; set; }
         public bool SystemActive { get; set; }
         public bool Deleted { get; set; }
         public Product Product { get; set; }

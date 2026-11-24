@@ -29,11 +29,14 @@ namespace Application.Tests.Payment
         [InlineData(PaymentCallbackTypeEnum.ProductOrder, "ORD")]
         [InlineData(PaymentCallbackTypeEnum.Wallet, "WLT")]
         [InlineData(PaymentCallbackTypeEnum.PastilAI, "PAI")]
-        [InlineData(PaymentCallbackTypeEnum.CompanionReserve, "RSV")]
         [InlineData(PaymentCallbackTypeEnum.PansionReserve, "PAN")]
         [InlineData(PaymentCallbackTypeEnum.Trip, "TRP")]
         [InlineData(PaymentCallbackTypeEnum.Cargo, "CRG")]
-        [InlineData(PaymentCallbackTypeEnum.Insurance, "INS")]
+        [InlineData(PaymentCallbackTypeEnum.SchoolReserve, "SCL")]
+        [InlineData(PaymentCallbackTypeEnum.GroomerReserve, "GRM")]
+        [InlineData(PaymentCallbackTypeEnum.ClinicReserve, "CLN")]
+        [InlineData(PaymentCallbackTypeEnum.CoachReserve, "CCH")]
+        [InlineData(PaymentCallbackTypeEnum.ConsultationPurchase, "CNS")]
         public void Create_UsesExpectedPrefixJalaliDateAndFourDigitSuffix(
             PaymentCallbackTypeEnum targetType,
             string prefix)

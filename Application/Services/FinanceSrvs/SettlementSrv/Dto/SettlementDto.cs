@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,12 +11,13 @@ namespace Application.Services.FinanceSrvs.SettlementSrv.Dto
     {
         /// <summary>ارائه‌دهنده‌ی دریافت‌کننده؛ در ثبت تسویه‌ی جدید الزامی است.</summary>
         public long? ProviderId { get; set; }
-        /// <summary>استخر تسویه: Companion=1 (نمایندگی‌ها)، Store=2 (فروشگاه‌ها)، Groomer=3 (آرایشگاه‌ها)، Clinic=4 (کلینیک‌ها)، Coach=5 (مربی‌ها).</summary>
+        /// <summary>استخر تسویه: Store=2، Groomer=3، Clinic=4، Coach=5، School=6، Pansion=7، Consultation=8. مقدار ۱ بازنشسته است.</summary>
         public Entities.Entities.SettlementKindEnum? Kind { get; set; }
-        /// <summary>منسوخ: ثبت تسویه با StoreId/CompanionId پذیرفته نمی‌شود؛ فقط برای خواندن ردیف‌های قدیمی.</summary>
+        /// <summary>منسوخ: ثبت تسویه با StoreId پذیرفته نمی‌شود؛ فقط برای خواندن ردیف‌های قدیمی.</summary>
         public long? StoreId { get; set; }
-        public long? CompanionId { get; set; }
         public long UserBankCardId { get; set; }
         public string TrackingCode { get; set; }
+        /// <summary>اثر انگشت ریز مواردِ پیش‌نمایش؛ تغییر هویت یا سهم هر مورد باعث رد و بازخوانی پیش‌نمایش می‌شود.</summary>
+        public string PreviewToken { get; set; }
     }
 }

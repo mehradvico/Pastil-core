@@ -25,6 +25,8 @@ namespace Entities.Entities
         // محدودیت کد به یک ارائه‌دهنده (Store، Coach، Clinic، Groomer، Pansion، School). null = همه
         public PastilClubField.ClubRewardTargetTypeEnum? TargetType { get; set; }
         public long? TargetId { get; set; }
+        public VenueRebateScopeEnum? ScopeType { get; set; }
+        public long? ScopeId { get; set; }
         // null در کدهای قدیمی یعنی ۰٪ پاستیل و ۱۰۰٪ مرکز برای کد اختصاصی مرکز.
         [Column(TypeName = "decimal(5,2)")]
         public decimal? SiteFundedPercent { get; set; }

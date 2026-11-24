@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Input;
+using Application.Common.Dto.Input;
 using Application.Services.PansionSrvs.PansionSrv.Iface;
 using System;
 using System.Collections.Generic;
@@ -11,7 +11,6 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
     public class PansionInputDto : BaseInputDto, IPansionSearchFields
     {
         public bool? IsDaycare { get; set; }
-        public long? CompanionId { get; set; }
         public long? ProviderId { get; set; }
         // فقط پنل/اپ ارائه‌دهنده: همه‌ی پانسیون‌های «این کاربر»؛ سمت کنترلر از کاربر پر می‌شود
         public long? OwnerUserId { get; set; }

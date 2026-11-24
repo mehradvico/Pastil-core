@@ -3,7 +3,6 @@ using Entities.Entities.CommonField;
 
 namespace Entities.Entities.GroomerField
 {
-    /// <summary>محدوده‌ی پوشش خدمات در محل (معادل CompanionZone).</summary>
     public class GroomerZone : Id_Field
     {
         public long GroomerId { get; set; }

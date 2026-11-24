@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Setting.CodeSrv.Dto;
 
 namespace Application.Services.Order.RebateSrv.Dto

@@ -18,7 +18,7 @@ namespace Application.Services.Setting.MessageSenderSrv
     /// </summary>
     public interface IVenueRegistrationSms
     {
-        Task SendAsync(VenueRegistrationKind kind, string venueName, long? ownerUserId, long? providerId = null, long? companionId = null);
+        Task SendAsync(VenueRegistrationKind kind, string venueName, long? ownerUserId, long? providerId = null);
     }
 
     public class VenueRegistrationSms : IVenueRegistrationSms
@@ -40,11 +40,11 @@ namespace Application.Services.Setting.MessageSenderSrv
         public static string KindToken(VenueRegistrationKind kind) =>
             Resource.Notification.ResourceManager.GetString($"VenueRegistrationKind{kind}", Persian);
 
-        public async Task SendAsync(VenueRegistrationKind kind, string venueName, long? ownerUserId, long? providerId = null, long? companionId = null)
+        public async Task SendAsync(VenueRegistrationKind kind, string venueName, long? ownerUserId, long? providerId = null)
         {
             try
             {
-                var mobile = await FindOwnerMobileAsync(ownerUserId, providerId, companionId);
+                var mobile = await FindOwnerMobileAsync(ownerUserId, providerId);
                 if (string.IsNullOrWhiteSpace(mobile))
                 {
                     _logger.LogWarning("Venue registration SMS skipped: no owner mobile for {Kind} {VenueName}.", kind, venueName);
@@ -63,14 +63,12 @@ namespace Application.Services.Setting.MessageSenderSrv
             }
         }
 
-        private async Task<string> FindOwnerMobileAsync(long? ownerUserId, long? providerId, long? companionId)
+        private async Task<string> FindOwnerMobileAsync(long? ownerUserId, long? providerId)
         {
             if (ownerUserId is > 0)
                 return await _context.Users.AsNoTracking().Where(u => u.Id == ownerUserId.Value).Select(u => u.Mobile).FirstOrDefaultAsync();
             if (providerId is > 0)
                 return await _context.Providers.AsNoTracking().Where(p => p.Id == providerId.Value).Select(p => p.User.Mobile).FirstOrDefaultAsync();
-            if (companionId is > 0)
-                return await _context.Companions.AsNoTracking().Where(c => c.Id == companionId.Value).Select(c => c.Owner.Mobile).FirstOrDefaultAsync();
             return null;
         }
     }

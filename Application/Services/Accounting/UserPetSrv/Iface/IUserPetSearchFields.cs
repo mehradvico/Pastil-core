@@ -1,4 +1,4 @@
-﻿namespace Application.Services.Accounting.UserPetSrv.Iface
+namespace Application.Services.Accounting.UserPetSrv.Iface
 {
     public interface IUserPetSearchFields
     {

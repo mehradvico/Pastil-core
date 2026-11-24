@@ -11,15 +11,19 @@ public class ZarinPalVerifyTests
 {
     private sealed class StubHandler : HttpMessageHandler
     {
-        private readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
+        private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _respond;
         public int Calls { get; private set; }
 
-        public StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) => _respond = respond;
+        public StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond)
+            : this((request, _) => Task.FromResult(respond(request))) { }
+
+        public StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond)
+            => _respond = respond;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
-            return Task.FromResult(_respond(request));
+            return _respond(request, cancellationToken);
         }
     }
 
@@ -32,6 +36,47 @@ public class ZarinPalVerifyTests
         var gateway = new ZarinPalGateway(new HttpClient(handler), null, NullLogger<ZarinPalGateway>.Instance);
         var result = await gateway.VerifyStoredAuthorityAsync(new Entities.Entities.Payment { Id = 1, Token = "A000000000000000000000000000abc", Amount = 182000 }, new Merchant { MerchantNo = "m" });
         return (result, handler.Calls);
+    }
+
+    [Fact]
+    public async Task SlowStart_TimesOutWithoutRequestingAnotherAuthority()
+    {
+        using var handler = new StubHandler(async (_, cancellationToken) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12), cancellationToken);
+            return Json("{\"data\":{\"authority\":\"late-authority\"}}");
+        });
+        using var client = new HttpClient(handler);
+        var gateway = new ZarinPalGateway(client, null, NullLogger<ZarinPalGateway>.Instance);
+        var result = await gateway.StartAsync(new Application.Services.Order.PaymentSrv.Dto.PaymentStartDto
+        {
+            Amount = 10000,
+            CallbackUrl = "https://example.test/callback"
+        }, new Merchant { MerchantNo = "m" });
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task SlowBrowserCallback_TimesOutAndKeepsPaymentPending()
+    {
+        using var handler = new StubHandler(async (_, cancellationToken) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8), cancellationToken);
+            return Json("{\"data\":{\"code\":100,\"ref_id\":5},\"errors\":[]}");
+        });
+        using var client = new HttpClient(handler);
+        var gateway = new ZarinPalGateway(client, null, NullLogger<ZarinPalGateway>.Instance);
+        var request = new Microsoft.AspNetCore.Http.DefaultHttpContext().Request;
+        request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?Status=OK&Authority=stored-authority");
+        var result = await gateway.CallbackAsync(
+            new Entities.Entities.Payment { Id = 1, Token = "stored-authority", Amount = 10000 },
+            new Merchant { MerchantNo = "m" }, request);
+
+        Assert.True(result.IsPending);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(2, handler.Calls);
     }
 
     [Fact]

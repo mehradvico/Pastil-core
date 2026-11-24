@@ -1,6 +1,6 @@
 using Application.Common.Dto.Result;
-using Application.Services.CompanionSrvs.OnlineSessionSrv.Dto;
-using Application.Services.CompanionSrvs.OnlineSessionSrv.Iface;
+using Application.Services.CommunicationSrvs.OnlineSessionSrv.Dto;
+using Application.Services.CommunicationSrvs.OnlineSessionSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

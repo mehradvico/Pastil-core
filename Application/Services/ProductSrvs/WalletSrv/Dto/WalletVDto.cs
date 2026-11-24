@@ -1,6 +1,4 @@
-﻿using Application.Common.Dto.Field;
-using Application.Services.CompanionSrv.CompanionReserveSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionInsurancePackageSaleSrv.Dto;
+using Application.Common.Dto.Field;
 using Application.Services.Content.CargoSrv.Dto;
 using Application.Services.Dto;
 using Application.Services.Order.ProductOrderSrv.Dto;
@@ -8,7 +6,7 @@ using Application.Services.Order.PaymentSrv.Dto;
 using Application.Services.PansionSrvs.PansionReserveSrv.Dto;
 using Application.Services.TripSrv.TripSrv.Dto;
 using Entities.Entities;
-using Entities.Entities.CompanionField;
+using Entities.Entities.ServiceCatalogField;
 using System;
 
 namespace Application.Services.ProductSrvs.WalletSrv.Dto
@@ -24,11 +22,9 @@ namespace Application.Services.ProductSrvs.WalletSrv.Dto
         public string PaymentCode { get; set; }
         public string ReferenceCode { get; set; }
         public string ProductOrderId { get; set; }
-        public long? CompanionReserveId { get; set; }
         public long? PansionReserveId { get; set; }
         public long? TripId { get; set; }
         public long? CargoId { get; set; }
-        public long? CompanionInsurancePackageSaleId { get; set; }
         public long? PastilAiSubscriptionId { get; set; }
         public long? SchoolReserveId { get; set; }
         public long? GroomerReserveId { get; set; }
@@ -42,10 +38,8 @@ namespace Application.Services.ProductSrvs.WalletSrv.Dto
         public UserVDto User { get; set; }
         public PaymentVDto Payment { get; set; }
         public ProductOrderVDto ProductOrder { get; set; }
-        public CompanionReserveVDto CompanionReserve { get; set; }
         public PansionReserveVDto PansionReserveVDto { get; set; }
         public TripVDto Trip { get; set; }
         public CargoVDto Cargo { get; set; }
-        public CompanionInsurancePackageSaleVDto CompanionInsurancePackageSale { get; set; }
     }
 }

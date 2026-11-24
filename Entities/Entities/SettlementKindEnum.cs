@@ -1,4 +1,4 @@
-namespace Entities.Entities
+﻿namespace Entities.Entities
 {
     /// <summary>
     /// استخر تسویه: تسویه برای ارائه‌دهنده است و نمایندگی‌ها و فروشگاه‌هایش جدا تسویه می‌شوند.
@@ -6,7 +6,6 @@ namespace Entities.Entities
     /// </summary>
     public enum SettlementKindEnum
     {
-        Companion = 1,
         Store = 2,
         Groomer = 3,
         Clinic = 4,
@@ -15,5 +14,6 @@ namespace Entities.Entities
         School = 6,
         // پانسیون‌های ارائه‌دهنده (Pansion.ProviderId)، جدا از استخر نمایندگی (۲۰۲۶-۱۱-۰۳)
         Pansion = 7,
+        Consultation = 8,
     }
 }

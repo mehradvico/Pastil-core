@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.LocationFields.UserCurrentLocationSrv.Dto;
 using System;
@@ -17,13 +17,13 @@ namespace Application.Services.Dto
         public Entities.Entities.Security.RegistrationReferralSource RegistrationReferralSource { get; set; }
         public string UsedReferralCode { get; set; }
         public long? ReferredByUserId { get; set; }
-        public long? ReferredByCompanionId { get; set; }
+        public long? ReferredByClinicId { get; set; }
         public long? ReferredByStoreId { get; set; }
         public long? PictureId { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long? DriverId { get; set; }
         public string Expertise { get; set; }
-        public bool IsCompanion { get; set; }
+        public bool IsProvider { get; set; }
         public DateTime CreateDate { get; set; }
 
         public long RoleId { get; set; }

@@ -125,7 +125,7 @@ namespace Application.Services.Order.ShippingSrv
                         RecipientMobile = productOrder.Address?.Mobile,
                         RecipientAddress = ComposeRecipientAddress(productOrder.Address),
                         PickupName = store?.Name,
-                        PickupPhone = store?.Phone,
+                        PickupPhone = string.IsNullOrWhiteSpace(store?.Phone) ? store?.Mobile : store.Phone,
                         OriginLatitude = store?.Location?.Y,
                         OriginLongitude = store?.Location?.X,
                         DestinationLatitude = productOrder.Address?.Location?.Y,
@@ -388,7 +388,7 @@ namespace Application.Services.Order.ShippingSrv
             return new BaseResultDto<List<SellerShipmentVDto>>(true, list);
         }
 
-        // مرحله‌ی ۱: فروشنده سفارش را می‌پذیرد. تا اینجا هیچ سفری ساخته نمی‌شود؛ فقط وضعیت «در حال آماده‌سازی» و مهلت «آماده تحویل به پیک».
+        // تأیید فروشنده همان درخواست واقعی پیک است؛ اکسپرس و ارسال بازه‌ای هر دو از مسیر میاره عبور می‌کنند.
         public async Task<BaseResultDto> ConfirmBySellerAsync(
             long storeId,
             long productOrderStoreId,
@@ -398,26 +398,18 @@ namespace Application.Services.Order.ShippingSrv
                 .AsTracking()
                 .FirstOrDefaultAsync(item => item.ProductOrderStoreId == productOrderStoreId
                                              && item.ProductOrderStore.StoreId == storeId, cancellationToken);
-            if (shipment != null && shipment.IsExpress && shipment.Status == ShipmentStatusEnum.AwaitingSellerConfirm)
-                return await MarkReadyBySellerAsync(storeId, productOrderStoreId, cancellationToken);
-            if (shipment == null || shipment.Status != ShipmentStatusEnum.AwaitingSellerConfirm)
+            if (shipment?.Status == ShipmentStatusEnum.Requested)
+                return new BaseResultDto(true, Resource.Notification.ShipmentConfirmedSuccessfully);
+            if (shipment == null || (shipment.Status != ShipmentStatusEnum.AwaitingSellerConfirm && shipment.Status != ShipmentStatusEnum.Preparing))
                 return new BaseResultDto(false, Resource.Notification.ShipmentConfirmNotAllowed);
 
             var nowUtc = DateTime.UtcNow;
-            if (shipment.SellerConfirmDeadlineUtc.HasValue && nowUtc > shipment.SellerConfirmDeadlineUtc.Value)
+            if (shipment.Status == ShipmentStatusEnum.AwaitingSellerConfirm && shipment.SellerConfirmDeadlineUtc.HasValue && nowUtc > shipment.SellerConfirmDeadlineUtc.Value)
                 return new BaseResultDto(false, Resource.Notification.ShipmentConfirmExpired);
-
-            shipment.Status = ShipmentStatusEnum.Preparing;
-            shipment.SellerConfirmedAtUtc = nowUtc;
-            shipment.ReadyDeadlineUtc = shipment.SlotEndUtc.HasValue
-                ? ShippingSlotRules.ReadyDeadline(shipment.SlotEndUtc.Value, _options.MinDeliveryMinutes)
-                : nowUtc.AddHours(2);
-            shipment.ReadyReminderSentAtUtc = null;
-            await _context.SaveChangesAsync(cancellationToken);
-            return new BaseResultDto(true, Resource.Notification.ShipmentAcceptedSuccessfully);
+            return await MarkReadyBySellerAsync(storeId, productOrderStoreId, cancellationToken);
         }
 
-        // مرحله‌ی ۲: «آماده تحویل به پیک». همین لحظه سفر میاره ساخته می‌شود؛ pickup.deadline = max(شروع بازه − PickupLead, الان + ۱۵ دقیقه)
+        // درخواست پیک: تأیید سفارش مستقیماً این مسیر را صدا می‌زند؛ Ready برای کلاینت‌های قدیمی و تلاش مجدد می‌ماند.
         // تا پیک نه زودتر از موعد (کالا بیرون از بازه‌ی مشتری برسد) و نه دیرتر از «آخرین ساعت مفید» بیاید. این وضعیت برای مشتری نمایش داده نمی‌شود.
         public async Task<BaseResultDto> MarkReadyBySellerAsync(
             long storeId,
@@ -431,11 +423,16 @@ namespace Application.Services.Order.ShippingSrv
                 .FirstOrDefaultAsync(item => item.ProductOrderStoreId == productOrderStoreId
                                              && item.ProductOrderStore.StoreId == storeId, cancellationToken);
             var isExpress = shipment != null && shipment.IsExpress;
+            if (shipment?.Status == ShipmentStatusEnum.Requested)
+                return new BaseResultDto(true, Resource.Notification.ShipmentConfirmedSuccessfully);
             if (shipment == null || !(shipment.Status == ShipmentStatusEnum.Preparing
-                                      || (isExpress && shipment.Status == ShipmentStatusEnum.AwaitingSellerConfirm)))
+                                      || shipment.Status == ShipmentStatusEnum.AwaitingSellerConfirm))
                 return new BaseResultDto(false, Resource.Notification.ShipmentReadyNotAllowed);
 
             var nowUtc = DateTime.UtcNow;
+            if (shipment.Status == ShipmentStatusEnum.AwaitingSellerConfirm && shipment.SellerConfirmDeadlineUtc.HasValue
+                && nowUtc > shipment.SellerConfirmDeadlineUtc.Value)
+                return new BaseResultDto(false, Resource.Notification.ShipmentConfirmExpired);
             var slotEnd = shipment.SlotEndUtc ?? nowUtc.AddHours(4);
             var slotStart = shipment.SlotStartUtc ?? nowUtc;
             var readyDeadline = isExpress
@@ -487,7 +484,7 @@ namespace Application.Services.Order.ShippingSrv
                     RecipientMobile = productOrder.Address?.Mobile,
                     RecipientAddress = ComposeRecipientAddress(productOrder.Address),
                     PickupName = store?.Name,
-                    PickupPhone = store?.Phone,
+                    PickupPhone = string.IsNullOrWhiteSpace(store?.Phone) ? store?.Mobile : store.Phone,
                     PickupAddress = store?.Address,
                     OriginLatitude = store?.Location?.Y,
                     OriginLongitude = store?.Location?.X,
@@ -513,9 +510,9 @@ namespace Application.Services.Order.ShippingSrv
                 shipment.ReadyAtUtc = nowUtc;
                 // اگر میاره «deadline_too_soon» داد و provider با مهلت دیرتر ساخت، همان مهلت واقعی ذخیره می‌شود
                 shipment.PickupDeadlineUtc = result.PickupDeadlineUtc ?? pickup;
+                shipment.SellerConfirmedAtUtc ??= nowUtc;
                 if (isExpress)
                 {
-                    shipment.SellerConfirmedAtUtc = nowUtc;
                     shipment.BoostLevel = result.BoostApplied ? boost?.Level : null;
                     shipment.BoostAmount = result.BoostApplied ? boost?.Amount : null;
                     if (boost.HasValue && !result.BoostApplied)

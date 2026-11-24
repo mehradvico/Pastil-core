@@ -53,10 +53,10 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
                     Active = u.Active, ActivationValue = u.ActivationValue, UserAccept = u.UserAccept, InviteDate = u.InviteDate,
                     ExpertiseId = u.ExpertiseId,
                     Expertises = u.Expertises.Where(e => e.Expertise.Active && !e.Expertise.Deleted).OrderBy(e => e.Id)
-                        .Select(e => new Application.Services.CompanionSrvs.ExpertiseSrv.Dto.ExpertiseVDto { Id = e.ExpertiseId, Name = e.Expertise.Name, Active = true })
+                        .Select(e => new Application.Services.ServiceCatalogSrvs.ExpertiseSrv.Dto.ExpertiseVDto { Id = e.ExpertiseId, Name = e.Expertise.Name, Active = true })
                         .ToList(),
                 }).ToListAsync();
-            list.ForEach(x => x.ExpertiseName = Application.Services.CompanionSrvs.ExpertiseSrv.StaffExpertiseRules.JoinNames(x.Expertises.Select(e => e.Name)));
+            list.ForEach(x => x.ExpertiseName = Application.Services.ServiceCatalogSrvs.ExpertiseSrv.StaffExpertiseRules.JoinNames(x.Expertises.Select(e => e.Name)));
             return new BaseResultDto<List<ClinicStaffVDto>>(true, list);
         }
 
@@ -95,7 +95,7 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
                 staff.InviteDate = now;
                 if (existing == null)
                     await _context.ClinicUsers.AddAsync(staff);
-                var addExpertises = await Application.Services.CompanionSrvs.ExpertiseSrv.StaffExpertiseRules.ResolveAsync(_context, dto.ExpertiseIds);
+                var addExpertises = await Application.Services.ServiceCatalogSrvs.ExpertiseSrv.StaffExpertiseRules.ResolveAsync(_context, dto.ExpertiseIds);
                 if (addExpertises == null)
                     return new BaseResultDto<ClinicStaffVDto>(false, Resource.Notification.StaffExpertiseInvalid, null);
                 await _context.SaveChangesAsync();
@@ -144,7 +144,7 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
             var denied = await CheckClinicAccessAsync(staff.ClinicId, ownerUserId);
             if (denied != null)
                 return new BaseResultDto<ClinicStaffVDto>(false, denied.Messages, null);
-            var expertises = await Application.Services.CompanionSrvs.ExpertiseSrv.StaffExpertiseRules.ResolveAsync(_context, dto.ExpertiseIds);
+            var expertises = await Application.Services.ServiceCatalogSrvs.ExpertiseSrv.StaffExpertiseRules.ResolveAsync(_context, dto.ExpertiseIds);
             if (expertises == null)
                 return new BaseResultDto<ClinicStaffVDto>(false, Resource.Notification.StaffExpertiseInvalid, null);
             await ReplaceStaffExpertisesAsync(staff.Id, expertises);
@@ -153,7 +153,7 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
         }
 
         // جایگزینی کامل ردیف‌های تخصص + تخصص اصلی (اولین مورد)
-        private async Task ReplaceStaffExpertisesAsync(long staffId, List<Entities.Entities.CompanionField.Expertise> expertises)
+        private async Task ReplaceStaffExpertisesAsync(long staffId, List<Entities.Entities.ServiceCatalogField.Expertise> expertises)
         {
             await _context.ClinicUserExpertises.Where(e => e.ClinicUserId == staffId).ExecuteDeleteAsync();
             if (expertises.Count > 0)

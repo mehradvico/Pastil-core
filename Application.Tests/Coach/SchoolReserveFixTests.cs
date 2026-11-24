@@ -46,23 +46,22 @@ public class SchoolReserveFixTests : IClassFixture<CoachLocalDbFixture>
         }).Instance;
         return new SchoolReserveService(serviceContext, _fixture.Mapper, currentUser,
             FakeProxy<IPushNotificationService>.Create().Instance, FakeProxy<IRebateService>.Create().Instance, walletFake,
-            NullLogger<SchoolReserveService>.Instance, FakeProxy<ITripService>.Create().Instance);
+            NullLogger<SchoolReserveService>.Instance, FakeProxy<ITripService>.Create().Instance,
+            FakeProxy<Application.Services.PastilClubSrvs.PointEventSrv.Iface.IClubPointIntegrationService>.Create().Instance);
     }
 
-    private async Task<(CoachLocalDbFixture.SeedData Seed, long CourseId, long CompanionId)> BuildCourseAsync(int? capacity)
+    private async Task<(CoachLocalDbFixture.SeedData Seed, long CourseId, long ProviderId)> BuildCourseAsync(int? capacity)
     {
         var seed = _fixture.Seed();
         using var context = _fixture.NewContext();
-        var companion = new Companion { Name = "Sch", ReferralCode = "S" + Guid.NewGuid().ToString("N")[..8], OwnerId = seed.OwnerUserId, CityId = seed.CityId, ProviderId = seed.ProviderId, Phone = "021", AddressValue = "a", Active = true, Approved = true };
-        context.Companions.Add(companion);
-        await context.SaveChangesAsync();
-        var school = new School { Name = "School", CompanionId = companion.Id, Active = true, StateId = seed.StateId, CityId = seed.CityId, AddressValue = "a" };
+
+        var school = new School { Name = "School", ProviderId = seed.ProviderId, Active = true, StateId = seed.StateId, CityId = seed.CityId, AddressValue = "a" };
         context.Schools.Add(school);
         await context.SaveChangesAsync();
         var course = new SchoolCourse { Name = "Course", SchoolId = school.Id, CourseTypeId = 1, Price = 100_000, Capacity = capacity, Active = true };
         context.SchoolCourses.Add(course);
         await context.SaveChangesAsync();
-        return (seed, course.Id, companion.Id);
+        return (seed, course.Id, seed.ProviderId);
     }
 
     private async Task<long> AddPetAsync(long userId, long petId)
@@ -82,7 +81,7 @@ public class SchoolReserveFixTests : IClassFixture<CoachLocalDbFixture>
             ReserveCode = "R" + Guid.NewGuid().ToString("N")[..10], SchoolCourseId = courseId, BookerId = bookerId, UserPetId = petId,
             Price = price, PaymentPrice = price, IsReserved = paid, CreateDate = created,
             StatusId = paid ? (int)Application.Common.Enumerable.Code.SchoolReserveStatusEnum.Paid : (int)Application.Common.Enumerable.Code.SchoolReserveStatusEnum.Registered,
-            SiteShare = paid ? 10_000 : 0, CompanionShare = paid ? 90_000 : 0,
+            SiteShare = paid ? 10_000 : 0, ProviderShare = paid ? 90_000 : 0,
         };
         context.SchoolReserves.Add(reserve);
         await context.SaveChangesAsync();
@@ -114,7 +113,7 @@ public class SchoolReserveFixTests : IClassFixture<CoachLocalDbFixture>
     }
 
     [Fact]
-    public async Task Cancel_RefundsPaidAmountOnce_AndZeroesUnsettledShares()
+    public async Task Cancel_QueuesPaidAmountOnce_WithoutWalletCredit_AndZeroesUnsettledShares()
     {
         if (!_fixture.Available) return;
         var (seed, courseId, _) = await BuildCourseAsync(capacity: null);
@@ -129,20 +128,51 @@ public class SchoolReserveFixTests : IClassFixture<CoachLocalDbFixture>
 
         var cancelled = await service.UpdateCancelDto(new SchoolReserveCancelDto { Id = reserveId, IsCancel = true, CancelDetail = "x" });
         Assert.True(cancelled.IsSuccess);
-        var credit = Assert.Single(wallets.Credits);
-        Assert.Equal(100_000, credit.Amount);
-        Assert.True(credit.IsIncrease);
-        Assert.Equal($"SchoolReserveRefund:{reserveId}", credit.Name);
-
+        Assert.Empty(wallets.Credits);
         using var context = _fixture.NewContext();
+        var credit = Assert.Single(await context.ReservationRefundRequests.Where(r => r.Kind == "school" && r.ReserveId == reserveId).ToListAsync());
+        Assert.Equal(100_000, credit.Amount);
+        Assert.Equal("pending", credit.Status);
+        Assert.Null(credit.WalletId);
+        Assert.Equal($"SchoolReserveRefund:{reserveId}", credit.SourceKey);
+        Assert.False(await context.Wallets.AnyAsync(w => w.Name == credit.SourceKey));
+
         var row = await context.SchoolReserves.AsNoTracking().FirstAsync(r => r.Id == reserveId);
         Assert.True(row.IsCancel);
         Assert.Equal(0, row.SiteShare);
-        Assert.Equal(0, row.CompanionShare);
+        Assert.Equal(0, row.ProviderShare);
 
         // لغو دوباره پولی برنمی‌گرداند
         Assert.False((await NewService(seed.OwnerUserId, false, wallets).UpdateCancelDto(new SchoolReserveCancelDto { Id = reserveId, IsCancel = true, CancelDetail = "x" })).IsSuccess);
-        Assert.Single(wallets.Credits);
+        Assert.Empty(wallets.Credits);
+        Assert.Equal(1, await context.ReservationRefundRequests.CountAsync(r => r.Kind == "school" && r.ReserveId == reserveId));
+    }
+
+    [Fact]
+    public async Task Cancel_UsesTheConfirmedIndividualStartForEligibilityAndRefundPercentage()
+    {
+        Assert.True(_fixture.Available, "LocalDB required");
+        var (seed, courseId, _) = await BuildCourseAsync(capacity: null);
+        var pet = await AddPetAsync(seed.OwnerUserId, seed.PetId);
+        var futureId = await AddReserveAsync(courseId, seed.OwnerUserId, pet, paid: true, DateTime.Now);
+        var secondPet = await AddPetAsync(seed.OwnerUserId, seed.PetId);
+        var pastId = await AddReserveAsync(courseId, seed.OwnerUserId, secondPet, paid: true, DateTime.Now);
+        var confirmedStart = DateTime.Today.AddDays(3).AddHours(10);
+        using var db = _fixture.NewContext();
+        await db.SchoolCourses.Where(c => c.Id == courseId)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.FullRefundHoursBeforeStart, 96).SetProperty(c => c.LateCancelRefundPercent, 40));
+        db.SchoolCourseSessions.Add(new SchoolCourseSession { SchoolCourseId = courseId, SessionDate = DateTime.Today.AddDays(-2),
+            StartTime = "10:00", EndTime = "11:00", Active = true });
+        await db.SaveChangesAsync();
+        await db.SchoolReserves.Where(r => r.Id == futureId).ExecuteUpdateAsync(s => s.SetProperty(r => r.ScheduledAt, confirmedStart));
+        await db.SchoolReserves.Where(r => r.Id == pastId).ExecuteUpdateAsync(s => s.SetProperty(r => r.ScheduledAt, DateTime.Today.AddDays(-1)));
+
+        var service = NewService(seed.OwnerUserId, false, new Wallets());
+        Assert.True((await service.UpdateCancelDto(new SchoolReserveCancelDto { Id = futureId, IsCancel = true, CancelDetail = "x" })).IsSuccess);
+        var refund = await db.ReservationRefundRequests.SingleAsync(x => x.Kind == "school" && x.ReserveId == futureId);
+        Assert.Equal(40_000, refund.Amount);
+        Assert.Equal(confirmedStart, refund.DueAt);
+        Assert.False((await service.UpdateCancelDto(new SchoolReserveCancelDto { Id = pastId, IsCancel = true, CancelDetail = "x" })).IsSuccess);
     }
 
     [Fact]
@@ -160,19 +190,21 @@ public class SchoolReserveFixTests : IClassFixture<CoachLocalDbFixture>
         var wallets = new Wallets();
 
         // مدرسه‌ی دیگر نمی‌تواند شروع کند
-        Assert.False((await NewService(seed.OwnerUserId, false, wallets).StartByCompanionAsync(reserveId, schoolId + 1000)).IsSuccess);
-        Assert.True((await NewService(seed.OwnerUserId, false, wallets).StartByCompanionAsync(reserveId, schoolId)).IsSuccess);
-        Assert.False((await NewService(seed.OwnerUserId, false, wallets).StartByCompanionAsync(reserveId, schoolId)).IsSuccess);
+        Assert.False((await NewService(seed.OwnerUserId, false, wallets).StartByProviderAsync(reserveId, schoolId + 1000)).IsSuccess);
+        Assert.True((await NewService(seed.OwnerUserId, false, wallets).StartByProviderAsync(reserveId, schoolId)).IsSuccess);
+        Assert.False((await NewService(seed.OwnerUserId, false, wallets).StartByProviderAsync(reserveId, schoolId)).IsSuccess);
 
         var denied = await NewService(seed.OwnerUserId, false, wallets).UpdateCancelDto(new SchoolReserveCancelDto { Id = reserveId, IsCancel = true, CancelDetail = "late" });
         Assert.False(denied.IsSuccess);
         Assert.Empty(wallets.Credits);
 
         Assert.True((await NewService(seed.OwnerUserId, true, wallets).UpdateCancelDto(new SchoolReserveCancelDto { Id = reserveId, IsCancel = true, CancelDetail = "ops" })).IsSuccess);
-        Assert.Single(wallets.Credits);
+        Assert.Empty(wallets.Credits);
+        using (var verify = _fixture.NewContext())
+            Assert.True(await verify.ReservationRefundRequests.AnyAsync(r => r.Kind == "school" && r.ReserveId == reserveId && r.Status == "pending"));
 
-        Assert.True((await NewService(seed.OwnerUserId, false, wallets).StartByCompanionAsync(secondId, schoolId)).IsSuccess);
-        Assert.True((await NewService(seed.OwnerUserId, false, wallets).CompleteByCompanionAsync(secondId, schoolId)).IsSuccess);
+        Assert.True((await NewService(seed.OwnerUserId, false, wallets).StartByProviderAsync(secondId, schoolId)).IsSuccess);
+        Assert.True((await NewService(seed.OwnerUserId, false, wallets).CompleteByProviderAsync(secondId, schoolId)).IsSuccess);
     }
 
     [Fact]
@@ -192,14 +224,14 @@ public class SchoolReserveFixTests : IClassFixture<CoachLocalDbFixture>
         Assert.True((await NewService(seed.OwnerUserId, false, wallets).UpdateCancelDto(new SchoolReserveCancelDto { Id = reserveId, IsCancel = true, CancelDetail = "x" })).IsSuccess);
         using var context = _fixture.NewContext();
         var row = await context.SchoolReserves.AsNoTracking().FirstAsync(r => r.Id == reserveId);
-        Assert.Equal(90_000, row.CompanionShare); // قبلاً به نماینده پرداخت شده؛ برای پیگیری مالی می‌ماند
+        Assert.Equal(90_000, row.ProviderShare); // قبلاً به نماینده پرداخت شده؛ برای پیگیری مالی می‌ماند
     }
 
     [Fact]
     public async Task LessonFile_IsReadableOnlyByPayingStudentOwnerOrAdmin()
     {
         if (!_fixture.Available) return;
-        var (seed, courseId, companionId) = await BuildCourseAsync(capacity: null);
+        var (seed, courseId, providerId) = await BuildCourseAsync(capacity: null);
         long fileId;
         using (var ctx = _fixture.NewContext())
         {
@@ -218,12 +250,11 @@ public class SchoolReserveFixTests : IClassFixture<CoachLocalDbFixture>
         await AddReserveAsync(courseId, unpaid.OwnerUserId, unpaidPet, paid: false, DateTime.Now);
 
         var courses = new SchoolCourseService(_fixture.NewContext(), _fixture.Mapper);
-        Assert.True(await courses.CanReadLessonFileAsync(fileId, paying.OwnerUserId, null, false));
-        Assert.False(await courses.CanReadLessonFileAsync(fileId, unpaid.OwnerUserId, null, false));
-        Assert.False(await courses.CanReadLessonFileAsync(fileId, seed.OtherUserId, null, false));
-        Assert.True(await courses.CanReadLessonFileAsync(fileId, seed.OtherUserId, companionId, false));
-        Assert.False(await courses.CanReadLessonFileAsync(fileId, seed.OtherUserId, companionId + 999, false));
-        Assert.True(await courses.CanReadLessonFileAsync(fileId, seed.OtherUserId, null, true));
-        Assert.True(await courses.CanReadLessonFileAsync(fileId + 12345, seed.OtherUserId, null, false)); // فایل غیردرسی
+        Assert.True(await courses.CanReadLessonFileAsync(fileId, paying.OwnerUserId, false));
+        Assert.False(await courses.CanReadLessonFileAsync(fileId, unpaid.OwnerUserId, false));
+        Assert.False(await courses.CanReadLessonFileAsync(fileId, seed.OtherUserId, false));
+        Assert.True(await courses.CanReadLessonFileAsync(fileId, seed.OwnerUserId, false));
+        Assert.True(await courses.CanReadLessonFileAsync(fileId, seed.OtherUserId, true));
+        Assert.True(await courses.CanReadLessonFileAsync(fileId + 12345, seed.OtherUserId, false)); // فایل غیردرسی
     }
 }

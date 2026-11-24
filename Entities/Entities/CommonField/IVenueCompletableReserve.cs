@@ -17,6 +17,7 @@ namespace Entities.Entities.CommonField
         decimal CommissionPercent { get; set; }
         double ProviderShare { get; set; }
         double SiteShare { get; set; }
+        bool FinalCommissionApplied { get; set; }
         DateTime? DoneDate { get; set; }
 
         /// <summary>مبلغ نهایی خدمت که ارائه‌دهنده ثبت کرد؛ null = تکمیل قدیمی/بدون بدنه (همان Price).</summary>

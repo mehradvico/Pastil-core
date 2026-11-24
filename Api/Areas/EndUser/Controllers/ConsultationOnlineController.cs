@@ -1,5 +1,5 @@
 using Application.Common.Dto.Result;
-using Application.Services.CompanionSrvs.ConsultationOnlineSrv;
+using Application.Services.CommunicationSrvs.ConsultationOnlineSrv;
 using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,12 +23,11 @@ namespace Api.Areas.EndUser.Controllers
             _service = service;
         }
 
-        /// <summary>آیا الان کسی از تیم این مرکز برای مشاوره آنلاین است (دقیقاً یکی از companionId / clinicId / coachId)</summary>
         [HttpGet]
         [ProducesResponseType(typeof(BaseResultDto<ConsultationOnlineStatusDto>), 200)]
-        public async Task<IActionResult> Get([FromQuery] long? companionId, [FromQuery] long? clinicId, [FromQuery] long? coachId)
+        public async Task<IActionResult> Get([FromQuery] long? providerId, [FromQuery] long? clinicId, [FromQuery] long? coachId)
         {
-            var owner = ConsultationOwner.From(companionId, clinicId, coachId);
+            var owner = ConsultationOwner.From(providerId, clinicId, coachId);
             if (!owner.HasValue)
                 return Ok(new BaseResultDto<ConsultationOnlineStatusDto>(false, Resource.Notification.InvalidData, null));
             return Ok(new BaseResultDto<ConsultationOnlineStatusDto>(true, await _service.GetPublicAsync(owner.Value)));

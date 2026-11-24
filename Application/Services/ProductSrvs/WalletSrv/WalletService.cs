@@ -34,7 +34,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
             this._notificationService = notificationService;
             this._descriptionService = descriptionService;
 
-
         }
 
         public async Task<BaseResultDto> DeleteAsync(long id)
@@ -56,7 +55,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
                 .Include(s => s.User)
                 .Include(s => s.Payment)
                 .Include(s => s.ProductOrder)
-                .Include(s => s.CompanionReserve)
+
                 .Include(s => s.PansionReserve)
                 .FirstOrDefaultAsync(s => s.Id == id && !s.Deleted);
             if (item != null)
@@ -167,7 +166,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
             }
         }
 
-
         public async Task<BaseResultDto<WalletDto>> InsertUpdateProductOrderAsync(WalletDto dto, bool complete)
         {
             return await InsertUpdateReferenceAsync(dto, complete);
@@ -180,10 +178,8 @@ namespace Application.Services.ProductSrvs.WalletSrv
         {
             return await InsertUpdateReferenceAsync(dto, complete);
         }
-        public async Task<BaseResultDto<WalletDto>> InsertUpdateReserveAsync(WalletDto dto, bool complete)
-        {
-            return await InsertUpdateReferenceAsync(dto, complete);
-        }
+
+
         public async Task<BaseResultDto<WalletDto>> InsertUpdatePansionReserveAsync(WalletDto dto, bool complete)
         {
             return await InsertUpdateReferenceAsync(dto, complete);
@@ -204,10 +200,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
         {
             return await InsertUpdateReferenceAsync(dto, complete);
         }
-        public async Task<BaseResultDto<WalletDto>> InsertUpdateInsuranceAsync(WalletDto dto, bool complete)
-        {
-            return await InsertUpdateReferenceAsync(dto, complete);
-        }
+
         public async Task<BaseResultDto<WalletDto>> InsertUpdatePastilAiSubscriptionAsync(WalletDto dto, bool complete)
         {
             return await InsertUpdateReferenceAsync(dto, complete);
@@ -238,16 +231,14 @@ namespace Application.Services.ProductSrvs.WalletSrv
 
             if (!string.IsNullOrWhiteSpace(dto.ProductOrderId))
                 query = query.Where(s => s.ProductOrderId == dto.ProductOrderId);
-            else if (dto.CompanionReserveId.HasValue)
-                query = query.Where(s => s.CompanionReserveId == dto.CompanionReserveId);
+
             else if (dto.PansionReserveId.HasValue)
                 query = query.Where(s => s.PansionReserveId == dto.PansionReserveId);
             else if (dto.TripId.HasValue)
                 query = query.Where(s => s.TripId == dto.TripId);
             else if (dto.CargoId.HasValue)
                 query = query.Where(s => s.CargoId == dto.CargoId);
-            else if (dto.CompanionInsurancePackageSaleId.HasValue)
-                query = query.Where(s => s.CompanionInsurancePackageSaleId == dto.CompanionInsurancePackageSaleId);
+
             else if (dto.PastilAiSubscriptionId.HasValue)
                 query = query.Where(s => s.PastilAiSubscriptionId == dto.PastilAiSubscriptionId);
             else if (dto.SchoolReserveId.HasValue)
@@ -340,18 +331,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
                     storeId,
                     $"product-order:{dto.ProductOrderId}");
             }
-            if (dto.CompanionReserveId.HasValue)
-            {
-                var assistanceId = await _context.CompanionReserves.AsNoTracking()
-                    .Where(item => item.Id == dto.CompanionReserveId.Value)
-                    .Select(item => (long?)item.CompanionAssistance.AssistanceId)
-                    .FirstOrDefaultAsync();
-                return new PromotionalReference(
-                    ClubRewardApplicationMethodEnum.CompanionReservation,
-                    ClubRewardTargetTypeEnum.Assistance,
-                    assistanceId,
-                    $"companion-reserve:{dto.CompanionReserveId.Value}");
-            }
+
             if (dto.PansionReserveId.HasValue)
             {
                 var pansionId = await _context.PansionReserves.AsNoTracking()
@@ -400,6 +380,31 @@ namespace Application.Services.ProductSrvs.WalletSrv
                     coachId,
                     $"coach-reserve:{dto.CoachReserveId.Value}");
             }
+            if (dto.SchoolReserveId.HasValue)
+            {
+                var schoolId = await _context.SchoolReserves.AsNoTracking()
+                    .Where(item => item.Id == dto.SchoolReserveId.Value)
+                    .Select(item => (long?)item.SchoolCourse.SchoolId)
+                    .FirstOrDefaultAsync();
+                return new PromotionalReference(
+                    ClubRewardApplicationMethodEnum.SchoolReservation,
+                    ClubRewardTargetTypeEnum.School,
+                    schoolId,
+                    $"school-reserve:{dto.SchoolReserveId.Value}");
+            }
+            if (dto.ConsultationPurchaseId.HasValue)
+            {
+                var owner = await _context.ConsultationPurchases.AsNoTracking()
+                    .Where(item => item.Id == dto.ConsultationPurchaseId.Value)
+                    .Select(item => new { item.ClinicId, item.CoachId })
+                    .FirstOrDefaultAsync();
+                return new PromotionalReference(
+                    ClubRewardApplicationMethodEnum.ConsultationPurchase,
+                    owner?.ClinicId != null ? ClubRewardTargetTypeEnum.Clinic
+                        : owner?.CoachId != null ? ClubRewardTargetTypeEnum.Coach : ClubRewardTargetTypeEnum.Global,
+                    owner?.ClinicId ?? owner?.CoachId,
+                    $"consultation-purchase:{dto.ConsultationPurchaseId.Value}");
+            }
             if (dto.PastilAiSubscriptionId.HasValue)
             {
                 var planId = await _context.PastilAiSubscriptions.AsNoTracking()
@@ -428,6 +433,8 @@ namespace Application.Services.ProductSrvs.WalletSrv
                     item.Status == ClubPromotionalCreditStatusEnum.Active &&
                     item.ExpiresAt > now &&
                     item.RemainingAmount > 0 &&
+                    (item.RewardRedemption.RewardTemplate.ApplicationMethod != ClubRewardApplicationMethodEnum.ConsultationPurchase ||
+                     reference.ApplicationMethod == ClubRewardApplicationMethodEnum.ConsultationPurchase) &&
                     (item.ServiceScopeType == ClubRewardTargetTypeEnum.Global ||
                      item.ServiceScopeType == reference.ScopeType && item.ServiceScopeId == reference.ScopeId))
                 .OrderBy(item => item.ExpiresAt)
@@ -454,6 +461,32 @@ namespace Application.Services.ProductSrvs.WalletSrv
                 });
                 consumed += amount;
             }
+            var source = reference.ApplicationMethod switch
+            {
+                ClubRewardApplicationMethodEnum.ProductOrder => ClubPointSourceTypeEnum.ProductOrder,
+                ClubRewardApplicationMethodEnum.PansionReservation => ClubPointSourceTypeEnum.PansionReservation,
+                ClubRewardApplicationMethodEnum.GroomerReservation => ClubPointSourceTypeEnum.GroomerReservation,
+                ClubRewardApplicationMethodEnum.ClinicReservation => ClubPointSourceTypeEnum.ClinicReservation,
+                ClubRewardApplicationMethodEnum.CoachReservation => ClubPointSourceTypeEnum.CoachReservation,
+                ClubRewardApplicationMethodEnum.SchoolReservation => ClubPointSourceTypeEnum.SchoolReservation,
+                _ => ClubPointSourceTypeEnum.None
+            };
+            if (source != ClubPointSourceTypeEnum.None && consumed > 0)
+            {
+                var key = Application.Services.PastilClubSrvs.LoyaltySrv.ClubLoyaltyService.Key(source,
+                    reference.ReferenceKey[(reference.ReferenceKey.IndexOf(':') + 1)..]);
+                var snapshot = _context.ClubOrderPointSnapshots.Local.FirstOrDefault(s => s.Id == key) ??
+                    await _context.ClubOrderPointSnapshots.AsTracking().SingleOrDefaultAsync(s => s.Id == key);
+                if (snapshot != null)
+                {
+                    var amount = checked((long)decimal.Floor(consumed));
+                    snapshot.DiscountTotal += amount;
+                    snapshot.PaidItems = Math.Max(0, snapshot.PaidItems - amount);
+                    snapshot.PointsToEarn = snapshot.PaidItems < snapshot.MinimumPaidForPoints ? 0 :
+                        Math.Min(Application.Services.PastilClubSrvs.LoyaltySrv.ClubLoyaltyPolicy.Portion(snapshot.PaidItems, snapshot.TierRateBps),
+                            Math.Max(0, snapshot.Cap - snapshot.DiscountTotal)) / snapshot.PointValue;
+                }
+            }
             await _context.SaveChangesAsync();
             return consumed;
         }
@@ -469,7 +502,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
                 .Include(s => s.User)
                 .Include(s => s.Payment)
                 .Include(s => s.ProductOrder)
-                .Include(s => s.CompanionReserve)
+
                 .Include(s => s.PansionReserve)
                 .Where(s => !s.Deleted)
                 .AsQueryable();

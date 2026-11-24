@@ -43,14 +43,34 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
         {
             var item = await _context.Schools
                 .Include(s => s.Picture)
-                .Include(s => s.Companion).ThenInclude(s => s.Owner)
                 .Include(s => s.Provider).ThenInclude(p => p.User)
                 .Include(s => s.City).ThenInclude(s => s.State)
                 .Include(s => s.SchoolCourses.Where(c => !c.Deleted))
                 .Include(s => s.SchoolPictures.Where(p => !p.Deleted)).ThenInclude(p => p.Picture)
                 .FirstOrDefaultAsync(s => s.Id == id && (includeDeleted || !s.Deleted));
             if (item != null)
-                return new BaseResultDto<SchoolVDto>(true, mapper.Map<SchoolVDto>(item));
+            {
+                var result = mapper.Map<SchoolVDto>(item);
+                if (item.ProviderId.HasValue)
+                {
+                    var members = await _context.ProviderUsers.AsNoTracking()
+                        .Where(member => member.ProviderId == item.ProviderId.Value && member.Active && !member.Deleted && member.UserAccept == true
+                            && !member.User.Deleted && !member.User.Locked)
+                        .Include(member => member.User).ThenInclude(user => user.Picture)
+                        .OrderBy(member => member.Id).ToListAsync();
+                    result.Members = members.Select(member => new Application.Services.PansionSrvs.PansionSrv.Dto.PublicVenueMemberDto
+                    {
+                        Id = member.Id,
+                        User = new Application.Services.PansionSrvs.PansionSrv.Dto.PublicVenueMemberUserDto
+                        {
+                            Id = member.UserId, FullName = $"{member.User.FirstName} {member.User.LastName}".Trim(),
+                            Expertise = member.User.Expertise,
+                            Picture = mapper.Map<Application.Services.Filing.PictureSrv.Dto.PictureVDto>(member.User.Picture)
+                        }
+                    }).ToList();
+                }
+                return new BaseResultDto<SchoolVDto>(true, result);
+            }
             return new BaseResultDto<SchoolVDto>(false, mapper.Map<SchoolVDto>(item));
         }
 
@@ -58,19 +78,16 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
         {
             var model = _context.Schools
                 .Include(s => s.Picture)
-                .Include(s => s.Companion)
                 .Include(s => s.Provider).ThenInclude(p => p.User)
                 .Include(s => s.City).ThenInclude(s => s.State)
                 .AsQueryable();
             // حذف‌شده‌ها فقط وقتی ادمین صریحاً بخواهد (onlyDeleted) دیده می‌شوند؛ برای بقیه‌ی فراخوان‌ها هرگز.
             model = onlyDeleted ? model.Where(s => s.Deleted) : model.Where(s => !s.Deleted);
 
-            if (baseSearchDto.CompanionId.HasValue)
-                model = model.Where(s => s.CompanionId == baseSearchDto.CompanionId.Value);
             if (baseSearchDto.ProviderId.HasValue)
                 model = model.Where(s => s.ProviderId == baseSearchDto.ProviderId.Value);
             if (baseSearchDto.OwnerUserId.HasValue)
-                model = model.Where(s => ((s.Provider != null && s.Provider.UserId == baseSearchDto.OwnerUserId.Value && !s.Provider.Deleted) || (s.Companion != null && s.Companion.OwnerId == baseSearchDto.OwnerUserId.Value && !s.Companion.Deleted)));
+                model = model.Where(s => ((s.Provider != null && s.Provider.UserId == baseSearchDto.OwnerUserId.Value && !s.Provider.Deleted) ));
             if (baseSearchDto.Approve.HasValue)
                 model = model.Where(s => s.Approve == baseSearchDto.Approve.Value);
             if (baseSearchDto.ShowToSite.HasValue)
@@ -131,7 +148,7 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             var locationError = ValidateLocation(dto);
             if (locationError != null)
                 return new BaseResultDto(false, locationError);
-            if (!dto.ProviderId.HasValue && !dto.CompanionId.HasValue)
+            if (!dto.ProviderId.HasValue)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             if (dto.ProviderId.HasValue && !_context.Providers.Any(p => p.Id == dto.ProviderId.Value && !p.Deleted))
                 return new BaseResultDto(false, Resource.Notification.ProviderNotFound);
@@ -148,12 +165,10 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
                 return new BaseResultDto<SchoolDto>(false, locationError, dto);
 
             // دست‌کم یک مالک لازم است (کنترلر از SchoolOwnershipService پر می‌کند؛ ادمین هم باید یکی را بدهد)
-            if (!dto.ProviderId.HasValue && !dto.CompanionId.HasValue)
+            if (!dto.ProviderId.HasValue)
                 return new BaseResultDto<SchoolDto>(false, Resource.Notification.NothingFound, dto);
             if (dto.ProviderId.HasValue && !await _context.Providers.AnyAsync(p => p.Id == dto.ProviderId.Value && !p.Deleted))
                 return new BaseResultDto<SchoolDto>(false, Resource.Notification.ProviderNotFound, dto);
-            if (dto.CompanionId.HasValue && !await _context.Companions.AnyAsync(s => s.Id == dto.CompanionId.Value && !s.Deleted && s.Active && s.Approved))
-                return new BaseResultDto<SchoolDto>(false, Resource.Notification.NothingFound, dto);
 
             var item = mapper.Map<School>(dto);
             item.Active = false;
@@ -171,7 +186,7 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             if (_reviewNotifier != null)
                 await _reviewNotifier.VenueSubmittedAsync("School", item.Id, item.Name, null);
             if (_registrationSms != null)
-                await _registrationSms.SendAsync(Application.Services.Setting.MessageSenderSrv.VenueRegistrationKind.School, item.Name, null, item.ProviderId, item.CompanionId);
+                await _registrationSms.SendAsync(Application.Services.Setting.MessageSenderSrv.VenueRegistrationKind.School, item.Name, null, item.ProviderId);
             return new BaseResultDto<SchoolDto>(true, mapper.Map<SchoolDto>(item));
         }
 
@@ -194,7 +209,7 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             if (!dto.Approve && string.IsNullOrWhiteSpace(dto.ApprovalValue))
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterTheActivationValueReason);
 
-            // مدرسه‌ی جدید مالکش ارائه‌دهنده است و CompanionId ندارد؛ تأیید نباید به نمایندگی وابسته باشد.
+            // مدرسه‌ی جدید مالکش ارائه‌دهنده است و ProviderId ندارد؛ تأیید نباید به نمایندگی وابسته باشد.
             var item = await _context.Schools
                 .AsTracking()
                 .FirstOrDefaultAsync(s => s.Id == dto.Id && !s.Deleted);
@@ -214,7 +229,7 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
         // نمایش/عدم‌نمایش مدرسه توی سایت - تا قبل از این متد هیچ راهی برای true شدن
         // ShowToSite وجود نداشت (نه در Insert، نه در Approve)، یعنی مدرسه‌ها حتی بعد از
         // تأیید ادمین هم هیچ‌وقت توی صفحه‌ی اصلی/عمومی سایت نمایش داده نمی‌شدن. الگوی
-        // این متد دقیقاً همون چیزیه که Companion/Pansion/Store/Assistance از قبل دارن.
+        // این متد دقیقاً همون چیزیه که Pansion/Store/Assistance از قبل دارن.
         public async Task<BaseResultDto> UpdateSiteVisibilityAsync(long id, bool showToSite)
         {
             var affectedRows = await _context.Schools
@@ -237,7 +252,7 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             {
                 var item = await _context.Schools.AsNoTracking()
                     .Where(s => s.Id == id && !s.Deleted)
-                    .Select(s => new { s.Id, s.CompanionId })
+                    .Select(s => new { s.Id, s.ProviderId })
                     .FirstOrDefaultAsync();
                 if (item == null)
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
@@ -299,7 +314,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
                 {
                     Id = s.Id,
                     Name = s.Name,
-                    CompanionId = s.CompanionId,
                     ProviderId = s.ProviderId,
                     RateAvg = s.RateAvg,
                     RateCount = s.RateCount,

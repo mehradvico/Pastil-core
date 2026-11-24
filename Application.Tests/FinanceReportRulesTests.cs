@@ -17,9 +17,7 @@ public class FinanceReportRulesTests
         }
     }
 
-    [Fact]
-    public void Batch_reserve_payments_count_as_companion_reserve()
-        => Assert.Equal("CompanionReserve", FinanceReportRules.NormalizeSource("CompanionReserveBatch"));
+
 
     [Fact]
     public void Received_is_gateway_plus_wallet()
@@ -30,6 +28,12 @@ public class FinanceReportRulesTests
     {
         Assert.Equal(80, FinanceReportRules.PartnerShare(100, 20));
         Assert.Equal(0, FinanceReportRules.PartnerShare(10, 20));
+    }
+
+    [Fact]
+    public void Reserve_commission_can_exceed_online_receipt()
+    {
+        Assert.Equal(-50, FinanceReportRules.ProviderReserveSettlement(100, 150));
     }
 
     [Fact]

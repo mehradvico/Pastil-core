@@ -11,9 +11,9 @@ namespace Application.Services.SchoolSrvs.SchoolCoursePetSrv.Dto
         public SchoolCoursePetSearchDto(SchoolCoursePetInputDto dto, IQueryable<SchoolCoursePet> list, IMapper mapper) : base(dto, list, mapper)
         {
             SchoolCourseId = dto.SchoolCourseId;
-            CompanionId = dto.CompanionId;
+            ProviderId = dto.ProviderId;
         }
         public long? SchoolCourseId { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
     }
 }

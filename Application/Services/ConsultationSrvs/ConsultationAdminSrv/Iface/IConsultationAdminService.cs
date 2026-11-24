@@ -20,12 +20,12 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Iface
         // همه‌ی کلینیک‌های فعال (با q برای جستجو)؛ کلینیک بدون بسته هم دیده می‌شود تا ادمین برایش تعریف کند
         Task<BaseResultDto<List<ConsultationClinicAdminVDto>>> GetClinicsAsync(string q);
         // همه‌ی پکیج‌های نام‌دار یک کلینیک (فعال و غیرفعال)
-        Task<BaseResultDto<List<ConsultationPackageAdminVDto>>> GetClinicPackagesAsync(long companionId);
+        Task<BaseResultDto<List<ConsultationPackageAdminVDto>>> GetClinicPackagesAsync(long providerId);
 
         // همان قوانین ذخیره‌ی نماینده (نام، مدت از فهرست ثابت، قیمت > ۰ برای فعال)
-        Task<BaseResultDto<ConsultationPackageAdminVDto>> CreateClinicPackageAsync(long companionId, ConsultationPackageItemDto dto);
-        Task<BaseResultDto<ConsultationPackageAdminVDto>> UpdateClinicPackageAsync(long companionId, ConsultationPackageItemDto dto);
-        Task<BaseResultDto> DeleteClinicPackageAsync(long companionId, long id);
+        Task<BaseResultDto<ConsultationPackageAdminVDto>> CreateClinicPackageAsync(long providerId, ConsultationPackageItemDto dto);
+        Task<BaseResultDto<ConsultationPackageAdminVDto>> UpdateClinicPackageAsync(long providerId, ConsultationPackageItemDto dto);
+        Task<BaseResultDto> DeleteClinicPackageAsync(long providerId, long id);
 
         // کلینیک/مربی مستقل (kind = clinic | coach): فهرست مراکز با خلاصه‌ی بسته‌ها، بسته‌های یک مرکز با درصد سهم سایت، و حذف بسته
         Task<BaseResultDto<List<ConsultationVenueAdminVDto>>> GetVenuesAsync(string kind, string q);

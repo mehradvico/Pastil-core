@@ -14,18 +14,18 @@ namespace Api.Controllers
     [Authorize]
     public class ClinicReserveMessageReactionController : ControllerBase
     {
-        private readonly IClinicReserveMessageReactionService _companionReserveMessageReactionService;
+        private readonly IClinicReserveMessageReactionService _reserveMessageReactionService;
 
-        public ClinicReserveMessageReactionController(IClinicReserveMessageReactionService companionReserveMessageReactionService)
+        public ClinicReserveMessageReactionController(IClinicReserveMessageReactionService reserveMessageReactionService)
         {
-            _companionReserveMessageReactionService = companionReserveMessageReactionService;
+            _reserveMessageReactionService = reserveMessageReactionService;
         }
 
         [HttpGet("{id}")]
         [ProducesResponseType(typeof(BaseResultDto<ClinicReserveMessageReactionVDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Get(long id)
         {
-            var result = await _companionReserveMessageReactionService.FindAsyncVDto(id);
+            var result = await _reserveMessageReactionService.FindAsyncVDto(id);
             return Ok(result);
         }
 
@@ -33,7 +33,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(ClinicReserveMessageReactionSearchDto), StatusCodes.Status200OK)]
         public IActionResult Get([FromQuery] ClinicReserveMessageReactionInputDto dto)
         {
-            var result = _companionReserveMessageReactionService.Search(dto);
+            var result = _reserveMessageReactionService.Search(dto);
             return Ok(result);
         }
 
@@ -41,7 +41,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto<ClinicReserveMessageReactionDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Post([FromBody] ClinicReserveMessageReactionDto dto)
         {
-            var result = await _companionReserveMessageReactionService.InsertAsyncDto(dto);
+            var result = await _reserveMessageReactionService.InsertAsyncDto(dto);
             return Ok(result);
         }
 
@@ -49,7 +49,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto), StatusCodes.Status200OK)]
         public IActionResult Delete(long id)
         {
-            var result = _companionReserveMessageReactionService.DeleteDto(id);
+            var result = _reserveMessageReactionService.DeleteDto(id);
             return Ok(result);
         }
     }

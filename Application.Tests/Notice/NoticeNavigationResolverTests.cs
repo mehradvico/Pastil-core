@@ -7,7 +7,6 @@ public class NoticeNavigationResolverTests
 {
     [Theory]
     [InlineData("Trip", 41, "/admin/trip/detail-41")]
-    [InlineData("CompanionReserve", 42, "/admin/companionreserve/detail-42")]
     [InlineData("PansionReserve", 43, "/admin/pansionreserve/detail-43")]
     [InlineData("ProductOrder", 44, "/admin/productorder/detail-44")]
     [InlineData("Driver", 45, "/admin/driver/edit-45")]
@@ -27,18 +26,6 @@ public class NoticeNavigationResolverTests
         Assert.Equal(expected, actual);
     }
 
-    [Fact]
-    public void Resolve_UsesMetadataForCommentAndNestedResources()
-    {
-        var route = NoticeNavigationResolver.Resolve(
-            "/admin/notice",
-            "Companion.CommentSubmitted",
-            "CompanionComment",
-            10,
-            new Dictionary<string, string> { ["companionId"] = "25" });
-
-        Assert.Equal("/admin/companion-comment?companionId=25", route);
-    }
 
     [Fact]
     public void Resolve_KeepsConfiguredRouteForUnknownNoticeTypes()
@@ -54,7 +41,7 @@ public class NoticeNavigationResolverTests
     public void Resolve_SendsVenueReviewToTheVenueDetail(string referenceType, string venueKind, string expected)
     {
         var route = NoticeNavigationResolver.Resolve(
-            "/admin/companion",
+            "/admin/venues",
             "test",
             referenceType,
             99,

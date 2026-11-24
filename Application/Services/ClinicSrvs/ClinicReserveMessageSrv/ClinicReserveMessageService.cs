@@ -145,12 +145,12 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
                 var userId = _currentUser.CurrentUser.UserId;
                 var isAdmin = _currentUser.CurrentUser.IsSuperAdmin;
 
-                if (!Enum.IsDefined(typeof(CompanionReserveMessageTypeEnum), (int)dto.ClinicReserveMessageTypeId))
+                if (!Enum.IsDefined(typeof(ReservationMessageTypeEnum), (int)dto.ClinicReserveMessageTypeId))
                 {
                     return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.InvalidClinicReserveMessageType, dto);
                 }
 
-                if (dto.ClinicReserveMessageTypeId == (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_System)
+                if (dto.ClinicReserveMessageTypeId == (long)ReservationMessageTypeEnum.ReservationMessageType_System)
                 {
                     return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.AccessDenied, dto);
                 }
@@ -169,7 +169,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
 
                 if (!IsChatOnlineReserve(reserve))
                 {
-                    return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.CompanionReserveChatNotAvailable, dto);
+                    return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.ProviderReserveChatNotAvailable, dto);
                 }
 
                 if (!isAdmin && (!dto.SenderUserId.HasValue || dto.SenderUserId.Value != userId || !IsParticipant(reserve, userId)))
@@ -177,7 +177,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
                     return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.AccessDenied, dto);
                 }
 
-                if (dto.ClinicReserveMessageTypeId == (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_Text && string.IsNullOrWhiteSpace(dto.Content))
+                if (dto.ClinicReserveMessageTypeId == (long)ReservationMessageTypeEnum.ReservationMessageType_Text && string.IsNullOrWhiteSpace(dto.Content))
                 {
                     return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.ClinicReserveMessageContentRequired, dto);
                 }
@@ -188,7 +188,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
 
                     if (!replyMessageExists)
                     {
-                        return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.InvalidCompanionReserveReplyMessage, dto);
+                        return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.InvalidProviderReserveReplyMessage, dto);
                     }
                 }
 
@@ -308,7 +308,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
             }
         }
 
-        public async Task<BaseResultDto<ClinicReserveMessageDto>> InsertSystemMessageAsync(long companionReserveId, string content)
+        public async Task<BaseResultDto<ClinicReserveMessageDto>> InsertSystemMessageAsync(long reserveId, string content)
         {
             try
             {
@@ -317,7 +317,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
                     return new BaseResultDto<ClinicReserveMessageDto>(false, Resource.Notification.ClinicReserveMessageContentRequired, null);
                 }
 
-                var reserveExists = await _context.ClinicReserves.AnyAsync(s => s.Id == companionReserveId);
+                var reserveExists = await _context.ClinicReserves.AnyAsync(s => s.Id == reserveId);
 
                 if (!reserveExists)
                 {
@@ -326,9 +326,9 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
 
                 var item = new ClinicReserveMessage
                 {
-                    ClinicReserveId = companionReserveId,
+                    ClinicReserveId = reserveId,
                     SenderUserId = null,
-                    ClinicReserveMessageTypeId = (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_System,
+                    ClinicReserveMessageTypeId = (long)ReservationMessageTypeEnum.ReservationMessageType_System,
                     ReplyToMessageId = null,
                     Content = content,
                     DeliveredDate = null,
@@ -386,7 +386,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
         }
 
         // چک مجاز بودن دقیقاً همون منطق سه‌حالته‌ی Api/Hubs/CallHub.cs:JoinCall - رزروکننده، صاحب
-        // Companion، یا کارمند تخصیص‌یافته، هر سه طرف مجاز به دیدن/شرکت در گفتگو هستن.
         private static bool IsParticipant(ClinicReserve reserve, long userId)
         {
             if (reserve.BookerId == userId)
@@ -406,7 +405,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv
 
         private static string GetMessagePreview(ClinicReserveMessageDto dto)
         {
-            if (dto.ClinicReserveMessageTypeId == (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_Image)
+            if (dto.ClinicReserveMessageTypeId == (long)ReservationMessageTypeEnum.ReservationMessageType_Image)
                 return Resource.Notification.ClinicReserveMessagePreviewImage;
 
             var content = dto.Content?.Trim().Replace("\r", " ").Replace("\n", " ") ?? Resource.Notification.ClinicReserveMessagePreviewNewMessage;

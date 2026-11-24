@@ -138,7 +138,7 @@ namespace Application.Services.UserSrv
                     item.RegistrationReferralSource = dto.RegistrationReferralSource;
                     item.UsedReferralCode = dto.UsedReferralCode;
                     item.ReferredByUserId = dto.ReferredByUserId;
-                    item.ReferredByCompanionId = dto.ReferredByCompanionId;
+                    item.ReferredByClinicId = dto.ReferredByClinicId;
                     item.ReferredByStoreId = dto.ReferredByStoreId;
 
                     await _context.Users.AddAsync(item);
@@ -239,31 +239,8 @@ namespace Application.Services.UserSrv
                         return new BaseResultDto(isSuccess: false, messages: errors);
                     }
 
-                    var assignedExpertise = _context.CompanionUsers
-                        .Where(companionUser =>
-                            companionUser.UserId == item.Id &&
-                            !companionUser.Deleted &&
-                            companionUser.UserAccept != false &&
-                            companionUser.ExpertiseId.HasValue &&
-                            companionUser.Expertise.Active &&
-                            !companionUser.Expertise.Deleted)
-                        .OrderByDescending(companionUser => companionUser.UserAccept == true)
-                        .ThenByDescending(companionUser => companionUser.Id)
-                        .Select(companionUser => new
-                        {
-                            Primary = companionUser.Expertise.Name,
-                            All = companionUser.Expertises
-                                .Where(e => e.Expertise.Active && !e.Expertise.Deleted)
-                                .OrderBy(e => e.Id)
-                                .Select(e => e.Expertise.Name)
-                                .ToList()
-                        })
-                        .AsEnumerable()
-                        .Select(x => JoinExpertiseNames(x.Primary, x.All))
-                        .FirstOrDefault();
+                    var assignedExpertise = VenueAssignedExpertiseAsync(item.Id).GetAwaiter().GetResult();
 
-                    if (string.IsNullOrWhiteSpace(assignedExpertise))
-                        assignedExpertise = VenueAssignedExpertiseAsync(item.Id).GetAwaiter().GetResult();
                     var canSetExpertise = CanHaveExpertise(item.Id);
                     if (string.IsNullOrWhiteSpace(assignedExpertise) &&
                         !canSetExpertise &&
@@ -271,7 +248,7 @@ namespace Application.Services.UserSrv
                     {
                         return new BaseResultDto<UserDto>(
                             false,
-                            Resource.Notification.UserExpertiseOnlyForCompanionOwnerOrApprovedMember,
+                            Resource.Notification.UserExpertiseOnlyForProviderOwnerOrApprovedMember,
                             nameof(dto.Expertise),
                             dto);
                     }
@@ -664,7 +641,7 @@ namespace Application.Services.UserSrv
             userDto.RegistrationReferralSource = user.ReferralSource;
             userDto.UsedReferralCode = referral.ReferralCode;
             userDto.ReferredByUserId = referral.UserId;
-            userDto.ReferredByCompanionId = referral.CompanionId;
+            userDto.ReferredByClinicId = referral.ClinicId;
             userDto.ReferredByStoreId = referral.StoreId;
 
             var insertResult = await InsertAsyncDto(userDto);
@@ -675,7 +652,7 @@ namespace Application.Services.UserSrv
                     await _clubPointIntegrationService.RegistrationReferralCompletedAsync(
                         insertResult.Data.Id,
                         referral.RewardRecipientUserId.Value,
-                        referral.CompanionId.HasValue || referral.StoreId.HasValue);
+                        referral.ClinicId.HasValue || referral.StoreId.HasValue);
                 }
 
                 var token = CreateToken(insertResult.Data.Id);
@@ -732,14 +709,14 @@ namespace Application.Services.UserSrv
                         return result;
                     }
 
-                    var companion = await _context.Companions
+                    var clinic = await _context.Clinics
                         .AsNoTracking()
                         .Include(item => item.Owner)
                         .FirstOrDefaultAsync(item =>
                             !item.Deleted && item.Active && item.Approved &&
                             item.ReferralCode == referralCode);
 
-                    if (companion == null)
+                    if (clinic == null)
                     {
                         result.AddError(Resource.Notification.TheReferralCodeIsWrong, nameof(dto.ReferralCode));
                         return result;
@@ -747,15 +724,15 @@ namespace Application.Services.UserSrv
 
                     if (HasSameRegistrationIdentity(
                             dto,
-                            companion.Owner?.Mobile,
-                            companion.Owner?.Email))
+                            clinic.Owner?.Mobile,
+                            clinic.Owner?.Email))
                     {
                         result.AddError(Resource.Notification.ReferralCodeCanNotBeYours, nameof(dto.ReferralCode));
                         return result;
                     }
 
-                    result.CompanionId = companion.Id;
-                    result.RewardRecipientUserId = companion.OwnerId;
+                    result.ClinicId = clinic.Id;
+                    result.RewardRecipientUserId = clinic.OwnerId;
                     break;
                 }
                 case RegistrationReferralSource.PetShop:
@@ -862,7 +839,7 @@ namespace Application.Services.UserSrv
             public bool IsSuccess { get; set; }
             public string ReferralCode { get; set; }
             public long? UserId { get; set; }
-            public long? CompanionId { get; set; }
+            public long? ClinicId { get; set; }
             public long? StoreId { get; set; }
             public long? RewardRecipientUserId { get; set; }
             public List<Tuple<string, string>> Messages { get; } = new List<Tuple<string, string>>();
@@ -1060,21 +1037,20 @@ namespace Application.Services.UserSrv
             {
                 var hashed = token.Tosha256Hash();
                 var userToken = await _context.UserTokens.AsNoTracking()
-                    .Include(s => s.User).ThenInclude(s => s.CompanionUsers).ThenInclude(s => s.Companion)
-                    .Include(s => s.User).ThenInclude(s => s.CompanionUsers).ThenInclude(s => s.Expertise)
+                    .Include(s => s.User)
                     .Include(s => s.User).ThenInclude(s => s.Picture).Include(s => s.User).ThenInclude(s => s.Role)
-                    .Include(s => s.User).ThenInclude(s => s.Companions).Include(s => s.User).ThenInclude(s => s.Driver)
+                    .Include(s => s.User).Include(s => s.User).ThenInclude(s => s.Driver)
                     .Include(s => s.User).ThenInclude(s => s.UserCurrentLocation).ThenInclude(s => s.City)
                     .Include(s => s.User).ThenInclude(s => s.UserCurrentLocation).ThenInclude(s => s.Neighborhood)
                     .Include(s => s.User).ThenInclude(s => s.Stores).FirstOrDefaultAsync(x => x.TokenHash == hashed);
                 if (userToken != null)
                 {
                     var currentUser = mapper.Map<CurrentUserDto>(userToken.User);
+                    await PopulateProviderIdentityAsync(currentUser);
                     currentUser.IsSuperAdmin = SuperAdminIdentity.Matches(userToken.User, configuration);
                     currentUser.Expertise = await ResolveProfileExpertiseAsync(
                         userToken.User.Id,
                         userToken.User.Expertise);
-                    // نگاشت فقط نمایندگی را می‌شناسد؛ مالک/پرسنل کلینیک، مربی، آرایشگاه و ارائه‌دهنده هم تخصص می‌گذارند
                     currentUser.CanSetExpertise = currentUser.CanSetExpertise || await CanHaveExpertiseAsync(userToken.User.Id);
 
                     return currentUser;
@@ -1087,10 +1063,9 @@ namespace Application.Services.UserSrv
         public async Task<CurrentUserDto> GetCurrentUserByIdAsync(long userId)
         {
             var user = await _context.Users.AsNoTracking()
-                .Include(s => s.CompanionUsers).ThenInclude(s => s.Companion)
-                .Include(s => s.CompanionUsers).ThenInclude(s => s.Expertise)
+
                 .Include(s => s.Picture).Include(s => s.Role)
-                .Include(s => s.Companions).Include(s => s.Driver)
+                .Include(s => s.Driver)
                 .Include(s => s.UserCurrentLocation).ThenInclude(s => s.City)
                 .Include(s => s.UserCurrentLocation).ThenInclude(s => s.Neighborhood)
                 .Include(s => s.Stores)
@@ -1098,6 +1073,7 @@ namespace Application.Services.UserSrv
             if (user == null)
                 return null;
             var currentUser = mapper.Map<CurrentUserDto>(user);
+            await PopulateProviderIdentityAsync(currentUser);
             currentUser.IsSuperAdmin = SuperAdminIdentity.Matches(user, configuration);
             currentUser.Expertise = await ResolveProfileExpertiseAsync(user.Id, user.Expertise);
             currentUser.CanSetExpertise = currentUser.CanSetExpertise || await CanHaveExpertiseAsync(user.Id);
@@ -1329,42 +1305,26 @@ namespace Application.Services.UserSrv
             return new BaseResultDto<UserDto>(false, mapper.Map<UserDto>(item));
         }
 
-        private bool CanHaveExpertise(long userId)
+
+
+        // شناسه‌ی ارائه‌دهنده فقط هویت مالک است؛ نشانگر ورود مالک/تیم مجوز بالینی ایجاد نمی‌کند.
+        private async Task PopulateProviderIdentityAsync(CurrentUserDto user)
         {
-            return VenueExpertiseUserIds().Any(id => id == userId) || _context.Companions.Any(companion =>
-                       companion.OwnerId == userId &&
-                       !companion.Deleted &&
-                       companion.Active &&
-                       companion.Approved) ||
-                   _context.CompanionUsers.Any(companionUser =>
-                       companionUser.UserId == userId &&
-                       !companionUser.Deleted &&
-                       companionUser.Active &&
-                       companionUser.UserAccept == true &&
-                       !companionUser.Companion.Deleted &&
-                       companionUser.Companion.Active &&
-                       companionUser.Companion.Approved);
+            user.ProviderId = await _context.Providers.AsNoTracking().Where(p => p.UserId == user.UserId && !p.Deleted)
+                .Select(p => (long?)p.Id).FirstOrDefaultAsync();
+            user.IsVenueStaff = await _context.Clinics.AsNoTracking().AnyAsync(c => c.OwnerId == user.UserId && !c.Deleted)
+                || await _context.Coaches.AsNoTracking().AnyAsync(c => c.OwnerId == user.UserId && !c.Deleted)
+                || await _context.Groomers.AsNoTracking().AnyAsync(c => c.OwnerId == user.UserId && !c.Deleted)
+                || await _context.ClinicUsers.AsNoTracking().AnyAsync(u => u.UserId == user.UserId && !u.Deleted && u.Active && u.UserAccept == true && !u.Clinic.Deleted)
+                || await _context.CoachUsers.AsNoTracking().AnyAsync(u => u.UserId == user.UserId && !u.Deleted && u.Active && u.UserAccept == true && !u.Coach.Deleted)
+                || await _context.GroomerUsers.AsNoTracking().AnyAsync(u => u.UserId == user.UserId && !u.Deleted && u.Active && u.UserAccept == true && !u.Groomer.Deleted)
+                || await _context.ProviderUsers.AsNoTracking().AnyAsync(u => u.UserId == user.UserId && !u.Deleted && u.Active && u.UserAccept == true && !u.Provider.Deleted && u.Provider.Active);
         }
 
-        private async Task<bool> CanHaveExpertiseAsync(long userId)
-        {
-            return await VenueExpertiseUserIds().AnyAsync(id => id == userId) || await _context.Companions.AsNoTracking().AnyAsync(companion =>
-                       companion.OwnerId == userId &&
-                       !companion.Deleted &&
-                       companion.Active &&
-                       companion.Approved) ||
-                   await _context.CompanionUsers.AsNoTracking().AnyAsync(companionUser =>
-                       companionUser.UserId == userId &&
-                       !companionUser.Deleted &&
-                       companionUser.Active &&
-                       companionUser.UserAccept == true &&
-                       !companionUser.Companion.Deleted &&
-                       companionUser.Companion.Active &&
-                       companionUser.Companion.Approved);
-        }
+        private bool CanHaveExpertise(long userId) => VenueExpertiseUserIds().Any(id => id == userId);
 
-        // مالک یا عضو پذیرفته‌شده‌ی فعالِ کلینیک/مربی/آرایشگاه، یا کاربرِ ارائه‌دهنده‌ی فعال (۲۰۲۶-۱۰-۲۸).
-        // قبلاً فقط نمایندگی (Companion) حساب می‌شد و صاحبان/پرسنل مرکزهای جدید نمی‌توانستند تخصص بگذارند.
+        private Task<bool> CanHaveExpertiseAsync(long userId) => VenueExpertiseUserIds().AnyAsync(id => id == userId);
+
         private IQueryable<long> VenueExpertiseUserIds() =>
             _context.Clinics.Where(c => !c.Deleted && c.Active && c.Approved).Select(c => c.OwnerId)
                 .Concat(_context.Coaches.Where(c => !c.Deleted && c.Active && c.Approved).Select(c => c.OwnerId))
@@ -1388,41 +1348,18 @@ namespace Application.Services.UserSrv
                 names = await _context.GroomerUserExpertises.AsNoTracking()
                     .Where(e => e.GroomerUser.UserId == userId && !e.GroomerUser.Deleted && e.GroomerUser.UserAccept != false && e.Expertise.Active && !e.Expertise.Deleted)
                     .OrderByDescending(e => e.GroomerUserId).ThenBy(e => e.Id).Select(e => e.Expertise.Name).ToListAsync();
-            return Application.Services.CompanionSrvs.ExpertiseSrv.StaffExpertiseRules.JoinNames(names);
+            return Application.Services.ServiceCatalogSrvs.ExpertiseSrv.StaffExpertiseRules.JoinNames(names);
         }
 
         private async Task<string> ResolveProfileExpertiseAsync(
             long userId,
             string storedExpertise)
         {
-            var assignedExpertise = await _context.CompanionUsers
-                .AsNoTracking()
-                .Where(companionUser =>
-                    companionUser.UserId == userId &&
-                    !companionUser.Deleted &&
-                    companionUser.UserAccept != false &&
-                    companionUser.ExpertiseId.HasValue &&
-                    companionUser.Expertise.Active &&
-                    !companionUser.Expertise.Deleted)
-                .OrderByDescending(companionUser => companionUser.UserAccept == true)
-                .ThenByDescending(companionUser => companionUser.Id)
-                .Select(companionUser => new
-                {
-                    Primary = companionUser.Expertise.Name,
-                    All = companionUser.Expertises
-                        .Where(e => e.Expertise.Active && !e.Expertise.Deleted)
-                        .OrderBy(e => e.Id)
-                        .Select(e => e.Expertise.Name)
-                        .ToList()
-                })
-                .FirstOrDefaultAsync();
+            var assignedExpertise = await VenueAssignedExpertiseAsync(userId);
 
-            var assignedText = assignedExpertise == null ? null : JoinExpertiseNames(assignedExpertise.Primary, assignedExpertise.All);
+            var assignedText = assignedExpertise;
             if (!string.IsNullOrWhiteSpace(assignedText))
                 return assignedText;
-            var venueAssigned = await VenueAssignedExpertiseAsync(userId);
-            if (!string.IsNullOrWhiteSpace(venueAssigned))
-                return venueAssigned;
 
             return await CanHaveExpertiseAsync(userId)
                 ? storedExpertise

@@ -11,7 +11,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Application.Common.Helpers;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 
 namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
@@ -20,9 +19,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
     {
         private readonly IDataBaseContext _context;
         private readonly Application.Services.Setting.NoticeSrv.IVenueReviewNotifier _reviewNotifier;
-        private readonly Application.Services.CompanionSrvs.ConsultationOnlineSrv.IConsultationOnlineService _onlineService;
+        private readonly Application.Services.CommunicationSrvs.ConsultationOnlineSrv.IConsultationOnlineService _onlineService;
 
-        public ConsultationPackageService(IDataBaseContext context, Application.Services.CompanionSrvs.ConsultationOnlineSrv.IConsultationOnlineService onlineService, Application.Services.Setting.NoticeSrv.IVenueReviewNotifier reviewNotifier = null)
+        public ConsultationPackageService(IDataBaseContext context, Application.Services.CommunicationSrvs.ConsultationOnlineSrv.IConsultationOnlineService onlineService, Application.Services.Setting.NoticeSrv.IVenueReviewNotifier reviewNotifier = null)
         {
             _reviewNotifier = reviewNotifier;
             _context = context;
@@ -45,9 +44,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
         {
             try
             {
-                // نمایندگی قدیمی دیگر مالک مشاوره نمی‌شود (۲۰۲۶-۱۱-۰۱)؛ خواندن و حذفِ داده‌ی قبلی آزاد است
-                if (owner.Kind == ConsultationOwnerKind.Companion)
-                    return new BaseResultDto<ConsultationPackageItemDto>(false, Resource.Notification.LegacyCompanionConsultationDisabled, null);
 
                 var invalid = await ValidateAsync<ConsultationPackageItemDto>(owner, dto, isUpdate: false);
                 if (invalid != null)
@@ -66,7 +62,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     Price = dto.Price,
                     Active = dto.Active,
                     // بسته‌ی کلینیک/مربی تا تأیید ادمین به کاربر نمایش داده نمی‌شود
-                    Approved = owner.Kind == ConsultationOwnerKind.Companion,
+                    Approved = owner.Kind == ConsultationOwnerKind.Provider,
                     Bookable = dto.Bookable ?? false,
                     Name = ConsultationPackageRules.NormalizeName(dto.Name),
                     Description = ConsultationPackageRules.NormalizeDescription(dto.Description),
@@ -93,8 +89,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
         {
             try
             {
-                if (owner.Kind == ConsultationOwnerKind.Companion)
-                    return new BaseResultDto<ConsultationPackageItemDto>(false, Resource.Notification.LegacyCompanionConsultationDisabled, null);
 
                 if (dto == null || dto.Id <= 0)
                     return new BaseResultDto<ConsultationPackageItemDto>(false, Resource.Notification.InvalidData, null);
@@ -110,7 +104,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
 
                 // تغییر محتوایی بسته‌ی کلینیک/مربی دوباره به تأیید ادمین نیاز دارد (روشن/خاموش کردن و ترتیب نه)
                 var approvalReset = false;
-                if (owner.Kind != ConsultationOwnerKind.Companion && row.Approved && (
+                if (owner.Kind != ConsultationOwnerKind.Provider && row.Approved && (
                         row.ChannelId != dto.ChannelId || row.DurationMinutes != dto.DurationMinutes || row.Price != dto.Price
                         || row.Name != ConsultationPackageRules.NormalizeName(dto.Name)
                         || row.Description != ConsultationPackageRules.NormalizeDescription(dto.Description)
@@ -171,8 +165,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
             try
             {
                 owner = await ConsultationOwners.ResolvePublicAsync(_context, owner);
-                var companionOpen = await ConsultationOwners.IsOpenAsync(_context, owner);
-                if (!companionOpen)
+                var ownerOpen = await ConsultationOwners.IsOpenAsync(_context, owner);
+                if (!ownerOpen)
                     return new BaseResultDto<List<ConsultationPackagePublicVDto>>(true, new List<ConsultationPackagePublicVDto>());
 
                 var list = await _context.ConsultationPackages.AsNoTracking()
@@ -181,7 +175,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     .Select(s => new ConsultationPackagePublicVDto
                     {
                         Id = s.Id,
-                        CompanionId = s.CompanionId,
+                        ProviderId = s.ProviderId,
                         ClinicId = s.ClinicId,
                         CoachId = s.CoachId,
                         ChannelId = s.ChannelId,
@@ -203,7 +197,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     .ToListAsync();
 
                 var online = (await _onlineService.GetPublicAsync(owner)).Online;
-                list.ForEach(s => s.CompanionOnline = online);
+                list.ForEach(s => s.ProviderOnline = online);
 
                 return new BaseResultDto<List<ConsultationPackagePublicVDto>>(true, list);
             }
@@ -216,10 +210,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
         public async Task<List<SearchConsultationPackageDto>> SearchMinAsync(SearchRequestDto request)
         {
             var predicate = SearchQueryHelper.ContainsAny<ConsultationPackage>(request.SearchTerms,
-                item => item.Name, item => item.Description, item => item.Companion.Name, item => item.Clinic.Name, item => item.Coach.Name);
+                item => item.Name, item => item.Description, item => (item.Provider.User.FirstName + " " + item.Provider.User.LastName).Trim(), item => item.Clinic.Name, item => item.Coach.Name);
             var query = _context.ConsultationPackages.AsNoTracking()
                 .Where(s => !s.Deleted && s.Active && s.Approved && s.Price > 0 &&
-                            ((s.Companion != null && !s.Companion.Deleted && s.Companion.Active && s.Companion.Approved)
+                            ((s.Provider != null && !s.Provider.Deleted && s.Provider.Active && s.Provider.Approved)
                              || (s.Clinic != null && !s.Clinic.Deleted && s.Clinic.Active && s.Clinic.Approved)
                              || (s.Coach != null && !s.Coach.Deleted && s.Coach.Active && s.Coach.Approved)));
             return await query.Where(predicate)
@@ -229,10 +223,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                 {
                     Id = s.Id,
                     Name = s.Name,
-                    CompanionId = s.CompanionId,
+                    ProviderId = s.ProviderId,
                     ClinicId = s.ClinicId,
                     CoachId = s.CoachId,
-                    CompanionName = s.Companion != null ? s.Companion.Name : s.Clinic != null ? s.Clinic.Name : s.Coach.Name,
+                    ProviderName = s.Provider != null ? (s.Provider.User.FirstName + " " + s.Provider.User.LastName).Trim() : s.Clinic != null ? s.Clinic.Name : s.Coach.Name,
                     ChannelId = s.ChannelId,
                     DurationMinutes = s.DurationMinutes,
                     Price = s.Price,
@@ -262,8 +256,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     return new BaseResultDto<T>(false, Resource.Notification.InvalidData, null);
             }
 
-            var companionExists = await ConsultationOwners.ExistsAsync(_context, owner);
-            if (!companionExists)
+            var ownerExists = await ConsultationOwners.ExistsAsync(_context, owner);
+            if (!ownerExists)
                 return new BaseResultDto<T>(false, Resource.Notification.NothingFound, null);
 
             if (dto.PictureId is > 0)

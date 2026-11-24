@@ -145,12 +145,12 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
                 var userId = _currentUser.CurrentUser.UserId;
                 var isAdmin = _currentUser.CurrentUser.IsSuperAdmin;
 
-                if (!Enum.IsDefined(typeof(CompanionReserveMessageTypeEnum), (int)dto.CoachReserveMessageTypeId))
+                if (!Enum.IsDefined(typeof(ReservationMessageTypeEnum), (int)dto.CoachReserveMessageTypeId))
                 {
                     return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.InvalidCoachReserveMessageType, dto);
                 }
 
-                if (dto.CoachReserveMessageTypeId == (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_System)
+                if (dto.CoachReserveMessageTypeId == (long)ReservationMessageTypeEnum.ReservationMessageType_System)
                 {
                     return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.AccessDenied, dto);
                 }
@@ -169,7 +169,7 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
 
                 if (!IsChatOnlineReserve(reserve))
                 {
-                    return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.CompanionReserveChatNotAvailable, dto);
+                    return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.ProviderReserveChatNotAvailable, dto);
                 }
 
                 if (!isAdmin && (!dto.SenderUserId.HasValue || dto.SenderUserId.Value != userId || !IsParticipant(reserve, userId)))
@@ -177,7 +177,7 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
                     return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.AccessDenied, dto);
                 }
 
-                if (dto.CoachReserveMessageTypeId == (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_Text && string.IsNullOrWhiteSpace(dto.Content))
+                if (dto.CoachReserveMessageTypeId == (long)ReservationMessageTypeEnum.ReservationMessageType_Text && string.IsNullOrWhiteSpace(dto.Content))
                 {
                     return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.CoachReserveMessageContentRequired, dto);
                 }
@@ -188,7 +188,7 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
 
                     if (!replyMessageExists)
                     {
-                        return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.InvalidCompanionReserveReplyMessage, dto);
+                        return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.InvalidProviderReserveReplyMessage, dto);
                     }
                 }
 
@@ -308,7 +308,7 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
             }
         }
 
-        public async Task<BaseResultDto<CoachReserveMessageDto>> InsertSystemMessageAsync(long companionReserveId, string content)
+        public async Task<BaseResultDto<CoachReserveMessageDto>> InsertSystemMessageAsync(long reserveId, string content)
         {
             try
             {
@@ -317,7 +317,7 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
                     return new BaseResultDto<CoachReserveMessageDto>(false, Resource.Notification.CoachReserveMessageContentRequired, null);
                 }
 
-                var reserveExists = await _context.CoachReserves.AnyAsync(s => s.Id == companionReserveId);
+                var reserveExists = await _context.CoachReserves.AnyAsync(s => s.Id == reserveId);
 
                 if (!reserveExists)
                 {
@@ -326,9 +326,9 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
 
                 var item = new CoachReserveMessage
                 {
-                    CoachReserveId = companionReserveId,
+                    CoachReserveId = reserveId,
                     SenderUserId = null,
-                    CoachReserveMessageTypeId = (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_System,
+                    CoachReserveMessageTypeId = (long)ReservationMessageTypeEnum.ReservationMessageType_System,
                     ReplyToMessageId = null,
                     Content = content,
                     DeliveredDate = null,
@@ -386,7 +386,6 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
         }
 
         // چک مجاز بودن دقیقاً همون منطق سه‌حالته‌ی Api/Hubs/CallHub.cs:JoinCall - رزروکننده، صاحب
-        // Companion، یا کارمند تخصیص‌یافته، هر سه طرف مجاز به دیدن/شرکت در گفتگو هستن.
         private static bool IsParticipant(CoachReserve reserve, long userId)
         {
             if (reserve.BookerId == userId)
@@ -406,7 +405,7 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
 
         private static string GetMessagePreview(CoachReserveMessageDto dto)
         {
-            if (dto.CoachReserveMessageTypeId == (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_Image)
+            if (dto.CoachReserveMessageTypeId == (long)ReservationMessageTypeEnum.ReservationMessageType_Image)
                 return Resource.Notification.CoachReserveMessagePreviewImage;
 
             var content = dto.Content?.Trim().Replace("\r", " ").Replace("\n", " ") ?? Resource.Notification.CoachReserveMessagePreviewNewMessage;

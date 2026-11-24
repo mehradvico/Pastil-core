@@ -11,8 +11,7 @@ namespace Entities.Entities
         public string PurchaseCode { get; set; }
         public long UserId { get; set; }
         public long ConsultationPackageId { get; set; }
-        // مالک: دقیقاً یکی از سه ستون پر است (CHECK در دیتابیس). نمایندگی قدیمی = CompanionId؛ مراکز مستقل = ClinicId / CoachId
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long? ClinicId { get; set; }
         public long? CoachId { get; set; }
 
@@ -25,7 +24,7 @@ namespace Entities.Entities
 
         public int Status { get; set; }
 
-        // ---- پرداخت (الگوی Insurance/PastilAI)
+        // ---- پرداخت
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }
         public double PaymentPrice { get; set; }
@@ -36,9 +35,9 @@ namespace Entities.Entities
         public DateTime? PaidDate { get; set; }
 
         // ---- سهم درآمد: CommissionPercent لحظه‌ی خرید از پکیج کپی می‌شود (تغییر بعدی درصد اثری ندارد)
-        // و موقع پرداخت: SiteShare = PaymentPrice × درصد، CompanionShare = باقی‌مانده
+        // و موقع پرداخت: SiteShare = PaymentPrice × درصد، ProviderShare = باقی‌مانده
         public decimal CommissionPercent { get; set; }
-        public double CompanionShare { get; set; }
+        public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
         // true وقتی این خرید (بعد از تکمیل) داخل یک تسویه‌ی نماینده آمده است (مثل Permitted در رزرو)
         public bool Permitted { get; set; }
@@ -69,7 +68,7 @@ namespace Entities.Entities
 
         public User User { get; set; }
         public User AgentUser { get; set; }
-        public Companion Companion { get; set; }
+        public ProviderField.Provider Provider { get; set; }
         public ClinicField.Clinic Clinic { get; set; }
         public CoachField.Coach Coach { get; set; }
         public ConsultationPackage ConsultationPackage { get; set; }

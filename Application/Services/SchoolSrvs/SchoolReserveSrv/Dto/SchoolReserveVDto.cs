@@ -15,6 +15,14 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv.Dto
         public long SchoolCourseId { get; set; }
         public long BookerId { get; set; }
         public long UserPetId { get; set; }
+        public double? FinalAmount { get; set; }
+        public double ReceivedAtVenue { get; set; }
+        public bool NotReceived { get; set; }
+        public double DebtAmount { get; set; }
+        public DateTime? DebtPaidDate { get; set; }
+        public DateTime? DoneDate { get; set; }
+        public string CompleteDetail { get; set; }
+        public DateTime? ScheduledAt { get; set; }
         public double Price { get; set; }
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }

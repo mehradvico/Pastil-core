@@ -13,6 +13,8 @@ namespace Entities.Entities
         public string LicensePlateNumber { get; set; }
         public string OwnerDetail { get; set; }
         public bool Active { get; set; }
+        /// <summary>null = کلاینت قدیمی هنوز وضعیت سروری را تنظیم نکرده؛ زمان گذشته = آفلاین.</summary>
+        public System.DateTime? OnlineExpiresAtUtc { get; set; }
         public bool Deleted { get; set; }
         // درصد کمیسیون سایت از مبلغ هر سفر این راننده (۰ تا ۱۰۰)؛ null = هنوز تنظیم نشده (سهم سایت صفر حساب می‌شود)
         public decimal? CommissionPercent { get; set; }

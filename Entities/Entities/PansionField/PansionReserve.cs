@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace Entities.Entities.PansionField
 {
-    public class PansionReserve : Id_Field
+    public class PansionReserve : Id_Field, IVenueCompletableReserve
     {
         public string ReserveCode { get; set; }
         public long PansionId { get; set; }
@@ -36,7 +36,20 @@ namespace Entities.Entities.PansionField
         public int HourCount { get; set; }
         public int DayCount { get; set; }
 
-        public double CompanionShare { get; set; }
+        public double? FinalAmount { get; set; }
+        public double ReceivedAtVenue { get; set; }
+        public bool NotReceived { get; set; }
+        public string CompleteDetail { get; set; }
+        public long? CompletedByUserId { get; set; }
+        public System.DateTime? DoneDate { get; set; }
+        public double DebtAmount { get; set; }
+        public System.DateTime? DebtPaidDate { get; set; }
+        public bool DebtPaidByWallet { get; set; }
+        public bool FinalCommissionApplied { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "decimal(18,2)")]
+        public decimal CommissionPercent { get; set; }
+
+        public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
         public bool Permitted { get; set; }
 

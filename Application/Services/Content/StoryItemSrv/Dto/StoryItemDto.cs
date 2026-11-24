@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Entities.Entities;
 using Entities.Entities.PansionField;
 using System;
@@ -13,7 +13,11 @@ namespace Application.Services.Content.StoryItemSrv.Dto
     {
 
         public string Url { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ClinicId { get; set; }
+        public long? CoachId { get; set; }
+        public long? GroomerId { get; set; }
+        public long? SchoolId { get; set; }
+        public long? ProviderId { get; set; }
         public long? StoreId { get; set; }
         public long? PansionId { get; set; }
         public int Priority { get; set; }

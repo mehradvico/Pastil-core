@@ -24,11 +24,10 @@ namespace Application.Common.Configuration
             Override(configuration, "Security:ClientIpAttestationKey", "PASTIL_CLIENT_IP_ATTESTATION_KEY");
             // فهرست Hostهای مجاز (جداشده با ;) به‌جای "*"؛ مثال در .env.example. بدون این متغیر همان مقدار appsettings (پیش‌فرض "*") می‌ماند.
             Override(configuration, "AllowedHosts", "PASTIL_ALLOWED_HOSTS");
-            // حالت سیاست عضویت ناحیه‌های Seller/Companion/Driver: Audit (پیش‌فرض، فقط لاگ) یا Enforce (رد غیرعضو)
             Override(configuration, "Security:AreaPolicyMode", "PASTIL_AREA_POLICY_MODE");
             Override(configuration, "Security:OtpLength", "PASTIL_OTP_LENGTH");
             // سقف دستگاه هم‌زمان هر نماینده (خالی = ۳، ۱ = خاموش). نگاه کنید به UserTokenSrv/SessionLimitRules
-            Override(configuration, "Security:CompanionOwnerMaxSessions", "PASTIL_COMPANION_OWNER_MAX_SESSIONS");
+            Override(configuration, "Security:ProviderOwnerMaxSessions", "PASTIL_PROVIDER_OWNER_MAX_SESSIONS");
             Application.Common.Helpers.GenerateHelper.ConfigureOtpLength(configuration["Security:OtpLength"]);
             // هشدار لحظه‌ای امنیتی (اختیاری): webhook عمومی یا ربات تلگرام؛ بدون آن‌ها هشدار فقط در لاگ (Critical, Security.Alert) می‌آید
             Override(configuration, "Security:AlertWebhookUrl", "PASTIL_SECURITY_ALERT_WEBHOOK_URL");

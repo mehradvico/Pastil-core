@@ -10,7 +10,6 @@ namespace Entities.Entities
         public bool Deleted { get; set; }
         public bool Active { get; set; }
         public int Priority { get; set; }
-        public ICollection<Companion> Companions { get; set; }
 
         public string GetSlugSource() => Label;
     }

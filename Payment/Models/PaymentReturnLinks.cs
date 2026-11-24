@@ -18,10 +18,7 @@ namespace Payment.Models
                     return isSuccess && hasId
                         ? new(Url($"/reserve/order-{id}"), "مشاهده سفارش", Url("/"), "بازگشت به اپ پاستیل")
                         : new(Url("/basket"), "بازگشت به سبد خرید", Url("/"), "بازگشت به اپ پاستیل");
-                case "CompanionReserve":
-                    return new(hasId ? Url($"/reserve/{id}") : Url("/reserve"), isSuccess ? "مشاهده رزرو" : "بازگشت به رزرو و پرداخت دوباره", Url("/reserve"), "همه‌ی رزروها");
-                case "CompanionReserveBatch":
-                    return new(Url("/reserve"), isSuccess ? "مشاهده رزروها" : "بازگشت به رزروها و پرداخت دوباره", Url("/"), "بازگشت به اپ پاستیل");
+
                 case "PansionReserve":
                     return new(hasId ? Url($"/pansion/reserve-{id}") : Url("/reserve?section=pansion"), isSuccess ? "مشاهده رزرو" : "بازگشت به رزرو و پرداخت دوباره", Url("/reserve?section=pansion"), "همه‌ی رزروها");
                 case "GroomerReserve":

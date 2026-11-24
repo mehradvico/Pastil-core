@@ -39,7 +39,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
         private readonly IWalletService _walletService;
         private readonly IRebateService _rebateService;
         private readonly IPaymentService _paymentService;
-        private readonly Application.Services.CompanionSrvs.ConsultationOnlineSrv.IConsultationOnlineService _onlineService;
+        private readonly Application.Services.CommunicationSrvs.ConsultationOnlineSrv.IConsultationOnlineService _onlineService;
         private readonly IConsultationNotificationService _notifications;
         private readonly Application.Services.ConsultationSrvs.ConsultationBookingSrv.Iface.IConsultationBookingService _booking;
 
@@ -49,7 +49,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             IRebateService rebateService,
             IPaymentService paymentService,
             IConsultationNotificationService notifications,
-            Application.Services.CompanionSrvs.ConsultationOnlineSrv.IConsultationOnlineService onlineService,
+            Application.Services.CommunicationSrvs.ConsultationOnlineSrv.IConsultationOnlineService onlineService,
             Application.Services.ConsultationSrvs.ConsultationBookingSrv.Iface.IConsultationBookingService booking)
         {
             _notifications = notifications;
@@ -68,7 +68,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 if (dto == null || dto.PackageId <= 0)
                     return new BaseResultDto(false, Resource.Notification.InvalidData);
 
-                if (await Application.Services.CompanionSrvs.CompanionReserveDebtSrv.CompanionReserveDebtRules.IsLockedAsync(_context, userId, DateTime.Now))
+                if (await Application.Services.ReserveDebtSrv.ReserveDebtRules.IsLockedAsync(_context, userId, DateTime.Now))
                     return new BaseResultDto(false, Resource.Notification.UnpaidDebtLocked);
 
                 var package = await _context.ConsultationPackages.AsNoTracking()
@@ -96,9 +96,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 {
                     // الان هیچ نماینده/مربی‌ای آنلاین نیست: نمی‌توان پکیج آنلاین این کلینیک/مدرسه را خرید
                     // (اجباری سمت سرور؛ فرانت هم باید صفحه‌ی پکیج را وقتی آفلاین است پیش‌تر مسدود کند)
-                    var companionOnline = await _onlineService.GetPublicAsync(packageOwner.Value);
-                    if (!companionOnline.Online)
-                        return new BaseResultDto(false, Resource.Notification.ConsultationCompanionOffline);
+                    var providerOnline = await _onlineService.GetPublicAsync(packageOwner.Value);
+                    if (!providerOnline.Online)
+                        return new BaseResultDto(false, Resource.Notification.ConsultationProviderOffline);
                 }
 
                 var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(s => s.Id == userId && !s.Deleted && !s.Locked);
@@ -249,7 +249,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     ScheduledEnd = scheduledStart?.AddMinutes(package.DurationMinutes),
                     UserId = userId,
                     ConsultationPackageId = package.Id,
-                    CompanionId = package.CompanionId,
+                    ProviderId = package.ProviderId,
                     ClinicId = package.ClinicId,
                     CoachId = package.CoachId,
                     ChannelId = package.ChannelId,
@@ -329,10 +329,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     .Where(s => s.UserId == userId)
                     .OrderByDescending(s => s.Id)
                     .Take(50)
-                    .Select(s => new { Purchase = s, CompanionName = s.Companion != null ? s.Companion.Name : s.Clinic != null ? s.Clinic.Name : s.Coach.Name })
+                    .Select(s => new { Purchase = s, ProviderName = s.Provider != null ? (s.Provider.User.FirstName + " " + s.Provider.User.LastName).Trim() : s.Clinic != null ? s.Clinic.Name : s.Coach.Name })
                     .ToListAsync();
                 var pets = await LoadPetsAsync(rows.Select(r => r.Purchase.Id).ToList());
-                return new BaseResultDto<List<ConsultationPurchaseVDto>>(true, rows.Select(r => WithPets(ToVDto(r.Purchase, r.CompanionName, now), pets)).ToList());
+                return new BaseResultDto<List<ConsultationPurchaseVDto>>(true, rows.Select(r => WithPets(ToVDto(r.Purchase, r.ProviderName, now), pets)).ToList());
             }
             catch (Exception ex)
             {
@@ -346,12 +346,12 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             {
                 var row = await _context.ConsultationPurchases.AsNoTracking()
                     .Where(s => s.Id == id && s.UserId == userId)
-                    .Select(s => new { Purchase = s, CompanionName = s.Companion != null ? s.Companion.Name : s.Clinic != null ? s.Clinic.Name : s.Coach.Name })
+                    .Select(s => new { Purchase = s, ProviderName = s.Provider != null ? (s.Provider.User.FirstName + " " + s.Provider.User.LastName).Trim() : s.Clinic != null ? s.Clinic.Name : s.Coach.Name })
                     .FirstOrDefaultAsync();
                 if (row == null)
                     return new BaseResultDto<ConsultationPurchaseVDto>(false, Resource.Notification.NothingFound, null);
                 var pets = await LoadPetsAsync(new List<long> { row.Purchase.Id });
-                return new BaseResultDto<ConsultationPurchaseVDto>(true, WithPets(ToVDto(row.Purchase, row.CompanionName, DateTime.Now), pets));
+                return new BaseResultDto<ConsultationPurchaseVDto>(true, WithPets(ToVDto(row.Purchase, row.ProviderName, DateTime.Now), pets));
             }
             catch (Exception ex)
             {
@@ -500,7 +500,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                         .SetProperty(s => s.ReviewedAt, (DateTime?)DateTime.Now));
 
                 if (affected == 0)
-                    return new BaseResultDto(false, Resource.Notification.CompanionReserveCommentOnlyForOwnCompletedReserve);
+                    return new BaseResultDto(false, Resource.Notification.ConsultationReviewOnlyForOwnCompletedPurchase);
 
                 return new BaseResultDto(true, Resource.Notification.Success);
             }
@@ -588,7 +588,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(s => s.Status, (int)ConsultationPurchaseStatusEnum.Refunded)
                     // خرید بازپرداخت‌شده درآمدی برای کلینیک/پاستیل ندارد؛ مبلغ پرداختی (PaymentPrice) برای سابقه می‌ماند
-                    .SetProperty(s => s.CompanionShare, 0d)
+                    .SetProperty(s => s.ProviderShare, 0d)
                     .SetProperty(s => s.SiteShare, 0d)
                     .SetProperty(s => s.RefundDate, (DateTime?)DateTime.Now));
             return true;
@@ -650,14 +650,14 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             return false;
         }
 
-        private static ConsultationPurchaseVDto ToVDto(ConsultationPurchase s, string companionName, DateTime now) => new()
+        private static ConsultationPurchaseVDto ToVDto(ConsultationPurchase s, string providerName, DateTime now) => new()
         {
             Id = s.Id,
             PurchaseCode = s.PurchaseCode,
-            CompanionId = s.CompanionId,
+            ProviderId = s.ProviderId,
             ClinicId = s.ClinicId,
             CoachId = s.CoachId,
-            CompanionName = companionName,
+            ProviderName = providerName,
             PackageName = s.PackageName,
             ChannelId = s.ChannelId,
             DurationMinutes = s.DurationMinutes,

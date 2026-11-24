@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Entities.Entities.GroomerField
 {
-    /// <summary>خدمتی که یک آرایشگاه ارائه می‌دهد (از کاتالوگ Assistance). جایگزین CompanionAssistance برای آرایشگاه.</summary>
     public class GroomerService : Id_Field
     {
         public long GroomerId { get; set; }

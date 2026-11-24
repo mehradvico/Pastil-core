@@ -78,7 +78,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             var rows = await _context.ConsultationPurchases.AsNoTracking()
                 .Where(s => s.Status == paid && s.ScheduledStart != null && s.ScheduledStart > now && s.ScheduledStart <= until)
                 .Include(s => s.User)
-                .Include(s => s.Companion)
+                .Include(s => s.Provider).ThenInclude(p => p.User)
                 .Include(s => s.Clinic)
                 .Include(s => s.Coach)
                 .OrderBy(s => s.ScheduledStart)
@@ -263,13 +263,13 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
         private Task<ConsultationPurchase> LoadAsync(long purchaseId) =>
             _context.ConsultationPurchases.AsNoTracking()
                 .Include(s => s.User)
-                .Include(s => s.Companion)
+                .Include(s => s.Provider).ThenInclude(p => p.User)
                 .Include(s => s.Clinic)
                 .Include(s => s.Coach)
                 .FirstOrDefaultAsync(s => s.Id == purchaseId);
 
         private static string VenueName(ConsultationPurchase purchase) =>
-            purchase.Companion?.Name ?? purchase.Clinic?.Name ?? purchase.Coach?.Name ?? string.Empty;
+            (purchase.Provider == null ? null : $"{purchase.Provider.User?.FirstName} {purchase.Provider.User?.LastName}".Trim()) ?? purchase.Clinic?.Name ?? purchase.Coach?.Name ?? string.Empty;
 
         private async Task<List<long>> OwnerUserIdsAsync(ConsultationPurchase purchase)
         {

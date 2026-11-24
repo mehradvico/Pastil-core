@@ -99,9 +99,9 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                 scopes.Add(ProviderRoleLabels.Groomer);
             if (await _context.Coaches.AsNoTracking().AnyAsync(c => (c.ProviderId == providerId || c.OwnerId == ownerUserId) && !c.Deleted))
                 scopes.Add(ProviderRoleLabels.Coach);
-            if (await _context.Pansions.AsNoTracking().AnyAsync(p => !p.Deleted && (p.ProviderId == providerId || (p.Companion != null && (p.Companion.ProviderId == providerId || p.Companion.OwnerId == ownerUserId)))))
+            if (await _context.Pansions.AsNoTracking().AnyAsync(p => !p.Deleted && p.ProviderId == providerId))
                 scopes.Add(ProviderRoleLabels.Pansion);
-            if (await _context.Schools.AsNoTracking().AnyAsync(s => !s.Deleted && (s.ProviderId == providerId || (s.Companion != null && (s.Companion.ProviderId == providerId || s.Companion.OwnerId == ownerUserId)))))
+            if (await _context.Schools.AsNoTracking().AnyAsync(s => !s.Deleted && s.ProviderId == providerId))
                 scopes.Add(ProviderRoleLabels.School);
 
             // فقط کلیدهای شناخته‌شده‌ی کاتالوگ (Label دلخواهی که ادمین ساخته، دسترسی‌ای نمی‌سازد)

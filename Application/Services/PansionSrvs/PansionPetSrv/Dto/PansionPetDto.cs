@@ -11,7 +11,7 @@ namespace Application.Services.PansionSrvs.PansionPetSrv.Dto
     {
         public long PansionId { get; set; }
         public long PetId { get; set; }
-        /// <summary>Small/Medium/Large؛ خالی = همه‌ی سایزهای این نوع پت.</summary>
+        /// <summary>یک کد از XS، S، M، L، XL و G. خالی یعنی همهٔ جثه‌های این نوع پت.</summary>
         public string PetSize { get; set; }
         /// <summary>تعرفه‌ی هر شب برای این پت/سایز؛ خالی یا صفر = تعرفه‌ی پایه‌ی مرکز.</summary>
         public double? PansionPrice { get; set; }

@@ -14,18 +14,18 @@ namespace Api.Controllers
     [Authorize]
     public class ClinicReserveMessageDeliveredController : ControllerBase
     {
-        private readonly IClinicReserveMessageService _companionReserveMessageService;
+        private readonly IClinicReserveMessageService _reserveMessageService;
 
-        public ClinicReserveMessageDeliveredController(IClinicReserveMessageService companionReserveMessageService)
+        public ClinicReserveMessageDeliveredController(IClinicReserveMessageService reserveMessageService)
         {
-            _companionReserveMessageService = companionReserveMessageService;
+            _reserveMessageService = reserveMessageService;
         }
 
         [HttpPut]
         [ProducesResponseType(typeof(BaseResultDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> Put([FromBody] ClinicReserveMessageDeliveredDto dto)
         {
-            var result = await _companionReserveMessageService.UpdateDeliveredDto(dto);
+            var result = await _reserveMessageService.UpdateDeliveredDto(dto);
             return Ok(result);
         }
     }

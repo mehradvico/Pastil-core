@@ -74,13 +74,13 @@ public class ConsultationPurchaseRulesTests
     [InlineData(100_000, 250, 100_000, 0)]          // درصد خارج از بازه به ۱۰۰ بریده می‌شود
     [InlineData(100_000, -5, 0, 100_000)]           // درصد منفی به ۰ بریده می‌شود
     [InlineData(0, 30, 0, 0)]                       // تخفیف ۱۰۰٪: چیزی پرداخت نشده، سهمی هم نیست
-    public void Shares_split_the_paid_amount_by_the_commission_percent(double paid, double percent, double site, double companion)
+    public void Shares_split_the_paid_amount_by_the_commission_percent(double paid, double percent, double site, double provider)
     {
         var s = ConsultationPurchaseRules.ComputeShares(paid, (decimal)percent);
 
         Assert.Equal(site, s.Site, 6);
-        Assert.Equal(companion, s.Companion, 6);
-        Assert.Equal(paid, s.Site + s.Companion, 6);
+        Assert.Equal(provider, s.Provider, 6);
+        Assert.Equal(paid, s.Site + s.Provider, 6);
     }
 
     [Theory]

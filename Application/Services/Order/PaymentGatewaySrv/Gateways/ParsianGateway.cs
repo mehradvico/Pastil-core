@@ -39,7 +39,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
         public static long ToOrderId(long paymentId) => OrderIdBase + paymentId;
 
         // طبق مستند، خطای ارتباطی در تأیید/برگشت باید دست‌کم یک‌بار تکرار شود؛ بعد از آن جواب قطعی نداریم (IsPending)
-        private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
         private const int MaxAttempts = 2;
 
         private readonly HttpClient _httpClient;
@@ -53,9 +53,13 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
 
         public async Task<GatewayStartResultDto> StartAsync(PaymentStartDto dto, Merchant merchant)
         {
+            SaleServiceSoapClient client = null;
             try
             {
-                var client = new SaleServiceSoapClient(SaleServiceSoapClient.EndpointConfiguration.SaleServiceSoap);
+                client = new SaleServiceSoapClient(SaleServiceSoapClient.EndpointConfiguration.SaleServiceSoap);
+                client.Endpoint.Binding.OpenTimeout = AttemptTimeout;
+                client.Endpoint.Binding.SendTimeout = AttemptTimeout;
+                client.InnerChannel.OperationTimeout = AttemptTimeout;
                 var request = new IPGServices.ClientSaleRequestData
                 {
                     LoginAccount = merchant.Username,
@@ -91,6 +95,10 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                 // جزئیات فقط در لاگ؛ متن exception (با stack trace) به کاربر برنمی‌گردد
                 _logger.LogError(ex, "Parsian start failed for payment {PaymentId}.", dto.PaymentId);
                 return Fail(Resource.Notification.ErrorOnStartPayment);
+            }
+            finally
+            {
+                client?.Abort();
             }
         }
 

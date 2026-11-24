@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
@@ -177,8 +177,8 @@ namespace Application.Services.PansionSrvs.PansionCommentSrv
             var query = _context.PansionComments.Include(s => s.Pansion).Include(s => s.User).AsQueryable().Where(s => !s.Pansion.Deleted);
             if (searchDto.PansionId.HasValue)
                 query = query.Where(s => s.PansionId == searchDto.PansionId);
-            if (searchDto.CompanionId.HasValue)
-                query = query.Where(s => s.Pansion.CompanionId == searchDto.CompanionId.Value);
+            if (searchDto.ProviderId.HasValue)
+                query = query.Where(s => s.Pansion.ProviderId == searchDto.ProviderId.Value);
             // پنل/اپ ارائه‌دهنده: نظرهای همه‌ی پانسیون‌های «این کاربر»
             if (searchDto.OwnerUserId.HasValue)
             {

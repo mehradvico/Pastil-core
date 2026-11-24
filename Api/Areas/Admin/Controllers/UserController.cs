@@ -1,8 +1,10 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
+using Application.Common.Dto.Input;
 using Application.Common.Interface;
 using Application.Common.Security;
 using Application.Services.Accounting.UserSrv.Iface;
+using Application.Services.Accounting.RoleSrv.Iface;
 using Application.Services.Dto;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,11 +26,13 @@ namespace Api.Areas.Admin.Controllers
         private IUserService userService;
         private readonly ICurrentUserHelper _currentUser;
         private readonly IConfiguration _configuration;
-        public UserController(IUserService user, ICurrentUserHelper currentUser, IConfiguration configuration)
+        private readonly IRoleService _roles;
+        public UserController(IUserService user, ICurrentUserHelper currentUser, IConfiguration configuration, IRoleService roles)
         {
             this.userService = user;
             _currentUser = currentUser;
             _configuration = configuration;
+            _roles = roles;
         }
 
         private bool ActorIsSuperAdmin => _currentUser.CurrentUser?.IsSuperAdmin == true;
@@ -59,6 +63,17 @@ namespace Api.Areas.Admin.Controllers
         {
             var list = userService.Search(search);
             return Ok(list);
+        }
+
+        /// <summary>
+        /// نام نقش‌ها برای نمایش و فیلتر کاربران؛ تابع همان مجوز User/Get است.
+        /// مدیریت نقش‌ها و تغییر نقش کاربر همچنان فقط در اختیار ادمین اصلی است.
+        /// </summary>
+        [HttpGet("roles")]
+        [ProducesResponseType(typeof(BaseSearchDto<RoleDto>), 200)]
+        public IActionResult Get()
+        {
+            return Ok(_roles.Search(new BaseInputDto { PageSize = 1000 }));
         }
         /// <summary>
         /// آیتم جدید

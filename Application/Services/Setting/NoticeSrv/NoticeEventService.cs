@@ -1,4 +1,5 @@
 ﻿using Application.Common.Dto.Result;
+using Application.Common.PostCommit;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
@@ -7,6 +8,7 @@ using Entities.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Persistence.Interface;
 using System;
@@ -28,10 +30,12 @@ namespace Application.Services.Setting.NoticeSrv
         private readonly ILogger<NoticeEventService> _logger;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IPanelNoticePushService _panelPush;
+        private readonly IPostCommitQueue _postCommit;
 
-        public NoticeEventService(IDataBaseContext context, IMapper mapper, INoticeRealtimePublisher realtimePublisher, IPushNotificationService pushNotificationService, ILogger<NoticeEventService> logger, IHttpContextAccessor httpContextAccessor, IPanelNoticePushService panelPush = null)
+        public NoticeEventService(IDataBaseContext context, IMapper mapper, INoticeRealtimePublisher realtimePublisher, IPushNotificationService pushNotificationService, ILogger<NoticeEventService> logger, IHttpContextAccessor httpContextAccessor, IPanelNoticePushService panelPush = null, IPostCommitQueue postCommit = null)
         {
             _panelPush = panelPush;
+            _postCommit = postCommit;
             _context = context;
             _mapper = mapper;
             _realtimePublisher = realtimePublisher;
@@ -98,8 +102,24 @@ namespace Application.Services.Setting.NoticeSrv
         private async Task DispatchAsync(Notice notice)
         {
             // اعلان «عادی» فقط درون پنل نمایش داده می‌شود (toast + صدا)، بدون پوش سیستمی.
-            if (notice.NoticeType.Importance == NoticeImportance.Normal)
+            if (!notice.NoticeType.SendPush)
                 return;
+            var dto = _mapper.Map<NoticeVDto>(notice);
+            if (_postCommit?.IsActive == true && _context.CurrentTransaction != null)
+            {
+                var id = notice.Id;
+                var title = notice.Title;
+                var message = notice.Message;
+                var url = notice.NavigationUrl;
+                _postCommit.Add($"panel-push:{id}", services =>
+                {
+                    services.GetRequiredService<IPanelNoticePushService>().QueueNotice(id, title, message, url);
+                    return Task.CompletedTask;
+                });
+                _postCommit.Add($"panel-realtime:{id}", services =>
+                    services.GetRequiredService<INoticeRealtimePublisher>().PublishAsync(dto));
+                return;
+            }
             // «مهم» و «بحرانی»: پوش سیستمی فقط به دستگاه‌هایی که خودِ ادمین در هدر پنل فعال کرده (Platform=panel)؛ در پس‌زمینه، بدون معطلی درخواست اصلی
             try
             {
@@ -109,7 +129,6 @@ namespace Application.Services.Setting.NoticeSrv
             {
                 _logger.LogError(ex, "Queueing panel push failed for NoticeId {NoticeId}", notice.Id);
             }
-            var dto = _mapper.Map<NoticeVDto>(notice);
             try
             {
                 await _realtimePublisher.PublishAsync(dto);

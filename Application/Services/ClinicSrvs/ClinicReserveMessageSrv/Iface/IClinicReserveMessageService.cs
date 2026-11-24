@@ -13,6 +13,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageSrv.Iface
         Task<BaseResultDto<ClinicReserveMessageVDto>> FindAsyncVDto(long id);
         Task<BaseResultDto> UpdateDeliveredDto(ClinicReserveMessageDeliveredDto dto);
         Task<BaseResultDto> UpdateReadDto(ClinicReserveMessageReadDto dto);
-        Task<BaseResultDto<ClinicReserveMessageDto>> InsertSystemMessageAsync(long companionReserveId, string content);
+        Task<BaseResultDto<ClinicReserveMessageDto>> InsertSystemMessageAsync(long reserveId, string content);
     }
 }

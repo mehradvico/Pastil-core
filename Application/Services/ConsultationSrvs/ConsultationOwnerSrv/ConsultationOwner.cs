@@ -9,8 +9,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
 {
     public enum ConsultationOwnerKind
     {
-        /// <summary>نمایندگی قدیمی (Companion)</summary>
-        Companion = 0,
+        /// <summary>ارائه‌دهنده‌ی مستقل</summary>
+        Provider = 0,
         /// <summary>کلینیک مستقل</summary>
         Clinic = 1,
         /// <summary>مربی مستقل</summary>
@@ -18,26 +18,26 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
     }
 
     /// <summary>
-    /// مالکِ سامانه‌ی مشاوره‌ی آنلاین فوری: نمایندگی قدیمی، کلینیک یا مربی. بسته/خرید/بازه‌ی رزرو هر کدام دقیقاً یک مالک دارند
-    /// (ستون‌های CompanionId / ClinicId / CoachId؛ CHECK در دیتابیس) و همه‌ی سرویس‌ها فقط با همین کلید کار می‌کنند.
+    /// مالکِ سامانه‌ی مشاوره‌ی آنلاین فوری: ارائه‌دهنده، کلینیک یا مربی. بسته/خرید/بازه‌ی رزرو هر کدام دقیقاً یک مالک دارند
+    /// (ستون‌های ProviderId / ClinicId / CoachId؛ CHECK در دیتابیس) و همه‌ی سرویس‌ها فقط با همین کلید کار می‌کنند.
     /// </summary>
     public readonly record struct ConsultationOwner(ConsultationOwnerKind Kind, long Id)
     {
-        public static ConsultationOwner Companion(long id) => new(ConsultationOwnerKind.Companion, id);
+        public static ConsultationOwner Provider(long id) => new(ConsultationOwnerKind.Provider, id);
         public static ConsultationOwner Clinic(long id) => new(ConsultationOwnerKind.Clinic, id);
         public static ConsultationOwner Coach(long id) => new(ConsultationOwnerKind.Coach, id);
 
         /// <summary>مالک از روی سه ستون یک ردیف؛ اگر هیچ‌کدام پر نباشد (داده‌ی خراب) null.</summary>
-        public static ConsultationOwner? From(long? companionId, long? clinicId, long? coachId)
+        public static ConsultationOwner? From(long? providerId, long? clinicId, long? coachId)
         {
             if (clinicId.HasValue) return Clinic(clinicId.Value);
             if (coachId.HasValue) return Coach(coachId.Value);
-            if (companionId.HasValue) return Companion(companionId.Value);
+            if (providerId.HasValue) return Provider(providerId.Value);
             return null;
         }
 
-        public static ConsultationOwner? Of(ConsultationPackage p) => From(p.CompanionId, p.ClinicId, p.CoachId);
-        public static ConsultationOwner? Of(ConsultationPurchase p) => From(p.CompanionId, p.ClinicId, p.CoachId);
+        public static ConsultationOwner? Of(ConsultationPackage p) => From(p.ProviderId, p.ClinicId, p.CoachId);
+        public static ConsultationOwner? Of(ConsultationPurchase p) => From(p.ProviderId, p.ClinicId, p.CoachId);
     }
 
     public static class ConsultationOwners
@@ -49,7 +49,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
             {
                 ConsultationOwnerKind.Clinic => query.Where(s => s.ClinicId == id),
                 ConsultationOwnerKind.Coach => query.Where(s => s.CoachId == id),
-                _ => query.Where(s => s.CompanionId == id),
+                _ => query.Where(s => s.ProviderId == id),
             };
         }
 
@@ -60,7 +60,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
             {
                 ConsultationOwnerKind.Clinic => query.Where(s => s.ClinicId == id),
                 ConsultationOwnerKind.Coach => query.Where(s => s.CoachId == id),
-                _ => query.Where(s => s.CompanionId == id),
+                _ => query.Where(s => s.ProviderId == id),
             };
         }
 
@@ -71,51 +71,32 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
             {
                 ConsultationOwnerKind.Clinic => query.Where(s => s.ClinicId == id),
                 ConsultationOwnerKind.Coach => query.Where(s => s.CoachId == id),
-                _ => query.Where(s => s.CompanionId == id),
+                _ => query.Where(s => s.ProviderId == id),
             };
         }
 
         public static void Assign(this ConsultationPackage row, ConsultationOwner owner)
         {
-            row.CompanionId = owner.Kind == ConsultationOwnerKind.Companion ? owner.Id : null;
+            row.ProviderId = owner.Kind == ConsultationOwnerKind.Provider ? owner.Id : null;
             row.ClinicId = owner.Kind == ConsultationOwnerKind.Clinic ? owner.Id : null;
             row.CoachId = owner.Kind == ConsultationOwnerKind.Coach ? owner.Id : null;
         }
 
         public static void Assign(this ConsultationPurchase row, ConsultationOwner owner)
         {
-            row.CompanionId = owner.Kind == ConsultationOwnerKind.Companion ? owner.Id : null;
+            row.ProviderId = owner.Kind == ConsultationOwnerKind.Provider ? owner.Id : null;
             row.ClinicId = owner.Kind == ConsultationOwnerKind.Clinic ? owner.Id : null;
             row.CoachId = owner.Kind == ConsultationOwnerKind.Coach ? owner.Id : null;
         }
 
         public static void Assign(this ConsultationAvailability row, ConsultationOwner owner)
         {
-            row.CompanionId = owner.Kind == ConsultationOwnerKind.Companion ? owner.Id : null;
+            row.ProviderId = owner.Kind == ConsultationOwnerKind.Provider ? owner.Id : null;
             row.ClinicId = owner.Kind == ConsultationOwnerKind.Clinic ? owner.Id : null;
             row.CoachId = owner.Kind == ConsultationOwnerKind.Coach ? owner.Id : null;
         }
 
-        /// <summary>مرکز وجود دارد و حذف نشده (فعال/تأییدشدن بررسی نمی‌شود).</summary>
-        /// <summary>
-        /// برای نمایش عمومی: Companion قدیمی که به کلینیک/مربی منتقل شده (LegacyCompanionId) و خودش دیگر بسته‌ای ندارد،
-        /// بسته‌ها و وضعیت آنلاین همان مرکز را نشان می‌دهد؛ صفحه‌ی قدیمی نمایندگی خالی نمی‌ماند. در غیر این صورت همان مالک برمی‌گردد.
-        /// </summary>
-        public static async Task<ConsultationOwner> ResolvePublicAsync(IDataBaseContext context, ConsultationOwner owner)
-        {
-            if (owner.Kind != ConsultationOwnerKind.Companion)
-                return owner;
-            var id = owner.Id;
-            if (await context.ConsultationPackages.AsNoTracking().AnyAsync(s => s.CompanionId == id && !s.Deleted))
-                return owner;
-            var clinicId = await context.Clinics.AsNoTracking()
-                .Where(c => c.LegacyCompanionId == id && !c.Deleted).Select(c => (long?)c.Id).FirstOrDefaultAsync();
-            if (clinicId.HasValue)
-                return ConsultationOwner.Clinic(clinicId.Value);
-            var coachId = await context.Coaches.AsNoTracking()
-                .Where(c => c.LegacyCompanionId == id && !c.Deleted).Select(c => (long?)c.Id).FirstOrDefaultAsync();
-            return coachId.HasValue ? ConsultationOwner.Coach(coachId.Value) : owner;
-        }
+        public static Task<ConsultationOwner> ResolvePublicAsync(IDataBaseContext context, ConsultationOwner owner) => Task.FromResult(owner);
 
         public static Task<bool> ExistsAsync(IDataBaseContext context, ConsultationOwner owner)
         {
@@ -124,7 +105,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
             {
                 ConsultationOwnerKind.Clinic => context.Clinics.AsNoTracking().AnyAsync(s => s.Id == id && !s.Deleted),
                 ConsultationOwnerKind.Coach => context.Coaches.AsNoTracking().AnyAsync(s => s.Id == id && !s.Deleted),
-                _ => context.Companions.AsNoTracking().AnyAsync(s => s.Id == id && !s.Deleted),
+                _ => context.Providers.AsNoTracking().AnyAsync(s => s.Id == id && !s.Deleted),
             };
         }
 
@@ -136,7 +117,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
             {
                 ConsultationOwnerKind.Clinic => context.Clinics.AsNoTracking().AnyAsync(s => s.Id == id && !s.Deleted && s.Active && s.Approved),
                 ConsultationOwnerKind.Coach => context.Coaches.AsNoTracking().AnyAsync(s => s.Id == id && !s.Deleted && s.Active && s.Approved),
-                _ => context.Companions.AsNoTracking().AnyAsync(s => s.Id == id && !s.Deleted && s.Active && s.Approved),
+                _ => context.Providers.AsNoTracking().AnyAsync(s => s.Id == id && !s.Deleted && s.Active && s.Approved),
             };
         }
 
@@ -147,7 +128,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
             {
                 ConsultationOwnerKind.Clinic => await context.Clinics.AsNoTracking().Where(s => s.Id == id).Select(s => s.Name).FirstOrDefaultAsync(),
                 ConsultationOwnerKind.Coach => await context.Coaches.AsNoTracking().Where(s => s.Id == id).Select(s => s.Name).FirstOrDefaultAsync(),
-                _ => await context.Companions.AsNoTracking().Where(s => s.Id == id).Select(s => s.Name).FirstOrDefaultAsync(),
+                _ => await context.Providers.AsNoTracking().Where(s => s.Id == id).Select(s => (s.User.FirstName + " " + s.User.LastName).Trim()).FirstOrDefaultAsync(),
             };
         }
 
@@ -158,7 +139,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
             {
                 ConsultationOwnerKind.Clinic => await context.Clinics.AsNoTracking().Where(s => s.Id == id && !s.Deleted).Select(s => (long?)s.OwnerId).FirstOrDefaultAsync(),
                 ConsultationOwnerKind.Coach => await context.Coaches.AsNoTracking().Where(s => s.Id == id && !s.Deleted).Select(s => (long?)s.OwnerId).FirstOrDefaultAsync(),
-                _ => await context.Companions.AsNoTracking().Where(s => s.Id == id && !s.Deleted).Select(s => (long?)s.OwnerId).FirstOrDefaultAsync(),
+                _ => await context.Providers.AsNoTracking().Where(s => s.Id == id && !s.Deleted).Select(s => (long?)s.UserId).FirstOrDefaultAsync(),
             };
         }
 
@@ -175,8 +156,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
                     .Where(s => s.ClinicId == id && s.Active && s.UserAccept == true && !s.Deleted).Select(s => s.UserId).ToListAsync(),
                 ConsultationOwnerKind.Coach => await context.CoachUsers.AsNoTracking()
                     .Where(s => s.CoachId == id && s.Active && s.UserAccept == true && !s.Deleted).Select(s => s.UserId).ToListAsync(),
-                _ => await context.CompanionUsers.AsNoTracking()
-                    .Where(s => s.CompanionId == id && s.Active && s.UserAccept == true && !s.Deleted).Select(s => s.UserId).ToListAsync(),
+                _ => new List<long>(),
             };
         }
 
@@ -193,33 +173,32 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
         /// <summary>مراکزی که کاربر مالک یا عضو فعال و تأییدشده‌شان است، به تفکیک نوع.</summary>
         public static async Task<AgentOwnerIds> OwnerIdsOfAgentAsync(IDataBaseContext context, long userId)
         {
-            var companions = context.Companions.AsNoTracking().Where(s => s.OwnerId == userId && !s.Deleted).Select(s => s.Id)
-                .Union(context.CompanionUsers.AsNoTracking().Where(s => s.UserId == userId && s.Active && s.UserAccept == true && !s.Deleted).Select(s => s.CompanionId));
+            var providers = context.Providers.AsNoTracking().Where(s => s.UserId == userId && !s.Deleted).Select(s => s.Id);
             var clinics = context.Clinics.AsNoTracking().Where(s => s.OwnerId == userId && !s.Deleted).Select(s => s.Id)
                 .Union(context.ClinicUsers.AsNoTracking().Where(s => s.UserId == userId && s.Active && s.UserAccept == true && !s.Deleted).Select(s => s.ClinicId));
             var coaches = context.Coaches.AsNoTracking().Where(s => s.OwnerId == userId && !s.Deleted).Select(s => s.Id)
                 .Union(context.CoachUsers.AsNoTracking().Where(s => s.UserId == userId && s.Active && s.UserAccept == true && !s.Deleted).Select(s => s.CoachId));
-            return new AgentOwnerIds(await companions.ToListAsync(), await clinics.ToListAsync(), await coaches.ToListAsync());
+            return new AgentOwnerIds(await providers.ToListAsync(), await clinics.ToListAsync(), await coaches.ToListAsync());
         }
 
         /// <summary>فقط مراکزی که کاربر «مالک» آن‌هاست (تخصیص خرید به همکار فقط با مالک)، به تفکیک نوع.</summary>
         public static async Task<AgentOwnerIds> OwnedIdsAsync(IDataBaseContext context, long userId)
             => new AgentOwnerIds(
-                await context.Companions.AsNoTracking().Where(s => s.OwnerId == userId && !s.Deleted).Select(s => s.Id).ToListAsync(),
+                await context.Providers.AsNoTracking().Where(s => s.UserId == userId && !s.Deleted).Select(s => s.Id).ToListAsync(),
                 await context.Clinics.AsNoTracking().Where(s => s.OwnerId == userId && !s.Deleted).Select(s => s.Id).ToListAsync(),
                 await context.Coaches.AsNoTracking().Where(s => s.OwnerId == userId && !s.Deleted).Select(s => s.Id).ToListAsync());
     }
 
     public sealed class AgentOwnerIds
     {
-        public AgentOwnerIds(List<long> companions, List<long> clinics, List<long> coaches)
+        public AgentOwnerIds(List<long> providers, List<long> clinics, List<long> coaches)
         {
-            Companions = companions;
+            Providers = providers;
             Clinics = clinics;
             Coaches = coaches;
         }
 
-        public List<long> Companions { get; }
+        public List<long> Providers { get; }
         public List<long> Clinics { get; }
         public List<long> Coaches { get; }
 
@@ -227,7 +206,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
         {
             ConsultationOwnerKind.Clinic => Clinics.Contains(owner.Id),
             ConsultationOwnerKind.Coach => Coaches.Contains(owner.Id),
-            _ => Companions.Contains(owner.Id),
+            _ => Providers.Contains(owner.Id),
         };
 
         public bool Contains(ConsultationPurchase p)
@@ -237,17 +216,17 @@ namespace Application.Services.ConsultationSrvs.ConsultationOwnerSrv
         }
 
         public IEnumerable<ConsultationOwner> All() =>
-            Companions.Select(ConsultationOwner.Companion)
+            Providers.Select(ConsultationOwner.Provider)
                 .Concat(Clinics.Select(ConsultationOwner.Clinic))
                 .Concat(Coaches.Select(ConsultationOwner.Coach));
 
         /// <summary>خریدهایی که مالکشان یکی از این مراکز است.</summary>
         public IQueryable<ConsultationPurchase> Filter(IQueryable<ConsultationPurchase> query)
         {
-            var companions = Companions;
+            var providers = Providers;
             var clinics = Clinics;
             var coaches = Coaches;
-            return query.Where(p => (p.CompanionId != null && companions.Contains(p.CompanionId.Value))
+            return query.Where(p => (p.ProviderId != null && providers.Contains(p.ProviderId.Value))
                                     || (p.ClinicId != null && clinics.Contains(p.ClinicId.Value))
                                     || (p.CoachId != null && coaches.Contains(p.CoachId.Value)));
         }

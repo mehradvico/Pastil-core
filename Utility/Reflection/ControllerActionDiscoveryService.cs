@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Xml.Linq;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +82,18 @@ namespace Utility.Reflection
                         anchors[controller.Name] = anchor;
                 }
 
+                // Keep historical role grants as records, but retired controllers can never create live menu entries.
+                foreach (var permission in permissions.Where(permission =>
+                    string.Equals(permission.Area, "Admin", StringComparison.OrdinalIgnoreCase)
+                    && (permission.Controller?.StartsWith("Companion", StringComparison.OrdinalIgnoreCase) == true
+                        || permission.Controller?.StartsWith("FinanceCompanion", StringComparison.OrdinalIgnoreCase) == true
+                        || string.Equals(permission.Controller, "SiteCompanion", StringComparison.OrdinalIgnoreCase))))
+                {
+                    if (!permission.Deleted || permission.IsMenu) result.UpdatedCount++;
+                    permission.Deleted = true;
+                    permission.IsMenu = false;
+                }
+
                 EnsureUniquePermissionKeys(permissions, controllers);
 
                 await _context.SaveChangesAsync(cancellationToken);
@@ -163,7 +175,7 @@ namespace Utility.Reflection
                     var scope = controller.Name.StartsWith("Clinic", StringComparison.OrdinalIgnoreCase) ? "کلینیک"
                         : controller.Name.StartsWith("Coach", StringComparison.OrdinalIgnoreCase) ? "مربی"
                         : controller.Name.StartsWith("Groomer", StringComparison.OrdinalIgnoreCase) ? "آرایشگاه"
-                        : controller.Name.StartsWith("Companion", StringComparison.OrdinalIgnoreCase) ? "نمایندگی"
+                        : controller.Name.StartsWith("Provider", StringComparison.OrdinalIgnoreCase) ? "نمایندگی"
                         : controller.Name;
                     controller.Summary = $"{controller.Summary} ({scope})";
                 }
@@ -626,7 +638,7 @@ namespace Utility.Reflection
                 (1, N'تنظیمات سیستم', N'Settings', NULL, 1),
                 (2, N'مدیریت کاربران', N'UserManager', NULL, 2),
                 (3, N'مدیریت پت ها', N'PetManagement', NULL, 3),
-                (4, N'مدیریت نمایندگی‌ها', N'CompanionManagement', NULL, 4),
+                (4, N'مدیریت نمایندگی‌ها', N'VenueManagement', N'CompanionManagement', 4),
                 (5, N'مدیریت فروشگاه', N'ShopManagement', NULL, 5),
                 (11, N'مدیریت PastilAI', N'PastilAIManagement', NULL, 6),
                 (6, N'مدیریت محتوا', N'ContentManagement', N'ContentManagment', 7),

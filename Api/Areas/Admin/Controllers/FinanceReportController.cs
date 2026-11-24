@@ -3,6 +3,7 @@ using Application.Services.FinanceSrvs.FinanceReportSrv;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Threading.Tasks;
+using System.Threading;
 
 namespace Api.Areas.Admin.Controllers
 {
@@ -17,10 +18,12 @@ namespace Api.Areas.Admin.Controllers
     public class FinanceReportController : ControllerBase
     {
         private readonly IFinanceReportService _service;
+        private readonly FinanceCompletedRevenueService _completedRevenue;
 
-        public FinanceReportController(IFinanceReportService service)
+        public FinanceReportController(IFinanceReportService service, FinanceCompletedRevenueService completedRevenue)
         {
             _service = service;
+            _completedRevenue = completedRevenue;
         }
 
         /// <summary>خلاصه‌ی مالی کل (اختیاری: بازه‌ی تاریخ)</summary>
@@ -28,5 +31,12 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseResultDto<FinanceReportRules.Summary>), 200)]
         public async Task<IActionResult> Get([FromQuery] FinanceReportInputDto dto)
             => Ok(await _service.GetAsync(dto));
+
+        /// <summary>درآمد و تعداد خریدهای پرداخت‌شده و تکمیل‌شده در هشت بخش مستقل؛ تاریخ بر مبنای تکمیل است.</summary>
+        [HttpGet("CompletedRevenue")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        [ProducesResponseType(typeof(BaseResultDto<CompletedRevenueSummaryDto>), 200)]
+        public async Task<IActionResult> CompletedRevenue([FromQuery] FinanceReportInputDto dto, CancellationToken ct)
+            => Ok(await _completedRevenue.GetAsync(dto, ct));
     }
 }

@@ -15,7 +15,10 @@ namespace Application.Common.Dto.Result
         public int LikeCount { get; set; }
         public int BannerCount { get; set; }
         public int GalleryCount { get; set; }
-        public int CompanionCount { get; set; }
+        public int ClinicCount { get; set; }
+        public int CoachCount { get; set; }
+        public int GroomerCount { get; set; }
+        public int SchoolCount { get; set; }
         public int AssistanceCount { get; set; }
         public int PansionCount { get; set; }
         public int StoreCount { get; set; }

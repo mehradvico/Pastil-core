@@ -15,7 +15,7 @@ namespace Application.Common.Helpers
             return CreateAsync(context, prefix: null, randomDigitCount: 7);
         }
 
-        public static Task<string> CreateCompanionCodeAsync(IDataBaseContext context)
+        public static Task<string> CreateClinicCodeAsync(IDataBaseContext context)
         {
             return CreateAsync(context, prefix: "1", randomDigitCount: 9);
         }
@@ -40,7 +40,7 @@ namespace Application.Common.Helpers
                 var code = string.Concat(prefix, randomPart);
 
                 var exists = await context.Users.AnyAsync(item => item.ReferralCode == code) ||
-                             await context.Companions.AnyAsync(item => item.ReferralCode == code) ||
+                             await context.Clinics.AnyAsync(item => item.ReferralCode == code) ||
                              await context.Stores.AnyAsync(item => item.ReferralCode == code);
 
                 if (!exists)

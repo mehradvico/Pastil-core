@@ -9,7 +9,7 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Dto
     {
         public SchoolSearchDto(SchoolInputDto dto, IQueryable<School> list, IMapper mapper) : base(dto, list, mapper)
         {
-            CompanionId = dto.CompanionId;
+            ProviderId = dto.ProviderId;
             Approve = dto.Approve;
             ShowToSite = dto.ShowToSite;
             StateId = dto.StateId;
@@ -17,7 +17,7 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Dto
             Suggested = dto.Suggested;
         }
 
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public bool? Approve { get; set; }
         public bool? ShowToSite { get; set; }
         public long? StateId { get; set; }

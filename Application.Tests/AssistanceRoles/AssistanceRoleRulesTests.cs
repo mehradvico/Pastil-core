@@ -1,4 +1,4 @@
-using Application.Services.CompanionSrvs.AssistanceSrv;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv;
 using Entities.Entities;
 using Entities.Entities.ProviderField;
 using Xunit;
@@ -33,13 +33,6 @@ namespace Application.Tests.AssistanceRoles
             Assert.False(AssistanceRoleRules.IsAllowedForRole(Make(ProviderRoleLabels.Groomer, grooming: false), ProviderRoleLabels.Clinic));
         }
 
-        [Fact]
-        public void Legacy_companion_excludes_groomer_and_coach()
-        {
-            Assert.True(AssistanceRoleRules.IsAllowedForRole(Make(null), AssistanceRoleRules.LegacyCompanion));
-            Assert.True(AssistanceRoleRules.IsAllowedForRole(Make(ProviderRoleLabels.Clinic), AssistanceRoleRules.LegacyCompanion));
-            Assert.False(AssistanceRoleRules.IsAllowedForRole(Make(ProviderRoleLabels.Coach), AssistanceRoleRules.LegacyCompanion));
-            Assert.False(AssistanceRoleRules.IsAllowedForRole(Make(null, grooming: true), AssistanceRoleRules.LegacyCompanion));
-        }
+
     }
 }

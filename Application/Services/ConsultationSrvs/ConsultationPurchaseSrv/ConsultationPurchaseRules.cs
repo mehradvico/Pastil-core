@@ -36,7 +36,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             return new Amounts(price, rebate, payable, wallet, gateway);
         }
 
-        public readonly record struct Shares(double Site, double Companion);
+        public readonly record struct Shares(double Site, double Provider);
 
         // سهم سایت = مبلغ پرداخت‌شده (بعد از تخفیف) × درصد؛ باقی‌مانده سهم کلینیک. درصد بیرون ۰..۱۰۰ بریده می‌شود
         // و جمع دو سهم همیشه دقیقاً برابر مبلغ پرداخت‌شده است (مثل رزرو خدمت/پانسیون)

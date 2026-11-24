@@ -10,7 +10,6 @@ namespace Application.Services.FinanceSrvs.FinanceSrv.Dto
     public class ConsultationPackageFinanceVDto
     {
         public long Id { get; set; }
-        public long CompanionId { get; set; }
         public string Name { get; set; }
         public int ChannelId { get; set; }
         public int DurationMinutes { get; set; }

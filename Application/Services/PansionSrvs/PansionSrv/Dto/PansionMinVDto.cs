@@ -1,5 +1,4 @@
-﻿using Application.Common.Dto.Field;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
+using Application.Common.Dto.Field;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +10,6 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
     public class PansionMinVDto : Name_FieldDto
     {
         public bool? IsDaycare { get; set; }
-        public long? CompanionId { get; set; }
         public long? ProviderId { get; set; }
         public bool Active { get; set; }
         public bool Approve { get; set; }

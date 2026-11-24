@@ -118,7 +118,6 @@ namespace Application.Services.PastilAISrv.Dto
         // کارت‌های قابل‌کلیکِ پیشنهادشده توسط PastilAI. این اطلاعات همراه خود پیام ذخیره
         // می‌شود تا با باز کردن دوبارهٔ مکالمه هم از بین نرود.
         public List<PastilAiRecommendedProductDto> RecommendedProducts { get; set; } = new();
-        public List<PastilAiRecommendedPackageDto> RecommendedPackages { get; set; } = new();
         public string ProductRequestText { get; set; }
         public PastilAiProductRequestDraftDto ProductRequest { get; set; }
         /// <summary>
@@ -177,17 +176,6 @@ namespace Application.Services.PastilAISrv.Dto
         public string Quantity { get; set; }
     }
 
-    public class PastilAiRecommendedPackageDto
-    {
-        public long PackageId { get; set; }
-        public long CompanionId { get; set; }
-        public long CompanionAssistanceId { get; set; }
-        public string Name { get; set; }
-        public string CompanionName { get; set; }
-        public string AssistanceName { get; set; }
-        public double Price { get; set; }
-        public double PrePaymentPrice { get; set; }
-    }
 
     public class PastilAiAttachmentDto
     {

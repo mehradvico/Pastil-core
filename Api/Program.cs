@@ -89,6 +89,9 @@ builder.Services.AddRateLimiter(options =>
             retryAfterSeconds
         }, cancellationToken);
     };
+    options.AddPolicy("TarantulaSso", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("ServerMonitoring", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -339,6 +342,7 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<CallSessionTracker>();
 builder.Services.AddSingleton<CallDurationRecorder>();
 builder.Services.AddSingleton<CallWindowScheduler>();
+builder.Services.AddSingleton<Api.Services.TarantulaSso.TarantulaSsoTickets>();
 builder.Services.AddSingleton<Api.Services.AiProductMatch.AiProductMatchExecutionGate>();
 builder.Services.AddHttpClient(Api.Services.ServerMonitoring.ServerMonitoringAgentClient.HttpClientName,
     client => client.Timeout = TimeSpan.FromSeconds(8));
@@ -355,7 +359,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(PolicyNames.AdminOnly, policy => policy.RequireClaim("RoleId", ((long)RoleEnum.Admin).ToString()));
     options.AddPolicy(PolicyNames.SuperAdminOnly, policy => policy.RequireAuthenticatedUser().AddRequirements(new Api.Authorization.SuperAdminRequirement()));
     options.AddPolicy(PolicyNames.AdminArea, policy => policy.RequireAuthenticatedUser().AddRequirements(new Api.Authorization.AdminAreaRequirement()));
-    foreach (var membershipArea in new[] { "Seller", "Companion", "Driver" })
+    foreach (var membershipArea in new[] { "Seller", "Provider", "Driver" })
         options.AddPolicy(PolicyNames.AreaMember(membershipArea), policy => policy.RequireAuthenticatedUser().AddRequirements(new Api.Authorization.AreaMembershipRequirement(membershipArea)));
 });
 builder.Services
@@ -364,7 +368,6 @@ builder.Services
         options.Conventions.Add(new AdminAreaAuthorizationConvention());
         // endpoint بدون احراز هویت هیچ‌وقت اطلاعات شخصی کاربران دیگر را برنمی‌گرداند (ScrubAnonymousUserPiiFilter)
         options.Filters.Add<ScrubAnonymousUserPiiFilter>();
-        // پنل ارائه‌دهنده (Companion/Seller): مالک، کارمند پنل با نقش و دسترسی (X-Provider-Id) یا پرسنل مرکز فقط برای endpointهای شخصی (ProviderPanelAccessFilter)
         options.Filters.Add<Api.Filters.ProviderPanelAccessFilter>();
     })
     .AddJsonOptions(options =>
@@ -404,6 +407,8 @@ builder.Services.AddDbContext<IDataBaseContext, DataBaseContext>(p => p.UseSqlSe
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
 builder.Services.AddApplicationServices();
+builder.Services.AddScoped<Api.Services.Hesabfa.HesabfaSyncService>();
+builder.Services.AddScoped<Api.BackgroundJobs.HesabfaSyncJob>();
 builder.Services.Configure<PastilAiProviderOptions>(
     builder.Configuration.GetSection(PastilAiProviderOptions.SectionName));
 builder.Services.Configure<AiProductMatchOptions>(
@@ -565,6 +570,18 @@ if (!app.Environment.IsDevelopment())
         app.Logger.LogWarning("Shipping:TestMode is TRUE outside Development — shipment quotes/orders are simulated, no real courier is booked.");
 }
 var recurringJobManager = app.Services.GetRequiredService<IRecurringJobManager>();
+// Financial export is isolated from payments; the job returns immediately unless explicitly enabled.
+recurringJobManager.AddOrUpdate<Api.BackgroundJobs.HesabfaSyncJob>(
+    "HesabfaAccountingReconciliation", job => job.RunAsync(CancellationToken.None), Cron.Minutely);
+// Durable refund approval alerts: only committed requests are observed; failures retry with a deduplication key.
+recurringJobManager.AddOrUpdate<Application.Services.ReservationReviewSrv.ReservationRefundNoticeJob>(
+    "ReservationRefundAdminNotice", job => job.RunAsync(CancellationToken.None), "* * * * *");
+recurringJobManager.AddOrUpdate<Api.BackgroundJobs.ProviderOnboardingNoticeJob>(
+    "ProviderOnboardingAdminNotice", job => job.RunAsync(), Cron.Minutely);
+recurringJobManager.AddOrUpdate<Api.BackgroundJobs.MessageAutomationJob>(
+    "MessageAutomationRemainingPushes", service => service.RunAsync(CancellationToken.None), "*/5 * * * *");
+recurringJobManager.AddOrUpdate<Application.Services.PastilClubSrvs.LoyaltySrv.ClubPendingPointJob>(
+    "PastilClubActivatePendingPoints", x => x.RunAsync(), Cron.Hourly);
 recurringJobManager.AddOrUpdate<INoticeService>("ArchiveNotices", x => x.ArchiveExpiredAsync(), Cron.Hourly);
 recurringJobManager.AddOrUpdate<Application.Services.ConsultationSrvs.ConsultationPurchaseSrv.Iface.IConsultationPurchaseService>(
     "ConsultationExpireOverdue", x => x.ExpireOverdueAsync(), Cron.Minutely);
@@ -581,11 +598,11 @@ recurringJobManager.AddOrUpdate<Application.Services.ConsultationSrvs.Consultati
 // پرداخت زرین‌پالی که کاربر در درگاه انجام داد ولی callbackش نرسید (بستن صفحه/قطع اینترنت): verify و اعمال (۱۰ تا ۲۹ دقیقه بعد از شروع)
 recurringJobManager.AddOrUpdate<Application.Services.Order.PaymentSrv.Iface.IPaymentService>(
     "PaymentReconcileUnconfirmed", x => x.ReconcileUnconfirmedAsync(), "*/5 * * * *");
-// بدهی پرداخت‌نشده‌ی خدمت: کسر خودکار از کیف پول (هر ۵ دقیقه) و یادآوری روزی ۳ بار برای کسانی که کیف پولشان کافی نیست (job هر ۱۵ دقیقه؛ بازه‌ها در CompanionReserveDebtRules)
-recurringJobManager.AddOrUpdate<Application.Services.CompanionSrvs.CompanionReserveDebtSrv.ICompanionReserveDebtService>(
-    "CompanionDebtAutoCollect", x => x.AutoCollectAsync(), "*/5 * * * *");
-recurringJobManager.AddOrUpdate<Application.Services.CompanionSrvs.CompanionReserveDebtSrv.ICompanionReserveDebtService>(
-    "CompanionDebtReminders", x => x.SendDebtRemindersAsync(), "*/15 * * * *");
+// بدهی پرداخت‌نشده‌ی خدمت: کسر خودکار از کیف پول (هر ۵ دقیقه) و یادآوری روزی ۳ بار برای کسانی که کیف پولشان کافی نیست (job هر ۱۵ دقیقه؛ بازه‌ها در ReserveDebtRules)
+recurringJobManager.AddOrUpdate<Application.Services.ReserveDebtSrv.IReserveDebtService>(
+    "ReserveDebtAutoCollect", x => x.AutoCollectAsync(), "*/5 * * * *");
+recurringJobManager.AddOrUpdate<Application.Services.ReserveDebtSrv.IReserveDebtService>(
+    "ReserveDebtReminders", x => x.SendDebtRemindersAsync(), "*/15 * * * *");
 // تأیید خودکار تحویل سفارش فروشگاهی بعد از ۷ روز بدون پاسخ کاربر (و هشدار ۲ روز قبل)؛ «تحویل نگرفتم» خودکار تأیید نمی‌شود
 recurringJobManager.AddOrUpdate<Application.Services.Order.ProductOrderSrv.Iface.IProductOrderService>(
     "ProductOrderAutoDelivery", x => x.AutoConfirmDeliveriesAsync(), Cron.Hourly);
@@ -635,6 +652,8 @@ recurringJobManager.AddOrUpdate<Application.Services.CommonSrv.PushNotificationS
     "PushNotificationDispatch",
     service => service.SendPushGroupAsync(100),
     "*/5 * * * *");
+recurringJobManager.AddOrUpdate<Api.BackgroundJobs.AdminRegistrationSmsJob>(
+    "AdminRegistrationSmsDispatch", service => service.RunAsync(), Cron.Minutely);
 // رزرو پانسیون/مهد: مرکز در مهلت (پیش‌فرض ۱۲ ساعت) تأیید/رد نکند → لغو خودکار و برگشت کل مبلغ به کیف پول. طراحی: backend/Docs/PANSION_RESERVE_OWNER_APPROVAL_FA.md
 recurringJobManager.AddOrUpdate<Application.Services.PansionSrvs.PansionReserveSrv.Iface.IPansionReserveApprovalService>(
     "PansionReserveExpireOverdue",

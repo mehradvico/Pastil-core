@@ -1778,7 +1778,7 @@ POST /api/EndUser/PansionReservePayment
 |---|---|---|
 | `pansionId` | `long` | — |
 | `petId` | `long` | — |
-| `petSize` | `string` | Small/Medium/Large؛ خالی = همه‌ی سایزهای این نوع پت. |
+| `petSize` | `string` | XS/S/M/L/XL/G؛ خالی = همه‌ی سایزهای این نوع پت. |
 | `pansionPrice` | `double?` | تعرفه‌ی هر شب برای این پت/سایز؛ خالی یا صفر = تعرفه‌ی پایه‌ی مرکز. |
 | `schoolPrice` | `double?` | تعرفه‌ی هر ساعت مهد برای این پت/سایز؛ خالی یا صفر = تعرفه‌ی پایه‌ی مرکز. |
 

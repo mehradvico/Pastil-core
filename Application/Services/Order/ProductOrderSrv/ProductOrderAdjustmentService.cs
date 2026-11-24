@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
@@ -62,6 +62,7 @@ namespace Application.Services.Order.ProductOrderSrv
         private static readonly string CanceledLabel = ProductOrderStateEnum.ProductOrderState_Canceled.ToString();
 
         private IQueryable<ProductOrder> OrderGraph() => _context.ProductOrders
+            .Include(order => order.Rebate)
             .Include(order => order.User)
             .Include(order => order.ProductOrderStatus)
             .Include(order => order.ProductOrderState)
@@ -176,6 +177,9 @@ namespace Application.Services.Order.ProductOrderSrv
                 .Sum(item => item.Id == line.Id ? newCount : item.Count);
             if (remainingAfter <= 0)
                 return await CancelOrderAsync(order.Id, actor, storeId, reason, cancellationToken);
+            // Do not reprice a historical payment using today's mutable commission/coupon settings.
+            if (!order.RebateSiteFundedPercent.HasValue || order.ProductOrderStores.Any(s => !s.Deleted && !s.CommissionPercent.HasValue))
+                return new BaseResultDto(false, "نرخ کمیسیون یا سهم تأمین تخفیف اولیه این سفارش قدیمی ثبت نشده است؛ پیش از تعدیل، بررسی مالی لازم است.");
             // همه‌ی کالاهای یک فروشگاه از سفارش چندفروشگاهی (هزینه‌ی ارسال و مرسوله‌ی جدا) فقط با پشتیبانی
             var storeRemaining = orderStore.ProductOrderItems.Where(item => !item.Deleted).Sum(item => item.Id == line.Id ? newCount : item.Count);
             if (storeRemaining <= 0)
@@ -219,6 +223,7 @@ namespace Application.Services.Order.ProductOrderSrv
                     refund = recalculated.Refund;
                     // سهم فروشگاه/سایت از روی مبلغ جدید دوباره حساب می‌شود (UpdateProductOrderCommissionDto فقط وقتی هر دو صفر باشند حساب می‌کند)
                     RecalculateCommission(order);
+                    await _clubPoints.ReduceProductOrderAsync(order, cancellationToken);
 
                     if (refund > 0 && !await CreditAsync(order.UserId, ProductOrderAdjustmentRules.ItemRefundLedgerName(line.Id, newCount), refund, cancellationToken))
                     {
@@ -322,10 +327,15 @@ namespace Application.Services.Order.ProductOrderSrv
 
         private static void RecalculateCommission(ProductOrder order)
         {
-            var (totalStoreShare, totalSiteShare, totalFunded) = ProductOrderCommissionRules.ForOrder(order.ProductOrderStores);
-            order.SiteShare = (double)totalSiteShare;
-            order.StoreShare = (double)totalStoreShare;
-            order.PastilFundedAmount = (double)Math.Round(totalFunded, 2);
+            var shares = ProductOrderCommissionRules.ForOrder(order);
+            order.SiteShare = (double)(shares.SitePure + shares.Delivery);
+            order.StoreShare = (double)shares.Store;
+            order.SiteFundedDiscount = (double)shares.PastilFunded;
+            order.ProviderFundedDiscount = (double)shares.ProviderFunded;
+            order.RebateSiteFundedPercent = shares.CouponSitePercent;
+            foreach (var store in order.ProductOrderStores.Where(s => !s.Deleted))
+                store.CommissionPercent ??= store.Store.CommissionPercent;
+            order.PastilFundedAmount = (double)Math.Round(shares.PastilProductDiscount, 2);
         }
 
         // ---------------------------------------------------------------- پیام‌ها

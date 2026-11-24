@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Accounting.UserPetSrv.Dto;
 using Application.Services.Dto;
 using Application.Services.Order.RebateSrv.Dto;
@@ -25,6 +25,13 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public long BookerId { get; set; }
         public long UserPetId { get; set; }
 
+        public double? FinalAmount { get; set; }
+        public double ReceivedAtVenue { get; set; }
+        public bool NotReceived { get; set; }
+        public double DebtAmount { get; set; }
+        public DateTime? DebtPaidDate { get; set; }
+        public DateTime? DoneDate { get; set; }
+        public string CompleteDetail { get; set; }
         public double Price { get; set; }
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }
@@ -52,8 +59,14 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public string OwnerDecisionReason { get; set; }
         public DateTime? OwnerApprovalDeadline { get; set; }
 
-        public double CompanionShare { get; set; }
-        public double SiteShare { get; set; }
+        private double _providerShare;
+        private double _siteShare;
+        public bool CommissionCalculated => StatusId == 48 && !IsCancel;
+        public double ProviderShare { get => CommissionCalculated ? _providerShare : 0; set => _providerShare = value; }
+        public double FinalProviderShare => CommissionCalculated ? Math.Max(0, (FinalAmount ?? Price) - _siteShare) : 0;
+        public double FinalSiteShare => CommissionCalculated ? _siteShare : 0;
+        public double SettlementBalance => ProviderShare;
+        public double SiteShare { get => CommissionCalculated ? _siteShare : 0; set => _siteShare = value; }
 
         public PansionMinVDto Pansion { get; set; }
         public UserPetVDto UserPet { get; set; }

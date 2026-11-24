@@ -27,11 +27,12 @@ public class GroomerReserveApprovalTests : IClassFixture<GroomerLocalDbFixture>
         return await context.GroomerReserves.AsNoTracking().FirstAsync(r => r.Id == id);
     }
 
-    private async Task<List<Wallet>> RefundsAsync(long reserveId)
+    private async Task<List<ReservationRefundRequest>> RefundsAsync(long reserveId)
     {
         using var context = _fixture.NewContext();
         var name = GroomerReserveRules.RefundLedgerName(reserveId);
-        return await context.Wallets.AsNoTracking().Where(w => w.Name == name).ToListAsync();
+        Assert.False(await context.Wallets.AsNoTracking().AnyAsync(w => w.Name == name));
+        return await context.ReservationRefundRequests.AsNoTracking().Where(r => r.SourceKey == name).ToListAsync();
     }
 
     [Fact]
@@ -83,7 +84,8 @@ public class GroomerReserveApprovalTests : IClassFixture<GroomerLocalDbFixture>
         var refunds = await RefundsAsync(id);
         Assert.Single(refunds);
         Assert.Equal(rejected.PaymentPrice, refunds[0].Amount);
-        Assert.True(refunds[0].IsIncrease);
+        Assert.Equal("pending", refunds[0].Status);
+        Assert.Null(refunds[0].WalletId);
         Assert.Equal(world.BookerId, refunds[0].UserId);
 
         // دومین رد، دومین برگشت پول نمی‌سازد
@@ -92,7 +94,7 @@ public class GroomerReserveApprovalTests : IClassFixture<GroomerLocalDbFixture>
     }
 
     [Fact]
-    public async Task Reject_RollsBackWhenRefundFails()
+    public async Task Reject_QueuesRefundWithoutCallingWalletCredit()
     {
         if (!_fixture.Available) return;
         var (world, id) = await PaidReserveAsync();
@@ -100,11 +102,11 @@ public class GroomerReserveApprovalTests : IClassFixture<GroomerLocalDbFixture>
         var failing = NewApprovalService(_fixture, wallet: NewWallet(_fixture, succeed: false).Wallet);
         var result = await failing.RejectAsync(id, "no", world.Seed.OwnerUserId);
 
-        Assert.False(result.IsSuccess);
-        var untouched = await LoadAsync(id);
-        Assert.False(untouched.IsCancel);
-        Assert.Equal((int)GroomerReserveOwnerDecisionEnum.Pending, untouched.OwnerDecision);
-        Assert.Empty(await RefundsAsync(id));
+        Assert.True(result.IsSuccess);
+        var cancelled = await LoadAsync(id);
+        Assert.True(cancelled.IsCancel);
+        Assert.Equal((int)GroomerReserveOwnerDecisionEnum.Rejected, cancelled.OwnerDecision);
+        Assert.Single(await RefundsAsync(id));
     }
 
     [Fact]

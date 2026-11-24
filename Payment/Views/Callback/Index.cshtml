@@ -1,4 +1,5 @@
 @using Application.Common.Dto.Result
+@using Application.Common.Enumerable
 @using Application.Common.Helpers
 @using Application.Services.Order.PaymentSrv.Dto
 @using System.Globalization
@@ -7,6 +8,7 @@
 @{
     ViewData["Title"] = "بازگشت از پرداخت";
     var isSuccess = Model?.IsSuccess == true;
+    var isPending = Model?.Code == (int)ResultCodeEnum.PaymentVerificationPending;
     var returnUrl = TempData["ReturnToSiteUrl"]?.ToString() ?? AppSettingsHelper.BaseUrl;
     var links = ViewData["ReturnLinks"] as Payment.Models.PaymentReturnLinks
         ?? Payment.Models.PaymentReturnLinks.For(Model?.Data, isSuccess, returnUrl);
@@ -21,7 +23,7 @@
     var targetLabel = targetType switch
     {
         "ProductOrder" => "کد سفارش",
-        "CompanionReserve" or "PansionReserve" => "کد رزرو",
+        "PansionReserve" => "کد رزرو",
         "PastilAI" => "شناسه خرید پاستیل AI",
         _ => "کد تراکنش"
     };
@@ -32,7 +34,7 @@
         : payment.Amount.ToString("N0", CultureInfo.GetCultureInfo("fa-IR"));
 }
 
-<section class="payment-shell @(isSuccess ? "is-success" : "is-failed")">
+<section class="payment-shell @(isSuccess ? "is-success" : isPending ? "" : "is-failed")">
     <main class="payment-card" aria-labelledby="payment-result-title">
         <header class="brand">
             <img class="brand-logo" src="~/Assets/Payment/images/Logo.png" alt="پاستیل" />
@@ -46,6 +48,13 @@
                     <path d="M24 41.5L35.5 53L59 29.5" stroke="#29C778" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
             }
+            else if (isPending)
+            {
+                <svg width="82" height="82" viewBox="0 0 82 82" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="41" cy="41" r="37" stroke="currentColor" stroke-width="4" />
+                    <path d="M41 24V41L53 48" stroke="currentColor" stroke-width="4" stroke-linecap="round" />
+                </svg>
+            }
             else
             {
                 <svg width="82" height="82" viewBox="0 0 82 82" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -56,7 +65,7 @@
         </div>
 
         <h1 id="payment-result-title">
-            @(isSuccess ? "پرداخت با موفقیت انجام شد" : "پرداخت شما ناموفق بود.")
+            @(isSuccess ? "پرداخت با موفقیت انجام شد" : isPending ? "پرداخت در انتظار تأیید بانک است" : "پرداخت شما ناموفق بود.")
         </h1>
 
         @if (reason != null)

@@ -493,7 +493,8 @@ public class GroomerReserveServiceTests : IClassFixture<GroomerLocalDbFixture>
         Assert.Equal(0, forBooker.Data.ProviderShare);
         Assert.True(forBooker.Data.FreeCancelAvailable);
         var forOwner = await service.FindAsync(created.Id, null, world.Seed.OwnerUserId);
-        Assert.Equal(20_000, forOwner.Data.SiteShare);
+        Assert.Equal(0, forOwner.Data.SiteShare);
+        Assert.False(forOwner.Data.CommissionCalculated);
         Assert.Equal("Rex", forOwner.Data.PetName);
         Assert.False((await service.FindAsync(created.Id, world.Seed.OtherUserId, null)).IsSuccess);
         Assert.False((await service.FindAsync(created.Id, null, world.Seed.OtherUserId)).IsSuccess);

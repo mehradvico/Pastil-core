@@ -5,7 +5,6 @@ using System;
 namespace Entities.Entities.CoachField
 {
     /// <summary>
-    /// رزرو نوبت مربی (جایگزین CompanionReserve برای مربی). یک پت، یک بسته‌ی قیمتی.
     /// مبلغ آنلاین (OnlineAmount) = پیش‌پرداخت بسته (یا کل قیمت اگر پیش‌پرداخت ندارد) به‌ازای نحوه‌ی ارائه‌ی انتخاب‌شده؛
     /// باقی‌مانده (Price − OnlineAmount) حضوری در مربی پرداخت می‌شود و در حسابداری سایت نمی‌آید.
     /// </summary>
@@ -51,6 +50,7 @@ namespace Entities.Entities.CoachField
         public decimal CommissionPercent { get; set; }
         public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
+        public bool FinalCommissionApplied { get; set; }
         /// <summary>true = در یک تسویه‌ی ارائه‌دهنده پرداخت شده (یا پرداخت تستی).</summary>
         public bool Permitted { get; set; }
 

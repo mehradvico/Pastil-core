@@ -21,7 +21,7 @@
 |---|---|---|---|---|
 | `GET` | `/api/Groomer` | `dto` (query) | `GroomerSearchDto` | جستجو (شهر، محله، حیوان، خدمت، خدمات در محل، ...) |
 | `GET` | `/api/Groomer/{id}` | `id` (مسیر) | `BaseResultDto<GroomerVDto>` | جزئیات آرایشگاه |
-| `GET` | `/api/Groomer/{id}/Services` | `id` (مسیر), `petSize` (query) | `BaseResultDto<List<GroomerServiceVDto>>` | خدمات و بسته‌های قیمتی قابل رزرو؛ petSize (Small/Medium/Large) بسته‌ها را فیلتر می‌کند |
+| `GET` | `/api/Groomer/{id}/Services` | `id` (مسیر), `petSize` (query) | `BaseResultDto<List<GroomerServiceVDto>>` | خدمات و بسته‌های قیمتی قابل رزرو؛ petSize (XS/S/M/L/XL/G) بسته‌ها را فیلتر می‌کند |
 | `GET` | `/api/Groomer/{id}/Times` | `id` (مسیر) | `BaseResultDto<List<GroomerTimeVDto>>` | فهرست/مشاهده ساعت‌های کاری آرایشگاه |
 | `GET` | `/api/Groomer/{id}/Zones` | `id` (مسیر) | `BaseResultDto<List<GroomerZoneVDto>>` | فهرست/مشاهده محدوده‌های پوشش آرایشگاه |
 | `GET` | `/api/Groomer/{id}/Pictures` | `id` (مسیر) | `BaseResultDto<List<GroomerPictureVDto>>` | فهرست/مشاهده تصاویر گالری آرایشگاه |
@@ -46,7 +46,7 @@
 
 ### `GET /api/Groomer/{id}/Services`
 
-**کار:** خدمات و بسته‌های قیمتی قابل رزرو؛ petSize (Small/Medium/Large) بسته‌ها را فیلتر می‌کند  
+**کار:** خدمات و بسته‌های قیمتی قابل رزرو؛ petSize (XS/S/M/L/XL/G) بسته‌ها را فیلتر می‌کند  
 **دسترسی:** بدون ورود  
 **ورودی:** `id: long` در مسیر؛ `petSize: string` در query (پیش‌فرض `null`)  
 **پاسخ 200:** `BaseResultDto<List<GroomerServiceVDto>>`
@@ -280,7 +280,7 @@
 | `GET` | `/api/Companion/GroomerReserve/{id}` | `id` (مسیر) | `BaseResultDto<GroomerReserveVDto>` | جزئیات رزرو آرایشگاه |
 | `PUT` | `/api/Companion/GroomerReserve/Approve` | `id` (query) | `BaseResultDto` | تغییر تأیید رزرو آرایشگاه |
 | `PUT` | `/api/Companion/GroomerReserve/Reject` | `dto` (بدنه JSON) | `BaseResultDto` | رد رزرو (دلیل الزامی)؛ کل مبلغ به کیف پول مشتری برمی‌گردد |
-| `PUT` | `/api/Companion/GroomerReserve/Reschedule` | `dto` (بدنه JSON) | `BaseResultDto<GroomerReserveVDto>` | تغییر زمان نوبت (به مشتری پوش و پیامک می‌رود)؛ فقط روی زمان آزاد آرایشگاه |
+| `PUT` | `/api/Companion/GroomerReserve/Reschedule` | `dto` (بدنه JSON) | `BaseResultDto<GroomerReserveVDto>` | پیشنهاد وقت آزاد برای تأیید مشتری |
 | `PUT` | `/api/Companion/GroomerReserve/Assign` | `dto` (بدنه JSON) | `BaseResultDto<GroomerReserveVDto>` | تکمیل رزرو بعد از انجام خدمت (مالک یا پرسنل انتخاب‌شده‌ی همین رزرو) بدنه اختیاری است: finalAmount، receivedAtVenue، notReceived، detail. بدون بدنه = مبلغ نهایی همان قیمت و باقی‌مانده در محل دریافت شده. طراحی: backend/Docs/RESERVE_COMPLETE_FINAL_AMOUNT_NEMAYANDE_APP_FA.md سپردن رزرو پرداخت‌شده به یکی از پرسنل (یا خود مالک)؛ assigneeUserId خالی = برداشتن پرسنل. پرسنل در پنل اپراتور می‌بیند و پوش می‌گیرد. |
 | `PUT` | `/api/Companion/GroomerReserve/Complete` | `id` (query), `dto` (بدنه JSON) | `BaseResultDto<GroomerReserveVDto>` | تغییر تکمیل رزرو آرایشگاه |
 | `GET` | `/api/Companion/GroomerReview` | `dto` (query) | `GroomerReviewPage` | فهرست/مشاهده نظر آرایشگاه |
@@ -445,12 +445,12 @@
 
 ### `PUT /api/Companion/GroomerReserve/Reschedule`
 
-**کار:** تغییر زمان نوبت (به مشتری پوش و پیامک می‌رود)؛ فقط روی زمان آزاد آرایشگاه  
+آرایشگاه وقت آزاد را پیشنهاد می‌کند. رزروکننده با تأیید پیشنهاد، وقت جدید را قطعی می‌کند.
 **دسترسی:** مالک/نمایندهٔ آرایشگاه با JWT و کنترل دسترسی همان ناحیه  
 **ورودی:** `dto: GroomerReserveRescheduleDto` در بدنه JSON  
 **پاسخ 200:** `BaseResultDto<GroomerReserveVDto>`
 
-**قاعدهٔ اختصاصی:** فقط رزرو پرداخت‌شدهٔ مجاز؛ زمان جدید باید آینده، در ساعت کاری و دارای ظرفیت باشد؛ `rescheduleCount` و `originalDoDate` ثبت می‌شوند.
+کاربر پیشنهاد را در `pendingReschedule` می‌بیند و با `PUT /api/EndUser/ReserveReschedule/groomer/{id}/decision` به آن پاسخ می‌دهد. با تأیید او، ظرفیت دوباره بررسی و `rescheduleCount` و `originalDoDate` به‌روزرسانی می‌شوند.
 
 ### `PUT /api/Companion/GroomerReserve/Assign`
 
@@ -701,7 +701,6 @@
 | `PUT` | `/api/Admin/GroomerReserve/Approve` | `id` (query) | `BaseResultDto` | تغییر تأیید رزرو آرایشگاه |
 | `PUT` | `/api/Admin/GroomerReserve/Reject` | `dto` (بدنه JSON) | `BaseResultDto` | تغییر رد رزرو آرایشگاه |
 | `PUT` | `/api/Admin/GroomerReserve/Complete` | `id` (query) | `BaseResultDto<GroomerReserveVDto>` | تغییر تکمیل رزرو آرایشگاه |
-| `PUT` | `/api/Admin/GroomerReserve/Reschedule` | `dto` (بدنه JSON) | `BaseResultDto<GroomerReserveVDto>` | تغییر زمان نوبت (به کاربر پوش و پیامک می‌رود) |
 | `PUT` | `/api/Admin/GroomerReserve/Cancel` | `dto` (بدنه JSON), `refund` (query) | `BaseResultDto` | لغو توسط ادمین؛ refund=true کل مبلغ پرداخت‌شده را به کیف پول کاربر برمی‌گرداند |
 | `GET` | `/api/Admin/GroomerReview` | `dto` (query) | `GroomerReviewPage` | فهرست/مشاهده نظر آرایشگاه |
 | `PUT` | `/api/Admin/GroomerReview/Moderate` | `id` (query), `accept` (query) | `BaseResultDto` | تأیید (accept=true) یا رد نظر |
@@ -898,14 +897,7 @@
 **ورودی:** `id: long` در query  
 **پاسخ 200:** `BaseResultDto<GroomerReserveVDto>`
 
-### `PUT /api/Admin/GroomerReserve/Reschedule`
-
-**کار:** تغییر زمان نوبت (به کاربر پوش و پیامک می‌رود)  
-**دسترسی:** مدیریت با JWT و کنترل دسترسی همان ناحیه  
-**ورودی:** `dto: GroomerReserveRescheduleDto` در بدنه JSON  
-**پاسخ 200:** `BaseResultDto<GroomerReserveVDto>`
-
-**قاعدهٔ اختصاصی:** فقط رزرو پرداخت‌شدهٔ مجاز؛ زمان جدید باید آینده، در ساعت کاری و دارای ظرفیت باشد؛ `rescheduleCount` و `originalDoDate` ثبت می‌شوند.
+ادمین پیشنهادهای تغییر زمان و پاسخ کاربر را در تاریخچهٔ رزرو می‌بیند.
 
 ### `PUT /api/Admin/GroomerReserve/Cancel`
 
@@ -1881,8 +1873,8 @@ GET /api/EndUser/GroomerReserve/Availability?groomerId=51&date=2026-11-01&packag
 | `prePaymentPrice` | `double` | — |
 | `pictureId` | `long?` | — |
 | `discription` | `string` | — |
-| `petSize` | `string` | Small/Medium/Large؛ خالی = همه‌ی سایزها. |
-| `petSizes` | `List<string>` | چند سایز (Small/Medium/Large)؛ اگر پر باشد بر PetSize مقدم است. خالی یا هر سه = همه‌ی سایزها. |
+| `petSize` | `string` | XS/S/M/L/XL/G؛ خالی = همه‌ی سایزها. |
+| `petSizes` | `List<string>` | چند سایز (XS/S/M/L/XL/G)؛ اگر پر باشد بر PetSize مقدم است. بدون محدودیت یا هر شش کد = همهٔ سایزها. |
 
 ### `GroomerServicePackageVDto`
 
@@ -1899,7 +1891,7 @@ GET /api/EndUser/GroomerReserve/Availability?groomerId=51&date=2026-11-01&packag
 | `activationValue` | `string` | — |
 | `discription` | `string` | — |
 | `petSize` | `string` | — |
-| `petSizes` | `List<string>` | سایزهای بسته به‌صورت لیست؛ خالی = همه‌ی سایزها. PetSize همان مقدار به‌صورت «Small,Medium» است. |
+| `petSizes` | `List<string>` | سایزهای بسته به‌صورت لیست؛ خالی = همه‌ی سایزها. PetSize همان مقدار به‌صورت «XS,S» است. |
 
 ### `GroomerServiceUsersDto`
 

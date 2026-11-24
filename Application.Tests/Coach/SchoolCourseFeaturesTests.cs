@@ -43,7 +43,7 @@ public class SchoolCourseFeaturesTests : IClassFixture<CoachLocalDbFixture>
         var reserve = new SchoolReserve
         {
             ReserveCode = "S" + Guid.NewGuid().ToString("N")[..8], SchoolCourseId = courseId, BookerId = userId, UserPetId = pet.Id,
-            Price = 400_000, PaymentPrice = 400_000, IsReserved = true, StatusId = status, CreateDate = DateTime.Now, CompanionShare = 360_000, SiteShare = 40_000,
+            Price = 400_000, PaymentPrice = 400_000, IsReserved = true, StatusId = status, CreateDate = DateTime.Now, ProviderShare = 360_000, SiteShare = 40_000,
         };
         context.SchoolReserves.Add(reserve);
         await context.SaveChangesAsync();

@@ -1,5 +1,4 @@
-﻿using Application.Common.Dto.Field;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
+using Application.Common.Dto.Field;
 using Application.Services.FinanceSrvs.UserBankCardSrv.Dto;
 using Application.Services.ProductSrvs.StoreSrv.Dto;
 using Entities.Entities;
@@ -16,7 +15,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv.Dto
         public long? ProviderId { get; set; }
         public Entities.Entities.SettlementKindEnum Kind { get; set; }
         public long? StoreId { get; set; }
-        public long? CompanionId { get; set; }
         public DateTime CreateDate { get; set; }
         public long UserBankCardId { get; set; }
         public string TrackingCode { get; set; }
@@ -25,7 +23,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv.Dto
 
         public UserBankCardVDto UserBankCard { get; set; }
         public Application.Services.ProviderSrvs.ProviderSrv.Dto.ProviderMinVDto Provider { get; set; }
-        public CompanionMinVDto Companion { get; set; }
         public StoreMinVDto Store { get; set; }
     }
 }

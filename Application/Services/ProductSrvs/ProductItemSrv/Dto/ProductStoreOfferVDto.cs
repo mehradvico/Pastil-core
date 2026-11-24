@@ -16,6 +16,9 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
         public long BasePrice { get; set; }
         public int DiscountPercent { get; set; }
         public int Quantity { get; set; }
+        public int? ExpiryRange { get; set; }
+        public int? ConditionStatus { get; set; }
+        public string ConditionDescription { get; set; }
         /// <summary>true = فروشگاهی که کاربر از صفحه‌ی آن آمده (پارامتر storeId) و باید پیش‌فرض انتخاب شود.</summary>
         public bool IsPreferred { get; set; }
     }

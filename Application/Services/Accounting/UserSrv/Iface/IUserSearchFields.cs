@@ -1,4 +1,4 @@
-﻿using Application.Common.Enumerable;
+using Application.Common.Enumerable;
 
 namespace Application.Services.Accounting.UserSrv.Iface
 {

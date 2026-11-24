@@ -8,7 +8,7 @@ namespace Application.Services.Content.ContactUsGroupSrv
     {
         public const string ContactPastil = "contact-pastil";
         public const string DriverRequest = "driver-request";
-        public const string CompanionRequest = "companion-request";
+        public const string ProviderRequest = "provider-request";
         public const string PetShopRequest = "pet-shop-request";
         public const string SpecialProductRequest = "special-product-request";
         public const string AdvertisingRequest = "advertising-request";
@@ -29,7 +29,7 @@ namespace Application.Services.Content.ContactUsGroupSrv
                         Option("yes", "بله"), Option("no", "خیر")),
                     Number("experienceYears", "سابقه کاری (سال)", false, 4, "مثلاً ۲")
                 },
-                [ContactUsGroupLabels.CompanionRequest] = new List<ContactUsFormFieldDto>
+                [ContactUsGroupLabels.ProviderRequest] = new List<ContactUsFormFieldDto>
                 {
                     Text("province", "استان محل فعالیت", true, 1, 100, "استان"),
                     Text("city", "شهر محل فعالیت", true, 2, 100, "شهر"),

@@ -12,8 +12,8 @@ namespace Application.Common.Security
         public static readonly IReadOnlySet<string> Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Role", "RolePermission", "Permission", "PermissionSync",
-            "Merchant", "Wallet",
-            "ServerMonitoring", "PushDiagnostics",
+            "Merchant", "Wallet", "Hesabfa",
+            "ServerMonitoring", "PushDiagnostics", "TarantulaSso",
             "UserMemory", "PastilMatchMessage", "PastilMatchMessageAttachment", "PastilMatchMessageReaction"
         };
 

@@ -14,13 +14,11 @@ namespace Entities.Entities.ClinicField
         public bool Active { get; set; }
         public string ActivationValue { get; set; }
         public bool Deleted { get; set; }
-        // «من آنلاینم» برای مشاوره‌ی آنلاین فوری (اعتبار حداکثر ۳ ساعت)؛ مثل CompanionUser. قواعد: ConsultationOnlineRules
         public bool ConsultationOnline { get; set; }
         public System.DateTime? ConsultationOnlineExpiresAt { get; set; }
 
-        // نقش/تخصص عضو تیم (۲۰۲۶-۱۰-۲۸)، مثل CompanionUser: ExpertiseId = تخصص اصلی (اولین مورد)، فهرست کامل در Expertises
         public long? ExpertiseId { get; set; }
-        public CompanionField.Expertise Expertise { get; set; }
+        public ServiceCatalogField.Expertise Expertise { get; set; }
         public System.Collections.Generic.ICollection<ClinicUserExpertise> Expertises { get; set; }
 
         public Clinic Clinic { get; set; }

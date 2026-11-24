@@ -10,8 +10,6 @@ namespace Application.Tests.PartnerApplications
         {
             var values = new[]
             {
-                (long)PushTypeEnum.PushCompanionRequestApproved,
-                (long)PushTypeEnum.PushCompanionRequestRejected,
                 (long)PushTypeEnum.PushDriverRequestApproved,
                 (long)PushTypeEnum.PushDriverRequestRejected,
                 (long)PushTypeEnum.PushStoreRequestApproved,
@@ -20,13 +18,11 @@ namespace Application.Tests.PartnerApplications
                 (long)PushTypeEnum.PushPansionRequestRejected
             };
 
-            Assert.Equal(Enumerable.Range(37, 8).Select(value => (long)value), values);
+            Assert.Equal(Enumerable.Range(39, 6).Select(value => (long)value), values);
             Assert.Equal(values.Length, values.Distinct().Count());
         }
 
         [Theory]
-        [InlineData("PushCompanionRequestApproved")]
-        [InlineData("PushCompanionRequestRejected")]
         [InlineData("PushDriverRequestApproved")]
         [InlineData("PushDriverRequestRejected")]
         [InlineData("PushStoreRequestApproved")]

@@ -9,7 +9,6 @@ namespace Application.Services.PansionSrvs.PansionOwnershipSrv
 {
     /// <summary>
     /// مالکیت پانسیون/رزرو/پت/تصویر/نظر برای پنل/اپ ارائه‌دهنده (۲۰۲۶-۱۱-۰۳، مثل مدرسه): مالک پانسیون «کاربرِ ارائه‌دهنده‌ی» آن است (Pansion.ProviderId)؛
-    /// برای پانسیون‌های قدیمی مالکِ نمایندگی (Pansion.CompanionId → Companion.OwnerId) هم مثل قبل مالک حساب می‌شود.
     /// همیشه از دیتابیس سنجیده می‌شود، نه از توکن. هر متد شناسه‌ی «پانسیونِ» صاحب منبع را برمی‌گرداند (یا null = مالک نیست).
     /// approvedOnly: عملیات نوشتن فقط برای ارائه‌دهنده/نمایندگی فعال و تأییدشده؛ خواندن مال خود بدون آن هم مجاز است.
     /// پانسیون حذف‌شده هم شمرده می‌شود (رزروها و تسویه‌اش باید دیده شوند)؛ عملیات روی خود پانسیون Deleted را جدا رد می‌کند.
@@ -29,7 +28,7 @@ namespace Application.Services.PansionSrvs.PansionOwnershipSrv
         Task<long?> PansionOfPictureAsync(long pansionPictureId, long userId, bool approvedOnly = true);
     }
 
-    public sealed record NewPansionOwner(long? ProviderId, long? CompanionId, string Error)
+    public sealed record NewPansionOwner(long? ProviderId, string Error)
     {
         public bool Ok => Error == null;
     }
@@ -43,18 +42,9 @@ namespace Application.Services.PansionSrvs.PansionOwnershipSrv
         public async Task<NewPansionOwner> ResolveOwnerForNewPansionAsync(long userId)
         {
             var providerId = await ProviderWithPansionRole(_context, userId).FirstOrDefaultAsync();
-            if (providerId.HasValue)
-                return new NewPansionOwner(providerId, null, null);
-
-            // بدون نقش پانسیون: مسیر قدیمی (پانسیون زیر نمایندگی)؛ PansionService ارائه‌دهنده‌ی همان نمایندگی را هم ثبت می‌کند تا تسویه درست برود
-            var companion = await _context.Companions.AsNoTracking()
-                .Where(c => c.OwnerId == userId && !c.Deleted && c.Active && c.Approved)
-                .OrderBy(c => c.Id)
-                .Select(c => new { c.Id, c.ProviderId })
-                .FirstOrDefaultAsync();
-            if (companion != null)
-                return new NewPansionOwner(null, companion.Id, null);
-            return new NewPansionOwner(null, null, Resource.Notification.PansionNeedsProviderRole);
+            return providerId.HasValue
+                ? new NewPansionOwner(providerId, null)
+                : new NewPansionOwner(null, Resource.Notification.PansionNeedsProviderRole);
         }
 
         /// <summary>ارائه‌دهنده‌ی فعال/تأییدشده‌ی کاربر که نقش تأییدشده‌ی «پانسیون» دارد.</summary>
@@ -66,16 +56,13 @@ namespace Application.Services.PansionSrvs.PansionOwnershipSrv
                 .Select(p => (long?)p.Id);
 
         /// <summary>
-        /// پانسیون‌های این کاربر: ارائه‌دهنده‌اش (Pansion.ProviderId) یا نمایندگی‌اش (Pansion.CompanionId).
+        /// پانسیون‌های این کاربر: ارائه‌دهنده‌اش (Pansion.ProviderId) یا نمایندگی‌اش (Pansion.ProviderId).
         /// انتقال به ارائه‌دهنده‌ی دیگر (ProviderVenue) نمایندگیِ غیرِ همان ارائه‌دهنده را جدا می‌کند، پس مالک قبلی دسترسی نمی‌ماند.
         /// </summary>
         public static IQueryable<long> OwnedPansionIds(IDataBaseContext context, long userId, bool approvedOnly = true) =>
             context.Pansions.AsNoTracking()
-                .Where(s =>
-                    (s.ProviderId != null && s.Provider.UserId == userId && !s.Provider.Deleted
-                        && (!approvedOnly || (s.Provider.Active && s.Provider.Approved)))
-                    || (s.CompanionId != null && s.Companion.OwnerId == userId && !s.Companion.Deleted
-                        && (!approvedOnly || (s.Companion.Active && s.Companion.Approved))))
+                .Where(s => s.ProviderId != null && s.Provider.UserId == userId && !s.Provider.Deleted
+                    && (!approvedOnly || (s.Provider.Active && s.Provider.Approved)))
                 .Select(s => s.Id);
 
         public IQueryable<long> OwnedPansionIds(long userId, bool approvedOnly = true) => OwnedPansionIds(_context, userId, approvedOnly);

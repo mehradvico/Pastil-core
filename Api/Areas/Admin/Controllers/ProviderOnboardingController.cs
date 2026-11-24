@@ -36,9 +36,22 @@ namespace Api.Areas.Admin.Controllers
         private bool IsFullAdmin => _currentUser.CurrentUser?.RoleId == (long)RoleEnum.Admin;
 
         [HttpGet]
-        public async Task<IActionResult> Get([FromQuery] string kind = null, [FromQuery] string status = null)
+        public async Task<IActionResult> Get([FromQuery] string kind = null, [FromQuery] string status = null,
+            [FromQuery] bool countsOnly = false)
         {
             if (!IsFullAdmin) return Forbid();
+            Response.Headers.CacheControl = "no-store";
+            if (countsOnly)
+            {
+                // Count applications, not submission events, independently of list filters and Take(200).
+                var counts = await _db.ProviderOnboardingApplications.AsNoTracking()
+                    .Where(x => x.Status == "PendingReview" && (x.Kind == "Provider" || x.Kind == "Agency"))
+                    .GroupBy(x => x.Kind).Select(g => new { Kind = g.Key, Count = g.LongCount() }).ToListAsync();
+                var providerPendingCount = counts.Where(x => x.Kind == "Provider").Sum(x => x.Count);
+                var agencyPendingCount = counts.Where(x => x.Kind == "Agency").Sum(x => x.Count);
+                return Ok(new { isSuccess = true, data = new { providerPendingCount, agencyPendingCount,
+                    totalPendingCount = providerPendingCount + agencyPendingCount } });
+            }
             var query = _db.ProviderOnboardingApplications.AsNoTracking().AsQueryable();
             if (kind == "Provider" || kind == "Agency") query = query.Where(x => x.Kind == kind);
             if (!string.IsNullOrWhiteSpace(status)) query = query.Where(x => x.Status == status);
@@ -94,7 +107,7 @@ namespace Api.Areas.Admin.Controllers
                 var provider = await _db.Providers.AsTracking().FirstOrDefaultAsync(x => x.UserId == item.UserId && !x.Deleted);
                 if (provider == null)
                 {
-                    provider = new Provider { UserId = item.UserId, Active = true, Approved = true, CreateDate = DateTime.UtcNow };
+                    provider = new global::Entities.Entities.ProviderField.Provider { UserId = item.UserId, Active = true, Approved = true, CreateDate = DateTime.UtcNow };
                     _db.Providers.Add(provider);
                 }
                 else { provider.Active = true; provider.Approved = true; }

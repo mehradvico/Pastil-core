@@ -1,5 +1,5 @@
-using Application.Services.CompanionSrvs.AssistanceGroupSrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceGroupSrv.Iface;
+using Application.Services.ServiceCatalogSrvs.AssistanceGroupSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceGroupSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

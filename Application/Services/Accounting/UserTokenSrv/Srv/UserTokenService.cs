@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Application.Services.Accounting.UserTokenSrv.Dto;
@@ -100,11 +100,12 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
 
         public async Task<BaseResultDto> RefreshTokenAsync(RefreshTokenDto refreshToken)
         {
-            await using var transaction = await _context.BeginTransactionAsync(
-                IsolationLevel.Serializable);
-
             var hashedToken = refreshToken.Token.Tosha256Hash();
             var hashedRefreshToken = refreshToken.RefreshToken.Tosha256Hash();
+            // Serialize competing refreshes before reading the token row. Serializable
+            // SELECTs previously acquired shared locks which deadlocked on rotation UPDATE.
+            await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            await _context.AcquireTransactionLockAsync($"token-refresh:{hashedRefreshToken}");
             var userToken = await _context.UserTokens.Include(s => s.User).ThenInclude(s => s.Role).FirstOrDefaultAsync(s => s.TokenHash.Equals(hashedToken) && s.RefreshTokenHash == hashedRefreshToken && s.RefreshTokenExp > DateTime.UtcNow && s.Deleted != true);
             if (userToken != null)
             {
@@ -244,14 +245,20 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             return (token.RefreshTokenExp - token.CreateDate).TotalMinutes > nonPersistent + 1;
         }
 
-        // «نماینده» = هر کاربری که با اپ نماینده کار می‌کند: صاحب مرکز قدیمی (Companion)، صاحب ارائه‌دهنده (Provider)،
         // کارمند پذیرفته‌شده‌ی ارائه‌دهنده (ProviderUser) یا پرسنل پذیرفته‌شده‌ی کلینیک/مربی/آرایشگاه/مرکز.
         private async Task<bool> IsPartnerAsync(long userId)
         {
             if (await _context.Providers.AnyAsync(p => p.UserId == userId && !p.Deleted && p.Active && p.Approved))
                 return true;
-            if (await _context.Companions.AnyAsync(c => c.OwnerId == userId && !c.Deleted && c.Active && c.Approved))
+
+            if (await _context.Clinics.AnyAsync(c => c.OwnerId == userId && !c.Deleted)
+                || await _context.Coaches.AnyAsync(c => c.OwnerId == userId && !c.Deleted)
+                || await _context.Groomers.AnyAsync(c => c.OwnerId == userId && !c.Deleted)
+                || await _context.Stores.AnyAsync(s => !s.Deleted && (s.Users.Any(u => u.Id == userId) || (s.ProviderId != null && !s.Provider.Deleted && s.Provider.UserId == userId)))
+                || await _context.Pansions.AnyAsync(p => !p.Deleted && p.ProviderId != null && !p.Provider.Deleted && p.Provider.UserId == userId)
+                || await _context.Schools.AnyAsync(s => !s.Deleted && s.ProviderId != null && !s.Provider.Deleted && s.Provider.UserId == userId))
                 return true;
+
             if (await _context.ProviderUsers.AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true
                     && !u.Provider.Deleted && u.Provider.Active))
                 return true;
@@ -261,7 +268,8 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 return true;
             if (await _context.GroomerUsers.AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true))
                 return true;
-            return await _context.CompanionUsers.AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true);
+
+            return false;
         }
 
         private async Task RevokePanelSessionsAsync(long userId)
@@ -371,7 +379,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                     if (keptIds.Count > 0)
                     {
                         revocable = revocable.Where(x => !keptIds.Contains(x.Id));
-                        _audit.Success(isAdminAccount ? "SignIn.AdminMultiSession" : "SignIn.CompanionOwnerMultiSession",
+                        _audit.Success(isAdminAccount ? "SignIn.AdminMultiSession" : "SignIn.ProviderOwnerMultiSession",
                             user.Id, detail: "kept=" + keptIds.Count);
                     }
                 }

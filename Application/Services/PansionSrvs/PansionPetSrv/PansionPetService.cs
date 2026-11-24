@@ -1,8 +1,7 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Helpers;
 using Application.Common.Enumerable.Code;
 using Application.Common.Service;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
 using Application.Services.PansionSrvs.PansionPetSrv.Dto;
 using Application.Services.PansionSrvs.PansionPetSrv.Iface;
 using Application.Services.PansionSrvs.PansionSrv.Dto;
@@ -41,16 +40,16 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
 
         public PansionPetSearchDto Search(PansionPetInputDto baseSearchDto)
         {
-            var model = _context.PansionPets.Include(s => s.Pet).Include(s => s.Pansion).ThenInclude(s => s.Companion).AsQueryable().Where(s => !s.Deleted && !s.Pansion.Deleted);
+            var model = _context.PansionPets.Include(s => s.Pet).Include(s => s.Pansion).AsQueryable().Where(s => !s.Deleted && !s.Pansion.Deleted);
 
             if (baseSearchDto.OwnerUserId.HasValue)
             {
                 var owned = Application.Services.PansionSrvs.PansionOwnershipSrv.PansionOwnershipService.OwnedPansionIds(_context, baseSearchDto.OwnerUserId.Value, false);
                 model = model.Where(s => owned.Contains(s.PansionId));
             }
-            if (baseSearchDto.CompanionId.HasValue)
+            if (baseSearchDto.ProviderId.HasValue)
             {
-                model = model.Where(s => s.Pansion.CompanionId == baseSearchDto.CompanionId.Value);
+                model = model.Where(s => s.Pansion.ProviderId == baseSearchDto.ProviderId.Value);
             }
             if (baseSearchDto.PansionId.HasValue)
             {
@@ -140,9 +139,12 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
             dto.PansionPrice = dto.PansionPrice > 0 ? dto.PansionPrice : null;
             dto.SchoolPrice = dto.SchoolPrice > 0 ? dto.SchoolPrice : null;
 
-            var size = dto.PetSize;
-            var existed = await _context.PansionPets.AnyAsync(x =>
-                x.PansionId == dto.PansionId && x.PetId == dto.PetId && x.PetSize == size && x.Id != dto.Id && !x.Deleted);
+            var otherSizes = await _context.PansionPets.Where(x =>
+                    x.PansionId == dto.PansionId && x.PetId == dto.PetId && x.Id != dto.Id && !x.Deleted)
+                .Select(x => x.PetSize).ToListAsync();
+            var existed = otherSizes.Any(stored => dto.PetSize == null
+                ? string.IsNullOrWhiteSpace(stored)
+                : VenuePetSizes.One(stored) == dto.PetSize);
             return existed ? Resource.Notification.DuplicateValue : null;
         }
     }

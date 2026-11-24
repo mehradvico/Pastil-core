@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Input;
+using Application.Common.Dto.Input;
 using Application.Services.PansionSrvs.PansionPetSrv.Iface;
 using Application.Services.PansionSrvs.PansionSrv.Iface;
 using System;
@@ -11,7 +11,7 @@ namespace Application.Services.PansionSrvs.PansionPetSrv.Dto
 {
     public class PansionPetInputDto : BaseInputDto, IPansionPetSearchFields
     {
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long? PansionId { get; set; }
         // فقط پنل/اپ ارائه‌دهنده: پانسیون‌های «این کاربر»؛ سمت کنترلر از کاربر پر می‌شود
         public long? OwnerUserId { get; set; }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Entities.Entities.ClinicField
 {
-    /// <summary>بسته‌ی قیمتی یک خدمت (بر اساس سایز حیوان). جایگزین CompanionAssistancePackage.</summary>
     public class ClinicServicePackage : Name_Field
     {
         public long ClinicServiceId { get; set; }
@@ -13,7 +12,7 @@ namespace Entities.Entities.ClinicField
         public bool Active { get; set; }
         public string ActivationValue { get; set; }
         public string Discription { get; set; }
-        /// <summary>سایز حیوان (Small/Medium/Large، هم‌ارز UserPet.Size)؛ خالی = همه‌ی سایزها.</summary>
+        /// <summary>سایزهای مجاز حیوان در قالب CSV با کدهای XS، S، M، L، XL و G. مقدار خالی یعنی همهٔ سایزها.</summary>
         public string PetSize { get; set; }
         public bool Deleted { get; set; }
 

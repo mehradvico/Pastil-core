@@ -14,18 +14,18 @@ namespace Api.Controllers
     [Authorize]
     public class ClinicReserveMessageAttachmentController : ControllerBase
     {
-        private readonly IClinicReserveMessageAttachmentService _companionReserveMessageAttachmentService;
+        private readonly IClinicReserveMessageAttachmentService _reserveMessageAttachmentService;
 
-        public ClinicReserveMessageAttachmentController(IClinicReserveMessageAttachmentService companionReserveMessageAttachmentService)
+        public ClinicReserveMessageAttachmentController(IClinicReserveMessageAttachmentService reserveMessageAttachmentService)
         {
-            _companionReserveMessageAttachmentService = companionReserveMessageAttachmentService;
+            _reserveMessageAttachmentService = reserveMessageAttachmentService;
         }
 
         [HttpGet("{id}")]
         [ProducesResponseType(typeof(BaseResultDto<ClinicReserveMessageAttachmentVDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Get(long id)
         {
-            var result = await _companionReserveMessageAttachmentService.FindAsyncVDto(id);
+            var result = await _reserveMessageAttachmentService.FindAsyncVDto(id);
             return Ok(result);
         }
 
@@ -33,7 +33,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(ClinicReserveMessageAttachmentSearchDto), StatusCodes.Status200OK)]
         public IActionResult Get([FromQuery] ClinicReserveMessageAttachmentInputDto dto)
         {
-            var result = _companionReserveMessageAttachmentService.Search(dto);
+            var result = _reserveMessageAttachmentService.Search(dto);
             return Ok(result);
         }
 
@@ -41,7 +41,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto<ClinicReserveMessageAttachmentDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Post([FromBody] ClinicReserveMessageAttachmentDto dto)
         {
-            var result = await _companionReserveMessageAttachmentService.InsertAsyncDto(dto);
+            var result = await _reserveMessageAttachmentService.InsertAsyncDto(dto);
             return Ok(result);
         }
 
@@ -49,7 +49,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto), StatusCodes.Status200OK)]
         public IActionResult Delete(long id)
         {
-            var result = _companionReserveMessageAttachmentService.DeleteDto(id);
+            var result = _reserveMessageAttachmentService.DeleteDto(id);
             return Ok(result);
         }
     }

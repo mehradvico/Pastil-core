@@ -64,18 +64,14 @@ namespace Application.Tests.Reminder
         {
             // این enum ordinal تلویحی است؛ اگر یک روز مقداری وسط لیست اضافه شود همه‌ی مقادیر بعدی جابه‌جا می‌شوند.
             // این تست تضمین می‌کند UserReminderToday همچنان درست بعد از مقادیر قبلی و قبل از UserAbandonedCart (که بعدتر append شد) است.
-            var names = System.Enum.GetNames(typeof(Application.Common.Enumerable.Message.MessageTypeEnum));
-
-            Assert.Equal("UnpaidReserveReminder", names[^1]);
-            Assert.Equal("PaymentFailedReminder", names[^2]);
-            Assert.Equal("VenueRegisteredForOwner", names[^3]);
-            Assert.Equal("UserReminderToday", names[^33]);
-            Assert.Equal("UserAbandonedCart", names[^32]);
-            Assert.Equal("ProductOrderShippedMiare", names[^31]);
-            Assert.Equal("ProductOrderShippedPost", names[^30]);
-            Assert.Equal("ProductOrderReceivedAdmin", names[^29]);
-            Assert.Equal("ProductOrderReceivedStore", names[^28]);
-            Assert.Equal("ProductOrderNotReceivedAdmin", names[^27]);
+            // Later additions and retired gaps must not change persisted identities.
+            Assert.Equal(46, (int)Application.Common.Enumerable.Message.MessageTypeEnum.UserReminderToday);
+            Assert.Equal(47, (int)Application.Common.Enumerable.Message.MessageTypeEnum.UserAbandonedCart);
+            Assert.Equal(48, (int)Application.Common.Enumerable.Message.MessageTypeEnum.ProductOrderShippedMiare);
+            Assert.Equal(49, (int)Application.Common.Enumerable.Message.MessageTypeEnum.ProductOrderShippedPost);
+            Assert.Equal(50, (int)Application.Common.Enumerable.Message.MessageTypeEnum.ProductOrderReceivedAdmin);
+            Assert.Equal(51, (int)Application.Common.Enumerable.Message.MessageTypeEnum.ProductOrderReceivedStore);
+            Assert.Equal(52, (int)Application.Common.Enumerable.Message.MessageTypeEnum.ProductOrderNotReceivedAdmin);
         }
     }
 }

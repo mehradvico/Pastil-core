@@ -4,8 +4,9 @@ using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Services.Accounting.ScoreTransactionSrv.Iface;
 using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionReserveDebtSrv;
+using Application.Services.ReserveDebtSrv;
 using Application.Services.ReserveCompleteSrv;
+using Application.Services.ReserveRescheduleSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
 using Application.Services.Order.PaymentSrv;
@@ -34,7 +35,9 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         private readonly IScoreTransactionService _scoreService;
         private readonly IClubPointIntegrationService _clubPoints;
         private readonly ILogger<CoachReserveService> _logger;
-        private readonly ICompanionReserveDebtService _debtService;
+        private readonly IReserveDebtService _debtService;
+        private readonly ReserveCompletionPackages _completionPackages;
+        private readonly VenueRescheduleWorkflow<CoachReserveVDto> _reschedule;
 
         public CoachReserveService(
             IDataBaseContext context,
@@ -44,7 +47,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             IScoreTransactionService scoreService,
             IClubPointIntegrationService clubPoints,
             ILogger<CoachReserveService> logger,
-            ICompanionReserveDebtService debtService = null)
+            IReserveDebtService debtService = null, ReserveCompletionPackages completionPackages = null)
         {
             _context = context;
             _walletService = walletService;
@@ -54,6 +57,10 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             _clubPoints = clubPoints;
             _logger = logger;
             _debtService = debtService;
+            _completionPackages = completionPackages;
+            _reschedule = new(context, "coach", CoachReserveRules.MinLead,
+                new(Resource.Notification.CoachReserveRescheduleNotAllowed, Resource.Notification.CoachReserveRescheduleSameTime,
+                    Resource.Notification.CoachReserveTimeInPast), LoadRescheduleBookingAsync, FindAsync, logger);
         }
 
         // ------------------------------------------------------------------ قیمت و زمان‌های آزاد
@@ -136,6 +143,12 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                             && (r.IsReserved || r.CreateDate > holdFrom))
                 .Select(r => new { r.DoDate, r.EndDate, r.AssigneeUserId })
                 .ToListAsync();
+
+            existing.AddRange(await (from s in _context.CoachTrainingSessions.AsNoTracking()
+                                     join r in _context.CoachReserves on s.CoachReserveId equals r.Id
+                                     where r.CoachId == coachId && r.IsReserved && !r.IsCancel && r.Status == 1 && r.DailyPrice == null && !s.Cancelled && s.CompletedAtUtc == null &&
+                                         s.ScheduledAt != r.DoDate && s.ScheduledAt < dayEnd && s.ScheduledAt.AddMinutes(r.DurationMinutes) > day
+                                     select new { DoDate = s.ScheduledAt, EndDate = s.ScheduledAt.AddMinutes(r.DurationMinutes), r.AssigneeUserId }).ToListAsync());
 
             foreach (var row in rows.OrderBy(r => r.StartTime, StringComparer.Ordinal))
             {
@@ -236,7 +249,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                     return Fail(Resource.Notification.InvalidData);
 
                 var now = DateTime.Now;
-                if (await CompanionReserveDebtRules.IsLockedAsync(_context, bookerId, now))
+                if (await ReserveDebtRules.IsLockedAsync(_context, bookerId, now))
                     return Fail(Resource.Notification.UnpaidDebtLocked);
 
                 var (set, setError) = await BuildSetAsync(new[] { dto.CoachServicePackageId }.Concat(dto.ExtraPackageIds ?? new List<long>()).ToList(), dto.CoachId, dto.Mode);
@@ -295,6 +308,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                     return Fail(assigneeError);
 
                 await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+
+                await _context.AcquireTransactionLockAsync("coach-slot:" + package.CoachId);
 
                 // نوبتِ پرداخت‌نشده‌ی قبلیِ همین کاربر برای همین پت در همین بازه، با نوبت جدید جایگزین می‌شود (کاربر پرداخت را رها کرده و دوباره می‌خواهد).
                 var staleHolds = await _context.CoachReserves.AsTracking()
@@ -375,75 +390,50 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
 
         // ------------------------------------------------------------------ تغییر زمان
 
-        public async Task<BaseResultDto<CoachReserveVDto>> RescheduleAsync(long id, DateTime newDoDate, long? ownerUserId)
+        public Task<BaseResultDto<CoachReserveVDto>> RescheduleAsync(long id, DateTime newDoDate, long? ownerUserId) =>
+            _reschedule.ProposeAsync(id, newDoDate, ownerUserId);
+
+        public Task<BaseResultDto<CoachReserveVDto>> DecideRescheduleAsync(long id, long proposalId, long bookerId, bool accept) =>
+            _reschedule.DecideAsync(id, proposalId, bookerId, accept);
+
+        private async Task<VenueRescheduleBooking> LoadRescheduleBookingAsync(long id)
         {
-            try
-            {
-                var now = DateTime.Now;
-                await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
-                var reserve = await _context.CoachReserves.AsTracking()
-                    .Include(r => r.Coach)
-                    .FirstOrDefaultAsync(r => r.Id == id);
-                if (reserve == null)
-                {
-                    await transaction.RollbackAsync();
-                    return Fail(Resource.Notification.NothingFound);
-                }
-                if (ownerUserId.HasValue && reserve.Coach.OwnerId != ownerUserId.Value)
-                {
-                    await transaction.RollbackAsync();
-                    return Fail(Resource.Notification.AccessDenied);
-                }
-                if (!reserve.IsReserved || reserve.IsCancel || reserve.Status == (int)CoachReserveStatusEnum.Complete)
-                {
-                    await transaction.RollbackAsync();
-                    return Fail(Resource.Notification.CoachReserveRescheduleNotAllowed);
-                }
+            var reserve = await _context.CoachReserves.AsNoTracking().Include(r => r.Coach).SingleOrDefaultAsync(r => r.Id == id);
+            if (reserve == null)
+                return null;
+            await _context.AcquireTransactionLockAsync("coach-slot:" + reserve.CoachId);
 
-                var start = new DateTime(newDoDate.Year, newDoDate.Month, newDoDate.Day, newDoDate.Hour, newDoDate.Minute, 0);
-                if (start == reserve.DoDate)
-                {
-                    await transaction.RollbackAsync();
-                    return Fail(Resource.Notification.CoachReserveRescheduleSameTime);
-                }
-                if (start < now + CoachReserveRules.MinLead)
-                {
-                    await transaction.RollbackAsync();
-                    return Fail(Resource.Notification.CoachReserveTimeInPast);
-                }
-                // پانسیون آموزشی: کل اقامت (همان تعداد روز) جابه‌جا می‌شود؛ DurationMinutes کل اقامت است.
+            async Task<(string Error, long? SlotId)> CheckAsync(DateTime start)
+            {
                 var end = start.AddMinutes(reserve.DurationMinutes);
-                var slot = await CheckReserveSlotAsync(reserve, start, end, includeHolds: false);
-                if (slot.Error != null)
-                {
-                    await transaction.RollbackAsync();
-                    return Fail(slot.Error);
-                }
-
-                var oldDoDate = reserve.DoDate;
-                reserve.OriginalDoDate ??= reserve.DoDate;
-                reserve.DoDate = start;
-                reserve.EndDate = end;
-                reserve.CoachTimeId = slot.CoachTimeId;
-                reserve.RescheduleCount++;
-                reserve.LastRescheduleDate = now;
-                // مهلت پاسخ مربی به نوبتِ جدید نسبت داده می‌شود.
-                if (CoachReserveRules.IsPending(reserve.OwnerDecision))
-                    reserve.OwnerApprovalDeadline = CoachReserveRules.Deadline(now, start);
-                await CoachReserveReminders.ShiftAsync(_context, reserve.Id, start);
-                // سفر پت‌رسانِ متصل همراه رزرو جابه‌جا می‌شود (حرکت = زمان جدید منهای ۶۰/۱۲۰ دقیقه).
-                await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper.RescheduleAsync(_context, Application.Common.Enumerable.PaymentCallbackTypeEnum.CoachReserve, reserve.Id, start, now);
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                await _notifier.ReserveRescheduledAsync(reserve.Id, byOwner: ownerUserId.HasValue, oldDoDate);
-                return await FindAsync(reserve.Id, null, ownerUserId);
+                var slot = await CheckReserveSlotAsync(reserve, start, end, includeHolds: true);
+                return (slot.Error, slot.CoachTimeId);
             }
-            catch (Exception ex)
+
+            async Task MoveAsync(DateTime start, long? slotId, DateTime now)
             {
-                _logger.LogError(ex, "Rescheduling coach reserve {ReserveId} failed.", id);
-                return Fail(Resource.Notification.Unsuccess);
+                var end = start.AddMinutes(reserve.DurationMinutes);
+                var deadline = CoachReserveRules.IsPending(reserve.OwnerDecision) ? CoachReserveRules.Deadline(now, start) : reserve.OwnerApprovalDeadline;
+                await _context.CoachReserves.Where(r => r.Id == id).ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.OriginalDoDate, r => r.OriginalDoDate ?? r.DoDate)
+                    .SetProperty(r => r.DoDate, start)
+                    .SetProperty(r => r.EndDate, end)
+                    .SetProperty(r => r.CoachTimeId, slotId)
+                    .SetProperty(r => r.RescheduleCount, r => r.RescheduleCount + 1)
+                    .SetProperty(r => r.LastRescheduleDate, now)
+                    .SetProperty(r => r.OwnerApprovalDeadline, deadline));
+                await _context.CoachTrainingSessions
+                    .Where(s => s.CoachReserveId == id && s.SessionNumber == 1 && !s.Cancelled && s.CompletedAtUtc == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.ScheduledAt, start).SetProperty(x => x.UpdatedAtUtc, DateTime.UtcNow));
+                await CoachReserveReminders.ShiftAsync(_context, id, start);
+                await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper.RescheduleAsync(_context, PaymentCallbackTypeEnum.CoachReserve, id, start, now);
             }
+
+            Task NotifyMovedAsync() => _notifier.ReserveRescheduledAsync(id, byOwner: true, reserve.DoDate);
+
+            return new VenueRescheduleBooking(reserve.BookerId, reserve.DoDate,
+                reserve.IsReserved && !reserve.IsCancel && reserve.DoneDate == null && reserve.Status != (int)CoachReserveStatusEnum.Complete,
+                actor => Task.FromResult(reserve.Coach.OwnerId == actor), CheckAsync, MoveAsync, NotifyMovedAsync);
         }
 
         // ------------------------------------------------------------------ جستجو و نمایش
@@ -504,6 +494,14 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 .ForCoachReservesAsync(_context, rows.Select(r => r.Id)).GetAwaiter().GetResult();
             foreach (var row in rows)
             {
+                if (input.BookerId.HasValue || input.AssigneeUserId.HasValue)
+                {
+                    row.HideCommission = true;
+                    row.ProviderShare = 0;
+                    row.SiteShare = 0;
+                    row.CommissionPercent = 0;
+                    row.Permitted = false;
+                }
                 row.PetResanTrip = linkedTrips.TryGetValue(row.Id, out var t) ? t : null;
                 row.TotalPrice = row.PaymentPrice + (row.PetResanTrip?.Payable() ?? 0);
                 if (hideTripAmounts)
@@ -526,6 +524,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             if (item == null)
                 return Fail(Resource.Notification.NothingFound);
             Finish(item, DateTime.Now);
+            item.PendingReschedule = await _reschedule.PendingAsync(id, item.DoDate,
+                item.IsReserved && !item.IsCancel && item.DoneDate == null && item.Status != (int)CoachReserveStatusEnum.Complete);
             var trips = await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper.ForCoachReservesAsync(_context, new[] { item.Id });
             item.PetResanTrip = trips.TryGetValue(item.Id, out var linkedTrip) ? linkedTrip : null;
             // مشتری و ادمین: رزرو + پت‌رسان (جدا و جمع). مرکز (مالک/پرسنل): فقط مبلغ رزرو خودش.
@@ -538,6 +538,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             if (bookerId.HasValue)
             {
                 // کاربر سهم‌های حسابداری را نمی‌بیند.
+                item.HideCommission = true;
                 item.ProviderShare = 0;
                 item.SiteShare = 0;
                 item.CommissionPercent = 0;
@@ -557,6 +558,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             if (result.IsSuccess && result.Data != null)
             {
                 // پرسنل سهم‌های حسابداری مرکز را نمی‌بیند.
+                result.Data.HideCommission = true;
                 result.Data.ProviderShare = 0;
                 result.Data.SiteShare = 0;
                 result.Data.CommissionPercent = 0;
@@ -734,6 +736,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                     .AsTracking().FirstOrDefaultAsync(r => r.Id == reserveId);
                 if (reserve == null)
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
+                await _context.AcquireTransactionLockAsync("coach-slot:" + reserve.CoachId);
                 if (reserve.IsReserved)
                     return new BaseResultDto(true);
                 if (reserve.IsCancel)
@@ -750,6 +753,11 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 var slot = await CheckReserveSlotAsync(reserve, reserve.DoDate, reserve.EndDate, includeHolds: false);
                 if (slot.Error != null)
                     return new BaseResultDto(false, slot.Error);
+
+                await ApplyCommissionAsync(reserve);
+                await _clubPoints.CapturePaymentAsync(reserve.BookerId, ClubPointSourceTypeEnum.CoachReservation, reserve.Id.ToString(),
+                    reserve.OnlineAmount, Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Commission(reserve.OnlineAmount, reserve.CommissionPercent),
+                    Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.PastilCoupon(reserve.Rebate, reserve.RebatePrice), reserve.PaymentPrice);
 
                 if (fromWallet && reserve.FromWallet && reserve.WalletPrice > 0)
                 {
@@ -774,7 +782,6 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 reserve.OwnerDecisionReason = null;
                 reserve.OwnerApprovalDeadline = CoachReserveRules.Deadline(now, reserve.DoDate);
 
-                await ApplyCommissionAsync(reserve);
 
                 // امتیاز خرید (مثل پانسیون: هر ۱۰٬۰۰۰ تومان = ۱ امتیاز). نبودن ردیف نوع امتیاز نباید پرداخت را خراب کند.
                 var earnedScore = Math.Floor(reserve.PaymentPrice / 10000);
@@ -805,9 +812,11 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
 
         public async Task<BaseResultDto<CoachReserveVDto>> CompleteAsync(long id, long? userId, ReserveCompleteDto dto = null)
         {
+            await using var completionTransaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{id}");
             var reserve = await _context.CoachReserves.AsNoTracking()
                 .Where(r => r.Id == id)
-                .Select(r => new { r.Status, r.IsReserved, r.IsCancel, r.OwnerDecision, r.DoDate, r.Price, r.OnlineAmount, r.BookerId, r.AssigneeUserId, r.Coach.OwnerId })
+                .Select(r => new { r.Status, r.IsReserved, r.IsCancel, r.OwnerDecision, r.DoDate, r.Price, r.OnlineAmount, r.PaymentPrice, r.SiteShare, r.CommissionPercent, r.BookerId, r.AssigneeUserId, r.Coach.OwnerId })
                 .FirstOrDefaultAsync();
             if (reserve == null)
                 return Fail(Resource.Notification.NothingFound);
@@ -820,13 +829,28 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 return Fail(Resource.Notification.CoachReserveNotPaid);
             if (!CoachReserveRules.CanComplete(reserve.OwnerDecision))
                 return Fail(Resource.Notification.CoachReserveAwaitingOwnerApproval);
+            if (userId.HasValue && !(await ReserveInvoiceAccess.CheckAsync(_context, "coach", id, userId.Value, false, default)).CanRead)
+                return Fail(Resource.Notification.AccessDenied);
             if (reserve.DoDate > DateTime.Now)
                 return Fail(Resource.Notification.CoachReserveNotStartedYet);
 
+            if (dto?.PackageChanges?.HasChanges == true)
+            {
+                if (!dto.FinalAmount.HasValue || _completionPackages == null)
+                    return Fail(Resource.Notification.InvalidData);
+                var packageError = await _completionPackages.ApplyAsync("coach", id, dto.PackageChanges, userId ?? 0, !userId.HasValue);
+                if (packageError != null) return Fail(packageError);
+            }
+            var amounts = await _context.CoachReserves.AsNoTracking().Where(r => r.Id == id)
+                .Select(r => new { r.Price, r.OnlineAmount, r.PaymentPrice, r.SiteShare, r.CommissionPercent }).FirstAsync();
+
             // بدون بدنه = مبلغ نهایی همان قیمت و باقی‌مانده در محل دریافت شده (رفتار نسخه‌های قبلی اپ)
-            var result = ReserveCompleteRules.Evaluate(reserve.Price, reserve.OnlineAmount, dto);
+            var result = ReserveCompleteRules.Evaluate(amounts.Price, amounts.OnlineAmount, dto, reserve.Price);
             if (result.Error != null)
                 return Fail(result.Error);
+            var (providerShare, siteShare, finalCommissionPercent) = await ReserveFinalCommission.CalculateAsync(
+                _context, "coach", id, result.FinalAmount, amounts.PaymentPrice,
+                amounts.SiteShare, amounts.CommissionPercent);
 
             var now = DateTime.Now;
             // گذار اتمی: درخواست هم‌زمان دوم چیزی تغییر نمی‌دهد و «قبلاً تکمیل شده» می‌گیرد
@@ -837,6 +861,10 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                     .SetProperty(r => r.Status, completeStatus)
                     .SetProperty(r => r.DoneDate, (DateTime?)now)
                     .SetProperty(r => r.FinalAmount, (double?)result.FinalAmount)
+                    .SetProperty(r => r.CommissionPercent, finalCommissionPercent)
+                    .SetProperty(r => r.ProviderShare, providerShare)
+                    .SetProperty(r => r.SiteShare, siteShare)
+                    .SetProperty(r => r.FinalCommissionApplied, true)
                     .SetProperty(r => r.ReceivedAtVenue, result.ReceivedAtVenue)
                     .SetProperty(r => r.NotReceived, result.NotReceived)
                     .SetProperty(r => r.DebtAmount, result.DebtAmount)
@@ -847,6 +875,9 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             if (updated == 0)
                 return Fail(Resource.Notification.CoachReserveAlreadyCompleted);
 
+            await completionTransaction.CommitAsync();
+            await completionTransaction.DisposeAsync(); // post-commit debt/notification work must not join this transaction
+
             await SafeAsync(() => _clubPoints.CoachReserveCompletedAsync(reserve.BookerId, id), id, "club points");
             // بدهی ثبت شد: همان سیاست بدهی همراه (کسر فوری از کیف پول، job هر ۵ دقیقه، یادآوری، قفل بعد از ۷ روز)
             if (result.NotReceived && _debtService != null)
@@ -854,7 +885,16 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
 
             var item = await Project(_context.CoachReserves.AsNoTracking().Where(r => r.Id == id)).FirstOrDefaultAsync();
             if (item != null)
+            {
                 Finish(item, DateTime.Now);
+                if (userId.HasValue && userId.Value != reserve.OwnerId)
+                {
+                    item.HideCommission = true;
+                    item.ProviderShare = 0;
+                    item.SiteShare = 0;
+                    item.CommissionPercent = 0;
+                }
+            }
             return new BaseResultDto<CoachReserveVDto>(true, Resource.Notification.Success, item);
         }
 
@@ -1107,6 +1147,12 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 .Select(r => new { r.DoDate, r.EndDate, r.AssigneeUserId })
                 .ToListAsync();
 
+            overlapping.AddRange(await (from s in _context.CoachTrainingSessions.AsNoTracking()
+                                        join r in _context.CoachReserves on s.CoachReserveId equals r.Id
+                                        where r.CoachId == coachId && r.IsReserved && !r.IsCancel && r.Status == 1 && !s.Cancelled && s.CompletedAtUtc == null &&
+                                            (r.Id != excludeReserveId || s.SessionNumber != 1) &&
+                                            s.ScheduledAt != r.DoDate && s.ScheduledAt < end && s.ScheduledAt.AddMinutes(r.DurationMinutes) > start
+                                        select new { DoDate = s.ScheduledAt, EndDate = s.ScheduledAt.AddMinutes(r.DurationMinutes), r.AssigneeUserId }).ToListAsync());
             var capacity = CoachReserveRules.EffectiveCapacity(row.Capacity, coachMaxConcurrent);
             var concurrent = CoachReserveRules.MaxConcurrency(overlapping.Select(r => (r.DoDate, r.EndDate)), start, end);
             if (concurrent >= capacity)
@@ -1121,10 +1167,16 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         }
 
         /// <summary>یک پت هم‌زمان در دو جا نوبت نمی‌گیرد (در هر مربیی و هر حالتی، از جمله اقامت پانسیون آموزشی؛ فقط رزروهای پرداخت‌شده).</summary>
-        private Task<bool> PetBusyAsync(long userPetId, DateTime start, DateTime end, long? excludeReserveId) =>
-            _context.CoachReserves.AsNoTracking().AnyAsync(r =>
+        private async Task<bool> PetBusyAsync(long userPetId, DateTime start, DateTime end, long? excludeReserveId) =>
+            await _context.CoachReserves.AsNoTracking().AnyAsync(r =>
                 r.UserPetId == userPetId && r.IsReserved && !r.IsCancel && r.DoDate < end && r.EndDate > start &&
-                (excludeReserveId == null || r.Id != excludeReserveId));
+                (excludeReserveId == null || r.Id != excludeReserveId)) ||
+            await (from s in _context.CoachTrainingSessions.AsNoTracking()
+                   join r in _context.CoachReserves on s.CoachReserveId equals r.Id
+                   where r.UserPetId == userPetId && r.IsReserved && !r.IsCancel && r.Status == 1 && !s.Cancelled && s.CompletedAtUtc == null &&
+                       (r.Id != excludeReserveId || s.SessionNumber != 1) &&
+                       s.ScheduledAt != r.DoDate && s.ScheduledAt < end && s.ScheduledAt.AddMinutes(r.DurationMinutes) > start
+                   select s.Id).AnyAsync();
 
         /// <summary>بررسی ظرفیت یک رزرو موجود (پرداخت/تغییر زمان) بر اساس حالتش. reserve.Coach باید بارگذاری شده باشد.</summary>
         private Task<SlotCheck> CheckReserveSlotAsync(CoachReserve reserve, DateTime start, DateTime end, bool includeHolds) =>
@@ -1183,7 +1235,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 ServiceName = r.CoachService.Assistance.Name,
                 CoachServicePackageId = r.CoachServicePackageId,
                 PackageName = r.CoachServicePackage.Name,
-                PackagePetSize = r.CoachServicePackage.PetSize,
+                PackagePetSize = VenuePetSizes.ForRead(r.CoachServicePackage.PetSize),
                 BookerId = r.BookerId,
                 BookerName = (r.Booker.FirstName + " " + r.Booker.LastName).Trim(),
                 BookerMobile = r.Booker.Mobile,
@@ -1228,8 +1280,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 OwnerDecisionDate = r.OwnerDecisionDate,
                 OwnerDecisionReason = r.OwnerDecisionReason,
                 OwnerApprovalDeadline = r.OwnerApprovalDeadline,
-                ProviderShare = r.ProviderShare,
-                SiteShare = r.SiteShare,
+                ProviderShare = r.Status == 2 && !r.IsCancel ? r.ProviderShare : 0,
+                SiteShare = r.Status == 2 && !r.IsCancel ? r.SiteShare : 0,
                 CommissionPercent = r.CommissionPercent,
                 Permitted = r.Permitted,
                 RescheduleCount = r.RescheduleCount,
@@ -1249,8 +1301,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                     OnlineAmount = i.OnlineAmount,
                     DurationMinutes = i.DurationMinutes,
                     CommissionPercent = i.CommissionPercent,
-                    ProviderShare = i.ProviderShare,
-                    SiteShare = i.SiteShare,
+                    ProviderShare = r.Status == 2 && !r.IsCancel ? i.ProviderShare : 0,
+                    SiteShare = r.Status == 2 && !r.IsCancel ? i.SiteShare : 0,
                 }).ToList(),
             });
 

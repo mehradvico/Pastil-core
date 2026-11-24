@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.TripSrv.TripSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -30,8 +30,8 @@ namespace Api.Areas.EndUser.Controllers
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Put(long id)
         {
-            var companion = await _tripService.ClearRebateCodeAsync(id);
-            return Ok(companion);
+            var result = await _tripService.ClearRebateCodeAsync(id);
+            return Ok(result);
         }
     }
 }

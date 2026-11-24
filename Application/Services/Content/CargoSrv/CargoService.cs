@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
@@ -6,7 +6,6 @@ using Application.Common.Helpers;
 using Application.Common.Helpers.Iface;
 using Application.Common.Interface;
 using Application.Common.Service;
-using Application.Services.CompanionSrvs.CompanionReserveSrv.Dto;
 using Application.Services.Content.CargoSrv.Dto;
 using Application.Services.Content.CargoSrv.Iface;
 using Application.Services.Order.RebateSrv.Iface;

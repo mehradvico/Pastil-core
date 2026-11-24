@@ -4,8 +4,6 @@ using System;
 namespace Application.Services.CoachSrvs
 {
     /// <summary>
-    /// قواعد خالص تماس درون‌برنامه‌ای رزرو مربی. CallHub تماس‌ها را با یک کلید long ردیابی می‌کند: رزرو Companion = شناسه‌ی رزرو (مثبت)،
-    /// جلسه‌ی آنلاین = منفیِ شناسه، رزرو مربی = CoachCallKeyBase + شناسه‌ی رزرو (بسیار بزرگ‌تر از هر شناسه‌ی رزرو Companion).
     /// </summary>
     public static class CoachCallRules
     {

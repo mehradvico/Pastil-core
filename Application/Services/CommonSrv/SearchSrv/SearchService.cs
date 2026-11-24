@@ -1,13 +1,17 @@
-﻿using Application.Common.Dto.Result;
+using Application.Services.ClinicSrvs.ClinicSrv.Dto;
+using Application.Services.ClinicSrvs.ClinicSrv.Iface;
+using Application.Services.CoachSrvs.CoachSrv.Dto;
+using Application.Services.CoachSrvs.CoachSrv.Iface;
+using Application.Services.GroomerSrvs.GroomerSrv.Dto;
+using Application.Services.GroomerSrvs.GroomerSrv.Iface;
+using Application.Common.Dto.Result;
 using Application.Common.Helpers;
 using Application.Services.CategorySrv.Dto;
 using Application.Services.CategorySrv.Iface;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 using Application.Services.CommonSrv.SearchSrv.Iface;
-using Application.Services.CompanionSrvs.AssistanceSrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionSrv.Iface;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv.Iface;
 using Application.Services.PansionSrvs.PansionSrv.Dto;
 using Application.Services.PansionSrvs.PansionSrv.Iface;
 using Application.Services.ProductSrvs.BrandSrv.Dto;
@@ -18,8 +22,6 @@ using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Iface;
 using Application.Services.ProductSrvs.StoreSrv.Dto;
 using Application.Services.StoreSrv.Iface;
-using Application.Services.CompanionSrv.CompanionAssistancePackageSrv.Dto;
-using Application.Services.CompanionSrv.CompanionAssistancePackageSrv.Iface;
 using Application.Services.SchoolSrvs.SchoolSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolSrv.Iface;
 using Application.Services.SchoolSrvs.SchoolCourseSrv.Dto;
@@ -172,8 +174,8 @@ namespace Application.Services.CommonSrv.SearchSrv
             string.Join("|",
                 "search", request.Q, request.EnableFuzzy, request.ProductNotId, request.TotalCount,
                 request.ProductCount, request.BrandCount, request.CategoryCount, request.FeatureCount,
-                request.CompanionCount, request.AssistanceCount, request.StoreCount, request.PansionCount,
-                request.PackageCount, request.SchoolCount, request.SchoolCourseCount, request.ConsultationPackageCount);
+                request.AssistanceCount, request.StoreCount, request.PansionCount, request.ClinicCount, request.CoachCount, request.GroomerCount,
+                request.SchoolCount, request.SchoolCourseCount, request.ConsultationPackageCount);
 
         private static List<T> CompletedOrNull<T>(Task<List<T>> task) =>
             task.IsCompletedSuccessfully ? task.Result : null;
@@ -209,17 +211,11 @@ namespace Application.Services.CommonSrv.SearchSrv
                 ? RunScoped<IFeatureItemService, SearchFeatureItemDto>(s => s.SearchMinAsync(request))
                 : Task.FromResult<List<SearchFeatureItemDto>>(null);
 
-            var companionsT = request.CompanionCount > 0
-                ? RunScoped<ICompanionService, SearchCompanionDto>(s => s.SearchMinAsync(request))
-                : Task.FromResult<List<SearchCompanionDto>>(null);
 
             var assistancesT = request.AssistanceCount > 0
                 ? RunScoped<IAssistanceService, SearchAssistanceDto>(s => s.SearchMinAsync(request))
                 : Task.FromResult<List<SearchAssistanceDto>>(null);
 
-            var packagesT = request.PackageCount > 0
-                ? RunScoped<ICompanionAssistancePackageService, SearchCompanionAssistancePackageDto>(s => s.SearchMinAsync(request, timeoutToken))
-                : Task.FromResult<List<SearchCompanionAssistancePackageDto>>(null);
 
             var schoolsT = request.SchoolCount > 0
                 ? RunScoped<ISchoolService, SearchSchoolDto>(s => s.SearchMinAsync(request))
@@ -233,10 +229,22 @@ namespace Application.Services.CommonSrv.SearchSrv
                 ? RunScoped<IConsultationPackageService, SearchConsultationPackageDto>(s => s.SearchMinAsync(request))
                 : Task.FromResult<List<SearchConsultationPackageDto>>(null);
 
+            var clinicsT = request.ClinicCount > 0
+                ? RunScoped<IClinicCoreService, SearchClinicDto>(service => service.SearchMinAsync(request))
+                : Task.FromResult<List<SearchClinicDto>>(null);
+
+            var coachesT = request.CoachCount > 0
+                ? RunScoped<ICoachCoreService, SearchCoachDto>(service => service.SearchMinAsync(request))
+                : Task.FromResult<List<SearchCoachDto>>(null);
+
+            var groomersT = request.GroomerCount > 0
+                ? RunScoped<IGroomerCoreService, SearchGroomerDto>(service => service.SearchMinAsync(request))
+                : Task.FromResult<List<SearchGroomerDto>>(null);
+
             var isPartial = false;
             try
             {
-                await Task.WhenAll(productsT, pansionsT, storesT, categoriesT, brandsT, featuresT, companionsT, assistancesT, packagesT, schoolsT, schoolCoursesT, consultationPackagesT)
+                await Task.WhenAll(clinicsT, coachesT, groomersT, productsT, pansionsT, storesT, categoriesT, brandsT, featuresT, assistancesT, schoolsT, schoolCoursesT, consultationPackagesT)
                     .WaitAsync(timeoutToken);
             }
             catch (OperationCanceledException) when (!requestToken.IsCancellationRequested)
@@ -255,13 +263,15 @@ namespace Application.Services.CommonSrv.SearchSrv
             {
                 Products = CompletedOrNull(productsT),
                 Pansions = CompletedOrNull(pansionsT),
+                Clinics = CompletedOrNull(clinicsT),
+                Coaches = CompletedOrNull(coachesT),
+                Groomers = CompletedOrNull(groomersT),
+
                 Stores = CompletedOrNull(storesT),
                 Categories = CompletedOrNull(categoriesT),
                 Brands = CompletedOrNull(brandsT),
                 Feature = CompletedOrNull(featuresT),
-                Companions = CompletedOrNull(companionsT),
                 Assistances = CompletedOrNull(assistancesT),
-                Packages = CompletedOrNull(packagesT),
                 Schools = CompletedOrNull(schoolsT),
                 SchoolCourses = CompletedOrNull(schoolCoursesT),
                 ConsultationPackages = CompletedOrNull(consultationPackagesT),
@@ -278,11 +288,12 @@ namespace Application.Services.CommonSrv.SearchSrv
             result.Categories = RankGroup(result.Categories, rankedItems, SearchItemType.Category, request.CategoryCount, item => item.Id);
             result.Brands = RankGroup(result.Brands, rankedItems, SearchItemType.Brand, request.BrandCount, item => item.Id);
             result.Feature = RankGroup(result.Feature, rankedItems, SearchItemType.FeatureItem, request.FeatureCount, item => item.Id);
-            result.Companions = RankGroup(result.Companions, rankedItems, SearchItemType.Companion, request.CompanionCount, item => item.Id);
             result.Assistances = RankGroup(result.Assistances, rankedItems, SearchItemType.Assistance, request.AssistanceCount, item => item.Id);
+            result.Clinics = RankGroup(result.Clinics, rankedItems, SearchItemType.Clinic, request.ClinicCount, item => item.Id);
+            result.Coaches = RankGroup(result.Coaches, rankedItems, SearchItemType.Coach, request.CoachCount, item => item.Id);
+            result.Groomers = RankGroup(result.Groomers, rankedItems, SearchItemType.Groomer, request.GroomerCount, item => item.Id);
             result.Stores = RankGroup(result.Stores, rankedItems, SearchItemType.Store, request.StoreCount, item => item.Id);
             result.Pansions = RankGroup(result.Pansions, rankedItems, SearchItemType.Pansion, request.PansionCount, item => item.Id);
-            result.Packages = RankGroup(result.Packages, rankedItems, SearchItemType.CompanionAssistancePackage, request.PackageCount, item => item.Id);
             result.Schools = RankGroup(result.Schools, rankedItems, SearchItemType.School, request.SchoolCount, item => item.Id);
             result.SchoolCourses = RankGroup(result.SchoolCourses, rankedItems, SearchItemType.SchoolCourse, request.SchoolCourseCount, item => item.Id);
             result.ConsultationPackages = RankGroup(result.ConsultationPackages, rankedItems, SearchItemType.ConsultationPackage, request.ConsultationPackageCount, item => item.Id);

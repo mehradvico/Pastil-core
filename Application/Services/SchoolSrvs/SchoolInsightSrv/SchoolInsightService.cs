@@ -202,7 +202,7 @@ namespace Application.Services.SchoolSrvs.SchoolInsightSrv
                     Cancelled = c.SchoolReserves.Count(r => r.IsReserved && r.IsCancel),
                     // درآمد = پرداختی‌های لغونشده + بخشِ نگه‌داشته‌ی لغوشده‌ها (سهم‌ها)
                     Revenue = c.SchoolReserves.Where(r => r.IsReserved && !r.IsCancel).Sum(r => (double?)r.PaymentPrice) ?? 0,
-                    ProviderShare = c.SchoolReserves.Where(r => r.IsReserved && (!r.IsCancel || r.CompanionShare > 0)).Sum(r => (double?)r.CompanionShare) ?? 0,
+                    ProviderShare = c.SchoolReserves.Where(r => r.IsReserved && (!r.IsCancel || r.ProviderShare > 0)).Sum(r => (double?)r.ProviderShare) ?? 0,
                     Waiting = _context.SchoolCourseWaitlists.Count(w => w.SchoolCourseId == c.Id && !w.Deleted),
                     FirstSessionDate = c.SchoolCourseSessions.Where(s => !s.Deleted).Min(s => (DateTime?)s.SessionDate),
                     LastSessionDate = c.SchoolCourseSessions.Where(s => !s.Deleted).Max(s => (DateTime?)s.SessionDate),

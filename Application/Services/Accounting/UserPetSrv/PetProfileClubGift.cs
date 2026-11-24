@@ -67,7 +67,7 @@ namespace Application.Services.Accounting.UserPetSrv
     public class PetProfileClubGift : IPetProfileClubGift
     {
         public const string TemplateName = "PetProfileGift";
-        public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
+        public static readonly TimeSpan Lifetime = TimeSpan.FromDays(60);
 
         private readonly IDataBaseContext _context;
         private readonly IPushNotificationService _pushService;
@@ -84,8 +84,9 @@ namespace Application.Services.Accounting.UserPetSrv
 
         public async Task<BaseResultDto<PetProfileGiftStatusDto>> GetStatusAsync(long userId, CancellationToken cancellationToken = default)
         {
+            var templateName = await ResolveTemplateNameAsync(userId, cancellationToken);
             var template = await _context.ClubRewardTemplates.AsNoTracking()
-                .Where(t => t.Name == TemplateName && t.Active)
+                .Where(t => t.Name == templateName && t.Active)
                 .Select(t => new { t.Id, t.BenefitValue })
                 .FirstOrDefaultAsync(cancellationToken);
             if (template == null)
@@ -93,11 +94,12 @@ namespace Application.Services.Accounting.UserPetSrv
 
             var dto = new PetProfileGiftStatusDto { Amount = template.BenefitValue ?? 0 };
             var offer = await _context.ClubRewardOffers.AsNoTracking()
-                .Where(o => o.UserId == userId && o.RewardTemplateId == template.Id)
-                .Select(o => new { o.Id, o.Status, o.ExpiresAt, CreditId = o.Redemption == null ? null : o.Redemption.BenefitReferenceId })
+                .Where(o => o.UserId == userId && (o.RewardTemplate.Name == TemplateName || o.RewardTemplate.Name == "PetProfileGiftUserReferral" || o.RewardTemplate.Name == "PetProfileGiftPartnerReferral"))
+                .Select(o => new { o.Id, o.Status, o.ExpiresAt, o.RewardTemplate.BenefitValue, CreditId = o.Redemption == null ? null : o.Redemption.BenefitReferenceId })
                 .FirstOrDefaultAsync(cancellationToken);
             if (offer != null)
             {
+                dto.Amount = offer.BenefitValue ?? dto.Amount;
                 dto.OfferId = offer.Id;
                 dto.ExpiresAt = offer.ExpiresAt;
                 if (offer.Status == ClubRewardOfferStatusEnum.Redeemed)
@@ -156,8 +158,9 @@ namespace Application.Services.Accounting.UserPetSrv
                 if (!await IsFirstPetAsync(userId, userPetId))
                     return false;
 
+                var templateName = await ResolveTemplateNameAsync(userId);
                 var templateId = await _context.ClubRewardTemplates.AsNoTracking()
-                    .Where(t => t.Name == TemplateName && t.Active)
+                    .Where(t => t.Name == templateName && t.Active)
                     .Select(t => (long?)t.Id)
                     .FirstOrDefaultAsync();
                 if (!templateId.HasValue)
@@ -167,7 +170,8 @@ namespace Application.Services.Accounting.UserPetSrv
                 }
 
                 // هر پیشنهاد قبلی از این قالب (فعال، استفاده‌شده، منقضی یا ردشده) یعنی کاربر هدیه‌اش را گرفته است
-                if (await _context.ClubRewardOffers.AsNoTracking().AnyAsync(o => o.UserId == userId && o.RewardTemplateId == templateId.Value))
+                if (await _context.ClubRewardOffers.AsNoTracking().AnyAsync(o => o.UserId == userId &&
+                    (o.RewardTemplate.Name == TemplateName || o.RewardTemplate.Name == "PetProfileGiftUserReferral" || o.RewardTemplate.Name == "PetProfileGiftPartnerReferral")))
                     return false;
 
                 var now = DateTimeOffset.UtcNow;
@@ -222,6 +226,14 @@ namespace Application.Services.Accounting.UserPetSrv
                 .Select(p => (long?)p.Id)
                 .FirstOrDefaultAsync();
             return firstPetId == userPetId;
+        }
+
+        private async Task<string> ResolveTemplateNameAsync(long userId, CancellationToken cancellationToken = default)
+        {
+            var attribution = await _context.Users.AsNoTracking().Where(u => u.Id == userId)
+                .Select(u => new { u.ReferredByUserId, u.ReferredByClinicId, u.ReferredByStoreId }).SingleOrDefaultAsync(cancellationToken);
+            return attribution?.ReferredByClinicId != null || attribution?.ReferredByStoreId != null
+                ? "PetProfileGiftPartnerReferral" : attribution?.ReferredByUserId != null ? "PetProfileGiftUserReferral" : TemplateName;
         }
     }
 }

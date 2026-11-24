@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Entities.Entities.ClinicField
 {
-    /// <summary>خدمتی که یک کلینیک ارائه می‌دهد (از کاتالوگ Assistance). جایگزین CompanionAssistance برای کلینیک.</summary>
     public class ClinicService : Id_Field
     {
         public long ClinicId { get; set; }

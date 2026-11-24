@@ -24,7 +24,7 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv.Dto
     {
         // نقش/تخصص‌ها (۲۰۲۶-۱۰-۲۸): ExpertiseId = اصلی؛ ExpertiseName = متن آماده‌ی نمایش («دامپزشک، جراح»)
         public long? ExpertiseId { get; set; }
-        public List<Application.Services.CompanionSrvs.ExpertiseSrv.Dto.ExpertiseVDto> Expertises { get; set; } = new();
+        public List<Application.Services.ServiceCatalogSrvs.ExpertiseSrv.Dto.ExpertiseVDto> Expertises { get; set; } = new();
         public string ExpertiseName { get; set; }
         public long Id { get; set; }
         public long CoachId { get; set; }

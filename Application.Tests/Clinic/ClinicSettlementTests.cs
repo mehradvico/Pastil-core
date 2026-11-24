@@ -1,4 +1,3 @@
-using Application.Services.FinanceSrvs.FinanceCompanionSrv.Iface;
 using Application.Services.FinanceSrvs.FinanceStoreSrv.Iface;
 using Application.Services.FinanceSrvs.SettlementSrv;
 using Application.Services.FinanceSrvs.SettlementSrv.Dto;
@@ -24,7 +23,6 @@ public class ClinicSettlementTests : IClassFixture<ClinicLocalDbFixture>
 
     private ProviderFinanceService NewFinance() => new(
         _fixture.NewContext(),
-        FakeProxy<IFinanceCompanionService>.Create().Instance,
         FakeProxy<IFinanceStoreService>.Create().Instance,
         FakeProxy<IUserBankCardService>.Create((method, _) =>
             method.Name == nameof(IUserBankCardService.Search)
@@ -54,7 +52,7 @@ public class ClinicSettlementTests : IClassFixture<ClinicLocalDbFixture>
         using var context = _fixture.NewContext();
         if (complete)
             await context.ClinicReserves.Where(r => r.Id == created.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, (int)ClinicReserveStatusEnum.Complete));
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, (int)ClinicReserveStatusEnum.Complete).SetProperty(r => r.FinalCommissionApplied, true));
         if (cancel)
             await context.ClinicReserves.Where(r => r.Id == created.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.IsCancel, true));
         return created.Id;
@@ -102,7 +100,7 @@ public class ClinicSettlementTests : IClassFixture<ClinicLocalDbFixture>
         await NewReserveService(_fixture).CompleteAsync(notDone, null).ConfigureAwait(false);
         using (var ctx = _fixture.NewContext())
             await ctx.ClinicReserves.Where(r => r.Id == notDone).ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.Status, (int)ClinicReserveStatusEnum.Complete).SetProperty(r => r.OwnerDecision, (int)ClinicReserveOwnerDecisionEnum.Approved));
+                .SetProperty(r => r.Status, (int)ClinicReserveStatusEnum.Complete).SetProperty(r => r.FinalCommissionApplied, true).SetProperty(r => r.OwnerDecision, (int)ClinicReserveOwnerDecisionEnum.Approved));
         var third = await NewSettlement().InsertAsyncDto(new SettlementDto
         {
             ProviderId = world.Seed.ProviderId, Kind = SettlementKindEnum.Clinic, UserBankCardId = cardId,
@@ -222,6 +220,6 @@ public class ClinicSettlementTests : IClassFixture<ClinicLocalDbFixture>
 
         Assert.True(await NewSettlement().BelongsToProviderUserAsync(settle.Data.Id, SettlementKindEnum.Clinic, world.Seed.OwnerUserId));
         Assert.False(await NewSettlement().BelongsToProviderUserAsync(settle.Data.Id, SettlementKindEnum.Clinic, world.Seed.OtherUserId));
-        Assert.False(await NewSettlement().BelongsToProviderUserAsync(settle.Data.Id, SettlementKindEnum.Companion, world.Seed.OwnerUserId));
+        Assert.False(await NewSettlement().BelongsToProviderUserAsync(settle.Data.Id, (SettlementKindEnum)1, world.Seed.OwnerUserId));
     }
 }

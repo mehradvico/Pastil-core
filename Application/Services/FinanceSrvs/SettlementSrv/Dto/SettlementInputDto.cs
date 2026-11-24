@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Input;
+using Application.Common.Dto.Input;
 using Application.Services.FinanceSrvs.SettlementSrv.Iface;
 using System;
 using System.Collections.Generic;
@@ -13,7 +13,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv.Dto
         public long? ProviderId { get; set; }
         public Entities.Entities.SettlementKindEnum? Kind { get; set; }
         public long? StoreId { get; set; }
-        public long? CompanionId { get; set; }
 
     }
 }

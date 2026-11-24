@@ -37,7 +37,7 @@ namespace Api.Hubs
         public async Task JoinAsTrainer(long liveSessionId)
         {
             var userId = CurrentUserId;
-            if (!userId.HasValue || !await _liveService.IsCompanionOwnerByUserIdAsync(liveSessionId, userId.Value))
+            if (!userId.HasValue || !await _liveService.IsProviderOwnerByUserIdAsync(liveSessionId, userId.Value))
             {
                 await Clients.Caller.SendAsync("liveError", "شما دسترسی به این پخش زنده ندارید.");
                 return;

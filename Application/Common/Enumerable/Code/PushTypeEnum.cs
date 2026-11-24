@@ -19,14 +19,12 @@ namespace Application.Common.Enumerable.Code
         PushRegisterReserveUser = 10,
         PushCompleteReserveUser = 11,
         PushCancelReserveUser = 12,
-        PushRegisterReserveCompanion = 13,
-        PushCancelReserveCompanion = 14,
         PushRegisterReserveAdmin = 15,
         PushCompleteReserveAdmin = 16,
         PushCancelReserveAdmin = 17,
         PushRegisterPansionUser = 18,
         PushCompletePansionUser = 19,
-        PushRegisterPansionCompanion = 20,
+        PushRegisterPansionProvider = 20,
         PushRegisterPansionAdmin = 21,
         PushCompletePansionAdmin = 22,
         PushMemoryReminder = 23,
@@ -43,16 +41,13 @@ namespace Application.Common.Enumerable.Code
         PushPastilMatchVerificationRejected = 34,
         PushPastilMatchMessageReaction = 35,
         PushPastilMatchRequestCancelled = 36,
-        PushCompanionRequestApproved = 37,
-        PushCompanionRequestRejected = 38,
         PushDriverRequestApproved = 39,
         PushDriverRequestRejected = 40,
         PushStoreRequestApproved = 41,
         PushStoreRequestRejected = 42,
         PushPansionRequestApproved = 43,
         PushPansionRequestRejected = 44,
-        PushCompanionReserveAssigned = 45,
-        PushCompanionReserveReviewReminder = 46,
+        PushVenueReserveAssigned = 45,
         PushPansionReserveReviewReminder = 47,
         PushProductStockAvailable = 48,
         PushTripArrivedOrigin = 49,
@@ -66,11 +61,8 @@ namespace Application.Common.Enumerable.Code
         PushPetBirthdayUpcoming = 57,
         PushTripUserCanceled = 58,
         PushOnlineReserveConfirmedUser = 59,
-        PushOnlineReserveReminderBeforeCompanion = 60,
-        PushOnlineReserveReminderAtTimeCompanion = 61,
         PushInAppCallStarted = 63,
         PushSchoolClassStarting = 64,
-        PushCompanionReserveNewMessage = 65,
         PushOnlineSessionChatInvite = 66,
         PushOnlineSessionNewMessage = 67,
         PushOnlineSessionCallStarted = 68,
@@ -100,9 +92,9 @@ namespace Application.Common.Enumerable.Code
         /// <summary>به کاربر و نماینده: ۳۰ دقیقه به ساعت رزرو مشاوره مانده.</summary>
         PushConsultationBookingReminder = 85,
         /// <summary>به کاربر: بدهی پرداخت‌نشده‌ی خدمت به کلینیک دارد و کیف پولش برای کسر خودکار کافی نیست (حداکثر ۳ بار در روز).</summary>
-        PushCompanionDebtReminder = 86,
+        PushReserveDebtReminder = 86,
         /// <summary>به کاربر: بدهی خدمت به کلینیک به‌صورت خودکار از کیف پولش کسر شد.</summary>
-        PushCompanionDebtCollected = 87,
+        PushReserveDebtCollected = 87,
         /// <summary>به کاربر: ۲ روز مانده به تأیید خودکار تحویل سفارش فروشگاهی (۵ روز بعد از ارسال و بدون پاسخ).</summary>
         PushProductOrderAutoDeliveryWarning = 88,
         /// <summary>به کاربر: سفارش فروشگاهی چون ۷ روز بدون پاسخ ماند، خودکار «تحویل داده شد» ثبت شد.</summary>
@@ -110,9 +102,7 @@ namespace Application.Common.Enumerable.Code
         /// <summary>به کاربران فروشگاه: مشتری «تحویل نگرفتم» را ثبت کرد (یک‌بار برای هر سفارش).</summary>
         PushProductOrderNotReceivedStore = 90,
         /// <summary>به کاربر: نماینده یک پکیج رزروش را تأیید کرد.</summary>
-        PushCompanionReservePackageApproved = 91,
         /// <summary>به کاربر: نماینده/ادمین یک پکیج رزروش را لغو کرد و سهم پرداختی به کیف پول برگشت.</summary>
-        PushCompanionReservePackageCancelled = 92,
         /// <summary>به کاربر: سبد خرید فروشگاه رها شده (روزی ساعت ۱۸، حداکثر ۲ بار برای هر سبد).</summary>
         PushAbandonedCart = 93,
         /// <summary>به فروشنده: سفارش با ارسال میاره پرداخت شد؛ باید تا مهلت آماده‌سازی را تأیید کند.</summary>
@@ -166,9 +156,9 @@ namespace Application.Common.Enumerable.Code
         /// <summary>به کاربر: موجودی کیف پول برای کسر نوبت‌های سرویس هفتگی پت‌رسان کافی نیست. Token1 = مبلغ کسری (تومان).</summary>
         PushTripServiceWalletTopUp = 118,
         /// <summary>به کاربر: زمان رزرو (کلینیک/مربی/آرایشگاه) توسط مرکز یا ادمین تغییر کرد.</summary>
-        PushCompanionReserveRescheduledUser = 119,
+        PushServiceReserveRescheduledUser = 119,
         /// <summary>به راننده‌ی پذیرنده‌ی سفر پت‌رسانِ متصل: زمان حرکت عوض شد.</summary>
-        PushCompanionReserveRescheduledDriver = 120,
+        PushServiceReserveRescheduledDriver = 120,
         /// <summary>به فروشگاه: سفارش اکسپرس ثبت شد؛ همین الان «درخواست پیک» بزنید. Token1 = شماره سفارش، Token2 = مهلت (ساعت).</summary>
         PushShipmentExpressAwaitingSeller = 121,
         /// <summary>به مشتری: سفارش اکسپرس ثبت شد؛ ظرف ۲ تا ۳ ساعت کاری. Token1 = شماره سفارش، Token2 = متن زمان.</summary>
@@ -289,5 +279,6 @@ namespace Application.Common.Enumerable.Code
         PushShipmentReadyNow = 179,
         /// <summary>به کاربران فروشگاه: ۳۰ دقیقه بعد از موعد ارسال هنوز «آماده تحویل به پیک» نزده‌اند. Token1 = شماره سفارش، Token2 = مهلت (ساعت).</summary>
         PushShipmentReadyUrgent = 180,
+        PushReserveTimeChange = 262,
     }
 }

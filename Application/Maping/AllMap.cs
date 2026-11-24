@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.LocationPoint;
+using Application.Common.Dto.LocationPoint;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Services.Accounting.ClubRewardSrv.Dto;
@@ -22,34 +22,10 @@ using Application.Services.CommonSrv.CommentLikeSrv.Dto;
 using Application.Services.CommonSrv.PushBroadcastSrv.Dto;
 using Application.Services.CommonSrv.PushInboxSrv.Dto;
 using Application.Services.CommonSrv.PushSubscriptionSrv.Dto;
-using Application.Services.CompanionSrv.CompanionAssistancePackageSrv.Dto;
-using Application.Services.CompanionSrv.CompanionAssistanceSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionAssistancePackageOnlineSelectionSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionAssistancePackageOnlineSrv.Dto;
-using Application.Services.CompanionSrv.CompanionAssistanceTimeSrv.Dto;
-using Application.Services.CompanionSrv.CompanionTimeSrv.Dto;
-using Application.Services.CompanionSrv.CompanionAssistanceUserSrv.Dto;
-using Application.Services.CompanionSrv.CompanionReserveSrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceQuestionnaireSrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceGroupSrv.Dto;
-using Application.Services.CompanionSrvs.AssistanceSrv.Dto;
-using Application.Services.CompanionSrvs.ExpertiseSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionAssistancePackagePictureSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionAssistancePackageSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionAssistanceReportSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionAssistanceSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionAssistanceUserSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionInsurancePackageSaleSrv;
-using Application.Services.CompanionSrvs.CompanionInsurancePackageSaleSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionInsurancePackageSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionPetSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionReportSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionReserveCommentRateSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionReserveCommentSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionReserveSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionTypeSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionUserSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceQuestionnaireSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceGroupSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.ExpertiseSrv.Dto;
 using Application.Services.ProviderSrvs.ProviderRoleAssignmentSrv.Dto;
 using Application.Services.ProviderSrvs.ProviderRoleSrv.Dto;
 using Application.Services.ProviderSrvs.ProviderSrv.Dto;
@@ -57,7 +33,6 @@ using Application.Services.ProviderSrvs.ProviderSubscriptionSrv;
 using Application.Services.ProviderSrvs.ProviderSubscriptionSrv.Dto;
 using Application.Services.ProviderSrvs.SubscriptionPlanSrv.Dto;
 using Entities.Entities.ProviderField;
-using Application.Services.CompanionSrvs.CompanionZoneSrv.Dto;
 using Application.Services.Content.BannerSrv.Dto;
 using Application.Services.Content.CargoSrv.Dto;
 using Application.Services.Content.ContactUsGroupSrv.Dto;
@@ -84,7 +59,7 @@ using Application.Services.Dto;
 using Application.Services.Filing.FileSrv.Dto;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.FinanceSrvs.BankCardSrv.Dto;
-using Application.Services.FinanceSrvs.SettlementCompanionSrv.Dto;
+using Application.Services.FinanceSrvs.SettlementReservationSrv.Dto;
 using Application.Services.FinanceSrvs.SettlementSrv.Dto;
 using Application.Services.FinanceSrvs.SettlementStoreSrv.Dto;
 using Application.Services.FinanceSrvs.UserBankCardSrv.Dto;
@@ -119,9 +94,6 @@ using Application.Services.SchoolSrvs.SchoolCoursePetSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolPictureSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolReserveSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionReserveMessageAttachmentSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionReserveMessageReactionSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionReserveMessageSrv.Dto;
 using Application.Services.PastilMatchSrvs.PastilMatchBlockSrv.Dto;
 using Application.Services.PastilMatchSrvs.PastilMatchMessageAttachmentSrv.Dto;
 using Application.Services.PastilMatchSrvs.PastilMatchMessageReactionSrv.Dto;
@@ -168,7 +140,7 @@ using Application.Services.TripSrv.TripStopSrv.Dto;
 using Application.Services.WeekDaySrv.WeekDaySrv.Dto;
 using AutoMapper;
 using Entities.Entities;
-using Entities.Entities.CompanionField;
+using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.LocationField;
 using Entities.Entities.PansionField;
 using Entities.Entities.SchoolField;
@@ -299,148 +271,15 @@ namespace Application.Maping
             //Comment End ----------------------------------------------
 
 
-            //Companion
-            CreateMap<Companion, CompanionGoldAccountDto>().ReverseMap();
-            CreateMap<Companion, CompanionSilverAccountDto>().ReverseMap();
-            CreateMap<Companion, CompanionDto>();
-            CreateMap<Companion, CompanionActivationDto>().ReverseMap();
-            CreateMap<CompanionDto, Companion>()
-                .ForMember(x => x.CompanionPets, y => y.Ignore()).ForMember(x => x.CompanionTypes, y => y.Ignore()).ForMember(x => x.ActivationValue, y => y.Ignore())
-                .ForMember(x => x.RateAvg, y => y.Ignore()).ForMember(x => x.RateCount, y => y.Ignore()).ForMember(x => x.Picture, y => y.Ignore())
-                .ForMember(x => x.Icon, y => y.Ignore()).ForMember(x => x.GoldAccountDate, y => y.Ignore()).ForMember(x => x.SilverAccountDate, y => y.Ignore())
-                .ForMember(x => x.SilverAccountCreateDate, y => y.Ignore()).ForMember(x => x.Owner, y => y.Ignore()).ForMember(x => x.BackgroundPicture, y => y.Ignore())
-                .ForMember(x => x.ReferralCode, y => y.Ignore());
-            CreateMap<Companion, CompanionVDto>()
-                .ForMember(dest => dest.Owner, opt => opt.MapFrom(src => src.Owner))
-                .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.Picture))
-                .ForMember(dest => dest.Icon, opt => opt.MapFrom(src => src.Icon))
-                .ForMember(dest => dest.IsGold, opt => opt.MapFrom(src => src.GoldAccountDate.HasValue && src.GoldAccountDate > DateTime.Now))
-                .ForMember(dest => dest.IsSilver, opt => opt.MapFrom(src => src.SilverAccountDate.HasValue && src.SilverAccountDate > DateTime.Now))
-                .ForMember(dest => dest.HasPansion, opt => opt.MapFrom(src => src.Pansions != null && src.Pansions.Any()));
-            CreateMap<Companion, NearbyCompanionVDto>()
-                .ForMember(dest => dest.CityName, opt => opt.MapFrom(src => src.City.Name))
-                .ForMember(dest => dest.NeighborhoodName, opt => opt.MapFrom(src => src.Neighborhood != null ? src.Neighborhood.Name : null))
-                .ForMember(dest => dest.IsGold, opt => opt.MapFrom(src => src.GoldAccountDate.HasValue && src.GoldAccountDate > DateTime.Now))
-                .ForMember(dest => dest.IsSilver, opt => opt.MapFrom(src => src.SilverAccountDate.HasValue && src.SilverAccountDate > DateTime.Now))
-                .ForMember(dest => dest.HasPansion, opt => opt.MapFrom(src => src.Pansions != null && src.Pansions.Any()))
-                .ForMember(dest => dest.DistanceMeter, opt => opt.Ignore())
-                .ForMember(dest => dest.HasServiceZone, opt => opt.Ignore())
-                .ForMember(dest => dest.IsInServiceArea, opt => opt.Ignore());
-            CreateMap<Companion, CompanionFinanceVDto>();
-            CreateMap<Companion, CompanionFinanceDetailVDto>();
-            CreateMap<Companion, CompanionMinVDto>()
-                .ForMember(dest => dest.Owner, opt => opt.MapFrom(src => src.Owner))
-                .ForMember(dest => dest.IsGold, opt => opt.MapFrom(src => src.GoldAccountDate.HasValue && src.GoldAccountDate > DateTime.Now))
-                .ForMember(dest => dest.IsSilver, opt => opt.MapFrom(src => src.SilverAccountDate.HasValue && src.SilverAccountDate > DateTime.Now));
-            CreateMap<CompanionAssistanceDto, CompanionAssistance>()
-                .ForMember(x => x.ActivationValue, y => y.Ignore()).ForMember(x => x.Companion, y => y.Ignore()).ForMember(x => x.Assistance, y => y.Ignore());
-            CreateMap<CompanionAssistance, CompanionAssistanceDto>()
-                .ForMember(dest => dest.CompanionAssistanceTypeIds, opt => opt.MapFrom(src => src.Codes.Select(s => s.Id)));
-            CreateMap<CompanionAssistanceDto, CompanionAssistance>()
-                .ForMember(dest => dest.CompanionType, opt => opt.Ignore());
-            CreateMap<CompanionAssistance, CompanionAssistanceVDto>();
-            CreateMap<CompanionAssistance, CompanionAssistanceFinanceVDto>().ForMember(d => d.HasCommission, o => o.MapFrom(s => s.CommissionPercent > 0));
-            CreateMap<CompanionAssistance, CompanionAssistanceActivationDto>().ReverseMap();
-            CreateMap<CompanionAssistancePackageDto, CompanionAssistancePackage>()
-                .ForMember(x => x.ActivationValue, y => y.Ignore()).ForMember(x => x.CompanionAssistance, y => y.Ignore()).ForMember(x => x.PackageTypes, y => y.Ignore());
-            CreateMap<CompanionAssistancePackageType, CompanionAssistancePackageTypeDto>()
-                .ForMember(x => x.CompanionAssistanceTypeName, o => o.MapFrom(s => s.CompanionAssistanceType != null ? s.CompanionAssistanceType.Name : null));
-            CreateMap<CompanionAssistancePackage, CompanionAssistancePackageDto>()
-                .ForMember(x => x.Types, o => o.MapFrom(s => s.PackageTypes == null ? null : s.PackageTypes.Where(t => !t.Deleted)));
-            CreateMap<CompanionAssistancePackage, CompanionAssistancePackageActivationDto>().ReverseMap();
-            CreateMap<CompanionAssistancePackage, CompanionAssistancePackageVDto>()
-                .ForMember(x => x.Types, o => o.MapFrom(s => s.PackageTypes == null ? null : s.PackageTypes.Where(t => !t.Deleted)));
-            CreateMap<CompanionAssistancePackageOnline, CompanionAssistancePackageOnlineDto>();
-            CreateMap<CompanionAssistancePackageOnlineDto, CompanionAssistancePackageOnline>();
-            CreateMap<CompanionAssistancePackageOnline, CompanionAssistancePackageOnlineVDto>();
-            CreateMap<CompanionAssistancePackageOnlineSelection, CompanionAssistancePackageOnlineSelectionDto>();
-            CreateMap<CompanionAssistancePackageOnlineSelectionDto, CompanionAssistancePackageOnlineSelection>();
-            CreateMap<CompanionAssistancePackageOnlineSelection, CompanionAssistancePackageOnlineSelectionVDto>();
-            CreateMap<CompanionAssistancePackageOnlineSelection, CompanionAssistancePackageOnlineSelectionActivationDto>().ReverseMap();
-            CreateMap<CompanionAssistancePackagePicture, CompanionAssistancePackagePictureDto>().ReverseMap();
-            CreateMap<CompanionAssistancePackagePicture, CompanionAssistancePackagePictureVDto>();
-            CreateMap<CompanionAssistanceTime, CompanionAssistanceTimeDto>().ReverseMap();
-            CreateMap<CompanionAssistanceTime, CompanionAssistanceTimeVDto>();
-            CreateMap<IGrouping<WeekDay, CompanionAssistanceTime>, CompanionAssistanceTimeUpdateDto>()
-                .ForMember(s => s.WeekDay, y => y.MapFrom(m => m.Key)).ForMember(s => s.CompanionAssistanceTimes, y => y.MapFrom(m => m.ToList()));
-            CreateMap<CompanionTime, CompanionTimeDto>().ReverseMap();
-            CreateMap<CompanionTime, CompanionTimeVDto>();
-            CreateMap<IGrouping<WeekDay, CompanionTime>, CompanionTimeUpdateDto>()
-                .ForMember(s => s.WeekDay, y => y.MapFrom(m => m.Key)).ForMember(s => s.CompanionTimes, y => y.MapFrom(m => m.ToList()));
-            CreateMap<CompanionAssistanceUserDto, CompanionAssistanceUser>()
-                .ForMember(x => x.ActivationValue, y => y.Ignore()).ForMember(x => x.CompanionAssistance, y => y.Ignore()).ForMember(x => x.User, y => y.Ignore());
-            CreateMap<CompanionAssistanceUser, CompanionAssistanceUserDto>();
-            CreateMap<CompanionAssistanceUser, CompanionAssistanceUserActivationDto>().ReverseMap();
-            CreateMap<CompanionAssistanceUser, CompanionAssistanceUserVDto>();
-            CreateMap<CompanionReserve, CompanionReserveCancelDto>().ReverseMap();
-            CreateMap<CompanionReserve, CompanionReserveOperatorDto>().ReverseMap();
-            CreateMap<CompanionReserve, CompanionReserveUserResponseDto>();
-            CreateMap<CompanionReserveDto, CompanionReserve>()
-                .ForMember(x => x.ReserveCode, y => y.Ignore())
-                .ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore())
-                .ForMember(x => x.Address, y => y.Ignore()).ForMember(x => x.Booker, y => y.Ignore()).ForMember(x => x.CompanionAssistance, y => y.Ignore())
-                .ForMember(x => x.CompanionAssistanceTime, y => y.Ignore()).ForMember(x => x.CompanionTime, y => y.Ignore()).ForMember(x => x.CompanionAssistanceUser, y => y.Ignore())
-                .ForMember(x => x.UserPets, y => y.Ignore()).ForMember(x => x.State, y => y.Ignore()).ForMember(x => x.CompanionAssistanceType, y => y.Ignore())
-                .ForMember(x => x.OperatorStateId, y => y.Ignore()).ForMember(x => x.CompanionAssistancePackages, y => y.Ignore());
-            CreateMap<CompanionReserveSetRebateCodeDto, CompanionReserve>();
-            CreateMap<CompanionReserveSetWalletDto, CompanionReserve>();
-            CreateMap<CompanionReserve, CompanionReserveAdminVDto>();
-            CreateMap<CompanionReserveChangeStateDto, CompanionReserve>().ReverseMap();
-            CreateMap<CompanionReserve, CompanionReserveDto>();
-            CreateMap<CompanionReserve, CompanionUpdateCommissionDto>().ReverseMap();
-            CreateMap<CompanionReserve, CompanionReserveVDto>().ForMember(d => d.PetCount, opt => opt.MapFrom(s => s.UserPets.Count));
-            CreateMap<CompanionReserveComment, CompanionReserveCommentDto>();
-            CreateMap<CompanionReserveCommentDto, CompanionReserveComment>().ForMember(x => x.CompanionReserveCommentRates, y => y.Ignore());
-            CreateMap<CompanionReserveComment, CompanionReserveCommentVDto>();
-            CreateMap<CompanionReserveCommentRate, CompanionReserveCommentRateDto>().ReverseMap();
-            CreateMap<CompanionReserveCommentRate, CompanionReserveCommentRateVDto>();
-            // چند تخصص: از جدول CompanionUserExpertises؛ ردیف قدیمی بدون جدول → همان ExpertiseId تکی
-            CreateMap<CompanionUser, CompanionUserVDto>()
-                .ForMember(x => x.ExpertiseIds, o => o.MapFrom(s => s.Expertises != null && s.Expertises.Any()
-                    ? s.Expertises.Select(e => e.ExpertiseId).ToList()
-                    : (s.ExpertiseId.HasValue ? new List<long> { s.ExpertiseId.Value } : new List<long>())))
-                .ForMember(x => x.Expertises, o => o.MapFrom(s => s.Expertises != null && s.Expertises.Any()
-                    ? s.Expertises.Where(e => e.Expertise != null).Select(e => e.Expertise).ToList()
-                    : (s.Expertise != null ? new List<Expertise> { s.Expertise } : new List<Expertise>())));
-            CreateMap<CompanionUser, CompanionUserDto>()
-                .ForMember(x => x.ExpertiseIds, o => o.MapFrom(s => s.Expertises != null && s.Expertises.Any()
-                    ? s.Expertises.Select(e => e.ExpertiseId).ToList()
-                    : (s.ExpertiseId.HasValue ? new List<long> { s.ExpertiseId.Value } : new List<long>())))
-                .ForMember(x => x.Expertises, o => o.MapFrom(s => s.Expertises != null && s.Expertises.Any()
-                    ? s.Expertises.Where(e => e.Expertise != null).Select(e => e.Expertise).ToList()
-                    : (s.Expertise != null ? new List<Expertise> { s.Expertise } : new List<Expertise>())));
-            CreateMap<CompanionUserDto, CompanionUser>().ForMember(x => x.Companion, y => y.Ignore()).ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.UserId, y => y.Ignore())
-                .ForMember(x => x.Expertises, y => y.Ignore()).ForMember(x => x.Expertise, y => y.Ignore());
-            CreateMap<CompanionReportDto, CompanionReport>().ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.Companion, y => y.Ignore());
-            CreateMap<CompanionReport, CompanionReportDto>();
-            CreateMap<CompanionReport, CompanionReportVDto>();
-            CreateMap<CompanionAssistanceReportDto, CompanionAssistanceReport>().ForMember(x => x.CompanionAssistance, y => y.Ignore()).ForMember(x => x.User, y => y.Ignore());
-            CreateMap<CompanionAssistanceReport, CompanionAssistanceReportDto>();
-            CreateMap<CompanionAssistanceReport, CompanionAssistanceReportVDto>();
-            CreateMap<CompanionInsurancePackage, CompanionInsurancePackageDto>();
-            CreateMap<CompanionInsurancePackageDto, CompanionInsurancePackage>().ForMember(x => x.Pet, y => y.Ignore()).ForMember(x => x.Companion, y => y.Ignore()).ForMember(x => x.Active, y => y.Ignore());
-            CreateMap<CompanionInsurancePackage, CompanionInsurancePackageVDto>();
-            CreateMap<CompanionInsurancePackageActivationDto, CompanionInsurancePackage>();
-            CreateMap<CompanionInsurancePackageSale, CompanionInsurancePackageSaleDto>();
-            CreateMap<CompanionInsurancePackageSaleSetWalletDto, CompanionInsurancePackageSale>();
-            CreateMap<CompanionInsurancePackageSaleDto, CompanionInsurancePackageSale>()
-                .ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore())
-                .ForMember(x => x.PaymentPrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore())
-                .ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.Address, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore())
-                .ForMember(x => x.Address, y => y.Ignore()).ForMember(x => x.IsPaid, y => y.Ignore()).ForMember(x => x.Price, y => y.Ignore())
-                .ForMember(x => x.CompanionInsurancePackage, y => y.Ignore());
-            CreateMap<CompanionInsurancePackageSaleSetRebateCodeDto, CompanionInsurancePackageSale>();
-            CreateMap<CompanionInsurancePackageSale, CompanionInsurancePackageSaleVDto>();
             CreateMap<WeekDay, WeekDayDto>().ReverseMap();
             CreateMap<WeekDay, WeekDayVDto>();
-            CreateMap<CompanionPet, CompanionPetVDto>();
-            CreateMap<CompanionPet, CompanionPetDto>();
-            CreateMap<CompanionPetDto, CompanionPet>().ForMember(x => x.Pet, y => y.Ignore()).ForMember(x => x.Companion, y => y.Ignore());
+
+
             // ---- Provider (ارائه‌دهنده) ----
             CreateMap<Provider, ProviderDto>();
             CreateMap<ProviderDto, Provider>()
                 .ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.RoleAssignments, y => y.Ignore())
-                .ForMember(x => x.Subscriptions, y => y.Ignore()).ForMember(x => x.Companions, y => y.Ignore())
+                .ForMember(x => x.Subscriptions, y => y.Ignore())
                 .ForMember(x => x.Stores, y => y.Ignore()).ForMember(x => x.CreateDate, y => y.Ignore())
                 .ForMember(x => x.Deleted, y => y.Ignore());
             CreateMap<Provider, ProviderVDto>()
@@ -448,7 +287,7 @@ namespace Application.Maping
                 .ForMember(d => d.CurrentSubscription, o => o.MapFrom(s => s.Subscriptions
                     .Where(x => !x.Deleted && x.StartDate <= DateTime.Now && x.EndDate > DateTime.Now)
                     .OrderByDescending(x => x.Plan.Level).FirstOrDefault()))
-                .ForMember(d => d.CompanionCount, o => o.MapFrom(s => s.Companions.Count(c => !c.Deleted)))
+
                 .ForMember(d => d.StoreCount, o => o.MapFrom(s => s.Stores.Count(c => !c.Deleted)));
             CreateMap<ProviderRoleAssignment, ProviderRoleAssignmentDto>();
             CreateMap<ProviderRoleAssignmentDto, ProviderRoleAssignment>().ForMember(x => x.Provider, y => y.Ignore()).ForMember(x => x.ProviderRole, y => y.Ignore()).ForMember(x => x.Deleted, y => y.Ignore());
@@ -461,12 +300,6 @@ namespace Application.Maping
             CreateMap<SubscriptionPlan, SubscriptionPlanVDto>();
             CreateMap<ProviderSubscription, ProviderSubscriptionVDto>()
                 .ForMember(d => d.IsActive, o => o.MapFrom(s => ProviderSubscriptionRules.IsActiveAt(s.StartDate, s.EndDate, DateTime.Now)));
-            CreateMap<CompanionType, CompanionTypeVDto>();
-            CreateMap<CompanionType, CompanionTypeDto>();
-            CreateMap<CompanionTypeDto, CompanionType>().ForMember(x => x.Type, y => y.Ignore()).ForMember(x => x.Companion, y => y.Ignore());
-            CreateMap<CompanionZone, CompanionZoneDto>().ReverseMap();
-            CreateMap<CompanionZone, CompanionZoneVDto>();
-            //Companion End ----------------------------------------------
 
 
             //City
@@ -580,7 +413,7 @@ namespace Application.Maping
             //Map End ----------------------------------------------
 
 
-            //Merchant 
+            //Merchant
             CreateMap<Merchant, MerchantDto>().ReverseMap();
             CreateMap<Merchant, MerchantVDto>().ReverseMap();
             //Merchant End ----------------------------------------------
@@ -629,8 +462,11 @@ namespace Application.Maping
             CreateMap<PansionPictureDto, PansionPicture>().ForMember(x => x.Id, opt => opt.Ignore()).ForMember(x => x.Picture, opt => opt.Ignore());
             CreateMap<PansionPicture, PansionPictureDto>();
             CreateMap<PansionPicture, PansionPictureVDto>();
-            CreateMap<PansionPet, PansionPetDto>().ReverseMap();
-            CreateMap<PansionPet, PansionPetVDto>();
+            CreateMap<PansionPet, PansionPetDto>()
+                .ForMember(x => x.PetSize, o => o.MapFrom(s => VenuePetSizes.One(s.PetSize) ?? s.PetSize));
+            CreateMap<PansionPetDto, PansionPet>();
+            CreateMap<PansionPet, PansionPetVDto>()
+                .ForMember(x => x.PetSize, o => o.MapFrom(s => VenuePetSizes.One(s.PetSize) ?? s.PetSize));
             CreateMap<PansionReserve, PansionReserveCancelDto>().ReverseMap();
             CreateMap<PansionReserveDto, PansionReserve>()
                 .ForMember(x => x.ReserveCode, y => y.Ignore())
@@ -736,36 +572,19 @@ namespace Application.Maping
                 .ForMember(x => x.PastilMatchMessage, x => x.Ignore()).ForMember(x => x.ReactorProfile, x => x.Ignore());
             CreateMap<PastilMatchMessageReaction, PastilMatchMessageReactionVDto>();
             CreateMap<PastilMatchMessageReaction, PastilMatchMessageReactionItemVDto>();
-            CreateMap<CompanionReserveMessage, CompanionReserveMessageDto>();
-            CreateMap<CompanionReserveMessageDto, CompanionReserveMessage>()
-                .ForMember(x => x.DeliveredDate, x => x.Ignore()).ForMember(x => x.ReadDate, x => x.Ignore())
-                .ForMember(x => x.Deleted, x => x.Ignore()).ForMember(x => x.CreateDate, x => x.Ignore()).ForMember(x => x.CompanionReserve, x => x.Ignore())
-                .ForMember(x => x.SenderUser, x => x.Ignore()).ForMember(x => x.CompanionReserveMessageType, x => x.Ignore()).ForMember(x => x.ReplyToMessage, x => x.Ignore())
-                .ForMember(x => x.Attachments, x => x.Ignore()).ForMember(x => x.Reactions, x => x.Ignore());
-            CreateMap<CompanionReserveMessage, CompanionReserveMessageVDto>()
-                .ForMember(x => x.Attachments, x => x.MapFrom(s => s.Attachments.Where(a => !a.Deleted).OrderBy(a => a.Order)))
-                .ForMember(x => x.Reactions, x => x.MapFrom(s => s.Reactions.Where(r => !r.Deleted)));
-            CreateMap<CompanionReserveMessage, CompanionReserveMessageReplyVDto>().ForMember(x => x.Content, x => x.MapFrom(s => s.Deleted ? null : s.Content));
-            CreateMap<CompanionReserveMessageAttachment, CompanionReserveMessageAttachmentItemVDto>();
-            CreateMap<CompanionReserveMessageReaction, CompanionReserveMessageReactionItemVDto>();
-            CreateMap<CompanionReserveMessageAttachment, CompanionReserveMessageAttachmentDto>();
-            CreateMap<CompanionReserveMessageAttachmentDto, CompanionReserveMessageAttachment>().ForMember(x => x.Deleted, x => x.Ignore()).ForMember(x => x.CompanionReserveMessage, x => x.Ignore());
-            CreateMap<CompanionReserveMessageAttachment, CompanionReserveMessageAttachmentVDto>();
-            CreateMap<CompanionReserveMessageReaction, CompanionReserveMessageReactionDto>();
-            CreateMap<CompanionReserveMessageReactionDto, CompanionReserveMessageReaction>()
-                .ForMember(x => x.ReactorUserId, x => x.Ignore()).ForMember(x => x.Deleted, x => x.Ignore())
-                .ForMember(x => x.CompanionReserveMessage, x => x.Ignore()).ForMember(x => x.ReactorUser, x => x.Ignore());
-            CreateMap<CompanionReserveMessageReaction, CompanionReserveMessageReactionVDto>();
+
+
             //PastilMatch End ----------------------------------------------
 
 
             //Pet
             CreateMap<Pet, PetDto>();
-            CreateMap<PetDto, Pet>().ForMember(x => x.Companions, y => y.Ignore());
+            CreateMap<PetDto, Pet>();
+
             CreateMap<Pet, PetVDto>();
-            CreateMap<UserPet, UserPetDto>();
+            CreateMap<UserPet, UserPetDto>().ForMember(x => x.Size, o => o.MapFrom(s => VenuePetSizes.One(s.Size) ?? s.Size));
             CreateMap<UserPetDto, UserPet>().ForMember(x => x.UserPetRecords, y => y.Ignore()).ForMember(x => x.Picture, y => y.Ignore());
-            CreateMap<UserPet, UserPetVDto>();
+            CreateMap<UserPet, UserPetVDto>().ForMember(x => x.Size, o => o.MapFrom(s => VenuePetSizes.One(s.Size) ?? s.Size));
             CreateMap<PetTag, PetTagDto>();
             CreateMap<PetTagDto, PetTag>().ForMember(x => x.UserPet, y => y.Ignore());
             CreateMap<PetTag, PetTagVDto>()
@@ -947,7 +766,7 @@ namespace Application.Maping
             //Push End ----------------------------------------------
 
 
-            //Rebate 
+            //Rebate
             CreateMap<RebateDto, Rebate>().ForMember(x => x.UsedCount, y => y.Ignore());
             CreateMap<Rebate, RebateDto>();
             CreateMap<Rebate, RebateVDto>();
@@ -976,7 +795,7 @@ namespace Application.Maping
             CreateMap<Settlement, SettlementVDto>();
             CreateMap<Provider, ProviderMinVDto>();
             CreateMap<SettlementStoreDto, SettlementStore>().ReverseMap();
-            CreateMap<SettlementCompanionDto, SettlementCompanion>().ReverseMap();
+            CreateMap<SettlementReservationDto, SettlementReservation>().ReverseMap();
             //Settlement End ----------------------------------------------
 
 
@@ -1022,7 +841,8 @@ namespace Application.Maping
 
             //Trip
             CreateMap<Trip, TripDto>().ForMember(x => x.UserPetIds, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPetId).ToList() : new List<long>()));
-            CreateMap<TripDto, Trip>().ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.PaymentPrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore()).ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.IsPaid, y => y.Ignore()).ForMember(x => x.ManualPayDate, y => y.Ignore()).ForMember(x => x.DriverStatus, y => y.Ignore()).ForMember(x => x.TripStatus, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.Driver, y => y.Ignore()).ForMember(x => x.FromCity, y => y.Ignore()).ForMember(x => x.TripStop, y => y.Ignore()).ForMember(x => x.TripOptions, y => y.Ignore()).ForMember(x => x.TripPets, y => y.Ignore()).ForMember(x => x.CompanionReserve, y => y.Ignore()).ForMember(x => x.PansionReserve, y => y.Ignore()).ForMember(x => x.CancelReasonCode, y => y.Ignore()).ForMember(x => x.PreviousTrip, y => y.Ignore()).ForMember(x => x.VehicleType, y => y.Ignore());
+            CreateMap<TripDto, Trip>().ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.PaymentPrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore()).ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.IsPaid, y => y.Ignore()).ForMember(x => x.ManualPayDate, y => y.Ignore()).ForMember(x => x.DriverStatus, y => y.Ignore()).ForMember(x => x.TripStatus, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.Driver, y => y.Ignore()).ForMember(x => x.FromCity, y => y.Ignore()).ForMember(x => x.TripStop, y => y.Ignore()).ForMember(x => x.TripOptions, y => y.Ignore()).ForMember(x => x.TripPets, y => y.Ignore()).ForMember(x => x.PansionReserve, y => y.Ignore()).ForMember(x => x.CancelReasonCode, y => y.Ignore()).ForMember(x => x.PreviousTrip, y => y.Ignore()).ForMember(x => x.VehicleType, y => y.Ignore());
+
             CreateMap<Trip, TripVDto>().ForMember(x => x.UserPets, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPet).ToList() : new List<UserPet>()));
             CreateMap<Trip, TripShareDto>().ReverseMap();
             CreateMap<ManualPayTripDto, Trip>();
@@ -1056,35 +876,20 @@ namespace Application.Maping
                 .ForMember(x => x.RegistrationReferralSource, opt => opt.Ignore())
                 .ForMember(x => x.UsedReferralCode, opt => opt.Ignore())
                 .ForMember(x => x.ReferredByUserId, opt => opt.Ignore())
-                .ForMember(x => x.ReferredByCompanionId, opt => opt.Ignore())
+                .ForMember(x => x.ReferredByClinicId, opt => opt.Ignore())
                 .ForMember(x => x.ReferredByStoreId, opt => opt.Ignore());
             CreateMap<User, UserVDto>().ForMember(x => x.FullName, o => o.MapFrom(m => string.Format("{0} {1}", m.FirstName, m.LastName))).ForMember(x => x.RoleName, o => o.MapFrom(m => string.Format("{0}", m.Role.Name)));
             CreateMap<User, UserMinVDto>().ForMember(x => x.FullName, o => o.MapFrom(m => string.Format("{0} {1}", m.FirstName, m.LastName)));
             CreateMap<User, CurrentUserDto>()
-                .ForMember(x => x.CompanionId, o => o.MapFrom(m => m.Companions.Where(c => !c.Deleted && c.Active && c.Approved).Select(c => (long?)c.Id).FirstOrDefault()))
+
                 .ForMember(x => x.DriverId, o => o.MapFrom(m => m.Driver != null && !m.Driver.Deleted && m.Driver.StatusId == (long)DriverRequestStatusEnum.DriverRequestStatus_Accepted ? (long?)m.Driver.Id : null))
                 .ForMember(x => x.RoleEnum, o => o.MapFrom(m => m.Role != null ? m.Role.Label : null))
                 .ForMember(x => x.RoleName, o => o.MapFrom(m => m.Role != null ? m.Role.Name : null))
                 .ForMember(x => x.UserId, o => o.MapFrom(m => m.Id))
                 .ForMember(x => x.IsFemale, o => o.MapFrom(m => m.IsFemale))
                 .ForMember(x => x.FullName, o => o.MapFrom(m => $"{m.FirstName} {m.LastName}"))
-                .ForMember(x => x.IsCompanionUser, o => o.MapFrom(m =>
-                    m.Companions.Any(c => !c.Deleted && c.Active && c.Approved) ||
-                    m.CompanionUsers.Any(cu =>
-                        !cu.Deleted && cu.Active && cu.UserAccept == true &&
-                        !cu.Companion.Deleted && cu.Companion.Active && cu.Companion.Approved)))
-                .ForMember(x => x.CanSetExpertise, o => o.MapFrom(m =>
-                    m.Companions.Any(c => !c.Deleted && c.Active && c.Approved) ||
-                    m.CompanionUsers.Any(cu =>
-                        !cu.Deleted && cu.Active && cu.UserAccept == true &&
-                        !cu.Companion.Deleted && cu.Companion.Active && cu.Companion.Approved)))
-                .ForMember(x => x.Expertise, o => o.MapFrom(m =>
-                    m.Companions.Any(c => !c.Deleted && c.Active && c.Approved) ||
-                    m.CompanionUsers.Any(cu =>
-                        !cu.Deleted && cu.Active && cu.UserAccept == true &&
-                        !cu.Companion.Deleted && cu.Companion.Active && cu.Companion.Approved)
-                            ? m.Expertise
-                            : null))
+
+
                 .ForMember(x => x.PictureId, o => o.MapFrom(m => m.PictureId))
                 .ForMember(x => x.StoreId, o => o.MapFrom(m => m.Stores.Where(c => !c.Deleted).Select(c => (long?)c.Id).FirstOrDefault()));
 
@@ -1093,7 +898,7 @@ namespace Application.Maping
                 .ForMember(x => x.RegistrationReferralSource, opt => opt.Ignore())
                 .ForMember(x => x.UsedReferralCode, opt => opt.Ignore())
                 .ForMember(x => x.ReferredByUserId, opt => opt.Ignore())
-                .ForMember(x => x.ReferredByCompanionId, opt => opt.Ignore())
+                .ForMember(x => x.ReferredByClinicId, opt => opt.Ignore())
                 .ForMember(x => x.ReferredByStoreId, opt => opt.Ignore());
             CreateMap<CreateUserTokenDto, UserTokenDto>();
             CreateMap<CreateUserTokenDto, UserToken>();
@@ -1111,6 +916,14 @@ namespace Application.Maping
             //Variety End ----------------------------------------------
 
 
+            CreateMap<Entities.Entities.ClinicField.Clinic, Application.Services.Content.StoryItemSrv.Dto.StoryTargetVDto>();
+            CreateMap<Entities.Entities.CoachField.Coach, Application.Services.Content.StoryItemSrv.Dto.StoryTargetVDto>();
+            CreateMap<Entities.Entities.GroomerField.Groomer, Application.Services.Content.StoryItemSrv.Dto.StoryTargetVDto>();
+            CreateMap<Entities.Entities.SchoolField.School, Application.Services.Content.StoryItemSrv.Dto.StoryTargetVDto>();
+            CreateMap<Entities.Entities.ProviderField.Provider, Application.Services.Content.StoryItemSrv.Dto.StoryTargetVDto>()
+                .ForMember(x => x.Name, opt => opt.MapFrom(x => (x.User.FirstName + " " + x.User.LastName).Trim()))
+                .ForMember(x => x.Picture, opt => opt.MapFrom(x => x.User.Picture));
+
             //Wallet
             CreateMap<Wallet, WalletDto>().ReverseMap();
             CreateMap<Wallet, WalletVDto>()
@@ -1120,7 +933,6 @@ namespace Application.Maping
                     options => options.MapFrom(source =>
                         source.Payment != null ? source.Payment.PaymentCode :
                         source.ProductOrder != null ? source.ProductOrder.OrderCode :
-                        source.CompanionReserve != null ? source.CompanionReserve.ReserveCode :
                         source.PansionReserve != null ? source.PansionReserve.ReserveCode : null));
             CreateMap<Wallet, Wallet>().ForMember(x => x.Id, y => y.Ignore()).ForMember(x => x.TransactionCode, y => y.Ignore()).ForMember(x => x.ProductOrderId, y => y.Ignore()).ForMember(x => x.ProductOrder, y => y.Ignore());
             //Wallet End ----------------------------------------------

@@ -1,5 +1,5 @@
 using Application.Common.Dto.Result;
-using Application.Services.CompanionSrvs.CompanionReserveDebtSrv;
+using Application.Services.ReserveDebtSrv;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Threading.Tasks;
@@ -15,9 +15,9 @@ namespace Api.Areas.Admin.Controllers
     [Authorize]
     public class UserDebtController : ControllerBase
     {
-        private readonly ICompanionReserveDebtService _service;
+        private readonly IReserveDebtService _service;
 
-        public UserDebtController(ICompanionReserveDebtService service)
+        public UserDebtController(IReserveDebtService service)
         {
             _service = service;
         }

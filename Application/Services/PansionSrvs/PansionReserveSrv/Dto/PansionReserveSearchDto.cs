@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Services.PansionSrvs.PansionReserveSrv.Iface;
 using AutoMapper;
@@ -20,7 +20,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
             this.BookerId = dto.BookerId;
             this.UserPetId = dto.UserPetId;
             this.PansionId = dto.PansionId;
-            this.CompanionId = dto.CompanionId;
+            this.ProviderId = dto.ProviderId;
             this.StatusId = dto.StatusId;
             this.IsDaycare = dto.IsDaycare;
         }
@@ -28,7 +28,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public long? BookerId { get; set; }
         public long? UserPetId { get; set; }
         public long? PansionId { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long? StatusId { get; set; }
         public bool? IsDaycare { get; set; }
     }

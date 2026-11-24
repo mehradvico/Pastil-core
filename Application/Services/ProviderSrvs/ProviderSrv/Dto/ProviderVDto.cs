@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Dto;
 using Application.Services.ProviderSrvs.ProviderRoleAssignmentSrv.Dto;
 using Application.Services.ProviderSrvs.ProviderSubscriptionSrv.Dto;
@@ -14,8 +14,7 @@ namespace Application.Services.ProviderSrvs.ProviderSrv.Dto
         public bool Approved { get; set; }
         public DateTime CreateDate { get; set; }
         public string Note { get; set; }
-        // شمار مراکز به تفکیک نوع (ProviderService.FillVenueCounts)؛ CompanionCount فقط نمایندگی‌های قدیمیِ هنوز فعال در هاب
-        public int CompanionCount { get; set; }
+        // شمار مراکز به تفکیک نوع (ProviderService.FillVenueCounts)
         public int StoreCount { get; set; }
         public int GroomerCount { get; set; }
         public int ClinicCount { get; set; }

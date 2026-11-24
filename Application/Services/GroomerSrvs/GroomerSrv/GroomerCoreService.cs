@@ -187,7 +187,6 @@ namespace Application.Services.GroomerSrvs.GroomerSrv
             view.Owner = null;
             view.Provider = null;
             view.ActivationValue = null;
-            view.LegacyCompanionId = null;
             view.DeleteDate = null;
             return new BaseResultDto<GroomerVDto>(true, view);
         }
@@ -434,7 +433,7 @@ namespace Application.Services.GroomerSrvs.GroomerSrv
                 .Where(g => g.Active && g.Approved && !g.Deleted)
                 .Where(predicate)
                 .OrderByDescending(g => g.RateAvg)
-                .Take(SearchQueryHelper.CandidateCount(request.PansionCount))
+                .Take(SearchQueryHelper.CandidateCount(request.GroomerCount))
                 .ProjectTo<SearchGroomerDto>(_mapper.ConfigurationProvider)
                 .ToListAsync();
         }

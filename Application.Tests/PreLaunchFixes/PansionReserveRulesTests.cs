@@ -90,6 +90,8 @@ public class PansionReserveRulesTests
 
     [Theory]
     [InlineData(1, "Small", PansionReserveRules.PetRateMatch.Accepted, 300d)]
+    [InlineData(1, "S", PansionReserveRules.PetRateMatch.Accepted, 300d)]
+    [InlineData(1, "XS", PansionReserveRules.PetRateMatch.SizeNotAccepted, 0d)]
     [InlineData(1, "large", PansionReserveRules.PetRateMatch.Accepted, 500d)]
     [InlineData(1, "Medium", PansionReserveRules.PetRateMatch.SizeNotAccepted, 0d)]
     [InlineData(1, null, PansionReserveRules.PetRateMatch.SizeNotAccepted, 0d)]
@@ -107,6 +109,23 @@ public class PansionReserveRulesTests
     {
         Assert.Equal(PansionReserveRules.PetRateMatch.Accepted, PansionReserveRules.MatchPetRate(new PansionPet[0], 9, null, out var rate));
         Assert.Null(rate);
+    }
+
+    [Theory]
+    [InlineData("XL", 500)]
+    [InlineData("Giant", 700)]
+    [InlineData("L", 200)]
+    [InlineData(null, 200)]
+    public void NewSizes_ChooseTheirExactRateBeforeTheUnrestrictedRate(string? size, double expected)
+    {
+        var rates = new PansionPet[] {
+            new() { PetId = 1, PetSize = "obsolete", PansionPrice = 100 },
+            new() { PetId = 1, PansionPrice = 200 },
+            new() { PetId = 1, PetSize = "XL", PansionPrice = 500 },
+            new() { PetId = 1, PetSize = "G", PansionPrice = 700 }
+        };
+        Assert.Equal(PansionReserveRules.PetRateMatch.Accepted, PansionReserveRules.MatchPetRate(rates, 1, size, out var rate));
+        Assert.Equal(expected, rate.PansionPrice);
     }
 
     [Fact]

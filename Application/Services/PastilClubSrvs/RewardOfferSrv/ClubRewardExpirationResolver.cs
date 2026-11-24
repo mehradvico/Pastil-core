@@ -22,6 +22,8 @@ namespace Application.Services.PastilClubSrvs.RewardOfferSrv
                 ClubRewardExpirationTypeEnum.SevenDays => generatedDate.AddDays(7),
                 ClubRewardExpirationTypeEnum.TenDays => generatedDate.AddDays(10),
                 ClubRewardExpirationTypeEnum.ThirtyDays => generatedDate.AddDays(30),
+                ClubRewardExpirationTypeEnum.SixtyDays => generatedDate.AddDays(60),
+                ClubRewardExpirationTypeEnum.NinetyDays => generatedDate.AddDays(90),
                 ClubRewardExpirationTypeEnum.FixedDate when template.FixedExpirationDate.HasValue =>
                     template.FixedExpirationDate.Value,
                 _ when template.ExpirationValue.HasValue => generatedDate.AddDays(template.ExpirationValue.Value),

@@ -6,8 +6,7 @@ namespace Application.Services.SchoolSrvs.SchoolPictureSrv.Dto
     public class SchoolPictureInputDto : BaseInputDto, ISchoolPictureSearchFields
     {
         public long? SchoolId { get; set; }
-        public long? CompanionId { get; set; }
-        // فقط پنل نماینده: همه‌ی مدرسه‌های نمایندگی‌های «این کاربر» (Companion.OwnerId)؛ سمت کنترلر از توکن/کاربر پر می‌شود
+        public long? ProviderId { get; set; }
         public long? OwnerUserId { get; set; }
     }
 }

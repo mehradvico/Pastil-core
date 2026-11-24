@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Common.Dto.LocationPoint;
 using System;
 using System.Collections.Generic;
@@ -11,8 +11,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
     public class PansionDto : Name_FieldDto
     {
         public bool? IsDaycare { get; set; }
-        // مالک: ارائه‌دهنده (ProviderId)؛ CompanionId فقط برای پانسیون‌های قدیمی زیر نمایندگی (۲۰۲۶-۱۱-۰۳)
-        public long? CompanionId { get; set; }
+        // مالک: ارائه‌دهنده (ProviderId)؛ ProviderId فقط برای پانسیون‌های قدیمی زیر نمایندگی (۲۰۲۶-۱۱-۰۳)
         public long? ProviderId { get; set; }
         public bool Active { get; set; }
         public bool ShowToSite { get; set; }

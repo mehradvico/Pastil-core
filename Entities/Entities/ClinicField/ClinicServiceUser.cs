@@ -3,7 +3,6 @@ using Entities.Entities.CommonField;
 
 namespace Entities.Entities.ClinicField
 {
-    /// <summary>گرومرهایی که مجاز به انجام یک خدمت هستند (معادل CompanionAssistanceUser).</summary>
     public class ClinicServiceUser : Id_Field
     {
         public long ClinicServiceId { get; set; }

@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.PansionSrvs.PansionPictureSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
@@ -16,10 +16,10 @@ namespace Application.Services.PansionSrvs.PansionPictureSrv.Dto
         public PansionPictureSearchDto(PansionPictureInputDto dto, IQueryable<PansionPicture> list, IMapper mapper) : base(dto, list, mapper)
         {
             PansionId = dto.PansionId;
-            CompanionId = dto.CompanionId;
+            ProviderId = dto.ProviderId;
         }
         public long? PansionId { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
 
     }
 }

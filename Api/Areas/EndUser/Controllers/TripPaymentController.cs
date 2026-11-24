@@ -1,6 +1,5 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Interface;
-using Application.Services.CompanionSrv.CompanionReserveSrv.Iface;
 using Application.Services.Order.PaymentSrv.Iface;
 using Application.Services.Order.PaymentSrv.Dto;
 using Application.Services.TripSrv.TripSrv.Iface;

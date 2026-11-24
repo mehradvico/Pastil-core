@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -119,9 +119,6 @@
   </resheader>
   <data name="AccessDenied" xml:space="preserve">
     <value>شما به این بخش دسترسی ندارید</value>
-  </data>
-  <data name="AlreadyIsCompanion" xml:space="preserve">
-    <value>شما قبلا به عنوان نماینده ثبت نام شده اید.</value>
   </data>
   <data name="AlreadyIsDriver" xml:space="preserve">
     <value>شما قبلا به عنوان راننده ثبت نام شده اید.</value>
@@ -384,17 +381,8 @@
   <data name="YouHaveNotPermission" xml:space="preserve">
     <value>شما دسترسی ندارید</value>
   </data>
-  <data name="YouHaveNotPermissionToAddInformationForThisCompanion" xml:space="preserve">
-    <value>شما دسترسی اضافه کردن اطلاعات برای این نماینده را ندارید.</value>
-  </data>
   <data name="YourReportHasBeenSubmitedForThisProductBefore" xml:space="preserve">
     <value>گزارش تخلف شما قبلا برای این محصول ثبت شده است</value>
-  </data>
-  <data name="YourReportHasBeenSubmitedForThisCompanionBefore" xml:space="preserve">
-    <value>گزارش تخلف شما قبلا برای این نماینده ثبت شده است</value>
-  </data>
-  <data name="YourReportHasBeenSubmitedForThisCompanionAssistanceBefore" xml:space="preserve">
-    <value>گزارش تخلف شما قبلا برای این خدمت نماینده ثبت شده است.</value>
   </data>
   <data name="PleaseEnterTheActivationValueReason" xml:space="preserve">
     <value>لطفا دلیل عدم تایید را وارد نمایید</value>
@@ -470,9 +458,6 @@
   </data>
   <data name="PleaseEnterFromDate" xml:space="preserve">
     <value>لطفا تاریخ درخواست را مشخص نمایید</value>
-  </data>
-  <data name="ThisCompanionHasNoActivityInYourZone" xml:space="preserve">
-    <value>این کلینیک در محدوده آدرس شما فعالیت ندارد</value>
   </data>
   <data name="PleaseUploadAMedia" xml:space="preserve">
     <value>لطفا یک تصویر یا ویذیو آپلود کنید</value>
@@ -639,160 +624,25 @@
   <data name="PansionCommentOnlyForYourCompletedReserve" xml:space="preserve">
     <value>ثبت نظر فقط برای رزرو تکمیل‌شده‌ی خودتان امکان‌پذیر است.</value>
   </data>
-    <data name="CompanionPaymentStartedFinancialDataLocked" xml:space="preserve">
-    <value>پرداخت شروع شده و اطلاعات مالی قابل تغییر نیست.</value>
-  </data>
-  <data name="CompanionExpertiseNameRequired" xml:space="preserve">
+  <data name="ProviderExpertiseNameRequired" xml:space="preserve">
     <value>عنوان تخصص الزامی است.</value>
   </data>
-  <data name="CompanionExpertiseNameAlreadyRegistered" xml:space="preserve">
+  <data name="ProviderExpertiseNameAlreadyRegistered" xml:space="preserve">
     <value>این عنوان تخصص قبلاً ثبت شده است.</value>
   </data>
-  <data name="CompanionExpertiseDataInvalid" xml:space="preserve">
+  <data name="ProviderExpertiseDataInvalid" xml:space="preserve">
     <value>اطلاعات تخصص معتبر نیست.</value>
   </data>
-  <data name="CompanionExpertiseInUseCannotDelete" xml:space="preserve">
+  <data name="ProviderExpertiseInUseCannotDelete" xml:space="preserve">
     <value>این تخصص به کاربر نمایندگی متصل است و قابل حذف نیست؛ آن را غیرفعال کنید.</value>
   </data>
-  <data name="CompanionSelectActiveValidJobTitle" xml:space="preserve">
-    <value>لطفاً یک عنوان شغلی فعال و معتبر انتخاب کنید.</value>
-  </data>
-  <data name="CompanionDataConflictsWithExisting" xml:space="preserve">
-    <value>اطلاعات نماینده با داده‌های موجود سازگار نیست. شناسه‌های انتخاب‌شده را بررسی کنید.</value>
-  </data>
-  <data name="CompanionInsertErrorRetry" xml:space="preserve">
-    <value>خطا در ثبت نماینده. لطفاً اطلاعات فرم را بررسی کرده و دوباره تلاش کنید.</value>
-  </data>
-  <data name="CompanionPhoneNotValid" xml:space="preserve">
-    <value>شماره تماس معتبر نیست.</value>
-  </data>
-  <data name="CompanionOwnerSelectionNotValid" xml:space="preserve">
-    <value>مالک یا مسئول انتخاب‌شده معتبر نیست.</value>
-  </data>
-  <data name="CompanionCitySelectionNotValid" xml:space="preserve">
-    <value>شهر انتخاب‌شده معتبر نیست.</value>
-  </data>
-  <data name="CompanionNeighborhoodNotInSelectedCity" xml:space="preserve">
-    <value>محله انتخاب‌شده متعلق به شهر انتخاب‌شده نیست.</value>
-  </data>
-  <data name="CompanionEnterAddress" xml:space="preserve">
-    <value>آدرس نماینده را وارد کنید.</value>
-  </data>
-  <data name="CompanionSelectedLocationCoordinatesNotValid" xml:space="preserve">
-    <value>مختصات انتخاب‌شده روی نقشه معتبر نیست.</value>
-  </data>
-  <data name="CompanionSelectedIdNotValidFormat" xml:space="preserve">
-    <value>شناسه {0} معتبر نیست.</value>
-  </data>
-  <data name="CompanionPictureTitleMain" xml:space="preserve">
-    <value>تصویر اصلی</value>
-  </data>
-  <data name="CompanionPictureTitleBackground" xml:space="preserve">
-    <value>تصویر پس‌زمینه</value>
-  </data>
-  <data name="CompanionPictureTitleIcon" xml:space="preserve">
-    <value>آیکن</value>
-  </data>
-  <data name="CompanionIdNotValid" xml:space="preserve">
-    <value>شناسه نماینده معتبر نیست.</value>
-  </data>
-  <data name="CompanionNotFound" xml:space="preserve">
-    <value>نماینده موردنظر یافت نشد.</value>
-  </data>
-  <data name="CompanionAlreadyRegisteredForOwner" xml:space="preserve">
-    <value>برای مالک انتخاب‌شده قبلاً نماینده ثبت شده است.</value>
-  </data>
-  <data name="CompanionUpdateErrorRetry" xml:space="preserve">
-    <value>خطا در ویرایش نماینده. لطفاً اطلاعات فرم را بررسی کرده و دوباره تلاش کنید.</value>
-  </data>
-  <data name="CompanionRequestIdNotValid" xml:space="preserve">
-    <value>شناسه درخواست نمایندگی معتبر نیست.</value>
-  </data>
-  <data name="CompanionRequestAlreadyApprovedCannotResubmit" xml:space="preserve">
-    <value>درخواست نمایندگی تأیید شده است و از مسیر ارسال مجدد قابل تغییر نیست.</value>
-  </data>
-  <data name="CompanionReserveTypeAssistance" xml:space="preserve">
-    <value>خدمات همراه</value>
-  </data>
-  <data name="CompanionReserveOperatorNameClinicFallback" xml:space="preserve">
-    <value>کلینیک</value>
-  </data>
-  <data name="CompanionReserveTypePansionDaily" xml:space="preserve">
-    <value>پانسیون (روزانه)</value>
-  </data>
-  <data name="CompanionReserveTypePansionHourly" xml:space="preserve">
-    <value>پانسیون (ساعتی/مدرسه)</value>
-  </data>
-  <data name="CompanionReserveCommentOnlyForOwnCompletedReserve" xml:space="preserve">
+  <data name="ConsultationReviewOnlyForOwnCompletedPurchase" xml:space="preserve">
     <value>ثبت نظر فقط برای رزرو تکمیل‌شده‌ی خودتان امکان‌پذیر است.</value>
   </data>
-  <data name="CompanionReserveAssistanceTypeNotBelongToService" xml:space="preserve">
-    <value>نوع ارائه انتخاب‌شده متعلق به این خدمت نیست.</value>
-  </data>
-  <data name="CompanionReserveCannotBookPastDate" xml:space="preserve">
-    <value>امکان رزرو خدمت در تاریخ گذشته وجود ندارد.</value>
-  </data>
-  <data name="CompanionReserveTimeNotBelongOrInactive" xml:space="preserve">
-    <value>زمان انتخاب‌شده متعلق به این خدمت نیست یا فعال نیست.</value>
-  </data>
-  <data name="CompanionTimeNotBelongOrInactive" xml:space="preserve">
-    <value>زمان انتخاب‌شده متعلق به این مرکز نیست یا فعال نیست.</value>
-  </data>
-  <data name="CompanionReserveDayMismatchWithSelectedTime" xml:space="preserve">
-    <value>روز تاریخ رزرو با روز زمان انتخاب‌شده هماهنگ نیست.</value>
-  </data>
-  <data name="CompanionReserveServiceStartTimeNotValid" xml:space="preserve">
-    <value>ساعت شروع خدمت معتبر نیست.</value>
-  </data>
-  <data name="CompanionReserveCannotBookPastTime" xml:space="preserve">
-    <value>امکان رزرو خدمت در زمان گذشته وجود ندارد.</value>
-  </data>
-  <data name="CompanionReserveServiceTimeSelectionRequired" xml:space="preserve">
-    <value>انتخاب زمان خدمت الزامی است.</value>
-  </data>
-  <data name="CompanionTimeSelectionRequired" xml:space="preserve">
-    <value>انتخاب زمان الزامی است.</value>
-  </data>
-  <data name="CompanionReserveOperatorNotBelongOrInactive" xml:space="preserve">
-    <value>اپراتور انتخاب‌شده متعلق به این خدمت نیست یا فعال نیست.</value>
-  </data>
-  <data name="CompanionReserveOperatorMembershipNotActiveOrConfirmed" xml:space="preserve">
-    <value>عضویت اپراتور انتخاب‌شده در این نمایندگی فعال و تأییدشده نیست.</value>
-  </data>
-  <data name="CompanionReserveOperatorHasScheduleConflict" xml:space="preserve">
-    <value>اپراتور انتخاب‌شده در این بازه زمانی رزرو فعال دیگری دارد.</value>
-  </data>
-  <data name="CompanionReserveOnlyPaidActiveCanBeAssigned" xml:space="preserve">
-    <value>فقط رزرو پرداخت‌شده و فعال قابل تخصیص است.</value>
-  </data>
-  <data name="CompanionReserveNoSuccessfulPaymentRegistered" xml:space="preserve">
-    <value>برای این رزرو پرداخت موفقی ثبت نشده است.</value>
-  </data>
-  <data name="CompanionReservePaymentAmountMismatchCannotAutoAssign" xml:space="preserve">
-    <value>اطلاعات مبلغ پرداخت موفق با مبلغ رزرو مطابقت ندارد و امکان تخصیص خودکار نیست.</value>
-  </data>
-  <data name="CompanionReservePaymentSucceededButApplyFailed" xml:space="preserve">
-    <value>پرداخت موفق است اما اعمال آن روی رزرو ناموفق بود؛ گزارش Callback پرداخت را بررسی کنید.</value>
-  </data>
-  <data name="CompanionReserveCompletedCannotReassign" xml:space="preserve">
-    <value>رزرو انجام‌شده قابل تخصیص مجدد نیست.</value>
-  </data>
-  <data name="CompanionReserveUserNotBelongOrInactive" xml:space="preserve">
-    <value>کاربر انتخاب‌شده متعلق به این خدمت نیست یا فعال نیست.</value>
-  </data>
-  <data name="CompanionReserveUserMembershipNotActiveOrConfirmed" xml:space="preserve">
-    <value>عضویت کاربر انتخاب‌شده در این نمایندگی فعال و تأییدشده نیست.</value>
-  </data>
-  <data name="CompanionReserveUserHasScheduleConflict" xml:space="preserve">
-    <value>کاربر انتخاب‌شده در این بازه زمانی رزرو فعال دیگری دارد.</value>
-  </data>
-  <data name="CompanionReserveCannotSelectPastTime" xml:space="preserve">
+  <data name="ProviderReserveCannotSelectPastTime" xml:space="preserve">
     <value>امکان انتخاب زمان گذشته وجود ندارد.</value>
   </data>
-  <data name="CompanionReservePaidStateCodeNotConfigured" xml:space="preserve">
-    <value>وضعیت پرداخت‌شده رزرو در تنظیمات سیستم پیدا نشد.</value>
-  </data>
-  <data name="CompanionReservePaymentStartedFinancialDataLocked" xml:space="preserve">
+  <data name="ProviderReservePaymentStartedFinancialDataLocked" xml:space="preserve">
     <value>پرداخت این رزرو شروع شده و اطلاعات مالی آن قابل تغییر نیست.</value>
   </data>
   <data name="ShippingActiveCartNotFoundForStore" xml:space="preserve">
@@ -1026,7 +876,7 @@
   <data name="PushMessageAutoSendRequiresSendDate" xml:space="preserve">
     <value>برای ارسال خودکار باید تاریخ و ساعت ارسال را مشخص کنید.</value>
   </data>
-  <data name="UserExpertiseOnlyForCompanionOwnerOrApprovedMember" xml:space="preserve">
+  <data name="UserExpertiseOnlyForProviderOwnerOrApprovedMember" xml:space="preserve">
     <value>عنوان شغلی فقط برای صاحب نمایندگی یا عضو فعال و تأییدشده نمایندگی قابل ثبت است.</value>
   </data>
   <data name="TicketSettingsIncomplete" xml:space="preserve">
@@ -1121,12 +971,6 @@
   </data>
   <data name="ClubPointOrderReversedDescription" xml:space="preserve">
     <value>بازگشت امتیاز سفارش {0}</value>
-  </data>
-  <data name="ClubPointCompanionReserveCompletedDescription" xml:space="preserve">
-    <value>امتیاز تکمیل رزرو خدمات {0}</value>
-  </data>
-  <data name="ClubPointCompanionReserveReversedDescription" xml:space="preserve">
-    <value>بازگشت امتیاز رزرو خدمات {0}</value>
   </data>
   <data name="ClubPointPansionReserveCompletedDescription" xml:space="preserve">
     <value>امتیاز تکمیل رزرو پانسیون {0}</value>
@@ -1275,9 +1119,6 @@
   <data name="SearchResultTypeFeature" xml:space="preserve">
     <value>ویژگی</value>
   </data>
-  <data name="SearchResultTypeCompanion" xml:space="preserve">
-    <value>همیار</value>
-  </data>
   <data name="SearchResultTypeAssistance" xml:space="preserve">
     <value>خدمت</value>
   </data>
@@ -1396,50 +1237,29 @@
   <data name="InvalidPastilMatchReplyMessage" xml:space="preserve">
     <value>خطا در ارسال پاسخ</value>
   </data>
-  <data name="CompanionReserveMessageContentRequired" xml:space="preserve">
-    <value>نمی‌توانید پیام خالی ارسال کنید</value>
-  </data>
-  <data name="InvalidCompanionReserveMessageType" xml:space="preserve">
-    <value>نوع پیام ارسالی پیدا نشد</value>
-  </data>
-  <data name="CompanionReserveChatNotAvailable" xml:space="preserve">
+  <data name="ProviderReserveChatNotAvailable" xml:space="preserve">
     <value>روش ارتباط انتخابی این رزرو چت نیست</value>
   </data>
-  <data name="InvalidCompanionReserveReplyMessage" xml:space="preserve">
+  <data name="InvalidProviderReserveReplyMessage" xml:space="preserve">
     <value>خطا در ارسال پاسخ</value>
   </data>
-  <data name="CompanionReserveMessagePreviewImage" xml:space="preserve">
-    <value>تصویر</value>
-  </data>
-  <data name="CompanionReserveMessagePreviewNewMessage" xml:space="preserve">
-    <value>پیام جدید</value>
-  </data>
-  <data name="CompanionReserveAttachmentUrlRequired" xml:space="preserve">
+  <data name="ProviderReserveAttachmentUrlRequired" xml:space="preserve">
     <value>آدرس فایل ضمیمه مشخص نیست</value>
   </data>
-  <data name="CompanionReserveAttachmentContentTypeRequired" xml:space="preserve">
+  <data name="ProviderReserveAttachmentContentTypeRequired" xml:space="preserve">
     <value>نوع فایل ضمیمه مشخص نیست</value>
   </data>
-  <data name="CompanionReserveAttachmentFileSizeInvalid" xml:space="preserve">
+  <data name="ProviderReserveAttachmentFileSizeInvalid" xml:space="preserve">
     <value>حجم فایل ضمیمه نامعتبر است</value>
   </data>
-  <data name="CompanionReserveAttachmentOrderInvalid" xml:space="preserve">
+  <data name="ProviderReserveAttachmentOrderInvalid" xml:space="preserve">
     <value>ترتیب فایل ضمیمه نامعتبر است</value>
   </data>
-  <data name="CompanionReserveAttachmentAlreadyExists" xml:space="preserve">
+  <data name="ProviderReserveAttachmentAlreadyExists" xml:space="preserve">
     <value>این فایل قبلاً به پیام اضافه شده است</value>
   </data>
-  <data name="InvalidCompanionReserveImageContentType" xml:space="preserve">
+  <data name="InvalidProviderReserveImageContentType" xml:space="preserve">
     <value>فرمت تصویر پشتیبانی نمی‌شود</value>
-  </data>
-  <data name="CompanionReserveMessageAttachmentNotAvailable" xml:space="preserve">
-    <value>این نوع پیام امکان ضمیمه کردن فایل ندارد</value>
-  </data>
-  <data name="CompanionReserveMessageReactionRequired" xml:space="preserve">
-    <value>ری‌اکشن مشخص نشده است</value>
-  </data>
-  <data name="CompanionReserveMessageReactionTooLong" xml:space="preserve">
-    <value>ری‌اکشن انتخابی نامعتبر است</value>
   </data>
   <data name="PastilMatchMessageEditNotAvailable" xml:space="preserve">
     <value>این پیام قابل ادیت نمی باشد</value>
@@ -1573,7 +1393,7 @@
   <data name="ConsultationAlreadyInProgress" xml:space="preserve">
     <value>شما یک مشاوره‌ی آنلاین فعال دارید؛ تا پایان زمان آن نمی‌توانید مشاوره‌ی دیگری بخرید.</value>
   </data>
-  <data name="ConsultationCompanionOffline" xml:space="preserve">
+  <data name="ConsultationProviderOffline" xml:space="preserve">
     <value>الان هیچ‌کس از تیم آنلاین نیست؛ فعلاً نمی‌توانید پکیج آنلاین بخرید.</value>
   </data>
   <data name="UnpaidDebtLocked" xml:space="preserve">
@@ -1699,31 +1519,7 @@
   <data name="MicrochipStatusTransitionNotAllowed" xml:space="preserve">
     <value>تغییر به این وضعیت از وضعیت فعلی مجاز نیست.</value>
   </data>
-  <data name="CompanionReservePackageNotFound" xml:space="preserve">
-    <value>این پکیج در رزرو پیدا نشد.</value>
-  </data>
-  <data name="CompanionReservePackageNotModifiable" xml:space="preserve">
-    <value>این رزرو لغو، کامل یا نهایی شده و پکیج‌هایش دیگر قابل تغییر نیست.</value>
-  </data>
-  <data name="CompanionReservePackageStatusInvalid" xml:space="preserve">
-    <value>تغییر وضعیت این پکیج مجاز نیست.</value>
-  </data>
-  <data name="CompanionReservePackageNeedsPaidReserve" xml:space="preserve">
-    <value>تأیید یا لغو پکیج فقط برای رزرو پرداخت‌شده ممکن است.</value>
-  </data>
-  <data name="CompanionReservePackageRemoveOnlyUnpaid" xml:space="preserve">
-    <value>برای رزرو پرداخت‌شده پکیج را حذف نکنید؛ آن را لغو کنید تا مبلغش به کیف پول کاربر برگردد.</value>
-  </data>
-  <data name="CompanionReservePackageLastRemain" xml:space="preserve">
-    <value>حداقل یک پکیج باید در رزرو بماند؛ برای لغو کل رزرو از لغو رزرو استفاده کنید.</value>
-  </data>
-  <data name="CompanionReservePackageAlreadyActive" xml:space="preserve">
-    <value>این پکیج هم‌اکنون در رزرو فعال است.</value>
-  </data>
-  <data name="CompanionReservePackageSingleOnly" xml:space="preserve">
-    <value>این خدمت فقط یک پکیج می‌پذیرد.</value>
-  </data>
-  <data name="CompanionReservePackageRefundFailed" xml:space="preserve">
+  <data name="ProviderReservePackageRefundFailed" xml:space="preserve">
     <value>بازگشت مبلغ به کیف پول کاربر انجام نشد؛ دوباره تلاش کنید.</value>
   </data>
   <data name="AbandonedCartDefaultCustomerName" xml:space="preserve">
@@ -1890,27 +1686,6 @@
   </data>
   <data name="SessionEndedSignInAgain" xml:space="preserve">
     <value>نشست شما پایان یافته است (خروج یا ورود از دستگاه دیگر)؛ دوباره وارد شوید.</value>
-  </data>
-  <data name="CompanionReserveRescheduleNotAllowed" xml:space="preserve">
-    <value>این رزرو قابل تغییر زمان نیست (پرداخت نشده، لغو یا انجام شده، یا آنلاین فوری است).</value>
-  </data>
-  <data name="CompanionReserveRescheduleCurrentSlot" xml:space="preserve">
-    <value>زمان فعلی رزرو</value>
-  </data>
-  <data name="CompanionReserveRescheduleSlotTooSoon" xml:space="preserve">
-    <value>زمان باید حداقل ۳۰ دقیقه بعد از الان باشد.</value>
-  </data>
-  <data name="CompanionReserveRescheduleSlotFull" xml:space="preserve">
-    <value>ظرفیت این بازه در این روز پر است.</value>
-  </data>
-  <data name="CompanionReserveRescheduleReasonRequired" xml:space="preserve">
-    <value>دلیل تغییر زمان را وارد کنید.</value>
-  </data>
-  <data name="CompanionReserveRescheduleSameSlot" xml:space="preserve">
-    <value>زمان جدید با زمان فعلی یکی است.</value>
-  </data>
-  <data name="CompanionReserveRescheduledSuccessfully" xml:space="preserve">
-    <value>زمان رزرو تغییر کرد و به کاربر اطلاع داده شد.</value>
   </data>
   <data name="ShippingExpressNotAvailable" xml:space="preserve">
     <value>ارسال اکسپرس در حال حاضر در دسترس نیست (خارج از ساعت کاری یا غیرفعال است). ارسال با انتخاب روز را انتخاب کنید.</value>
@@ -2090,7 +1865,7 @@
     <value>قیمت بسته باید بیشتر از صفر و کمتر از پیش‌پرداخت نباشد.</value>
   </data>
   <data name="GroomerPackagePetSizeInvalid" xml:space="preserve">
-    <value>سایز حیوان باید Small، Medium یا Large باشد.</value>
+    <value>سایز حیوان را از بین XS، S، M، L، XL و G (غول‌پیکر) انتخاب کنید.</value>
   </data>
   <data name="GroomerTimeInvalid" xml:space="preserve">
     <value>بازه‌ی ساعت کاری معتبر نیست.</value>
@@ -2245,9 +2020,6 @@
   <data name="GroomerStaffInviteAnswered" xml:space="preserve">
     <value>به این دعوت‌نامه قبلاً پاسخ داده شده است.</value>
   </data>
-  <data name="CompanionAssistanceGroomingNotAllowed" xml:space="preserve">
-    <value>خدمات گرومینگ فقط مخصوص آرایشگاه‌هاست.</value>
-  </data>
   <data name="GroomerServiceNotGrooming" xml:space="preserve">
     <value>این خدمت جزو خدمات گرومینگ نیست.</value>
   </data>
@@ -2291,7 +2063,7 @@
     <value>قیمت بسته باید بیشتر از صفر و کمتر از پیش‌پرداخت نباشد.</value>
   </data>
   <data name="ClinicPackagePetSizeInvalid" xml:space="preserve">
-    <value>سایز حیوان باید Small، Medium یا Large باشد.</value>
+    <value>سایز حیوان را از بین XS، S، M، L، XL و G (غول‌پیکر) انتخاب کنید.</value>
   </data>
   <data name="ClinicTimeInvalid" xml:space="preserve">
     <value>بازه‌ی ساعت کاری معتبر نیست.</value>
@@ -2528,7 +2300,7 @@
     <value>قیمت بسته باید بیشتر از صفر و کمتر از پیش‌پرداخت نباشد.</value>
   </data>
   <data name="CoachPackagePetSizeInvalid" xml:space="preserve">
-    <value>سایز حیوان باید Small، Medium یا Large باشد.</value>
+    <value>سایز حیوان را از بین XS، S، M، L، XL و G (غول‌پیکر) انتخاب کنید.</value>
   </data>
   <data name="CoachTimeInvalid" xml:space="preserve">
     <value>بازه‌ی ساعت کاری معتبر نیست.</value>
@@ -2710,9 +2482,6 @@
   <data name="CoachConsultationUnavailable" xml:space="preserve">
     <value>این مربی هنوز به سامانه‌ی مشاوره‌ی آنلاین وصل نیست (مربی باید از نمایندگی قدیمی منتقل شده باشد).</value>
   </data>
-  <data name="LegacyCompanionConsultationDisabled" xml:space="preserve">
-    <value>مشاوره‌ی آنلاین دیگر برای نمایندگی ثبت نمی‌شود؛ آن را از پنل کلینیک یا مربی مدیریت کنید.</value>
-  </data>
   <data name="StoreWorkingHoursInvalid" xml:space="preserve">
     <value>ساعت کاری نامعتبر است؛ هر روز فقط یک بازه با ساعت شروع کمتر از پایان (HH:mm) ثبت کنید.</value>
   </data>
@@ -2781,9 +2550,6 @@
   </data>
   <data name="SchoolNeedsProviderRole" xml:space="preserve">
     <value>برای افزودن مدرسه، حساب ارائه‌دهنده‌ی شما باید فعال و تأییدشده باشد و نقش «مدرسه» برایش تأیید شده باشد. با پشتیبانی پاستیل تماس بگیرید.</value>
-  </data>
-  <data name="SchoolChooseCompanion" xml:space="preserve">
-    <value>چند نمایندگی دارید؛ لطفاً نمایندگی‌ای را که مدرسه زیر آن ثبت شود انتخاب کنید.</value>
   </data>
   <data name="ConsultationPetRequired" xml:space="preserve">
     <value>حداقل یک پت را برای مشاوره انتخاب کنید (حداکثر ۵ پت).</value>
@@ -3040,4 +2806,5 @@
   <data name="ProviderOnboardingBankRequired" xml:space="preserve">
     <value>شماره کارت و شماره شبا را وارد کنید.</value>
   </data>
+  <data name="OnlineSessionMessageContentRequired" xml:space="preserve"><value>متن پیام یا فایل پیوست را وارد کنید.</value></data>
 </root>

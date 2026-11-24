@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Input;
+using Application.Common.Dto.Input;
 using Application.Services.Content.PostCommentSrv.Iface;
 using Application.Services.PansionSrvs.PansionCommentSrv.Iface;
 using System;
@@ -15,7 +15,7 @@ namespace Application.Services.PansionSrvs.PansionCommentSrv.Dto
         public bool? IsReserved { get; set; }
         public long? UserId { get; set; }
         /// <summary>نظرهای پانسیون‌های یک نمایندگی (برای مالک)</summary>
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         // فقط پنل/اپ ارائه‌دهنده: پانسیون‌های «این کاربر»؛ سمت کنترلر از کاربر پر می‌شود
         public long? OwnerUserId { get; set; }
         public bool? AllStatus { get; set; }

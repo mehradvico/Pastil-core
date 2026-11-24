@@ -24,6 +24,6 @@ namespace Entities.Entities
             Importance == NoticeImportance.Critical;
 
         [NotMapped]
-        public bool SendPush => Importance == NoticeImportance.Critical;
+        public bool SendPush => ShowToast;
     }
 }

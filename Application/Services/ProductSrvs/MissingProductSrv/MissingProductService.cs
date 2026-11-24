@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
@@ -710,8 +710,8 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 {
                     Q = name,
                     ProductCount = SimilarProductCount,
-                    BrandCount = 0, CategoryCount = 0, FeatureCount = 0, CompanionCount = 0,
-                    AssistanceCount = 0, StoreCount = 0, PansionCount = 0, PackageCount = 0,
+                    BrandCount = 0, CategoryCount = 0, FeatureCount = 0,
+                    AssistanceCount = 0, StoreCount = 0, PansionCount = 0, ClinicCount = 0, CoachCount = 0, GroomerCount = 0,
                     TotalCount = SimilarProductCount,
                     EnableFuzzy = true
                 };

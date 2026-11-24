@@ -12,10 +12,8 @@ namespace Entities.Entities
         public long? MerchantId { get; set; }
         public long? RebateId { get; set; }
         public string ProductOrderId { get; set; }
-        public long? CompanionReserveId { get; set; }
         public long? TripId { get; set; }
         public long? CargoId { get; set; }
-        public long? CompanionInsurancePackageSaleId { get; set; }
         public string RefNumber { get; set; }
         public double Amount { get; set; }
         public DateTime CreateDate { get; set; }

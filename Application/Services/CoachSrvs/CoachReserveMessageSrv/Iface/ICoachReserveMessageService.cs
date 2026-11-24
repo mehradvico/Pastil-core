@@ -13,6 +13,6 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv.Iface
         Task<BaseResultDto<CoachReserveMessageVDto>> FindAsyncVDto(long id);
         Task<BaseResultDto> UpdateDeliveredDto(CoachReserveMessageDeliveredDto dto);
         Task<BaseResultDto> UpdateReadDto(CoachReserveMessageReadDto dto);
-        Task<BaseResultDto<CoachReserveMessageDto>> InsertSystemMessageAsync(long companionReserveId, string content);
+        Task<BaseResultDto<CoachReserveMessageDto>> InsertSystemMessageAsync(long reserveId, string content);
     }
 }

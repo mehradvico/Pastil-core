@@ -5,7 +5,7 @@ using Application.Common.Enumerable;
 using Application.Common.Interface;
 using Application.Common.Security;
 using Application.Services.Accounting.UserSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionPanelAccessSrv;
+using Application.Services.ProviderSrvs.ProviderPanelAccessSrv;
 using Application.Services.ProviderSrvs.ProviderUserSrv;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -17,7 +17,6 @@ using Persistence.Interface;
 namespace Api.Filters;
 
 /// <summary>
-/// دروازه‌ی پنل ارائه‌دهنده (ناحیه‌های Companion و Seller). سه نوع کاربر:
 /// <list type="number">
 /// <item>مالک (ارائه‌دهنده یا مالک مرکز) بدون هدر: مثل قبل با هویت خودش؛ چک مالکیت هر endpoint داده را محدود می‌کند.</item>
 /// <item>کارمند پنل (ProviderUser) با هدر <c>X-Provider-Id</c>: عضویت فعال + کلید دسترسیِ همین endpoint (<see cref="ProviderEndpointPolicy"/>) چک می‌شود؛
@@ -58,14 +57,14 @@ public sealed class ProviderPanelAccessFilter : IAsyncAuthorizationFilter
         }
 
         // بدون هدر (یا endpoint شخصی): رفتار ناحیه‌ی Seller همان قاعده‌ی عضویت فروشگاه است (AreaMembership)
-        if (!string.Equals(area, "Companion", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(area, "Provider", StringComparison.OrdinalIgnoreCase))
             return;
 
-        var access = services.GetService(typeof(ICompanionPanelAccessService)) as ICompanionPanelAccessService;
-        var entry = access == null ? CompanionPanelEntry.None : await access.EntryAsync(current.UserId);
-        if (entry == CompanionPanelEntry.Owner)
+        var access = services.GetService(typeof(IProviderPanelAccessService)) as IProviderPanelAccessService;
+        var entry = access == null ? ProviderPanelEntry.None : await access.EntryAsync(current.UserId);
+        if (entry == ProviderPanelEntry.Owner)
             return;
-        if (entry == CompanionPanelEntry.StaffOnly &&
+        if (entry == ProviderPanelEntry.StaffOnly &&
             (rule.StaffAllowed || rule.Mode == ProviderEndpointMode.Personal || rule.Mode == ProviderEndpointMode.Lookup))
             return;
 

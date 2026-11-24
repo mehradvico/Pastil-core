@@ -81,12 +81,18 @@ public class CoachCatalogServiceTests : IClassFixture<CoachLocalDbFixture>
 
         var small = await NewService().AddPackageAsync(Package("Small bath", 100000, 20000, "small"), seed.OwnerUserId);
         Assert.True(small.IsSuccess);
-        Assert.Equal("Small", small.Data.PetSize);
+        Assert.Equal("S", small.Data.PetSize);
+        Assert.Equal(new[] { "S" }, small.Data.PetSizes);
+        Assert.True((await NewService().AddPackageAsync(Package("XS bath", 200000, 0, "XS"), seed.OwnerUserId)).IsSuccess);
         Assert.True((await NewService().AddPackageAsync(Package("Large bath", 300000, 0, "Large"), seed.OwnerUserId)).IsSuccess);
         Assert.True((await NewService().AddPackageAsync(Package("Any size", 50000, 0, null), seed.OwnerUserId)).IsSuccess);
 
         var forSmall = (await NewService().ListPublicAsync(coachId, "Small")).Data.Single();
         Assert.Equal(new[] { "Any size", "Small bath" }, forSmall.Packages.Select(p => p.Name).ToArray());
+        var forXs = (await NewService().ListPublicAsync(coachId, "xs")).Data.Single();
+        Assert.Equal(new[] { "Any size", "XS bath" }, forXs.Packages.Select(p => p.Name).ToArray());
+        var forUnknown = (await NewService().ListPublicAsync(coachId, "Unknown")).Data.Single();
+        Assert.Equal(new[] { "Any size" }, forUnknown.Packages.Select(p => p.Name).ToArray());
         var forLarge = (await NewService().ListPublicAsync(coachId, "Large")).Data.Single();
         Assert.Equal(new[] { "Any size", "Large bath" }, forLarge.Packages.Select(p => p.Name).ToArray());
 

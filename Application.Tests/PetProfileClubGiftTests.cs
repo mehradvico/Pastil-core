@@ -84,7 +84,7 @@ public class PetProfileClubGiftTests : IClassFixture<ClinicLocalDbFixture>
         var offer = Assert.Single(Offers(userId, templateId));
         Assert.Equal(ClubRewardOfferStatusEnum.Approved, offer.Status);
         Assert.Equal(0, offer.PointCostSnapshot);
-        Assert.InRange(offer.ExpiresAt, before.AddDays(30).AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(30).AddMinutes(1));
+        Assert.InRange(offer.ExpiresAt, before.AddDays(60).AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(60).AddMinutes(1));
     }
 
     [Fact]

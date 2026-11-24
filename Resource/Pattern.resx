@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -153,9 +153,6 @@
   <data name="ProductOrderTrakingCode" xml:space="preserve">
     <value>{0} با شماره پیگیری {1}</value>
   </data>
-  <data name="PushCancelReserveCompanion" xml:space="preserve">
-    <value>Customer {0} canceled their {1} reservation</value>
-  </data>
   <data name="PushCancelReserveUser" xml:space="preserve">
     <value>Dear {0}, Your reservation for {1} has been canceled</value>
   </data>
@@ -168,14 +165,11 @@
   <data name="PushRegisterOrderUser" xml:space="preserve">
     <value>Dear {0}, Your order with order number {1} has been registered</value>
   </data>
-  <data name="PushRegisterPansionCompanion" xml:space="preserve">
+  <data name="PushRegisterPansionProvider" xml:space="preserve">
     <value>You have a new reservation from {0}.</value>
   </data>
   <data name="PushRegisterPansionUser" xml:space="preserve">
     <value>Dear {0}, You have Reserved {1} Pension.</value>
-  </data>
-  <data name="PushRegisterReserveCompanion" xml:space="preserve">
-    <value>You have a new reservation from {0} for {1}</value>
   </data>
   <data name="PushRegisterReserveUser" xml:space="preserve">
     <value>Dear {0}, {1} services at {2} have been reserved for your pet.</value>
@@ -252,12 +246,6 @@
   <data name="PushPastilMatchRequestCancelled" xml:space="preserve">
     <value>{0} cancelled the Pastil Match request.</value>
   </data>
-  <data name="PushCompanionRequestApproved" xml:space="preserve">
-    <value>The companion request "{0}" was approved.</value>
-  </data>
-  <data name="PushCompanionRequestRejected" xml:space="preserve">
-    <value>The companion request "{0}" was rejected. Reason: {1}</value>
-  </data>
   <data name="PushDriverRequestApproved" xml:space="preserve">
     <value>Dear driver {0}, your identity has been verified</value>
   </data>
@@ -276,9 +264,6 @@
   <data name="PushPansionRequestRejected" xml:space="preserve">
     <value>The pansion request "{0}" was rejected. Reason: {1}</value>
   </data>
-  <data name="PushCompanionReserveReviewReminder" xml:space="preserve">
-    <value>Dear {0}, please share your review for {1} at {2}.</value>
-  </data>
   <data name="PushPansionReserveReviewReminder" xml:space="preserve">
     <value>Dear {0}, please share your review for {1}.</value>
   </data>
@@ -291,12 +276,6 @@
   <data name="PushOnlineReserveConfirmedUser" xml:space="preserve">
     <value>Your online reservation for {0} ({1}) at {2} was confirmed.</value>
   </data>
-  <data name="PushOnlineReserveReminderBeforeCompanion" xml:space="preserve">
-    <value>Reminder: the {2} online service for {0} at {1} starts soon.</value>
-  </data>
-  <data name="PushOnlineReserveReminderAtTimeCompanion" xml:space="preserve">
-    <value>It is time to provide the {2} online service for {0} at {1}.</value>
-  </data>
   <data name="PushInAppCallStarted" xml:space="preserve">
     <value>{0} started an in-app call.</value>
   </data>
@@ -308,9 +287,6 @@
   </data>
   <data name="PushSchoolClassReminder5Min" xml:space="preserve">
     <value>Class {0} starts in 5 minutes.</value>
-  </data>
-  <data name="PushCompanionReserveNewMessage" xml:space="preserve">
-    <value>{0}: {1}</value>
   </data>
   <data name="RebateMinCartPrice" xml:space="preserve">
     <value>حداقل مبلغ سفارش باید {0} باشد</value>
@@ -372,9 +348,6 @@
   <data name="PushConsultationBookingReminder" xml:space="preserve">
     <value>Your consultation with {0} starts in 30 minutes.</value>
   </data>
-  <data name="PushCompanionDebtReminder" xml:space="preserve">
-    <value>You owe {0} for services received and your wallet balance is not enough. Please top up your wallet and pay the debt.</value>
-  </data>
   <data name="PushProductOrderAutoDeliveryWarning" xml:space="preserve">
     <value>Did you receive order {2}? If you do not answer in "My orders" by {3}, it will be marked as received automatically.</value>
   </data>
@@ -383,15 +356,6 @@
   </data>
   <data name="PushProductOrderNotReceivedStore" xml:space="preserve">
     <value>Customer ({0}) reported they did not receive order {2}. Please contact the customer and follow up.</value>
-  </data>
-  <data name="PushCompanionDebtCollected" xml:space="preserve">
-    <value>{0} was deducted from your wallet for "{2}" and your debt is paid.</value>
-  </data>
-  <data name="PushCompanionReservePackageApproved" xml:space="preserve">
-    <value>The agent approved package "{0}" of your reservation.</value>
-  </data>
-  <data name="PushCompanionReservePackageCancelled" xml:space="preserve">
-    <value>Package "{0}" of your reservation was cancelled and {3} was refunded to your wallet.</value>
   </data>
   <data name="PushMissingProductApproved" xml:space="preserve">
     <value>Your product was added to the catalog</value>
@@ -495,12 +459,6 @@
   <data name="PushPansionReserveExpired" xml:space="preserve">
     <value>Center {0} did not respond in time; the reservation was cancelled and refunded to your wallet.</value>
   </data>
-  <data name="PushCompanionReserveRescheduledUser" xml:space="preserve">
-    <value>Your reservation at {0} was moved to {1} at {2}. Reason: {3}</value>
-  </data>
-  <data name="PushCompanionReserveRescheduledDriver" xml:space="preserve">
-    <value>The pet-taxi trip for {2} was rescheduled. New departure: {0} at {1}</value>
-  </data>
   <data name="PushShipmentExpressAwaitingSeller" xml:space="preserve">
     <value>Express order {0} placed; prepare it and request the courier now (by {1}).</value>
   </data>
@@ -546,7 +504,7 @@
   <data name="WalletReasonAdminDebitNote" xml:space="preserve">
     <value>Manual deduction by admin - {0}</value>
   </data>
-  <data name="WalletReasonCompanionPackageRefund" xml:space="preserve">
+  <data name="WalletReasonProviderPackageRefund" xml:space="preserve">
     <value>Service "{1}" of {0} cancelled - refunded to wallet</value>
   </data>
   <data name="WalletReasonOrderItemRefund" xml:space="preserve">
@@ -555,7 +513,7 @@
   <data name="WalletReasonReferralBonus" xml:space="preserve">
     <value>Referral bonus ({0})</value>
   </data>
-  <data name="WalletReasonCompanionDebt" xml:space="preserve">
+  <data name="WalletReasonProviderDebt" xml:space="preserve">
     <value>Unpaid service debt for {0} paid from wallet</value>
   </data>
   <data name="WalletTargetPayment" xml:space="preserve">
@@ -563,9 +521,6 @@
   </data>
   <data name="WalletTargetProductOrder" xml:space="preserve">
     <value>order {0}</value>
-  </data>
-  <data name="WalletTargetCompanionReserve" xml:space="preserve">
-    <value>service reservation {0}</value>
   </data>
   <data name="WalletTargetPansionReserve" xml:space="preserve">
     <value>boarding reservation {0}</value>
@@ -743,5 +698,23 @@
   </data>
   <data name="PushSchoolCertificateIssued" xml:space="preserve">
     <value>The "{0}" certificate for {1} was issued. Code: {2}</value>
+  </data>
+  <data name="PushVenueReserveAssigned" xml:space="preserve">
+    <value>خدمت {0} برای کاربر {1} به شما اختصاص داده شد.</value>
+  </data>
+  <data name="PushReserveDebtReminder" xml:space="preserve">
+    <value>You owe {0} for services received and your wallet balance is not enough. Please top up your wallet and pay the debt.</value>
+  </data>
+  <data name="PushReserveDebtCollected" xml:space="preserve">
+    <value>{0} was deducted from your wallet for "{2}" and your debt is paid.</value>
+  </data>
+  <data name="PushServiceReserveRescheduledUser" xml:space="preserve">
+    <value>Your reservation at {0} was moved to {1} at {2}. Reason: {3}</value>
+  </data>
+  <data name="PushServiceReserveRescheduledDriver" xml:space="preserve">
+    <value>The pet-taxi trip for {2} was rescheduled. New departure: {0} at {1}</value>
+  </data>
+  <data name="PushReserveTimeChange" xml:space="preserve">
+    <value>Reservation time update: {1}</value>
   </data>
 </root>

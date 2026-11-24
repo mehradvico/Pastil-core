@@ -2,6 +2,7 @@ using Application.Common.Dto.Result;
 using Application.Services.PastilClubSrvs.PointEventSrv.Dto;
 using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
 using Application.Services.PastilClubSrvs.PointSrv.Dto;
+using Application.Services.PastilClubSrvs.LoyaltySrv;
 using Entities.Entities.PastilClubField;
 using Microsoft.Extensions.Logging;
 using System;
@@ -14,14 +15,32 @@ namespace Application.Services.PastilClubSrvs.PointEventSrv
     {
         private readonly IClubPointEventService _clubPointEventService;
         private readonly ILogger<ClubPointIntegrationService> _logger;
+        private readonly IClubLoyaltyService _loyalty;
 
         public ClubPointIntegrationService(
             IClubPointEventService clubPointEventService,
-            ILogger<ClubPointIntegrationService> logger)
+            ILogger<ClubPointIntegrationService> logger, IClubLoyaltyService loyalty)
         {
             _clubPointEventService = clubPointEventService;
             _logger = logger;
+            _loyalty = loyalty;
         }
+
+        public Task CapturePaymentAsync(long userId, ClubPointSourceTypeEnum source, string sourceKey,
+            double gross, double commission, double pastilDiscount, double paidItems,
+            CancellationToken cancellationToken = default, string commissionSnapshotJson = null) =>
+            _loyalty.CapturePaymentAsync(userId, source, sourceKey, gross, commission, pastilDiscount, paidItems, cancellationToken, commissionSnapshotJson);
+
+        public Task ReduceProductOrderAsync(Entities.Entities.ProductOrder order, CancellationToken cancellationToken = default) =>
+            _loyalty.ReduceProductOrderAsync(order, cancellationToken);
+
+        public Task SchoolReserveCompletedAsync(long userId, long reserveId, CancellationToken cancellationToken = default) =>
+            AwardSafeAsync(Create(userId, ClubPointEventTypeEnum.SchoolReservationCompleted, ClubPointSourceTypeEnum.SchoolReservation,
+                reserveId, reserveId.ToString(), "امتیاز درصدی تکمیل رزرو مدرسه"), cancellationToken);
+
+        public Task SchoolReserveReversedAsync(long userId, long reserveId, CancellationToken cancellationToken = default) =>
+            ReverseSafeAsync(Create(userId, ClubPointEventTypeEnum.SchoolReservationCompleted, ClubPointSourceTypeEnum.SchoolReservation,
+                reserveId, reserveId.ToString(), "برگشت امتیاز رزرو مدرسه"), cancellationToken);
 
         public Task ProductOrderCompletedAsync(long userId, string orderId, CancellationToken cancellationToken = default) =>
             AwardSafeAsync(Create(
@@ -41,15 +60,7 @@ namespace Application.Services.PastilClubSrvs.PointEventSrv
                 orderId,
                 string.Format(Resource.Notification.ClubPointOrderReversedDescription, orderId)), cancellationToken);
 
-        public Task CompanionReserveCompletedAsync(long userId, long reserveId, CancellationToken cancellationToken = default) =>
-            AwardSafeAsync(Create(userId, ClubPointEventTypeEnum.CompanionReservationCompleted,
-                ClubPointSourceTypeEnum.CompanionReservation, reserveId, reserveId.ToString(),
-                string.Format(Resource.Notification.ClubPointCompanionReserveCompletedDescription, reserveId)), cancellationToken);
 
-        public Task CompanionReserveReversedAsync(long userId, long reserveId, CancellationToken cancellationToken = default) =>
-            ReverseSafeAsync(Create(userId, ClubPointEventTypeEnum.CompanionReservationCompleted,
-                ClubPointSourceTypeEnum.CompanionReservation, reserveId, reserveId.ToString(),
-                string.Format(Resource.Notification.ClubPointCompanionReserveReversedDescription, reserveId)), cancellationToken);
 
         public Task PansionReserveCompletedAsync(long userId, long reserveId, CancellationToken cancellationToken = default) =>
             AwardSafeAsync(Create(userId, ClubPointEventTypeEnum.PansionReservationCompleted,
@@ -98,40 +109,9 @@ namespace Application.Services.PastilClubSrvs.PointEventSrv
                 ClubPointSourceTypeEnum.Memory, memoryId, ClubPointEventKeyFactory.BuildMemorySourceKey(userId, memoryDate),
                 string.Format(Resource.Notification.ClubPointMemoryReversedDescription, memoryId)), cancellationToken);
 
-        public async Task RegistrationReferralCompletedAsync(
-            long newUserId,
-            long referrerUserId,
-            bool isBusinessReferral,
-            CancellationToken cancellationToken = default)
-        {
-            if (newUserId <= 0 || referrerUserId <= 0 || newUserId == referrerUserId)
-                return;
-
-            var sourceType = isBusinessReferral
-                ? ClubPointSourceTypeEnum.BusinessReferral
-                : ClubPointSourceTypeEnum.UserReferral;
-            var referralKind = isBusinessReferral ? "business" : "user";
-
-            await AwardSafeAsync(Create(
-                referrerUserId,
-                ClubPointEventTypeEnum.UserReferralReferrer,
-                sourceType,
-                newUserId,
-                $"registration:{newUserId}:{referralKind}:referrer",
-                string.Format(Resource.Notification.ClubPointUserReferralDescription, newUserId)), cancellationToken);
-
-            await AwardSafeAsync(Create(
-                newUserId,
-                isBusinessReferral
-                    ? ClubPointEventTypeEnum.BusinessReferralUser
-                    : ClubPointEventTypeEnum.UserReferralReferee,
-                sourceType,
-                newUserId,
-                $"registration:{newUserId}:{referralKind}:referee",
-                isBusinessReferral
-                    ? Resource.Notification.ClubPointBusinessReferralSignupDescription
-                    : string.Format(Resource.Notification.ClubPointUserReferralSignupDescription, referrerUserId)), cancellationToken);
-        }
+        // Signup only records attribution. The first completed paid order awards the referrer.
+        public Task RegistrationReferralCompletedAsync(long newUserId, long referrerUserId,
+            bool isBusinessReferral, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         private async Task AwardSafeAsync(ClubPointEventDto dto, CancellationToken cancellationToken)
         {

@@ -37,10 +37,6 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv
 
             var result = new ProviderVenuesVDto
             {
-                Companions = await _context.Companions.AsNoTracking()
-                    .Where(x => x.ProviderId == providerId && !x.Deleted)
-                    .Select(x => new ProviderVenueVDto { Id = x.Id, Name = x.Name, Active = x.Active, Approved = x.Approved })
-                    .ToListAsync(),
                 Groomers = await _context.Groomers.AsNoTracking()
                     .Where(x => x.ProviderId == providerId && !x.Deleted)
                     .Select(x => new ProviderVenueVDto { Id = x.Id, Name = x.Name, Active = x.Active, Approved = x.Approved })
@@ -67,23 +63,18 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv
                     .Select(x => new ProviderVenueVDto { Id = x.Id, Name = x.Name, Active = x.Active, Approved = x.Approved })
                     .ToListAsync(),
             };
+            result.Venues = result.Clinics.Select(x => { x.Kind = "clinic"; return x; })
+                .Concat(result.Coaches.Select(x => { x.Kind = "coach"; return x; }))
+                .Concat(result.Groomers.Select(x => { x.Kind = "groomer"; return x; }))
+                .Concat(result.Schools.Select(x => { x.Kind = "school"; return x; }))
+                .Concat(result.Pansions.Select(x => { x.Kind = "pansion"; return x; }))
+                .Concat(result.Stores.Select(x => { x.Kind = "store"; return x; })).ToList();
             return new BaseResultDto<ProviderVenuesVDto>(true, result);
         }
 
         /// <summary>فقط ProviderId عوض می‌شود؛ OwnerId قدیمی دست‌نخورده می‌ماند تا ردیابی‌های مبتنی بر آن نشکند.</summary>
-        public async Task<BaseResultDto> AssignCompanionAsync(ProviderVenueAssignDto dto)
-        {
-            if (!await _context.Providers.AnyAsync(x => x.Id == dto.ProviderId && !x.Deleted))
-                return new BaseResultDto(false, Resource.Notification.ProviderNotFound);
-            var item = await _context.Companions.AsTracking().FirstOrDefaultAsync(x => x.Id == dto.Id && !x.Deleted);
-            if (item == null)
-                return new BaseResultDto(false, Resource.Notification.CompanionNotFound);
-            item.ProviderId = dto.ProviderId;
-            await _context.SaveChangesAsync();
-            // نمایندگی تازه‌وصل‌شده باید سطح اشتراک Provider جدید را بگیرد (یا اگر اشتراک ندارد، سطح قبلی پاک شود).
-            await _sync.SyncProviderAsync(dto.ProviderId);
-            return new BaseResultDto(true);
-        }
+
+
 
         /// <summary>آرایشگاه (Groomer) را به ارائه‌دهنده وصل می‌کند؛ مالک آرایشگاه = کاربر ارائه‌دهنده و سطح اشتراک همگام می‌شود.</summary>
         public async Task<BaseResultDto> AssignGroomerAsync(ProviderVenueAssignDto dto)
@@ -137,11 +128,7 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv
             await _sync.SyncProviderAsync(provider.Id);
             return new BaseResultDto(true);
         }
-
-        /// <summary>
-        /// مدرسه را به ارائه‌دهنده وصل می‌کند (مالک مدرسه = کاربر ارائه‌دهنده). نمایندگی قبلی (اگر بود) برای سابقه می‌ماند،
-        /// ولی تسویه‌ی مدرسه‌ی دارای نمایندگی همچنان از استخر همان نمایندگی است؛ برای انتقال کامل، CompanionId را ادمین خالی می‌کند (detachCompanion).
-        /// </summary>
+        /// <summary>اتصال مدرسه به ارائه‌دهنده مستقل.</summary>
         public async Task<BaseResultDto> AssignSchoolAsync(ProviderVenueAssignDto dto)
         {
             if (!await _context.Providers.AnyAsync(x => x.Id == dto.ProviderId && !x.Deleted))
@@ -153,8 +140,6 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv
                 return new BaseResultDto(false, Resource.Notification.ProviderRoleRequired);
             item.ProviderId = dto.ProviderId;
             // نمایندگی‌ای که مال همین ارائه‌دهنده نیست جدا می‌شود تا مالکیت و تسویه دوگانه نشود
-            if (item.CompanionId.HasValue && !await _context.Companions.AnyAsync(c => c.Id == item.CompanionId.Value && c.ProviderId == dto.ProviderId))
-                item.CompanionId = null;
             await _context.SaveChangesAsync();
             return new BaseResultDto(true);
         }
@@ -173,8 +158,6 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv
             if (!await HasRoleAsync(dto.ProviderId, ProviderRoleLabels.Pansion))
                 return new BaseResultDto(false, Resource.Notification.ProviderRoleRequired);
             item.ProviderId = dto.ProviderId;
-            if (item.CompanionId.HasValue && !await _context.Companions.AnyAsync(c => c.Id == item.CompanionId.Value && c.ProviderId == dto.ProviderId))
-                item.CompanionId = null;
             await _context.SaveChangesAsync();
             return new BaseResultDto(true);
         }

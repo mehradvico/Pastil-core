@@ -1,4 +1,4 @@
-﻿using Application.Services.Order.PaymentGatewaySrv;
+using Application.Services.Order.PaymentGatewaySrv;
 using Application.Services.Order.PaymentGatewaySrv.Gateways;
 using Application.Services.Order.PaymentSrv.Dto;
 using Entities.Entities;

@@ -2,7 +2,6 @@ using Entities.Entities.CommonField;
 
 namespace Entities.Entities.ClinicField
 {
-    /// <summary>نحوه‌ی ارائه‌ی خدمت؛ مقدارها هم‌ارز CompanionAssistanceTypeEnum (۳۷/۳۸/۳۹) تا اپ‌ها یکسان بمانند.</summary>
     public enum ClinicServiceModeEnum
     {
         Online = 37,

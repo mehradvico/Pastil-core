@@ -48,11 +48,6 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseResultDto<CoachReserveVDto>), 200)]
         public async Task<IActionResult> Complete(long id) => Ok(await _service.CompleteAsync(id, null));
 
-        /// <summary>تغییر زمان نوبت (به کاربر پوش و پیامک می‌رود)</summary>
-        [HttpPut("Reschedule")]
-        [ProducesResponseType(typeof(BaseResultDto<CoachReserveVDto>), 200)]
-        public async Task<IActionResult> Reschedule(CoachReserveRescheduleDto dto) => Ok(await _service.RescheduleAsync(dto.Id, dto.NewDoDate, null));
-
         /// <summary>لغو توسط ادمین؛ refund=true کل مبلغ پرداخت‌شده را به کیف پول کاربر برمی‌گرداند</summary>
         [HttpPut("Cancel")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]

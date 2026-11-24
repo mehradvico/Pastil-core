@@ -3,7 +3,6 @@ using Entities.Entities.CommonField;
 namespace Entities.Entities.CoachField
 {
     /// <summary>
-    /// نحوه‌ی ارائه‌ی خدمت مربی؛ مقدارها هم‌ارز CompanionAssistanceTypeEnum (۳۷/۳۸/۳۹) تا اپ‌ها یکسان بمانند.
     /// ۳۸ برای مربی = «پانسیون آموزشی (در مرکز)»: پت به تعداد روزِ تعیین‌شده‌ی بسته پیش مربی می‌ماند.
     /// </summary>
     public enum CoachServiceModeEnum

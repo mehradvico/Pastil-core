@@ -5,7 +5,6 @@ using System;
 namespace Entities.Entities.GroomerField
 {
     /// <summary>
-    /// رزرو نوبت آرایشگاه (جایگزین CompanionReserve برای آرایشگاه). یک پت، یک بسته‌ی قیمتی.
     /// مبلغ آنلاین (OnlineAmount) = پیش‌پرداخت بسته (یا کل قیمت اگر پیش‌پرداخت ندارد) + هزینه‌ی دریافت/تحویل؛
     /// باقی‌مانده (Price − OnlineAmount) حضوری در آرایشگاه پرداخت می‌شود و در حسابداری سایت نمی‌آید.
     /// </summary>
@@ -51,6 +50,7 @@ namespace Entities.Entities.GroomerField
         public decimal CommissionPercent { get; set; }
         public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
+        public bool FinalCommissionApplied { get; set; }
         /// <summary>true = در یک تسویه‌ی ارائه‌دهنده پرداخت شده (یا پرداخت تستی).</summary>
         public bool Permitted { get; set; }
 

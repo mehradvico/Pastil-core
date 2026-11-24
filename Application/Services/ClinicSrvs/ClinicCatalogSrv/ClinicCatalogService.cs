@@ -1,4 +1,4 @@
-﻿using Application.Common.Helpers;
+using Application.Common.Helpers;
 using Application.Common.Dto.Result;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.ClinicSrvs.ClinicCatalogSrv.Dto;
@@ -6,7 +6,7 @@ using Application.Services.ClinicSrvs.ClinicCatalogSrv.Iface;
 using AutoMapper;
 using Entities.Entities.ClinicField;
 using Entities.Entities.ProviderField;
-using Application.Services.CompanionSrvs.AssistanceSrv;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence.Interface;
@@ -48,11 +48,10 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
 
         public async Task<BaseResultDto<List<ClinicServiceVDto>>> ListPublicAsync(long clinicId, string petSize)
         {
-            var size = NormalizePetSize(petSize);
             var query = _context.ClinicServices.AsNoTracking()
                 .Where(s => s.ClinicId == clinicId && !s.Deleted && s.Active && s.Approved
                             && s.Clinic.Active && s.Clinic.Approved && !s.Clinic.Deleted);
-            var list = await ProjectAsync(query, size, onlyActivePackages: true);
+            var list = await ProjectAsync(query, petSize, onlyActivePackages: true);
             // خدمتی که برای این سایز هیچ بسته‌ی قابل‌رزرو ندارد نمایش داده نمی‌شود.
             return new BaseResultDto<List<ClinicServiceVDto>>(true, list.Where(s => s.Packages.Count > 0).ToList());
         }
@@ -402,10 +401,7 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
             _ => null,
         };
 
-        /// <summary>اندازه‌ی نرمال‌شده؛ خالی یا نامعتبر = null (برای ورودی نامعتبر، ValidatePackageAsync قبلاً خطا می‌دهد).</summary>
-        private static string NormalizePetSize(string value) => VenuePetSizes.One(value);
-
-        /// <summary>سایزهای بسته برای ذخیره («Small,Medium»؛ null = همه). ورودی نامعتبر را ValidatePackageAsync قبلاً رد کرده است.</summary>
+        /// <summary>سایزهای اعتبارسنجی‌شدهٔ بسته برای ذخیره، مثلاً «S,M» یا null برای همه.</summary>
         private static string PackageSizes(ClinicServicePackageInputDto dto) =>
             VenuePetSizes.TryNormalizeSet(dto.PetSize, dto.PetSizes, out var sizes) ? sizes : null;
 
@@ -416,7 +412,7 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                 s.Id, s.ClinicId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
                 s.Active, s.Approved, s.ActivationValue, s.CommissionPercent, VenuePercent = s.Clinic.CommissionPercent, s.DurationMinutes, s.Description,
                 Packages = s.Packages
-                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active) && (petSize == null || p.PetSize == null || p.PetSize.Contains(petSize)))
+                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active))
                     .OrderBy(p => p.Price)
                     .Select(p => new { p.Id, p.ClinicServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize, Types = p.Types.Where(x => !x.Deleted).OrderBy(x => x.Mode).Select(x => new { x.Id, x.Mode, x.Price, x.PrePaymentPrice }).ToList() })
                     .ToList(),
@@ -438,7 +434,8 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                 DurationMinutes = r.DurationMinutes,
                 Description = r.Description,
                 UserIds = r.UserIds,
-                Packages = r.Packages.Select(p => new ClinicServicePackageVDto
+                Packages = r.Packages.Where(p => string.IsNullOrWhiteSpace(petSize) || VenuePetSizes.Matches(p.PetSize, petSize))
+                    .Select(p => new ClinicServicePackageVDto
                 {
                     Id = p.Id,
                     ClinicServiceId = p.ClinicServiceId,
@@ -450,7 +447,7 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                     Active = p.Active,
                     ActivationValue = p.ActivationValue,
                     Discription = p.Discription,
-                    PetSize = p.PetSize,
+                    PetSize = VenuePetSizes.ForRead(p.PetSize),
                     PetSizes = VenuePetSizes.Split(p.PetSize),
                     Types = p.Types.Select(x => new ClinicPackageTypeVDto { Id = x.Id, Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, ModeName = ModeName(x.Mode) }).ToList(),
                 }).ToList(),

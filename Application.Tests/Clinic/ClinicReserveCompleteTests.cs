@@ -1,7 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Services.ClinicSrvs.ClinicReserveSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionReserveDebtSrv;
+using Application.Services.ReserveDebtSrv;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Application.Services.ReserveCompleteSrv;
@@ -43,7 +43,7 @@ public class ClinicReserveCompleteTests : IClassFixture<ClinicLocalDbFixture>
         return (world, created.Id);
     }
 
-    private static CompanionReserveDebtService NewDebtService(DataBaseContext context, double balance)
+    private static ReserveDebtService NewDebtService(DataBaseContext context, double balance)
     {
         var wallet = FakeProxy<IWalletService>.Create((method, args) =>
         {
@@ -58,10 +58,105 @@ public class ClinicReserveCompleteTests : IClassFixture<ClinicLocalDbFixture>
             }
             return null;
         }).Instance;
-        return new CompanionReserveDebtService(context, wallet, FakeProxy<IPushNotificationService>.Create().Instance);
+        return new ReserveDebtService(context, wallet, FakeProxy<IPushNotificationService>.Create().Instance);
     }
 
     private static string Message(BaseResultDto result) => result.Messages?.FirstOrDefault()?.Item1;
+
+    [Fact]
+    public async Task Commission_IsExposedOnlyAfterCompletion_AndBothFinalSharesUseEnteredTotal()
+    {
+        Assert.True(_fixture.Available, "LocalDB required");
+        var (world, id) = await ReadyAsync();
+        var before = await NewReserveService(_fixture).FindAsync(id, null, world.Seed.OwnerUserId);
+        Assert.True(before.IsSuccess);
+        Assert.Equal(0, before.Data.SiteShare);
+        Assert.Equal(0, before.Data.ProviderShare);
+        var completed = await NewReserveService(_fixture).CompleteAsync(id, world.Seed.OwnerUserId,
+            new ReserveCompleteDto { FinalAmount = 1200000 });
+        Assert.True(completed.IsSuccess);
+        Assert.Equal(120000, completed.Data.SiteShare);
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(completed.Data);
+        Assert.Equal(1080000, json.GetProperty("FinalProviderShare").GetDouble());
+        Assert.Equal(80000, completed.Data.ProviderShare); // only the remaining online payout
+        var booker = await NewReserveService(_fixture).FindAsync(id, world.BookerId, null);
+        var bookerJson = System.Text.Json.JsonSerializer.SerializeToElement(booker.Data);
+        Assert.False(booker.Data.CommissionCalculated);
+        Assert.Equal(0, bookerJson.GetProperty("FinalProviderShare").GetDouble());
+    }
+
+    [Fact]
+    public async Task Invoice_RevokedStaffCannotRead_AndOwnerCannotEditAfterCompletion()
+    {
+        Assert.True(_fixture.Available, "LocalDB required");
+        var (world, id) = await ReadyAsync();
+        using var context = _fixture.NewContext();
+        await context.ClinicReserves.Where(r => r.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.AssigneeUserId, (long?)world.Seed.OtherUserId));
+        Assert.False((await ReserveInvoiceAccess.CheckAsync(context, "clinic", id, world.Seed.OtherUserId, false, default)).CanRead);
+        var staff = new ClinicUser { ClinicId = world.ClinicId, UserId = world.Seed.OtherUserId, Active = true, UserAccept = true };
+        context.ClinicUsers.Add(staff); await context.SaveChangesAsync();
+        Assert.True((await ReserveInvoiceAccess.CheckAsync(context, "clinic", id, world.Seed.OtherUserId, false, default)).CanEdit);
+        staff.Active = false; await context.SaveChangesAsync();
+        Assert.False((await ReserveInvoiceAccess.CheckAsync(context, "clinic", id, world.Seed.OtherUserId, false, default)).CanRead);
+        Assert.True((await NewReserveService(_fixture).CompleteAsync(id, world.Seed.OwnerUserId)).IsSuccess);
+        var owner = await ReserveInvoiceAccess.CheckAsync(context, "clinic", id, world.Seed.OwnerUserId, false, default);
+        Assert.True(owner.CanRead);
+        Assert.False(owner.CanEdit);
+    }
+
+    private Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveService CompletionService(DataBaseContext context)
+    {
+        var wallet = NewWallet(_fixture, true, context).Wallet;
+        var items = new Application.Services.ClinicSrvs.ClinicReserveItemSrv.ClinicReserveItemService(context, wallet,
+            FakeProxy<IPushNotificationService>.Create().Instance,
+            FakeProxy<Application.Services.TripSrv.TripSrv.Iface.ITripService>.Create().Instance,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Application.Services.ClinicSrvs.ClinicReserveItemSrv.ClinicReserveItemService>.Instance);
+        var packages = new ReserveCompletionPackages(context, items, null!);
+        return new(context, wallet, NewRebate(), NewPush().Push,
+            FakeProxy<Application.Services.Accounting.ScoreTransactionSrv.Iface.IScoreTransactionService>.Create().Instance,
+            FakeProxy<Application.Services.PastilClubSrvs.PointEventSrv.Iface.IClubPointIntegrationService>.Create().Instance,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ClinicReserveService>.Instance,
+            completionPackages: packages);
+    }
+
+    [Theory]
+    [InlineData(750000, true)]
+    [InlineData(-1, false)]
+    public async Task Complete_PackageReplacementAndFinalAmount_AreAtomic(double final, bool succeeds)
+    {
+        Assert.True(_fixture.Available, "LocalDB required");
+        var (world, id) = await ReadyAsync();
+        using var context = _fixture.NewContext();
+        var extra = new ClinicServicePackage
+        {
+            ClinicServiceId = world.ServiceId, Name = "پکیج اضافه", Active = true, Price = 300000, PrePaymentPrice = 50000
+        };
+        context.ClinicServicePackages.Add(extra);
+        await context.SaveChangesAsync();
+        await context.ClinicServices.Where(s => s.Id == world.ServiceId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.CommissionPercent, 25m));
+        var result = await CompletionService(context).CompleteAsync(id, world.Seed.OwnerUserId, new ReserveCompleteDto
+        {
+            FinalAmount = final,
+            PackageChanges = new ReserveCompletionPackageChanges
+            {
+                AddPackageIds = new[] { extra.Id }, RemovePackageIds = new[] { world.PackageId }, RemovalReason = "خدمت جایگزین"
+            }
+        });
+        Assert.Equal(succeeds, result.IsSuccess);
+        using var verify = _fixture.NewContext();
+        var reserve = await verify.ClinicReserves.AsNoTracking().Include(r => r.Items).FirstAsync(r => r.Id == id);
+        Assert.Equal(succeeds, reserve.DoneDate.HasValue);
+        Assert.Equal(succeeds ? 300000 : 1000000, reserve.Price);
+        Assert.Equal(succeeds ? final : (double?)null, reserve.FinalAmount);
+        if (succeeds) Assert.Equal(187500, reserve.SiteShare);
+        Assert.Equal(succeeds, reserve.Items.Any(i => i.ClinicServicePackageId == extra.Id && i.Status != 3));
+        Assert.Equal(!succeeds, reserve.Items.Any(i => i.ClinicServicePackageId == world.PackageId && i.Status != 3));
+        var refunded = await verify.ReservationRefundRequests.Where(r => r.UserId == world.BookerId && r.SourceKey.StartsWith("ClinicPackageRefund:")).SumAsync(r => (double?)r.Amount) ?? 0;
+        Assert.Equal(succeeds ? 200000 : 0, refunded);
+        Assert.False(await verify.Wallets.AnyAsync(w => w.UserId == world.BookerId && w.Name.StartsWith("ClinicPackageRefund:")));
+    }
 
     [Fact]
     public async Task Complete_WithoutBody_KeepsOldBehaviour_AndOnlyOnce()
@@ -106,6 +201,12 @@ public class ClinicReserveCompleteTests : IClassFixture<ClinicLocalDbFixture>
         // پرسنلِ انتخاب‌شده‌ی همین رزرو اجازه دارد
         using (var context = _fixture.NewContext())
             await context.ClinicReserves.Where(r => r.Id == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.AssigneeUserId, (long?)world.Seed.OtherUserId));
+        Assert.False((await NewReserveService(_fixture).CompleteAsync(id, world.Seed.OtherUserId)).IsSuccess);
+        using (var context = _fixture.NewContext())
+        {
+            context.ClinicUsers.Add(new ClinicUser { ClinicId = world.ClinicId, UserId = world.Seed.OtherUserId, Active = true, UserAccept = true });
+            await context.SaveChangesAsync();
+        }
         var byStaff = await NewReserveService(_fixture).CompleteAsync(id, world.Seed.OtherUserId,
             new ReserveCompleteDto { FinalAmount = 200_000, Detail = "  ok  " });
         Assert.True(byStaff.IsSuccess);
@@ -127,6 +228,7 @@ public class ClinicReserveCompleteTests : IClassFixture<ClinicLocalDbFixture>
         Assert.True(result.Data.NotReceived);
         Assert.Equal(500_000, result.Data.DebtAmount);
         Assert.Null(result.Data.DebtPaidDate);
+        before = await LoadAsync(id);
 
         using (var context = _fixture.NewContext())
         {
@@ -136,8 +238,8 @@ public class ClinicReserveCompleteTests : IClassFixture<ClinicLocalDbFixture>
             Assert.Equal(id, debt.ReserveId);
             Assert.Equal(500_000, debt.Amount);
             Assert.False(debts.Data.Locked);
-            Assert.False(await CompanionReserveDebtRules.IsLockedAsync(context, world.BookerId, DateTime.Now));
-            Assert.True(await CompanionReserveDebtRules.IsLockedAsync(context, world.BookerId, DateTime.Now.AddDays(8)));
+            Assert.False(await ReserveDebtRules.IsLockedAsync(context, world.BookerId, DateTime.Now));
+            Assert.True(await ReserveDebtRules.IsLockedAsync(context, world.BookerId, DateTime.Now.AddDays(8)));
             // کیف پول کافی نیست
             Assert.False((await NewDebtService(context, 100).PayFromWalletAsync(world.BookerId, id, ReserveDebtKindEnum.Clinic)).IsSuccess);
         }
@@ -148,9 +250,9 @@ public class ClinicReserveCompleteTests : IClassFixture<ClinicLocalDbFixture>
         var paid = await LoadAsync(id);
         Assert.NotNull(paid.DebtPaidDate);
         Assert.True(paid.DebtPaidByWallet);
-        // ۱۰٪ کمیسیون روی ۵۰۰٬۰۰۰ پرداخت‌شده از پاستیل
-        Assert.Equal(before.SiteShare + 50_000, paid.SiteShare, 2);
-        Assert.Equal(before.ProviderShare + 450_000, paid.ProviderShare, 2);
+        // کمیسیون قبلاً روی کل مبلغ نهایی ثبت شده؛ دریافت بدهی نباید دوباره کمیسیون بگیرد.
+        Assert.Equal(before.SiteShare, paid.SiteShare, 2);
+        Assert.Equal(before.ProviderShare + 500_000, paid.ProviderShare, 2);
         using (var context = _fixture.NewContext())
         {
             Assert.True(await context.Wallets.AnyAsync(w => w.ClinicReserveId == id && !w.IsIncrease && w.Amount == 500_000));
@@ -173,7 +275,7 @@ public class ClinicReserveCompleteTests : IClassFixture<ClinicLocalDbFixture>
         var service = NewDebtService(context, 0);
         Assert.False((await service.MarkPaidByClinicAsync(world.Seed.OtherUserId, id, ReserveDebtKindEnum.Clinic)).IsSuccess);
         // نوع اشتباه (همراه) این رزرو را پیدا نمی‌کند
-        Assert.False((await service.WriteOffAsync(id)).IsSuccess);
+        Assert.False((await service.WriteOffAsync(id, (ReserveDebtKindEnum)0)).IsSuccess);
         Assert.True((await service.MarkPaidByClinicAsync(world.Seed.OwnerUserId, id, ReserveDebtKindEnum.Clinic)).IsSuccess);
         var closed = await LoadAsync(id);
         Assert.NotNull(closed.DebtPaidDate);

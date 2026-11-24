@@ -15,6 +15,9 @@
             public int Quantity { get; set; }
             public bool SystemActive { get; set; }
             public string Warranty { get; set; }
+            public int? ExpiryRange { get; set; }
+            public int? ConditionStatus { get; set; }
+            public string ConditionDescription { get; set; }
             public StoreMinVDto Store { get; set; }
             public DiscountGroupVDto DiscountGroup { get; set; }
 

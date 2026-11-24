@@ -180,11 +180,7 @@ namespace Resource {
         /// <summary>
         ///   Looks up a localized string similar to Customer {0} canceled their {1} reservation.
         /// </summary>
-        public static string PushCancelReserveCompanion {
-            get {
-                return ResourceManager.GetString("PushCancelReserveCompanion", resourceCulture);
-            }
-        }
+
         
         /// <summary>
         ///   Looks up a localized string similar to Dear {0}, Your reservation for {1} has been canceled.
@@ -225,9 +221,9 @@ namespace Resource {
         /// <summary>
         ///   Looks up a localized string similar to You have a new reservation from {0}..
         /// </summary>
-        public static string PushRegisterPansionCompanion {
+        public static string PushRegisterPansionProvider {
             get {
-                return ResourceManager.GetString("PushRegisterPansionCompanion", resourceCulture);
+                return ResourceManager.GetString("PushRegisterPansionProvider", resourceCulture);
             }
         }
         
@@ -243,11 +239,7 @@ namespace Resource {
         /// <summary>
         ///   Looks up a localized string similar to You have a new reservation from {0} for {1}.
         /// </summary>
-        public static string PushRegisterReserveCompanion {
-            get {
-                return ResourceManager.GetString("PushRegisterReserveCompanion", resourceCulture);
-            }
-        }
+
         
         /// <summary>
         ///   Looks up a localized string similar to Dear {0}, {1} services at {2} have been reserved for your pet..
@@ -261,11 +253,7 @@ namespace Resource {
         /// <summary>
         ///   Looks up a localized string similar to Dear {0}, please share your review for {1} at {2}.
         /// </summary>
-        public static string PushCompanionReserveReviewReminder {
-            get {
-                return ResourceManager.GetString("PushCompanionReserveReviewReminder", resourceCulture);
-            }
-        }
+
 
         /// <summary>
         ///   Looks up a localized string similar to Dear {0}, please share your review for {1}.
@@ -441,9 +429,9 @@ namespace Resource {
         /// <summary>
         ///   Looks up a localized string similar to Service "{1}" of {0} cancelled - refunded to wallet.
         /// </summary>
-        public static string WalletReasonCompanionPackageRefund {
+        public static string WalletReasonProviderPackageRefund {
             get {
-                return ResourceManager.GetString("WalletReasonCompanionPackageRefund", resourceCulture);
+                return ResourceManager.GetString("WalletReasonProviderPackageRefund", resourceCulture);
             }
         }
 
@@ -468,9 +456,9 @@ namespace Resource {
         /// <summary>
         ///   Looks up a localized string similar to Unpaid service debt for {0} paid from wallet.
         /// </summary>
-        public static string WalletReasonCompanionDebt {
+        public static string WalletReasonProviderDebt {
             get {
-                return ResourceManager.GetString("WalletReasonCompanionDebt", resourceCulture);
+                return ResourceManager.GetString("WalletReasonProviderDebt", resourceCulture);
             }
         }
 
@@ -495,11 +483,7 @@ namespace Resource {
         /// <summary>
         ///   Looks up a localized string similar to service reservation {0}.
         /// </summary>
-        public static string WalletTargetCompanionReserve {
-            get {
-                return ResourceManager.GetString("WalletTargetCompanionReserve", resourceCulture);
-            }
-        }
+
 
         /// <summary>
         ///   Looks up a localized string similar to boarding reservation {0}.
@@ -878,5 +862,35 @@ namespace Resource {
         }
 
 
+        public static string PushVenueReserveAssigned {
+            get {
+                return ResourceManager.GetString("PushVenueReserveAssigned", resourceCulture);
+            }
+        }
+        public static string PushReserveDebtReminder {
+            get {
+                return ResourceManager.GetString("PushReserveDebtReminder", resourceCulture);
+            }
+        }
+        public static string PushReserveDebtCollected {
+            get {
+                return ResourceManager.GetString("PushReserveDebtCollected", resourceCulture);
+            }
+        }
+        public static string PushServiceReserveRescheduledUser {
+            get {
+                return ResourceManager.GetString("PushServiceReserveRescheduledUser", resourceCulture);
+            }
+        }
+        public static string PushServiceReserveRescheduledDriver {
+            get {
+                return ResourceManager.GetString("PushServiceReserveRescheduledDriver", resourceCulture);
+            }
+        }
+        public static string PushReserveTimeChange {
+            get {
+                return ResourceManager.GetString("PushReserveTimeChange", resourceCulture);
+            }
+        }
     }
 }

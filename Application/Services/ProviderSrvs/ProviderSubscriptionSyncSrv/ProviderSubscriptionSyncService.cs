@@ -29,17 +29,6 @@ namespace Application.Services.ProviderSrvs.ProviderSubscriptionSyncSrv
             var (gold, silver, silverCreate) = current == null
                 ? ProviderSubscriptionRules.ToLegacyAccountDates(null, now, now)
                 : ProviderSubscriptionRules.ToLegacyAccountDates(current.Level, current.StartDate, current.EndDate);
-
-            var companions = await _context.Companions
-                .AsTracking()
-                .Where(x => x.ProviderId == providerId && !x.Deleted)
-                .ToListAsync();
-            foreach (var companion in companions)
-            {
-                companion.GoldAccountDate = gold;
-                companion.SilverAccountDate = silver;
-                companion.SilverAccountCreateDate = silverCreate;
-            }
             // آرایشگاه‌ها (Groomer) هم همین سطح را می‌گیرند؛ فقط تاریخ‌های طلایی/نقره‌ای دارند.
             var groomers = await _context.Groomers
                 .AsTracking()

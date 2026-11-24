@@ -16,7 +16,7 @@ public class PansionSettlementSourceTests
             .Options;
         using var context = new DataBaseContext(options);
 
-        var sql = SettlementSources.PansionReserves(context, new long[] { 1, 2 }).ToQueryString();
+        var sql = SettlementSources.ProviderPansionReserves(context, new long[] { 1, 2 }).ToQueryString();
 
         Assert.Contains("StatusId", sql);
         Assert.Contains("OwnerDecision", sql);

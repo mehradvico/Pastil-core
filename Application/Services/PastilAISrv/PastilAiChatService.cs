@@ -580,7 +580,6 @@ namespace Application.Services.PastilAISrv
                 if (isMedicalCareRequest)
                 {
                     // خدمات درمانی از کلینیک‌های واقعی (Clinics/ClinicServices) می‌آید، نه از «نمایندگی قدیمی»
-                    // (CompanionAssistance) که از 2026-11-01 بازنشسته شده؛ قبلاً همین مسیر قدیمی باعث می‌شد
                     // همیشه فقط یک مرکز قدیمی معرفی شود. کلینیک‌ها همان ترتیب کارت‌ها را دارند (نزدیکی، پیشنهاد ویژه، امتیاز).
                     var rankedClinics = context.Venues.Where(v => v.Kind == VenueClinic).ToList();
                     if (rankedClinics.Count == 0)
@@ -634,7 +633,6 @@ namespace Application.Services.PastilAISrv
                         foreach (var x in stores)
                             sb.AppendLine($"پت‌شاپ نزدیک: id={x.Id}، نام={x.Name}، آدرس={x.Address}، فاصله={Math.Round(x.Distance)} متر");
                         // مراکز نزدیک (کلینیک/آرایشگاه/مربی/پانسیون/مدرسه) از FindVenuesAsync و کارت نمایندگی‌ها می‌آیند؛
-                        // جدول Companions دیگر مرکز خدماتی نیست.
                     }
                 }
             }
@@ -679,11 +677,7 @@ namespace Application.Services.PastilAISrv
                     .Distinct()
                     .Take(3)
                     .ToList();
-            var packageIds = response.PackageIds
-                .Where(id => context.PackageIds.Contains(id))
-                .Distinct()
-                .Take(3)
-                .ToList();
+
 
             if (productIds.Count > 0)
             {
@@ -730,31 +724,6 @@ namespace Application.Services.PastilAISrv
                     .ToList();
             }
 
-            if (packageIds.Count > 0)
-            {
-                var packages = await _context.CompanionAssistancePackages.AsNoTracking()
-                    .Where(x => packageIds.Contains(x.Id) && x.Active && !x.Deleted &&
-                                x.CompanionAssistance.Active && x.CompanionAssistance.Approved && !x.CompanionAssistance.Deleted &&
-                                x.CompanionAssistance.Companion.Active && x.CompanionAssistance.Companion.Approved && !x.CompanionAssistance.Companion.Deleted &&
-                                x.CompanionAssistance.Assistance.Active && !x.CompanionAssistance.Assistance.Deleted)
-                    .Select(x => new PastilAiRecommendedPackageDto
-                    {
-                        PackageId = x.Id,
-                        CompanionId = x.CompanionAssistance.CompanionId,
-                        CompanionAssistanceId = x.CompanionAssistanceId,
-                        Name = x.Name,
-                        CompanionName = x.CompanionAssistance.Companion.Name,
-                        AssistanceName = x.CompanionAssistance.Assistance.Name,
-                        Price = x.Price,
-                        PrePaymentPrice = x.PrePaymentPrice
-                    })
-                    .ToListAsync(cancellationToken);
-                var packagesById = packages.ToDictionary(x => x.PackageId);
-                metadata.Packages = packageIds
-                    .Where(packagesById.ContainsKey)
-                    .Select(id => packagesById[id])
-                    .ToList();
-            }
 
             return metadata;
         }
@@ -1229,7 +1198,6 @@ namespace Application.Services.PastilAISrv
         private sealed class PastilAiRecommendationMetadata
         {
             public List<PastilAiRecommendedProductDto> Products { get; set; } = new();
-            public List<PastilAiRecommendedPackageDto> Packages { get; set; } = new();
             public List<PastilAiRecommendedVenueDto> Venues { get; set; } = new();
             public string ProductRequestText { get; set; }
             public PastilAiProductRequestDraftDto ProductRequest { get; set; }
@@ -1318,7 +1286,6 @@ namespace Application.Services.PastilAISrv
                 }).ToList()
                 : new(),
             RecommendedProducts = recommendations.Products,
-            RecommendedPackages = recommendations.Packages,
             RecommendedVenues = recommendations.Venues ?? new(),
             ProductRequestText = recommendations.ProductRequestText,
             ProductRequest = recommendations.ProductRequest,

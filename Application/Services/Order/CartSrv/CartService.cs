@@ -774,12 +774,21 @@ namespace Application.Services.Order.CartSrv
             if (benefit == null)
                 return;
 
+            var settings = await _context.ClubLoyaltySettings.AsNoTracking().SingleOrDefaultAsync()
+                ?? new ClubLoyaltySettings();
+            var commissionPercent = cartStore.Store?.CommissionPercent ?? await _context.Stores
+                .Where(s => s.Id == cartStore.StoreId).Select(s => s.CommissionPercent).SingleAsync();
+            var gross = checked((long)Math.Floor(cartStore.BasePrice > 0 ? cartStore.BasePrice : cartStore.Price));
+            var commission = checked((long)Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Commission(gross, commissionPercent));
+            var cap = Application.Services.PastilClubSrvs.LoyaltySrv.ClubLoyaltyPolicy.Cap(gross, commission, settings);
+            var fundedItems = cartStore.CartItems?.Sum(i => (i.ProductItem?.PastilDiscountAmount ?? 0) * i.Count) ?? 0;
+            var pastilCoupon = Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.PastilCoupon(cart.Rebate, cart.RebatePrice);
+            var room = Math.Max(0, cap - fundedItems - pastilCoupon);
+            if (cartStore.DeliveryPrice > room ||
+                benefit.MaximumDeliveryAmount.HasValue && (decimal)cartStore.DeliveryPrice > benefit.MaximumDeliveryAmount.Value)
+                return;
             cart.ClubFreeDeliveryBenefitId = benefit.Id;
-            cart.ClubDeliveryDiscount = Math.Min(
-                cartStore.DeliveryPrice,
-                benefit.MaximumDeliveryAmount.HasValue
-                    ? decimal.ToDouble(benefit.MaximumDeliveryAmount.Value)
-                    : cartStore.DeliveryPrice);
+            cart.ClubDeliveryDiscount = cartStore.DeliveryPrice;
         }
     }
 }

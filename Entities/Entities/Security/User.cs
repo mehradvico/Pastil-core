@@ -1,5 +1,5 @@
 ﻿using Entities.Entities.CommonField;
-using Entities.Entities.CompanionField;
+using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.PastilClubField;
 using Entities.Entities.ProviderField;
 using System;
@@ -25,7 +25,7 @@ namespace Entities.Entities.Security
         public RegistrationReferralSource RegistrationReferralSource { get; set; }
         public string UsedReferralCode { get; set; }
         public long? ReferredByUserId { get; set; }
-        public long? ReferredByCompanionId { get; set; }
+        public long? ReferredByClinicId { get; set; }
         public long? ReferredByStoreId { get; set; }
         public string RequestCode { get; set; }
         public string Expertise { get; set; }
@@ -43,12 +43,11 @@ namespace Entities.Entities.Security
         public ICollection<Product> Products { get; set; }
         public ICollection<UserProduct> UserProducts { get; set; }
         public ICollection<ProductLike> ProductLikes { get; set; }
-        public ICollection<CompanionUser> CompanionUsers { get; set; }
         public ICollection<Store> Stores { get; set; }
-        public ICollection<Companion> Companions { get; set; }
         public Driver Driver { get; set; }
         public Provider Provider { get; set; }
         public Picture Picture { get; set; }
+        public ClinicField.Clinic ReferredByClinic { get; set; }
         public UserCurrentLocation UserCurrentLocation { get; set; }
         public ClubPointAccount ClubPointAccount { get; set; }
     }

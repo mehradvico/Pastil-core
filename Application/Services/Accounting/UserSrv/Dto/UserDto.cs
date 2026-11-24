@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Filing.PictureSrv.Dto;
 using DocumentFormat.OpenXml.Drawing;
 using System;
@@ -36,7 +36,7 @@ namespace Application.Services.Dto
         public Entities.Entities.Security.RegistrationReferralSource RegistrationReferralSource { get; set; }
         public string UsedReferralCode { get; set; }
         public long? ReferredByUserId { get; set; }
-        public long? ReferredByCompanionId { get; set; }
+        public long? ReferredByClinicId { get; set; }
         public long? ReferredByStoreId { get; set; }
 
         [Display(Name = nameof(Resource.Field.Password), ResourceType = typeof(Resource.Field))]
@@ -49,10 +49,10 @@ namespace Application.Services.Dto
         [Required(ErrorMessageResourceType = typeof(Resource.Pattern),
         ErrorMessageResourceName = nameof(Resource.Pattern.PleaseInsertT1))]
         public bool Locked { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long? DriverId { get; set; }
         public string Expertise { get; set; }
-        public bool IsCompanion { get; set; }
+        public bool IsProvider { get; set; }
 
         [IgnoreDataMember]
         public DateTime CreateDate { get; set; }

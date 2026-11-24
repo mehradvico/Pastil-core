@@ -61,7 +61,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
             var size = VenuePetSizes.One(petSize);
             rate = (size == null ? null : ofPet.FirstOrDefault(s => VenuePetSizes.One(s.PetSize) == size))
-                   ?? ofPet.FirstOrDefault(s => VenuePetSizes.One(s.PetSize) == null);
+                   ?? ofPet.FirstOrDefault(s => string.IsNullOrWhiteSpace(s.PetSize));
             return rate == null ? PetRateMatch.SizeNotAccepted : PetRateMatch.Accepted;
         }
 

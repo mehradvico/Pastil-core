@@ -190,7 +190,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
             view.Owner = null;
             view.Provider = null;
             view.ActivationValue = null;
-            view.LegacyCompanionId = null;
             view.DeleteDate = null;
             return new BaseResultDto<CoachVDto>(true, view);
         }
@@ -464,7 +463,7 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 .Where(g => g.Active && g.Approved && !g.Deleted)
                 .Where(predicate)
                 .OrderByDescending(g => g.RateAvg)
-                .Take(SearchQueryHelper.CandidateCount(request.PansionCount))
+                .Take(SearchQueryHelper.CandidateCount(request.CoachCount))
                 .ProjectTo<SearchCoachDto>(_mapper.ConfigurationProvider)
                 .ToListAsync();
         }

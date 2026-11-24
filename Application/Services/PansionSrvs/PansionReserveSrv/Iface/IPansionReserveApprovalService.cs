@@ -9,7 +9,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Iface
     // طراحی: backend/Docs/PANSION_RESERVE_OWNER_APPROVAL_FA.md
     public interface IPansionReserveApprovalService
     {
-        // companionId: برای مرکز (مالکیت چک می‌شود)؛ برای ادمین null
+        // providerId: برای مرکز (مالکیت چک می‌شود)؛ برای ادمین null
         Task<BaseResultDto> ApproveAsync(long reserveId, long? ownerUserId, CancellationToken cancellationToken = default);
         Task<BaseResultDto> RejectAsync(long reserveId, string reason, long? ownerUserId, CancellationToken cancellationToken = default);
 

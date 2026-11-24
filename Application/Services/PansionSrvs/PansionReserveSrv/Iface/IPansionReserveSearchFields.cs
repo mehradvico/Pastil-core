@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -11,7 +11,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Iface
         public long? BookerId { get; set; }
         public long? UserPetId { get; set; }
         public long? PansionId { get; set; }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long? StatusId { get; set; }
         public bool? IsDaycare { get; set; }
     }

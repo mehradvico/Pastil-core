@@ -1,10 +1,10 @@
 using Application.Services.ClinicSrvs.ClinicProfileSrv;
 using Application.Services.ClinicSrvs.ClinicProfileSrv.Dto;
-using Application.Services.CompanionSrvs.ExpertiseSrv;
-using Application.Services.CompanionSrvs.ExpertiseSrv.Dto;
+using Application.Services.ServiceCatalogSrvs.ExpertiseSrv;
+using Application.Services.ServiceCatalogSrvs.ExpertiseSrv.Dto;
 using Application.Services.VenueMemberSrv;
 using Entities.Entities.ClinicField;
-using Entities.Entities.CompanionField;
+using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.ProviderField;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;

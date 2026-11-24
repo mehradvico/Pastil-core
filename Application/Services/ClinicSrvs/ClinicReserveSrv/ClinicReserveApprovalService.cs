@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ClinicSrvs.ClinicReserveSrv
 {
-    /// <summary>تأیید/رد توسط کلینیک، لغو توسط کاربر یا ادمین، و لغو خودکار رزروهای بی‌پاسخ؛ همه با برگشت وجه اتمی به کیف پول.</summary>
+    /// <summary>تأیید/رد توسط کلینیک، لغو توسط کاربر یا ادمین، و لغو خودکار رزروهای بی‌پاسخ؛ با ثبت اتمی درخواست بازپرداخت؛ واریز کیف پول فقط پس از تأیید ادمین.</summary>
     public class ClinicReserveApprovalService : IClinicReserveApprovalService
     {
         private readonly IDataBaseContext _context;
@@ -122,8 +122,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             await SafeAsync(() => Application.Services.ClinicSrvs.ClinicReserveReminders.RemoveAsync(_context, reserve.Id), reserve.Id, "reminders remove");
             if (reserve.IsReserved)
                 await _notifier.ReserveCancelledByBookerAsync(reserve.Id);
-            return new BaseResultDto(true, !reserve.IsReserved || refund
-                ? Resource.Notification.ClinicReserveCancelledWithRefund
+            return new BaseResultDto(true, refund && reserve.PaymentPrice > 0
+                ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد."
                 : Resource.Notification.ClinicReserveCancelledNoRefund);
         }
 
@@ -163,7 +163,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
 
         // ------------------------------------------------------------------ داخلی
 
-        // لغو + برگشت کل مبلغ پرداخت‌شده در یک تراکنش؛ اگر برگشت پول نشد، لغو هم نمی‌شود.
+        // لغو + برگشت کل مبلغ پرداخت‌شده در یک تراکنش؛ اگر درخواست بازپرداخت ثبت نشد، لغو هم نمی‌شود.
         private async Task<BaseResultDto> CancelWithRefundAsync(
             long reserveId, long? ownerUserId, ClinicReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
@@ -195,7 +195,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 await _notifier.ReserveRejectedAsync(reserve.Id, reason);
             else
                 await _notifier.ReserveExpiredAsync(reserve.Id);
-            return new BaseResultDto(true, Resource.Notification.ClinicReserveRejectedSuccessfully);
+            return new BaseResultDto(true, reserve.PaymentPrice > 0
+                ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد." : "رزرو لغو شد.");
         }
 
         private static void ApplyCancel(ClinicReserve reserve, DateTime now, string reason, bool byBooker)
@@ -206,26 +207,16 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             reserve.CancelledByBooker = byBooker;
         }
 
-        // برگشت کل مبلغ پرداخت‌شده به کیف پول؛ کلید دفتر (Name) یکتاست پس اجرای دوباره (تلاش مجدد/ریس) پول را دوباره برنمی‌گرداند.
+        // ثبت درخواست بازپرداخت کل مبلغ پرداخت‌شده؛ کلید دفتر (Name) یکتاست پس اجرای دوباره (تلاش مجدد/ریس) پول را دوباره برنمی‌گرداند.
         private async Task<bool> RefundAsync(ClinicReserve reserve, CancellationToken ct)
         {
-            var amount = reserve.PaymentPrice;
-            if (amount <= 0)
-                return true;
-            var ledgerName = ClinicReserveRules.RefundLedgerName(reserve.Id);
-            var exists = await _context.Wallets.AsNoTracking()
-                .AnyAsync(w => w.Name == ledgerName && w.UserId == reserve.BookerId && !w.Deleted, ct);
-            if (exists)
-                return true;
-            var result = await _walletService.InsertAsyncDto(new WalletDto
-            {
-                Name = ledgerName,
-                Amount = amount,
-                IsIncrease = true,
-                UserId = reserve.BookerId,
-                Painding = false,
-            });
-            return result.IsSuccess;
+            var dueAt = (DateTime?)reserve.DoDate;
+            var elapsed = dueAt.HasValue ? Math.Max(0, (DateTime.Now - dueAt.Value).TotalMinutes) : 0;
+            var responseDelay = reserve.OwnerApprovalDeadline.HasValue ? Math.Max(0, (DateTime.Now - reserve.OwnerApprovalDeadline.Value).TotalMinutes) : 0;
+            var reason = $"درخواست بازپرداخت لغو/رد رزرو کلینیک؛ علت: {reserve.CancelDetail ?? reserve.OwnerDecisionReason ?? "لغو مشتری"}؛ دقیقه پس از زمان رزرو: {elapsed:N0}؛ تأخیر از مهلت پاسخ: {responseDelay:N0} دقیقه";
+            return await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context).QueueAsync(
+                "clinic", reserve.Id, reserve.BookerId, reserve.PaymentPrice,
+                ClinicReserveRules.RefundLedgerName(reserve.Id), reason, dueAt, ct);
         }
 
         private Task<ClinicReserve> LoadAsync(long reserveId, CancellationToken ct) =>

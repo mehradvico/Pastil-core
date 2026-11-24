@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.Content.CargoSrv;
 using Application.Services.Content.CargoSrv.Dto;
 using Application.Services.Content.CargoSrv.Iface;
@@ -32,8 +32,8 @@ namespace Api.Areas.EndUser.Controllers
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Put(CargoSetRebateCodeDto dto)
         {
-            var companion = await _cargoService.SetRebateCodeAsyncDto(dto);
-            return Ok(companion);
+            var result = await _cargoService.SetRebateCodeAsyncDto(dto);
+            return Ok(result);
         }
     }
 }

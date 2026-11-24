@@ -1,10 +1,9 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Common.Interface;
 using Application.Common.Service;
-using Application.Services.CompanionSrv.CompanionAssistanceTypeSrv.Iface;
 using Application.Services.PastilMatchSrvs.PastilMatchProfileGoalSrv.Dto;
 using Application.Services.PastilMatchSrvs.PastilMatchProfileGoalSrv.Iface;
 using AutoMapper;

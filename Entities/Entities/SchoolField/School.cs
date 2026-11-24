@@ -1,17 +1,14 @@
 using Entities.Entities.CommonField;
-using Entities.Entities.CompanionField;
+using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.LocationField;
 using NetTopologySuite.Geometries;
 using System.Collections.Generic;
 
 namespace Entities.Entities.SchoolField
 {
-    // مدرسه‌ی تربیت پت - مالک آن «ارائه‌دهنده» (ProviderId) است (۲۰۲۶-۱۰-۲۶)؛ CompanionId برای مدرسه‌های قدیمی می‌ماند و اختیاری است.
-    // دست‌کم یکی از ProviderId / CompanionId پر است. کاتالوگ دوره‌ها
     // (SchoolCourse) روی همین رکورد تعریف می‌شوند، نه یک قیمت تخت مثل Pansion.
     public class School : Name_Field
     {
-        public long? CompanionId { get; set; }
         public long? ProviderId { get; set; }
         public bool Active { get; set; }
         public bool ShowToSite { get; set; }
@@ -38,7 +35,6 @@ namespace Entities.Entities.SchoolField
         public long? DeletedByUserId { get; set; }
         public string Regulations { get; set; }
 
-        public Companion Companion { get; set; }
         public ProviderField.Provider Provider { get; set; }
         public State State { get; set; }
         public City City { get; set; }

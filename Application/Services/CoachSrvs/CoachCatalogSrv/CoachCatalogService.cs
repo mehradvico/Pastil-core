@@ -1,4 +1,4 @@
-﻿using Application.Common.Helpers;
+using Application.Common.Helpers;
 using Application.Services.CoachSrvs.CoachReserveSrv;
 using Application.Common.Dto.Result;
 using Application.Services.Filing.PictureSrv.Dto;
@@ -7,7 +7,7 @@ using Application.Services.CoachSrvs.CoachCatalogSrv.Iface;
 using AutoMapper;
 using Entities.Entities.CoachField;
 using Entities.Entities.ProviderField;
-using Application.Services.CompanionSrvs.AssistanceSrv;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence.Interface;
@@ -49,11 +49,10 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
 
         public async Task<BaseResultDto<List<CoachServiceVDto>>> ListPublicAsync(long coachId, string petSize)
         {
-            var size = NormalizePetSize(petSize);
             var query = _context.CoachServices.AsNoTracking()
                 .Where(s => s.CoachId == coachId && !s.Deleted && s.Active && s.Approved
                             && s.Coach.Active && s.Coach.Approved && !s.Coach.Deleted);
-            var list = await ProjectAsync(query, size, onlyActivePackages: true);
+            var list = await ProjectAsync(query, petSize, onlyActivePackages: true);
             // خدمتی که برای این سایز هیچ بسته‌ی قابل‌رزرو ندارد نمایش داده نمی‌شود.
             return new BaseResultDto<List<CoachServiceVDto>>(true, list.Where(s => s.Packages.Count > 0).ToList());
         }
@@ -425,10 +424,7 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
             _ => null,
         };
 
-        /// <summary>اندازه‌ی نرمال‌شده؛ خالی یا نامعتبر = null (برای ورودی نامعتبر، ValidatePackageAsync قبلاً خطا می‌دهد).</summary>
-        private static string NormalizePetSize(string value) => VenuePetSizes.One(value);
-
-        /// <summary>سایزهای بسته برای ذخیره («Small,Medium»؛ null = همه). ورودی نامعتبر را ValidatePackageAsync قبلاً رد کرده است.</summary>
+        /// <summary>سایزهای اعتبارسنجی‌شدهٔ بسته برای ذخیره، مثلاً «S,M» یا null برای همه.</summary>
         private static string PackageSizes(CoachServicePackageInputDto dto) =>
             VenuePetSizes.TryNormalizeSet(dto.PetSize, dto.PetSizes, out var sizes) ? sizes : null;
 
@@ -439,7 +435,7 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                 s.Id, s.CoachId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
                 s.Active, s.Approved, s.ActivationValue, s.CommissionPercent, VenuePercent = s.Coach.CommissionPercent, s.DurationMinutes, s.Description,
                 Packages = s.Packages
-                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active) && (petSize == null || p.PetSize == null || p.PetSize.Contains(petSize)))
+                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active))
                     .OrderBy(p => p.Price)
                     .Select(p => new { p.Id, p.CoachServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize, Types = p.Types.Where(x => !x.Deleted).OrderBy(x => x.Mode).Select(x => new { x.Id, x.Mode, x.Price, x.PrePaymentPrice, x.StayDays, x.SessionCount, x.DailyPrice }).ToList() })
                     .ToList(),
@@ -461,7 +457,8 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                 DurationMinutes = r.DurationMinutes,
                 Description = r.Description,
                 UserIds = r.UserIds,
-                Packages = r.Packages.Select(p => new CoachServicePackageVDto
+                Packages = r.Packages.Where(p => string.IsNullOrWhiteSpace(petSize) || VenuePetSizes.Matches(p.PetSize, petSize))
+                    .Select(p => new CoachServicePackageVDto
                 {
                     Id = p.Id,
                     CoachServiceId = p.CoachServiceId,
@@ -473,7 +470,7 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                     Active = p.Active,
                     ActivationValue = p.ActivationValue,
                     Discription = p.Discription,
-                    PetSize = p.PetSize,
+                    PetSize = VenuePetSizes.ForRead(p.PetSize),
                     PetSizes = VenuePetSizes.Split(p.PetSize),
                     Types = p.Types.Select(x => new CoachPackageTypeVDto { Id = x.Id, Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, StayDays = x.StayDays, SessionCount = x.SessionCount, DailyPrice = x.DailyPrice, ModeName = ModeName(x.Mode) }).ToList(),
                 }).ToList(),

@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Filing.PictureSrv.Dto;
 using System;
 using System.Collections.Generic;
@@ -11,7 +11,6 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
     public class PansionFinanceVDto : Name_FieldDto
     {
         public bool? IsDaycare { get; set; }
-        public long? CompanionId { get; set; }
         public long? ProviderId { get; set; }
 
         public decimal DailyCommissionPercent { get; set; }

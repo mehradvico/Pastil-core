@@ -18,6 +18,9 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
         public long StoreId { get; set; }
         public int Quantity { get; set; }
         public string Warranty { get; set; }
+        public int? ExpiryRange { get; set; }
+        public int? ConditionStatus { get; set; }
+        public string ConditionDescription { get; set; }
         public VarietyItemVDto VarietyItem { get; set; }
         public VarietyItemVDto VarietyItem2 { get; set; }
         public StoreMinVDto Store { get; set; }

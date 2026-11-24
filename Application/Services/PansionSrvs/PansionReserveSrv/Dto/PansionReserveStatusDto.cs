@@ -10,5 +10,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
     public class PansionReserveStatusDto : Id_FieldDto
     {
         public long StatusId { get; set; }
+        public Application.Services.ReserveCompleteSrv.ReserveCompleteDto Completion { get; set; }
     }
 }

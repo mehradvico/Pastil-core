@@ -2,7 +2,6 @@ using Entities.Entities.CommonField;
 
 namespace Entities.Entities.ClinicField
 {
-    /// <summary>نوع کلینیک (کدهای CompanionTypeEnum: کلینیک ۴۰، آزمایشگاه ۴۲، پرستار ۴۴).</summary>
     public class ClinicType : Id_Field
     {
         public long ClinicId { get; set; }

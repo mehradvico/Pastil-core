@@ -4,7 +4,6 @@ namespace Application.Services.TripSrv.PetResanServiceSrv.Dto
     {
         public long WeekDayId { get; set; }
 
-        /// <summary>قالب "HH:mm" — دقیقاً مثل CompanionTime.StartTime. ساعت رفت.</summary>
         public string Time { get; set; }
 
         /// <summary>

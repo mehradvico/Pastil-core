@@ -27,11 +27,12 @@ public class CoachReserveApprovalTests : IClassFixture<CoachLocalDbFixture>
         return await context.CoachReserves.AsNoTracking().FirstAsync(r => r.Id == id);
     }
 
-    private async Task<List<Wallet>> RefundsAsync(long reserveId)
+    private async Task<List<ReservationRefundRequest>> RefundsAsync(long reserveId)
     {
         using var context = _fixture.NewContext();
         var name = CoachReserveRules.RefundLedgerName(reserveId);
-        return await context.Wallets.AsNoTracking().Where(w => w.Name == name).ToListAsync();
+        Assert.False(await context.Wallets.AsNoTracking().AnyAsync(w => w.Name == name));
+        return await context.ReservationRefundRequests.AsNoTracking().Where(r => r.SourceKey == name).ToListAsync();
     }
 
     [Fact]
@@ -83,7 +84,8 @@ public class CoachReserveApprovalTests : IClassFixture<CoachLocalDbFixture>
         var refunds = await RefundsAsync(id);
         Assert.Single(refunds);
         Assert.Equal(rejected.PaymentPrice, refunds[0].Amount);
-        Assert.True(refunds[0].IsIncrease);
+        Assert.Equal("pending", refunds[0].Status);
+        Assert.Null(refunds[0].WalletId);
         Assert.Equal(world.BookerId, refunds[0].UserId);
 
         // دومین رد، دومین برگشت پول نمی‌سازد
@@ -92,7 +94,7 @@ public class CoachReserveApprovalTests : IClassFixture<CoachLocalDbFixture>
     }
 
     [Fact]
-    public async Task Reject_RollsBackWhenRefundFails()
+    public async Task Reject_QueuesRefundWithoutCallingWalletCredit()
     {
         if (!_fixture.Available) return;
         var (world, id) = await PaidReserveAsync();
@@ -100,11 +102,11 @@ public class CoachReserveApprovalTests : IClassFixture<CoachLocalDbFixture>
         var failing = NewApprovalService(_fixture, wallet: NewWallet(_fixture, succeed: false).Wallet);
         var result = await failing.RejectAsync(id, "no", world.Seed.OwnerUserId);
 
-        Assert.False(result.IsSuccess);
-        var untouched = await LoadAsync(id);
-        Assert.False(untouched.IsCancel);
-        Assert.Equal((int)CoachReserveOwnerDecisionEnum.Pending, untouched.OwnerDecision);
-        Assert.Empty(await RefundsAsync(id));
+        Assert.True(result.IsSuccess);
+        var cancelled = await LoadAsync(id);
+        Assert.True(cancelled.IsCancel);
+        Assert.Equal((int)CoachReserveOwnerDecisionEnum.Rejected, cancelled.OwnerDecision);
+        Assert.Single(await RefundsAsync(id));
     }
 
     [Fact]
@@ -273,6 +275,56 @@ public class CoachReserveApprovalTests : IClassFixture<CoachLocalDbFixture>
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, (int)CoachReserveStatusEnum.Complete));
         Assert.False((await NewApprovalService(_fixture).CancelByAdminAsync(done, "too late", true)).IsSuccess);
         Assert.False((await NewApprovalService(_fixture).CancelByAdminAsync(987654, "x", true)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task OwnerCancel_OnlyOwner_WithReason_AfterApproval_QueuesRefundOnce()
+    {
+        if (!_fixture.Available) return;
+        var (world, id) = await PaidReserveAsync();
+        var ownerId = world.Seed.OwnerUserId;
+        Assert.True((await NewApprovalService(_fixture).ApproveAsync(id, ownerId)).IsSuccess);
+
+        Assert.False((await NewApprovalService(_fixture).CancelByOwnerAsync(id, "reason", 0)).IsSuccess);
+        Assert.False((await NewApprovalService(_fixture).CancelByOwnerAsync(id, "reason", world.Seed.OtherUserId)).IsSuccess);
+        Assert.False((await NewApprovalService(_fixture).CancelByOwnerAsync(id, " ", ownerId)).IsSuccess);
+        Assert.False((await LoadAsync(id)).IsCancel);
+        Assert.Empty(await RefundsAsync(id));
+
+        Assert.True((await NewApprovalService(_fixture).CancelByOwnerAsync(id, " cannot provide service ", ownerId)).IsSuccess);
+        var cancelled = await LoadAsync(id);
+        Assert.True(cancelled.IsCancel);
+        Assert.False(cancelled.CancelledByBooker);
+        Assert.Equal("cannot provide service", cancelled.CancelDetail);
+        Assert.Equal((int)CoachReserveOwnerDecisionEnum.Rejected, cancelled.OwnerDecision);
+        Assert.Single(await RefundsAsync(id));
+        Assert.False((await NewApprovalService(_fixture).CancelByOwnerAsync(id, "again", ownerId)).IsSuccess);
+        Assert.Single(await RefundsAsync(id));
+    }
+
+    [Fact]
+    public async Task OwnerCancel_RejectsCompletedSettledAndUnpaidReserves()
+    {
+        if (!_fixture.Available) return;
+        var (world, completed) = await PaidReserveAsync();
+        var (settledWorld, settled) = await PaidReserveAsync();
+        var unpaid = (await NewReserveService(_fixture).CreateAsync(Input(world, Tomorrow(11)), world.BookerId)).Data;
+        using (var context = _fixture.NewContext())
+        {
+            await context.CoachReserves.Where(r => r.Id == completed)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, (int)CoachReserveStatusEnum.Complete));
+            await context.CoachReserves.Where(r => r.Id == settled)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Permitted, true));
+        }
+        Assert.False((await NewApprovalService(_fixture).CancelByOwnerAsync(completed, "reason", world.Seed.OwnerUserId)).IsSuccess);
+        Assert.False((await NewApprovalService(_fixture).CancelByOwnerAsync(settled, "reason", settledWorld.Seed.OwnerUserId)).IsSuccess);
+        Assert.False((await NewApprovalService(_fixture).CancelByOwnerAsync(unpaid.Id, "reason", world.Seed.OwnerUserId)).IsSuccess);
+        Assert.False((await LoadAsync(completed)).IsCancel);
+        Assert.False((await LoadAsync(settled)).IsCancel);
+        Assert.False((await LoadAsync(unpaid.Id)).IsCancel);
+        Assert.Empty(await RefundsAsync(completed));
+        Assert.Empty(await RefundsAsync(settled));
+        Assert.Empty(await RefundsAsync(unpaid.Id));
     }
 
     [Fact]

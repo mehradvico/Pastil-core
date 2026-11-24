@@ -27,6 +27,11 @@ namespace Entities.Entities
         public double StoreShare { get; set; }
         /// <summary>جمع تخفیفِ سهم پاستیل در این سفارش (هزینه‌ی پاستیل؛ فروشگاه همین مبلغ را از پاستیل «طلب» دارد، یعنی در سهم فروشگاه لحاظ شده).</summary>
         public double PastilFundedAmount { get; set; }
+        /// <summary>هزینه تخفیف‌های هر طرف در زمان محاسبه نهایی؛ null برای سفارش‌های قدیمی بدون ثبت تفکیک.</summary>
+        public double? SiteFundedDiscount { get; set; }
+        public double? ProviderFundedDiscount { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "decimal(5,2)")]
+        public decimal? RebateSiteFundedPercent { get; set; }
         public System.DateTime CreateDate { get; set; }
         public string UserDescription { get; set; }
         public string AdminDescription { get; set; }

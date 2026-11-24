@@ -9,6 +9,7 @@ using System;
 using System.Net.Http;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Application.Services.Order.PaymentGatewaySrv.Gateways
@@ -22,6 +23,10 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
 
         private const string ZarinPalApiUrl = "https://api.zarinpal.com/pg/v4/payment/request.json";
         private const string ZarinPalVerificationUrl = "https://api.zarinpal.com/pg/v4/payment/verify.json";
+        private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan CallbackAttemptTimeout = TimeSpan.FromSeconds(6);
+        private static readonly TimeSpan ReconcileAttemptTimeout = TimeSpan.FromSeconds(20);
+        private const int VerifyMaxAttempts = 2;
 
         private readonly ILogger<ZarinPalGateway> _logger;
 
@@ -50,13 +55,14 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                     metadata = new { email = dto.User?.Email, mobile = dto.User?.Mobile }
                 };
 
-                var content = new StringContent(
+                using var content = new StringContent(
                     System.Text.Json.JsonSerializer.Serialize(requestData),
                     Encoding.UTF8,
                     "application/json");
 
-                var response = await _httpClient.PostAsync(ZarinPalApiUrl, content);
-                var result = await response.Content.ReadAsStringAsync();
+                using var timeout = new CancellationTokenSource(StartTimeout);
+                using var response = await _httpClient.PostAsync(ZarinPalApiUrl, content, timeout.Token);
+                var result = await response.Content.ReadAsStringAsync(timeout.Token);
 
                 if (!response.IsSuccessStatusCode || !result.Contains("\"authority\""))
                 {
@@ -103,7 +109,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.InvalidData };
                 }
 
-                return await VerifyStoredAuthorityAsync(payment, merchant);
+                return await VerifyAuthorityAsync(payment, merchant, CallbackAttemptTimeout);
             }
             catch (Exception ex)
             {
@@ -118,11 +124,12 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
         //    جوابش به ما نرسید یا قبل از ذخیره قطع شد) و موفق حساب می‌شود؛ اعمال روی سفارش خودش یک‌بار‌مصرف است.
         //  - پاسخ قطعی منفی (پرداخت نشده/ناموفق/مبلغ نامطابق) = ناموفق.
         //  - تایم‌اوت، خطای شبکه، HTTP 5xx/429 یا پاسخ نامعتبر = IsPending: پرداخت «ناموفق» ثبت نمی‌شود (قبلاً می‌شد و پولِ
-        //    کسرشده هرگز به سفارش نمی‌رسید). هر تلاش ۲۰ ثانیه سقف دارد و یک‌بار تکرار می‌شود (verify تکراری ۱۰۱ می‌دهد، بی‌خطر).
-        private static readonly TimeSpan VerifyAttemptTimeout = TimeSpan.FromSeconds(20);
-        private const int VerifyMaxAttempts = 2;
+        //    کسرشده هرگز به سفارش نمی‌رسید). callback دو تلاش کوتاه دارد و job تطبیق زمان بیشتری برای هر تلاش دارد.
 
-        public async Task<GatewayCallbackResultDto> VerifyStoredAuthorityAsync(Payment payment, Merchant merchant)
+        public Task<GatewayCallbackResultDto> VerifyStoredAuthorityAsync(Payment payment, Merchant merchant) =>
+            VerifyAuthorityAsync(payment, merchant, ReconcileAttemptTimeout);
+
+        private async Task<GatewayCallbackResultDto> VerifyAuthorityAsync(Payment payment, Merchant merchant, TimeSpan attemptTimeout)
         {
             var authority = payment?.Token?.Trim();
             if (string.IsNullOrEmpty(authority))
@@ -140,7 +147,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             {
                 try
                 {
-                    using var timeout = new System.Threading.CancellationTokenSource(VerifyAttemptTimeout);
+                    using var timeout = new CancellationTokenSource(attemptTimeout);
                     using var content = new StringContent(body, Encoding.UTF8, "application/json");
                     using var response = await _httpClient.PostAsync(ZarinPalVerificationUrl, content, timeout.Token);
                     var result = await response.Content.ReadAsStringAsync(timeout.Token);

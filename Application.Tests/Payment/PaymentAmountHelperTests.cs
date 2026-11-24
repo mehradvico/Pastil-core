@@ -26,12 +26,15 @@ namespace Application.Tests.Payment
             var scopes = new[]
             {
                 RebateTypeLabels.Cart,
-                RebateTypeLabels.CompanionReserve,
                 RebateTypeLabels.Cargo,
                 RebateTypeLabels.Trip,
-                RebateTypeLabels.InsurancePackageSale,
                 RebateTypeLabels.PansionReserve,
-                RebateTypeLabels.PastilAI
+                RebateTypeLabels.PastilAI,
+                RebateTypeLabels.SchoolReserve,
+                RebateTypeLabels.ConsultationPurchase,
+                RebateTypeLabels.GroomerReserve,
+                RebateTypeLabels.ClinicReserve,
+                RebateTypeLabels.CoachReserve
             };
 
             Assert.Equal(scopes.Length, scopes.Distinct().Count());

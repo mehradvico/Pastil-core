@@ -15,6 +15,10 @@ namespace Application.Services.Accounting.DriverSrv.Dto
         public string LicensePlateNumber { get; set; }
         public string OwnerDetail { get; set; }
         public bool Active { get; set; }
+        public System.DateTime? OnlineExpiresAtUtc { get; set; }
+        public bool? IsOnline => OnlineExpiresAtUtc.HasValue
+            ? OnlineExpiresAtUtc.Value > System.DateTime.UtcNow
+            : (bool?)null;
         public int Rate { get; set; }
         public long? ProfilePictureId { get; set; }
         public long? CertificatePictureId { get; set; }

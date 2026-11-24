@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.PansionSrvs.PansionPetSrv.Iface;
 using Application.Services.PansionSrvs.PansionSrv.Dto;
 using Application.Services.PansionSrvs.PansionSrv.Iface;
@@ -16,8 +16,8 @@ namespace Application.Services.PansionSrvs.PansionPetSrv.Dto
     {
         public PansionPetSearchDto(PansionPetInputDto dto, IQueryable<PansionPet> list, IMapper mapper) : base(dto, list, mapper)
         {
-            this.CompanionId = dto.CompanionId;
+            this.ProviderId = dto.ProviderId;
         }
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
     }
 }

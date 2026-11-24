@@ -104,7 +104,6 @@ namespace Application.Services.CommonSrv.SearchSrv
             texts.AddRange(context.Categories.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
             texts.AddRange(context.FeatureItems.AsNoTracking().Where(x => !x.Deleted).Select(x => x.Name).ToList());
             texts.AddRange(context.Stores.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
-            texts.AddRange(context.Companions.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
             texts.AddRange(context.Clinics.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
             texts.AddRange(context.Groomers.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
             texts.AddRange(context.Coaches.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
@@ -112,7 +111,6 @@ namespace Application.Services.CommonSrv.SearchSrv
             texts.AddRange(context.Schools.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
             texts.AddRange(context.SchoolCourses.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
             texts.AddRange(context.Assistances.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
-            texts.AddRange(context.CompanionAssistancePackages.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
             texts.AddRange(context.ConsultationPackages.AsNoTracking().Where(x => !x.Deleted && x.Active).Select(x => x.Name).ToList());
             return texts;
         }

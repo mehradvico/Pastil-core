@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Application.Services.ProviderSrvs.ProviderSubscriptionSrv
 {
@@ -15,7 +15,7 @@ namespace Application.Services.ProviderSrvs.ProviderSubscriptionSrv
         public const int GoldLevel = 2;
 
         /// <summary>
-        /// نگاشت سطح اشتراک به فیلدهای قدیمیِ Companion (Gold/SilverAccountDate) که هنوز جستجو، مرتب‌سازی و badge از آن‌ها ساخته می‌شود.
+        /// نگاشت سطح اشتراک به فیلدهای تاریخ اشتراک مراکز (Gold/SilverAccountDate) که هنوز جستجو، مرتب‌سازی و badge از آن‌ها ساخته می‌شود.
         /// سطح >= طلایی (طلایی و الماس) → Gold؛ سطح نقره‌ای → Silver؛ بدون اشتراک → هر دو null.
         /// </summary>
         public static (DateTime? Gold, DateTime? Silver, DateTime? SilverCreate) ToLegacyAccountDates(int? level, DateTime startDate, DateTime endDate)

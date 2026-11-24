@@ -1,4 +1,4 @@
-﻿namespace Application.Services.Accounting.TicketMessageSrv.Dto
+namespace Application.Services.Accounting.TicketMessageSrv.Dto
 {
     public class TicketMessageInputDto
     {

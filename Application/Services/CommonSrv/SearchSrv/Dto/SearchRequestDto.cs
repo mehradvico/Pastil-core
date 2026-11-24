@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
@@ -17,11 +17,13 @@ namespace Application.Services.CommonSrv.SearchSrv.Dto
         public int BrandCount { get; set; } = 5;
         public int CategoryCount { get; set; } = 5;
         public int FeatureCount { get; set; } = 5;
-        public int CompanionCount { get; set; } = 5;
         public int AssistanceCount { get; set; } = 5;
         public int StoreCount { get; set; } = 5;
         public int PansionCount { get; set; } = 5;
-        public int PackageCount { get; set; } = 5;
+        public int ClinicCount { get; set; } = 5;
+        public int CoachCount { get; set; } = 5;
+        public int GroomerCount { get; set; } = 5;
+
         public int SchoolCount { get; set; } = 5;
         public int SchoolCourseCount { get; set; } = 5;
         public int ConsultationPackageCount { get; set; } = 5;
@@ -53,11 +55,13 @@ namespace Application.Services.CommonSrv.SearchSrv.Dto
             BrandCount = Clamp(BrandCount);
             CategoryCount = Clamp(CategoryCount);
             FeatureCount = Clamp(FeatureCount);
-            CompanionCount = Clamp(CompanionCount);
             AssistanceCount = Clamp(AssistanceCount);
             StoreCount = Clamp(StoreCount);
             PansionCount = Clamp(PansionCount);
-            PackageCount = Clamp(PackageCount);
+            ClinicCount = Clamp(ClinicCount);
+            CoachCount = Clamp(CoachCount);
+            GroomerCount = Clamp(GroomerCount);
+
             SchoolCount = Clamp(SchoolCount);
             SchoolCourseCount = Clamp(SchoolCourseCount);
             ConsultationPackageCount = Clamp(ConsultationPackageCount);

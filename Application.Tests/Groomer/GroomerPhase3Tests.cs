@@ -102,19 +102,38 @@ public class GroomerPhase3Tests : IClassFixture<GroomerLocalDbFixture>
     }
 
     [Fact]
-    public async Task Reschedule_MovesPaidReserve_AndRejectsSameTimeAndPast()
+    public async Task Reschedule_OnlyTheBookerCanApplyTheProvidersProposal()
     {
         if (!_fixture.Available) return;
         var world = await BuildWorldAsync(_fixture);
         var created = await NewReserveService(_fixture).CreateAsync(Input(world, Tomorrow(10)), world.BookerId);
         var paid = await PayAsync(_fixture, created.Data.Id);
 
-        Assert.False((await NewReserveService(_fixture).RescheduleAsync(paid.Id, paid.DoDate, null)).IsSuccess);
-        Assert.False((await NewReserveService(_fixture).RescheduleAsync(paid.Id, DateTime.Today.AddDays(-1).AddHours(10), null)).IsSuccess);
+        var ownerId = world.Seed.OwnerUserId;
+        Assert.False((await NewReserveService(_fixture).RescheduleAsync(paid.Id, paid.DoDate, ownerId)).IsSuccess);
+        Assert.False((await NewReserveService(_fixture).RescheduleAsync(paid.Id, DateTime.Today.AddDays(-1), ownerId)).IsSuccess);
+        Assert.False((await NewReserveService(_fixture).RescheduleAsync(paid.Id, Tomorrow(14), null)).IsSuccess);
         Assert.False((await NewReserveService(_fixture).RescheduleAsync(paid.Id, Tomorrow(14), world.Seed.OtherUserId)).IsSuccess);
 
-        var moved = await NewReserveService(_fixture).RescheduleAsync(paid.Id, Tomorrow(14), world.Seed.OwnerUserId);
+        var proposed = await NewReserveService(_fixture).RescheduleAsync(paid.Id, Tomorrow(14), ownerId);
+        Assert.True(proposed.IsSuccess);
+        Assert.Equal(Tomorrow(10), proposed.Data.DoDate);
+        Assert.Equal(0, proposed.Data.RescheduleCount);
+        Assert.Null(proposed.Data.OriginalDoDate);
+        var pending = proposed.Data.PendingReschedule;
+        Assert.NotNull(pending);
+        Assert.Equal(Tomorrow(10), pending.CurrentStart);
+        Assert.Equal(Tomorrow(14), pending.ProposedStart);
+        var customer = await NewReserveService(_fixture).FindAsync(paid.Id, world.BookerId, null);
+        Assert.Equal(pending.Id, customer.Data.PendingReschedule.Id);
+        Assert.False((await NewReserveService(_fixture).DecideRescheduleAsync(paid.Id, pending.Id, ownerId, true)).IsSuccess);
+        Assert.False((await NewReserveService(_fixture).DecideRescheduleAsync(paid.Id, pending.Id, world.Seed.OtherUserId, false)).IsSuccess);
+
+        var moved = await NewReserveService(_fixture).DecideRescheduleAsync(paid.Id, pending.Id, world.BookerId, true);
         Assert.True(moved.IsSuccess);
+        Assert.Null(moved.Data.PendingReschedule);
+        Assert.True((await NewReserveService(_fixture).DecideRescheduleAsync(paid.Id, pending.Id, world.BookerId, true)).IsSuccess);
+        Assert.False((await NewReserveService(_fixture).DecideRescheduleAsync(paid.Id, pending.Id, world.BookerId, false)).IsSuccess);
         using var context = _fixture.NewContext();
         var row = await context.GroomerReserves.AsNoTracking().FirstAsync(r => r.Id == paid.Id);
         Assert.Equal(Tomorrow(14), row.DoDate);

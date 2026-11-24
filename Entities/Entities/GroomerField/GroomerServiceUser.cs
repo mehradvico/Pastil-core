@@ -3,7 +3,6 @@ using Entities.Entities.CommonField;
 
 namespace Entities.Entities.GroomerField
 {
-    /// <summary>گرومرهایی که مجاز به انجام یک خدمت هستند (معادل CompanionAssistanceUser).</summary>
     public class GroomerServiceUser : Id_Field
     {
         public long GroomerServiceId { get; set; }

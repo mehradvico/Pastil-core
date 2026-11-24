@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Application.Services.Accounting.TicketMessageSrv.Dto
 {

@@ -15,18 +15,18 @@ namespace Api.Controllers
     [Authorize]
     public class CoachReserveMessageController : ControllerBase
     {
-        private readonly ICoachReserveMessageService _companionReserveMessageService;
+        private readonly ICoachReserveMessageService _reserveMessageService;
 
-        public CoachReserveMessageController(ICoachReserveMessageService companionReserveMessageService)
+        public CoachReserveMessageController(ICoachReserveMessageService reserveMessageService)
         {
-            _companionReserveMessageService = companionReserveMessageService;
+            _reserveMessageService = reserveMessageService;
         }
 
         [HttpGet("{id}")]
         [ProducesResponseType(typeof(BaseResultDto<CoachReserveMessageVDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Get(long id)
         {
-            var result = await _companionReserveMessageService.FindAsyncVDto(id);
+            var result = await _reserveMessageService.FindAsyncVDto(id);
             return Ok(result);
         }
 
@@ -34,7 +34,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(CoachReserveMessageSearchDto), StatusCodes.Status200OK)]
         public IActionResult Get([FromQuery] CoachReserveMessageInputDto dto)
         {
-            var result = _companionReserveMessageService.Search(dto);
+            var result = _reserveMessageService.Search(dto);
             return Ok(result);
         }
 
@@ -42,7 +42,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto<CoachReserveMessageDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Post([FromBody] CoachReserveMessageDto dto)
         {
-            var result = await _companionReserveMessageService.InsertAsyncDto(dto);
+            var result = await _reserveMessageService.InsertAsyncDto(dto);
             return Ok(result);
         }
 
@@ -50,7 +50,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto), StatusCodes.Status200OK)]
         public IActionResult Delete(long id)
         {
-            var result = _companionReserveMessageService.DeleteDto(id);
+            var result = _reserveMessageService.DeleteDto(id);
             return Ok(result);
         }
     }

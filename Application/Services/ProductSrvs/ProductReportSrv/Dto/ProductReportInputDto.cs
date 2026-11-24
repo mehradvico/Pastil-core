@@ -1,5 +1,4 @@
-﻿using Application.Common.Dto.Input;
-using Application.Services.CompanionSrvs.CompanionReportSrv.Iface;
+using Application.Common.Dto.Input;
 using Application.Services.ProductSrvs.ProductReportSrv.Iface;
 
 namespace Application.Services.ProductSrvs.ProductReportSrv.Dto

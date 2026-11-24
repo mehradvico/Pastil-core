@@ -6,15 +6,15 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
     // قواعد محض گزارش مالی کل پاستیل: پول واردشده از هر منبع، مانده‌ی بازگشتی و سهم‌ها.
     public static class FinanceReportRules
     {
-        // کلید منابع درآمد؛ همان نام PaymentCallbackTypeEnum (CompanionReserveBatch جزو CompanionReserve است)
+        // کلید منابع درآمد؛ همان نام PaymentCallbackTypeEnum
         public static readonly string[] SourceKeys =
         {
-            "ProductOrder", "CompanionReserve", "PansionReserve", "SchoolReserve", "GroomerReserve", "ClinicReserve", "CoachReserve",
-            "ConsultationPurchase", "Trip", "Cargo", "Insurance", "PastilAI"
+            "ProductOrder", "PansionReserve", "SchoolReserve", "GroomerReserve", "ClinicReserve", "CoachReserve",
+            "ConsultationPurchase", "Trip", "Cargo", "PastilAI"
         };
 
         public static string NormalizeSource(string callBackTypeLabel)
-            => callBackTypeLabel == "CompanionReserveBatch" ? "CompanionReserve" : callBackTypeLabel;
+            => callBackTypeLabel;
 
         // مبلغی که کاربر برای این منبع پرداخت کرده: درگاه + برداشت از کیف پول
         public static double Received(double gatewayPaid, double walletSpent) => gatewayPaid + walletSpent;
@@ -25,6 +25,10 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
         // سهم شریک (کلینیک/فروشگاه/راننده) = دریافتی - سهم سایت؛ هیچ‌وقت منفی نمی‌شود
         public static double PartnerShare(double received, double siteShare) => System.Math.Max(0, received - siteShare);
 
+        // رزرو تکمیل‌شده ممکن است در محل نقد شده باشد؛ کمیسیون کل خدمت از پول آنلاین بیشتر شود.
+        public static double ProviderReserveSettlement(double onlineReceived, double finalSiteCommission) =>
+            onlineReceived - finalSiteCommission;
+
         public class SourceRow
         {
             public string Source { get; set; }
@@ -33,6 +37,7 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             public double WalletSpent { get; set; }
             public double Received { get; set; }
             public double SiteShare { get; set; }
+            public double DeliveryPrice { get; set; }
             public double PartnerShare { get; set; }
         }
 
@@ -46,6 +51,7 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             public double RefundedToWallet { get; set; }
             public double NetRevenue { get; set; }
             public double TotalSiteShare { get; set; }
+            public double TotalDeliveryPrice { get; set; }
             public double TotalPartnerShare { get; set; }
             // شارژ کیف پول از درگاه: درآمد نیست (بدهی سایت به کاربر) و جدا نمایش داده می‌شود
             public double WalletTopUps { get; set; }
@@ -59,6 +65,7 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             summary.TotalWalletSpent = list.Sum(x => x.WalletSpent);
             summary.TotalReceived = list.Sum(x => x.Received);
             summary.TotalSiteShare = list.Sum(x => x.SiteShare);
+            summary.TotalDeliveryPrice = list.Sum(x => x.DeliveryPrice);
             summary.TotalPartnerShare = list.Sum(x => x.PartnerShare);
             summary.NetRevenue = Net(summary.TotalReceived, refundedToWallet);
             return summary;

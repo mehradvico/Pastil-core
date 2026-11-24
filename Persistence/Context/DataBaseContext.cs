@@ -1,5 +1,5 @@
 using Entities.Entities;
-using Entities.Entities.CompanionField;
+using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.GroomerField;
 using Entities.Entities.ClinicField;
 using Entities.Entities.CoachField;
@@ -32,6 +32,12 @@ namespace Persistence.Context
 {
     public class DataBaseContext : DbContext, IDataBaseContext
     {
+        public DbSet<ReservationRefundRequest> ReservationRefundRequests { get; set; }
+        public DbSet<ReservationTimeChange> ReservationTimeChanges { get; set; }
+        public DbSet<Entities.Entities.NotificationWorkflowField.CoachTrainingSession> CoachTrainingSessions { get; set; }
+        public DbSet<Entities.Entities.NotificationWorkflowField.PansionStayEvent> PansionStayEvents { get; set; }
+        public DbSet<Entities.Entities.NotificationWorkflowField.OrderDeliveryResolution> OrderDeliveryResolutions { get; set; }
+        public DbSet<Entities.Entities.NotificationWorkflowField.NotificationCampaign> NotificationCampaigns { get; set; }
 
         public DataBaseContext(DbContextOptions options) : base(options)
         {
@@ -222,6 +228,8 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<City> Cities { get; set; }
         public DbSet<ClubReward> ClubRewards { get; set; }
         public DbSet<ClubPointAccount> ClubPointAccounts { get; set; }
+        public DbSet<ClubOrderPointSnapshot> ClubOrderPointSnapshots { get; set; }
+        public DbSet<ClubLoyaltySettings> ClubLoyaltySettings { get; set; }
         public DbSet<ClubPointRule> ClubPointRules { get; set; }
         public DbSet<ClubPointTransaction> ClubPointTransactions { get; set; }
         public DbSet<ClubRewardTemplate> ClubRewardTemplates { get; set; }
@@ -239,30 +247,14 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<CodeGroup> CodeGroups { get; set; }
         public DbSet<Comment> Comments { get; set; }
         public DbSet<CommentLike> CommentLikes { get; set; }
-        public DbSet<Companion> Companions { get; set; }
-        public DbSet<CompanionAssistance> CompanionAssistances { get; set; }
-        public DbSet<CompanionAssistancePackage> CompanionAssistancePackages { get; set; }
-        public DbSet<CompanionAssistancePackageOnline> CompanionAssistancePackageOnlines { get; set; }
-        public DbSet<CompanionAssistancePackageType> CompanionAssistancePackageTypes { get; set; }
-        public DbSet<CompanionAssistancePackageOnlineSelection> CompanionAssistancePackageOnlineSelections { get; set; }
-        public DbSet<CompanionAssistancePackagePicture> CompanionAssistancePackagePictures { get; set; }
-        public DbSet<CompanionAssistanceReport> CompanionAssistanceReports { get; set; }
-        public DbSet<CompanionAssistanceTime> CompanionAssistanceTimes { get; set; }
-        public DbSet<CompanionTime> CompanionTimes { get; set; }
-        public DbSet<CompanionAssistanceUser> CompanionAssistanceUsers { get; set; }
-        public DbSet<CompanionComment> CompanionComments { get; set; }
-        public DbSet<CompanionInsurancePackage> CompanionInsurancePackages { get; set; }
-        public DbSet<CompanionInsurancePackageSale> CompanionInsurancePackageSales { get; set; }
-        public DbSet<CompanionPet> CompanionPets { get; set; }
-        public DbSet<CompanionReport> CompanionReports { get; set; }
-        public DbSet<CompanionReserve> CompanionReserves { get; set; }
-        public DbSet<CompanionReserveMessage> CompanionReserveMessages { get; set; }
+        public DbSet<ReserveInvoice> ReserveInvoices { get; set; }
+        public DbSet<ReserveExtraPackage> ReserveExtraPackages { get; set; }
+        public DbSet<ReserveExtraPackageItem> ReserveExtraPackageItems { get; set; }
+        public DbSet<ReservePackageAdjustment> ReservePackageAdjustments { get; set; }
         public DbSet<ClinicReserveMessage> ClinicReserveMessages { get; set; }
         public DbSet<CoachReserveMessage> CoachReserveMessages { get; set; }
-        public DbSet<CompanionReserveMessageAttachment> CompanionReserveMessageAttachments { get; set; }
         public DbSet<ClinicReserveMessageAttachment> ClinicReserveMessageAttachments { get; set; }
         public DbSet<CoachReserveMessageAttachment> CoachReserveMessageAttachments { get; set; }
-        public DbSet<CompanionReserveMessageReaction> CompanionReserveMessageReactions { get; set; }
         public DbSet<ClinicReserveMessageReaction> ClinicReserveMessageReactions { get; set; }
         public DbSet<CoachReserveMessageReaction> CoachReserveMessageReactions { get; set; }
         public DbSet<OnlineSession> OnlineSessions { get; set; }
@@ -272,13 +264,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<ConsultationPurchasePet> ConsultationPurchasePets { get; set; }
         public DbSet<ConsultationAvailability> ConsultationAvailabilities { get; set; }
         public DbSet<PetMicrochipRequest> PetMicrochipRequests { get; set; }
-        public DbSet<CompanionReservePackageItem> CompanionReservePackageItems { get; set; }
-        public DbSet<CompanionReserveBatch> CompanionReserveBatches { get; set; }
-        public DbSet<CompanionReserveComment> CompanionReserveComments { get; set; }
-        public DbSet<CompanionReserveCommentRate> CompanionReserveCommentRates { get; set; }
-        public DbSet<CompanionType> CompanionTypes { get; set; }
-        public DbSet<CompanionUser> CompanionUsers { get; set; }
-        public DbSet<CompanionUserExpertise> CompanionUserExpertises { get; set; }
         public DbSet<Provider> Providers { get; set; }
         public DbSet<ProviderOnboardingApplication> ProviderOnboardingApplications { get; set; }
         public DbSet<ProviderOnboardingDocument> ProviderOnboardingDocuments { get; set; }
@@ -291,7 +276,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<SubscriptionPlan> SubscriptionPlans { get; set; }
         public DbSet<ProviderSubscription> ProviderSubscriptions { get; set; }
         public DbSet<AssistanceExpertise> AssistanceExpertises { get; set; }
-        public DbSet<CompanionZone> CompanionZones { get; set; }
         public DbSet<ContactUs> ContactUses { get; set; }
         public DbSet<ContactUsGroup> ContactUsGroups { get; set; }
         public DbSet<ContactUsItem> ContactUsItems { get; set; }
@@ -477,7 +461,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<Role> Roles { get; set; }
         public DbSet<ScoreTransaction> ScoreTransactions { get; set; }
         public DbSet<Settlement> Settlements { get; set; }
-        public DbSet<SettlementCompanion> SettlementCompanions { get; set; }
+        public DbSet<SettlementReservation> SettlementReservations { get; set; }
         public DbSet<SettlementStore> SettlementStores { get; set; }
         public DbSet<Sms> Smses { get; set; }
         public DbSet<SmsNumber> SmsNumbers { get; set; }
@@ -501,7 +485,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<TripDriverExclusion> TripDriverExclusions { get; set; }
         public DbSet<User> Users { get; set; }
         public DbSet<UserCurrentLocation> UserCurrentLocations { get; set; }
-        public DbSet<CompanionReserveReschedule> CompanionReserveReschedules { get; set; }
         public DbSet<UserBankCard> UserBankCards { get; set; }
         public DbSet<UserCategory> UserCategories { get; set; }
         public DbSet<UserPet> UserPets { get; set; }
@@ -553,6 +536,73 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            modelBuilder.Entity<ReservationTimeChange>(entity =>
+            {
+                entity.Property(x => x.Kind).IsRequired().HasMaxLength(16);
+                entity.Property(x => x.Status).IsRequired().HasMaxLength(16);
+                entity.Property(x => x.Reason).HasMaxLength(200);
+                entity.HasIndex(x => new { x.Kind, x.ReserveId, x.RequestedAt });
+                entity.HasIndex(x => new { x.Kind, x.ReserveId }).IsUnique().HasFilter("[Status] = N'pending'");
+
+            });
+            modelBuilder.Entity<ReservationRefundRequest>(entity =>
+            {
+                entity.Property(x => x.Kind).IsRequired().HasMaxLength(16);
+                entity.Property(x => x.SourceKey).IsRequired().HasMaxLength(450);
+                entity.Property(x => x.Reason).HasMaxLength(2000);
+                entity.Property(x => x.Status).IsRequired().HasMaxLength(16);
+                entity.Property(x => x.DecisionNote).HasMaxLength(2000);
+                entity.HasIndex(x => x.SourceKey).IsUnique();
+                entity.HasIndex(x => new { x.Kind, x.ReserveId, x.CreatedAt });
+                entity.HasIndex(x => new { x.Status, x.NoticeNotifiedAt });
+            });
+            modelBuilder.Entity<ReserveExtraPackage>(e =>
+            {
+                e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+                e.Property(x => x.Name).HasMaxLength(300).IsRequired();
+                e.HasIndex(x => new { x.Kind, x.VenueId });
+            });
+            modelBuilder.Entity<ReserveExtraPackageItem>(e =>
+            {
+                e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+                e.Property(x => x.Name).HasMaxLength(300).IsRequired();
+                e.Property(x => x.RemovalReason).HasMaxLength(1000);
+                e.HasIndex(x => new { x.Kind, x.ReserveId });
+            });
+            modelBuilder.Entity<ReserveInvoice>(entity =>
+            {
+                entity.Property(x => x.InvoiceCurrency).HasMaxLength(3);
+                entity.Property(x => x.Subtotal).HasPrecision(18, 2);
+                entity.Property(x => x.TaxAmount).HasPrecision(18, 2);
+                entity.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+                entity.Property(x => x.FinalAmount).HasPrecision(18, 2);
+                entity.Property(x => x.TaxPercent).HasPrecision(9, 4);
+                entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+                entity.Property(x => x.FileName).HasMaxLength(255).IsRequired();
+                entity.Property(x => x.ContentType).HasMaxLength(120).IsRequired();
+                entity.Property(x => x.Content).IsRequired();
+                entity.HasIndex(x => new { x.Kind, x.ReserveId }).IsUnique();
+            });
+            modelBuilder.Entity<ReservePackageAdjustment>(entity =>
+            {
+                entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+                entity.Property(x => x.PackageName).HasMaxLength(300);
+                entity.Property(x => x.Action).HasMaxLength(10).IsRequired();
+                entity.Property(x => x.Reason).HasMaxLength(1000);
+                entity.HasIndex(x => new { x.Kind, x.ReserveId, x.CreatedAt });
+            });
+            NotificationWorkflowModel.Configure(modelBuilder);
+            modelBuilder.Entity<ClubOrderPointSnapshot>(entity =>
+            {
+                entity.Property(s => s.Id).HasMaxLength(220);
+                entity.Property(s => s.SourceKey).HasMaxLength(200).IsRequired();
+                entity.Property(s => s.Tier).HasMaxLength(10).IsRequired();
+                entity.HasIndex(s => new { s.UserId, s.CompletedAtUtc });
+                entity.HasIndex(s => new { s.Awarded, s.Reversed, s.AvailableAtUtc });
+                entity.HasOne<Entities.Entities.Security.User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Restrict);
+            });
+            modelBuilder.Entity<ClubLoyaltySettings>().Property(s => s.Id).ValueGeneratedNever();
+            modelBuilder.Entity<ClubLoyaltySettings>().Property(s => s.Version).IsConcurrencyToken();
             GroomerModelConfiguration.Apply(modelBuilder);
             ClinicModelConfiguration.Apply(modelBuilder);
             CoachModelConfiguration.Apply(modelBuilder);
@@ -574,20 +624,23 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.HasSequence<long>("BusinessCodeSequence");
 
             // شماره کارت و شبا در دیتابیس رمزشده (AES-GCM) ذخیره می‌شوند؛ تبدیل در EF شفاف است و مقدار قدیمیِ بدون پیشوند هم خوانده می‌شود.
-            modelBuilder.Entity<CompanionAssistancePackageType>(entity =>
-            {
-                entity.HasOne(item => item.CompanionAssistancePackage)
-                    .WithMany(package => package.PackageTypes)
-                    .HasForeignKey(item => item.CompanionAssistancePackageId)
-                    .OnDelete(DeleteBehavior.Restrict);
-                entity.HasOne(item => item.CompanionAssistanceType)
-                    .WithMany()
-                    .HasForeignKey(item => item.CompanionAssistanceTypeId)
-                    .OnDelete(DeleteBehavior.Restrict);
-                entity.HasIndex(item => new { item.CompanionAssistancePackageId, item.CompanionAssistanceTypeId });
-            });
+
 
             // دو FK به Users روی یک جدول: بدون Restrict، SQL Server خطای multiple cascade paths می‌دهد.
+            modelBuilder.Entity<Pansion>().ToTable(t => t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL"));
+            modelBuilder.Entity<School>().ToTable(t => t.HasCheckConstraint("CK_Schools_Owner", "[ProviderId] IS NOT NULL"));
+
+            modelBuilder.Entity<StoryItem>(entity =>
+            {
+                entity.HasOne(item => item.Clinic).WithMany().HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(item => item.Coach).WithMany().HasForeignKey(item => item.CoachId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(item => item.Groomer).WithMany().HasForeignKey(item => item.GroomerId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(item => item.Pansion).WithMany().HasForeignKey(item => item.PansionId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(item => item.School).WithMany().HasForeignKey(item => item.SchoolId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(item => item.Store).WithMany().HasForeignKey(item => item.StoreId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(item => item.Provider).WithMany().HasForeignKey(item => item.ProviderId).OnDelete(DeleteBehavior.Restrict);
+            });
+
             modelBuilder.Entity<OnlineSession>(entity =>
             {
                 entity.HasOne(item => item.InitiatorUser).WithMany().HasForeignKey(item => item.InitiatorUserId).OnDelete(DeleteBehavior.Restrict);
@@ -598,15 +651,17 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             // پکیج/خرید مشاوره آنلاین (طراحی: Docs/ONLINE_CONSULTATION_PACKAGES_FA.md). همه‌ی FKها Restrict: سابقه‌ی مالی حذف نمی‌شود.
             modelBuilder.Entity<ConsultationPackage>(entity =>
             {
-                entity.HasOne(item => item.Companion).WithMany().HasForeignKey(item => item.CompanionId).OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(item => item.Provider).WithMany().HasForeignKey(item => item.ProviderId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.Clinic).WithMany().HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.Coach).WithMany().HasForeignKey(item => item.CoachId).OnDelete(DeleteBehavior.Restrict);
-                entity.ToTable(t => t.HasCheckConstraint("CK_ConsultationPackages_Owner", "(CASE WHEN [CompanionId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1"));
+                entity.ToTable(t => t.HasCheckConstraint("CK_ConsultationPackages_Owner", "(CASE WHEN [ProviderId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1"));
                 entity.Property(item => item.Name).HasMaxLength(100);
                 entity.Property(item => item.Description).HasMaxLength(500);
                 entity.HasOne(item => item.Picture).WithMany().HasForeignKey(item => item.PictureId).OnDelete(DeleteBehavior.Restrict);
                 // هر کلینیک زیر هر کانال هر تعداد پکیج نام‌دار می‌تواند داشته باشد؛ فقط ایندکس جست‌وجو
-                entity.HasIndex(item => new { item.CompanionId, item.ChannelId });
+
+                entity.HasIndex(item => new { item.ProviderId, item.ChannelId });
                 entity.HasIndex(item => new { item.ClinicId, item.ChannelId });
                 entity.HasIndex(item => new { item.CoachId, item.ChannelId });
             });
@@ -618,21 +673,24 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => item.PurchaseCode).IsUnique().HasFilter("[PurchaseCode] IS NOT NULL");
                 entity.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.AgentUser).WithMany().HasForeignKey(item => item.AgentUserId).OnDelete(DeleteBehavior.Restrict);
-                entity.HasOne(item => item.Companion).WithMany().HasForeignKey(item => item.CompanionId).OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(item => item.Provider).WithMany().HasForeignKey(item => item.ProviderId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.Clinic).WithMany().HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.Coach).WithMany().HasForeignKey(item => item.CoachId).OnDelete(DeleteBehavior.Restrict);
-                entity.ToTable(t => t.HasCheckConstraint("CK_ConsultationPurchases_Owner", "(CASE WHEN [CompanionId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1"));
+                entity.ToTable(t => t.HasCheckConstraint("CK_ConsultationPurchases_Owner", "(CASE WHEN [ProviderId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1"));
                 entity.HasOne(item => item.ConsultationPackage).WithMany().HasForeignKey(item => item.ConsultationPackageId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.OnlineSession).WithMany().HasForeignKey(item => item.OnlineSessionId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.Rebate).WithMany().HasForeignKey(item => item.RebateId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(item => new { item.UserId, item.Status });
-                entity.HasIndex(item => new { item.CompanionId, item.Status });
+
                 entity.HasIndex(item => new { item.Status, item.StartDeadline });
                 entity.HasIndex(item => new { item.Status, item.ExpireDate });
                 // شمارش هم‌پوشانی اسلات‌های رزرو یک کلینیک
-                entity.HasIndex(item => new { item.CompanionId, item.ScheduledStart });
+
+                entity.HasIndex(item => new { item.ProviderId, item.Status });
                 entity.HasIndex(item => new { item.ClinicId, item.Status });
                 entity.HasIndex(item => new { item.CoachId, item.Status });
+                entity.HasIndex(item => new { item.ProviderId, item.ScheduledStart });
                 entity.HasIndex(item => new { item.ClinicId, item.ScheduledStart });
                 entity.HasIndex(item => new { item.CoachId, item.ScheduledStart });
             });
@@ -644,15 +702,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasOne(item => item.Settlement).WithMany().HasForeignKey(item => item.SettlementId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.ConsultationPurchase).WithMany().HasForeignKey(item => item.ConsultationPurchaseId).OnDelete(DeleteBehavior.Restrict);
             });
-            modelBuilder.Entity<CompanionReservePackageItem>(entity =>
-            {
-                entity.Property(item => item.PackageName).HasMaxLength(300);
-                entity.Property(item => item.StatusReason).HasMaxLength(1000);
-                entity.HasIndex(item => new { item.CompanionReserveId, item.CompanionAssistancePackageId });
-                entity.HasOne(item => item.CompanionReserve).WithMany().HasForeignKey(item => item.CompanionReserveId).OnDelete(DeleteBehavior.Restrict);
-                entity.HasOne(item => item.CompanionAssistancePackage).WithMany().HasForeignKey(item => item.CompanionAssistancePackageId).OnDelete(DeleteBehavior.Restrict);
-                entity.HasOne(item => item.StatusChangedByUser).WithMany().HasForeignKey(item => item.StatusChangedByUserId).OnDelete(DeleteBehavior.Restrict);
-            });
+
             modelBuilder.Entity<PetMicrochipRequest>(entity =>
             {
                 entity.Property(item => item.MicrochipCode).HasMaxLength(20);
@@ -671,11 +721,13 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             });
             modelBuilder.Entity<ConsultationAvailability>(entity =>
             {
-                entity.HasOne(item => item.Companion).WithMany().HasForeignKey(item => item.CompanionId).OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(item => item.Provider).WithMany().HasForeignKey(item => item.ProviderId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.Clinic).WithMany().HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.Coach).WithMany().HasForeignKey(item => item.CoachId).OnDelete(DeleteBehavior.Restrict);
-                entity.ToTable(t => t.HasCheckConstraint("CK_ConsultationAvailabilities_Owner", "(CASE WHEN [CompanionId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1"));
-                entity.HasIndex(item => new { item.CompanionId, item.WeekDayId });
+                entity.ToTable(t => t.HasCheckConstraint("CK_ConsultationAvailabilities_Owner", "(CASE WHEN [ProviderId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1"));
+
+                entity.HasIndex(item => new { item.ProviderId, item.WeekDayId });
                 entity.HasIndex(item => new { item.ClinicId, item.WeekDayId });
                 entity.HasIndex(item => new { item.CoachId, item.WeekDayId });
             });
@@ -701,11 +753,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => item.CardNumberHash);
             });
 
-            modelBuilder.Entity<CompanionReserve>(entity =>
-            {
-                entity.Property(item => item.ReserveCode).HasMaxLength(40);
-                entity.HasIndex(item => item.ReserveCode).IsUnique().HasFilter("[ReserveCode] IS NOT NULL");
-            });
+
             modelBuilder.Entity<PansionReserve>(entity =>
             {
                 entity.Property(item => item.ReserveCode).HasMaxLength(40);
@@ -747,9 +795,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => item.OrderCode).IsUnique().HasFilter("[OrderCode] IS NOT NULL");
             });
 
-            modelBuilder.Entity<CompanionAssistance>()
-                .Property(item => item.CommissionPercent)
-                .HasPrecision(5, 2);
+
             modelBuilder.Entity<Pansion>(entity =>
             {
                 entity.Property(item => item.DailyCommissionPercent).HasPrecision(5, 2);
@@ -842,14 +888,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.Entity<ConsultationPurchase>()
                 .Property(item => item.CommissionPercent)
                 .HasPrecision(5, 2);
-            modelBuilder.Entity<Companion>(entity =>
-            {
-                entity.Property(item => item.ReferralCode)
-                    .IsRequired()
-                    .HasMaxLength(10);
-                entity.HasIndex(item => item.ReferralCode)
-                    .IsUnique();
-            });
+
             modelBuilder.Entity<Store>(entity =>
             {
                 entity.Property(item => item.ReferralCode)
@@ -871,17 +910,18 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 {
                     item.RegistrationReferralSource,
                     item.ReferredByUserId,
-                    item.ReferredByCompanionId,
+                    item.ReferredByClinicId,
                     item.ReferredByStoreId
                 });
                 entity.HasOne<User>()
                     .WithMany()
                     .HasForeignKey(item => item.ReferredByUserId)
                     .OnDelete(DeleteBehavior.Restrict);
-                entity.HasOne<Companion>()
+                entity.HasOne(item => item.ReferredByClinic)
                     .WithMany()
-                    .HasForeignKey(item => item.ReferredByCompanionId)
+                    .HasForeignKey(item => item.ReferredByClinicId)
                     .OnDelete(DeleteBehavior.Restrict);
+
                 entity.HasOne<Store>()
                     .WithMany()
                     .HasForeignKey(item => item.ReferredByStoreId)
@@ -892,11 +932,11 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             {
                 entity.Property(item => item.Text).HasMaxLength(4000);
                 // برای هر رزرو / هر خرید مشاوره فقط یک نسخه‌ی فعال
-                entity.HasIndex(item => item.CompanionReserveId).IsUnique().HasFilter("[CompanionReserveId] IS NOT NULL AND [Deleted] = 0");
+
                 entity.HasIndex(item => item.ClinicReserveId).IsUnique().HasFilter("[ClinicReserveId] IS NOT NULL AND [Deleted] = 0");
                 entity.HasIndex(item => item.ConsultationPurchaseId).IsUnique().HasFilter("[ConsultationPurchaseId] IS NOT NULL AND [Deleted] = 0");
                 entity.HasOne(item => item.ClinicReserve).WithMany().HasForeignKey(item => item.ClinicReserveId).OnDelete(DeleteBehavior.Restrict);
-                entity.HasOne(item => item.CompanionReserve).WithMany().HasForeignKey(item => item.CompanionReserveId).OnDelete(DeleteBehavior.Restrict);
+
                 entity.HasOne(item => item.ConsultationPurchase).WithMany().HasForeignKey(item => item.ConsultationPurchaseId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.AuthorUser).WithMany().HasForeignKey(item => item.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
             });
@@ -1189,6 +1229,12 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => item.CodeValue)
                     .IsUnique()
                     .HasFilter("[Deleted] = 0");
+                entity.ToTable(table => table.HasCheckConstraint(
+                    "CK_Rebate_FundingPercent",
+                    "(SiteFundedPercent IS NULL AND ProviderFundedPercent IS NULL) OR " +
+                    "(SiteFundedPercent IS NOT NULL AND ProviderFundedPercent IS NOT NULL AND " +
+                    "SiteFundedPercent BETWEEN 0 AND 100 AND ProviderFundedPercent BETWEEN 0 AND 100 AND " +
+                    "SiteFundedPercent + ProviderFundedPercent = 100)"));
             });
 
             modelBuilder.Entity<ClubReward>(entity =>
@@ -1207,6 +1253,19 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     "[UsageCount] >= 0"));
             });
 
+            modelBuilder.Entity<PaymentLinkAttribution>(entity =>
+            {
+                entity.ToTable("PaymentLinkAttributions", table => table.HasCheckConstraint(
+                    "CK_PaymentLinkAttributions_Vendor",
+                    "[VendorId] > 0 AND [VendorKind] IN ('pansion','school','coach','groomer','clinic','store')"));
+                entity.HasKey(row => row.PaymentId);
+                entity.Property(row => row.PaymentId).ValueGeneratedNever();
+                entity.Property(row => row.VendorKind).HasMaxLength(12).IsUnicode(false).IsRequired();
+                entity.Property(row => row.CapturedAtUtc).HasColumnType("datetime2");
+                entity.HasOne(row => row.Payment).WithMany().HasForeignKey(row => row.PaymentId)
+                    .HasConstraintName("FK_PaymentLinkAttributions_Payments").OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(row => new { row.VendorKind, row.VendorId, row.LinkId });
+            });
             modelBuilder.Entity<Payment>(entity =>
             {
                 entity.Property(item => item.PaymentCode).HasMaxLength(40);
@@ -1252,9 +1311,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => item.ProductOrderId)
                     .IsUnique()
                     .HasFilter("[ProductOrderId] IS NOT NULL");
-                entity.HasIndex(item => item.CompanionReserveId)
-                    .IsUnique()
-                    .HasFilter("[CompanionReserveId] IS NOT NULL");
+
                 entity.HasIndex(item => item.PansionReserveId)
                     .IsUnique()
                     .HasFilter("[PansionReserveId] IS NOT NULL");
@@ -1279,9 +1336,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => item.CargoId)
                     .IsUnique()
                     .HasFilter("[CargoId] IS NOT NULL");
-                entity.HasIndex(item => item.CompanionInsurancePackageSaleId)
-                    .IsUnique()
-                    .HasFilter("[CompanionInsurancePackageSaleId] IS NOT NULL");
+
                 entity.HasIndex(item => item.PastilAiSubscriptionId)
                     .IsUnique()
                     .HasFilter("[PastilAiSubscriptionId] IS NOT NULL");
@@ -1539,19 +1594,11 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 .HasMany(s => s.TripOptions)
                 .WithMany(option => option.PetResanServices);
 
-            modelBuilder.Entity<CompanionAssistance>()
-                .HasMany<Code>(s => s.Codes)
-                .WithMany(c => c.CompanionAssistances);
 
-            modelBuilder.Entity<CompanionReserve>()
-                .HasMany<UserPet>(s => s.UserPets)
-                .WithMany(c => c.CompanionReserves);
 
-            modelBuilder.Entity<CompanionAssistance>()
-                .HasOne(ca => ca.CompanionType)
-                .WithMany()
-                .HasForeignKey(ca => ca.CompanionTypeId)
-                .OnDelete(DeleteBehavior.Restrict);
+
+
+
 
             modelBuilder.Entity<Assistance>()
                 .HasOne(x => x.AssistanceGroup)
@@ -1570,9 +1617,10 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
             modelBuilder.Entity<Provider>(entity =>
             {
+                entity.Property(x => x.ConsultationOnline).HasDefaultValue(false);
                 entity.HasOne(x => x.User).WithOne(x => x.Provider).HasForeignKey<Provider>(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(x => x.UserId).IsUnique().HasFilter("[Deleted] = 0");
-                entity.HasMany(x => x.Companions).WithOne(x => x.Provider).HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
+
                 entity.HasMany(x => x.Stores).WithOne(x => x.Provider).HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
             });
             modelBuilder.Entity<Settlement>(entity =>
@@ -1680,11 +1728,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(x => new { x.ProviderId, x.EndDate });
             });
 
-            modelBuilder.Entity<CompanionUser>()
-                .HasOne(x => x.Expertise)
-                .WithMany(x => x.CompanionUsers)
-                .HasForeignKey(x => x.ExpertiseId)
-                .OnDelete(DeleteBehavior.Restrict);
+
 
             modelBuilder.Entity<Assistance>(entity =>
             {
@@ -1698,12 +1742,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 .HasForeignKey(x => x.ProviderRoleId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity<CompanionUserExpertise>(entity =>
-            {
-                entity.HasOne(x => x.CompanionUser).WithMany(x => x.Expertises).HasForeignKey(x => x.CompanionUserId).OnDelete(DeleteBehavior.Cascade);
-                entity.HasOne(x => x.Expertise).WithMany().HasForeignKey(x => x.ExpertiseId).OnDelete(DeleteBehavior.Restrict);
-                entity.HasIndex(x => new { x.CompanionUserId, x.ExpertiseId }).IsUnique();
-            });
+
 
             modelBuilder.Entity<Address>(entity =>
             {
@@ -1720,7 +1759,12 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
             modelBuilder.Entity<PostComment>().ToTable("PostComments");
             modelBuilder.Entity<ProductComment>().ToTable("ProductComments");
-            modelBuilder.Entity<CompanionReserveComment>().ToTable("CompanionReserveComments");
+            // These existing tables extend Comments through a shared, non-identity
+            // Id. Preserve TPT explicitly after removing the legacy comment types.
+            modelBuilder.Entity<GroomerComment>().ToTable("GroomerComments");
+            modelBuilder.Entity<GroomerPortfolioComment>().ToTable("GroomerPortfolioComments");
+            modelBuilder.Entity<PansionComment>().ToTable("PansionComments");
+
 
             modelBuilder.Entity<Product>()
                 .HasOne<Category>(s => s.Category);
@@ -1797,11 +1841,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 .HasForeignKey(t => t.DriverStatusId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity<Trip>()
-                .HasOne(t => t.CompanionReserve)
-                .WithMany()
-                .HasForeignKey(t => t.CompanionReserveId)
-                .OnDelete(DeleteBehavior.Restrict);
+
 
             modelBuilder.Entity<Trip>()
                 .HasOne(t => t.ClinicReserve)
@@ -1957,6 +1997,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             });
             modelBuilder.Entity<ProductItem>(e =>
             {
+                e.Property(p => p.ConditionDescription).HasMaxLength(500);
                 e.HasOne(p => p.VarietyItem)
                 .WithMany()
                 .HasForeignKey(p => p.VarietyItemId).OnDelete(DeleteBehavior.NoAction);

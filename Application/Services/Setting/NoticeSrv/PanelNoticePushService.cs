@@ -1,5 +1,6 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
+using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushSubscriptionSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Entities.Entities;
@@ -146,7 +147,7 @@ namespace Application.Services.Setting.NoticeSrv
                 body = message ?? string.Empty,
                 url,
                 tag = $"notice-{noticeId}",
-                icon = "/icons/icon-192.png"
+                icon = AdminPushBranding.IconUrl
             }, new JsonSerializerOptions
             {
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

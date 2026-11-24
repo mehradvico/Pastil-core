@@ -3,7 +3,6 @@ using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Application.Services.Accounting.PetMicrochipSrv.Dto;
 using Application.Services.Accounting.PetMicrochipSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionDayScheduleSrv;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.Setting.NoticeSrv;
 using Application.Services.Setting.NoticeSrv.Dto;
@@ -99,7 +98,7 @@ namespace Application.Services.Accounting.PetMicrochipSrv
                         IsMixBreed = pet.IsMixBreed,
                         IsMale = pet.IsMale,
                         IsSterile = pet.IsSterile,
-                        AgeMonths = pet.Birthday == default ? (int?)null : CompanionDayScheduleRules.AgeMonths(pet.Birthday, now),
+                        AgeMonths = pet.Birthday == default ? (int?)null : PetAgeRules.AgeMonths(pet.Birthday, now),
                         Size = pet.Size,
                         Weight = pet.Weight,
                         Picture = ToPicture(pet.Picture),
@@ -287,7 +286,7 @@ namespace Application.Services.Accounting.PetMicrochipSrv
                             Name = p.Name, PetName = p.PetName, BreedName = p.BreedName,
                             Breed2Name = p.IsMixBreed ? p.Breed2Name : null,
                             IsMixBreed = p.IsMixBreed, IsMale = p.IsMale, IsSterile = p.IsSterile,
-                            AgeMonths = p.Birthday == default ? (int?)null : CompanionDayScheduleRules.AgeMonths(p.Birthday, DateTime.Now),
+                            AgeMonths = p.Birthday == default ? (int?)null : PetAgeRules.AgeMonths(p.Birthday, DateTime.Now),
                             Size = p.Size, Weight = p.Weight,
                             Picture = ToPicture(p.Picture),
                             Pictures = await GetPicturesAsync(p.Id)

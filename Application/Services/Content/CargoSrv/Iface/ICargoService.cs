@@ -1,6 +1,5 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Interface;
-using Application.Services.CompanionSrvs.CompanionReserveSrv.Dto;
 using Application.Services.Content.CargoSrv.Dto;
 using Entities.Entities;
 using System;

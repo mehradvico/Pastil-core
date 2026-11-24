@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 namespace Application.Services.ClinicSrvs.ClinicCatalogSrv.Iface
 {
     /// <summary>
-    /// خدمات و بسته‌های قیمتی کلینیک (جایگزین CompanionAssistance / CompanionAssistancePackage).
     /// ownerUserId = null یعنی ادمین؛ در غیر این صورت فقط مالک همان کلینیک.
     /// </summary>
     public interface IClinicCatalogService

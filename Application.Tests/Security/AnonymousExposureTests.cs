@@ -6,7 +6,6 @@ using Application.Common.Privacy;
 using Application.Common.Security;
 using Application.Services.Accounting.UserPetSrv;
 using Application.Services.Accounting.UserPetSrv.Dto;
-using Application.Services.CompanionSrvs.CompanionUserSrv.Dto;
 using Application.Services.Dto;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +18,12 @@ namespace Application.Tests.Security;
 
 public class AnonymousExposureTests
 {
+    private sealed class PublicMemberDto
+    {
+        public long Id { get; set; }
+        public UserMinVDto User { get; set; } = null!;
+    }
+
     // ---------- پاک‌سازی PII ----------
 
     private static UserMinVDto Person() => new()
@@ -37,10 +42,10 @@ public class AnonymousExposureTests
     [Fact]
     public void Scrub_RemovesContactDetails_FromNestedSearchResults_ButKeepsDisplayFields()
     {
-        var search = new BaseSearchDto<CompanionUserVDto>
+        var search = new BaseSearchDto<PublicMemberDto>
         {
             TotalCount = 1,
-            List = new List<CompanionUserVDto> { new() { Id = 1, User = Person() } }
+            List = new List<PublicMemberDto> { new() { Id = 1, User = Person() } }
         };
 
         UserPiiScrubber.Scrub(search);
@@ -66,7 +71,7 @@ public class AnonymousExposureTests
             UsedReferralCode = "U",
             ReferredByUserId = 3,
             DriverId = 4,
-            CompanionId = 5,
+            ProviderId = 5,
             RoleId = 1,
             RoleName = "Admin",
             FullName = "علی رضایی",
@@ -81,7 +86,7 @@ public class AnonymousExposureTests
         Assert.Null(user.UsedReferralCode);
         Assert.Null(user.ReferredByUserId);
         Assert.Null(user.DriverId);
-        Assert.Null(user.CompanionId);
+        Assert.Null(user.ProviderId);
         Assert.Equal(0, user.RoleId);
         Assert.Null(user.RoleName);
         Assert.Null(user.UserCurrentLocation);
@@ -93,7 +98,7 @@ public class AnonymousExposureTests
     {
         UserPiiScrubber.Scrub(null);
 
-        var node = new CompanionUserVDto { User = Person() };
+        var node = new PublicMemberDto { User = Person() };
         var list = new List<object>();
         list.Add(list); // self-reference
         list.Add(node);
@@ -229,6 +234,7 @@ public class AnonymousExposureTests
         "MapSearchController.Post",            // جستجوی مکان (rate-limit شده)
         "DayToDateController.Post",            // تبدیل تاریخ (بدون داده)
         "MiareWebhookController.Receive",      // وب‌هوک با کلید مشترک
+        "TarantulaSsoController.Redeem",        // کد یک‌بارمصرف + verifier مرورگر؛ بازبینی نشست و ادمین اصلی + rate limit
         "SchoolLiveWebhookController.Handle",  // وب‌هوک LiveKit Egress - امضای JWT هدر Authorization به‌جای [Authorize] معمول اپلیکیشن بررسی می‌شود
         "PushController.Subscribe",            // ثبت اشتراک پوش قبل از لاگین
         "PushController.SubscribeFcm",
@@ -245,7 +251,7 @@ public class AnonymousExposureTests
                                  && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")))
         {
             var source = File.ReadAllText(path);
-            var header = Regex.Match(source, @"((?:\s*\[[^\]]+\]\s*)*)\s*public\s+(?:sealed\s+)?class\s+(\w+)\s*:\s*(?:ControllerBase|Controller)");
+            var header = ControllerHeader(source);
             if (!header.Success)
                 continue;
 
@@ -255,7 +261,7 @@ public class AnonymousExposureTests
             var classAnonymous = classAttributes.Contains("AllowAnonymous");
             var body = source[header.Index..];
 
-            foreach (Match action in Regex.Matches(body, @"((?:\s*\[[^\]]+\]\s*)+)\s*public\s+(?:async\s+)?[\w<>\[\], ?]+\s+(\w+)\("))
+            foreach (Match action in Regex.Matches(body, @"((?:\s*" + AttributeSyntax + @"\s*)+)\s*public\s+(?:async\s+)?[\w<>\[\], ?]+\s+(\w+)\("))
             {
                 var attributes = action.Groups[1].Value;
                 var verb = Regex.Match(attributes, @"\[Http(Get|Post|Put|Delete|Patch)");
@@ -276,6 +282,22 @@ public class AnonymousExposureTests
 
         Assert.True(unexpected.Count == 0,
             "Anonymous non-GET endpoints that are not on the reviewed allowlist: " + string.Join(", ", unexpected.Distinct()));
+    }
+
+    // Route strings contain brackets; these are not the closing attribute bracket.
+    private const string AttributeSyntax = @"\[(?:""(?:\\.|[^""\\])*""|[^\]""])*\]";
+
+    private static Match ControllerHeader(string source) => Regex.Match(source,
+        @"((?:\s*" + AttributeSyntax + @"\s*)*)\s*public\s+(?:sealed\s+)?class\s+(\w+)\s*(?:\([^)]*\))?\s*:\s*(?:ControllerBase|Controller)");
+
+    [Theory]
+    [InlineData("[Area(\"EndUser\"), Route(\"api/[area]/[controller]\"), ApiController, Authorize] public class ExampleController : ControllerBase", true)]
+    [InlineData("[Route(\"api/[controller]\")] public class ExampleController(IService service) : ControllerBase", false)]
+    public void Controller_auth_audit_handles_route_brackets_and_primary_constructors(string source, bool authorized)
+    {
+        var header = ControllerHeader(source);
+        Assert.True(header.Success);
+        Assert.Equal(authorized, header.Groups[1].Value.Contains("Authorize"));
     }
 
     private static string FindBackendRoot()

@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 namespace Application.Services.GroomerSrvs.GroomerCatalogSrv.Iface
 {
     /// <summary>
-    /// خدمات و بسته‌های قیمتی آرایشگاه (جایگزین CompanionAssistance / CompanionAssistancePackage).
     /// ownerUserId = null یعنی ادمین؛ در غیر این صورت فقط مالک همان آرایشگاه.
     /// </summary>
     public interface IGroomerCatalogService

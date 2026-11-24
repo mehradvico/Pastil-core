@@ -43,10 +43,16 @@ public class ClinicTripLinkTests : IClassFixture<ClinicLocalDbFixture>
         var tripId = await AddLinkedTripAsync(paid.Id, world.BookerId, 120);
 
         var (notifier, proxy) = NewPush();
-        var moved = await NewReserveService(_fixture, push: notifier).RescheduleAsync(paid.Id, Tomorrow(16), world.Seed.OwnerUserId);
+        using var context = _fixture.NewContext();
+        var previousDeparture = await context.Trips.Where(t => t.Id == tripId).Select(t => t.ScheduledDepartureAt).SingleAsync();
+        var proposed = await NewReserveService(_fixture, push: notifier).RescheduleAsync(paid.Id, Tomorrow(16), world.Seed.OwnerUserId);
+        Assert.True(proposed.IsSuccess);
+        Assert.Equal(previousDeparture, await context.Trips.Where(t => t.Id == tripId).Select(t => t.ScheduledDepartureAt).SingleAsync());
+        Assert.DoesNotContain("ReserveRescheduledAsync", proxy.Calls);
+        Assert.DoesNotContain("TripRescheduledForDriverAsync", proxy.Calls);
+        var moved = await NewReserveService(_fixture, push: notifier).DecideRescheduleAsync(paid.Id, proposed.Data.PendingReschedule.Id, world.BookerId, true);
         Assert.True(moved.IsSuccess);
 
-        using var context = _fixture.NewContext();
         var trip = await context.Trips.AsNoTracking().FirstAsync(t => t.Id == tripId);
         Assert.Equal(Tomorrow(14), trip.ScheduledDepartureAt);   // ۱۶:۰۰ منهای ۱۲۰ دقیقه
         Assert.Equal(Tomorrow(14), trip.TripStartDateTime);

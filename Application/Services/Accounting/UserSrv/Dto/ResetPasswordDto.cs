@@ -1,4 +1,4 @@
-﻿namespace Application.Services.Accounting.UserSrv.Dto
+namespace Application.Services.Accounting.UserSrv.Dto
 {
     public class ResetPasswordDto : ForgetPasswordDto
     {

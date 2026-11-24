@@ -14,18 +14,18 @@ namespace Api.Controllers
     [Authorize]
     public class CoachReserveMessageDeliveredController : ControllerBase
     {
-        private readonly ICoachReserveMessageService _companionReserveMessageService;
+        private readonly ICoachReserveMessageService _reserveMessageService;
 
-        public CoachReserveMessageDeliveredController(ICoachReserveMessageService companionReserveMessageService)
+        public CoachReserveMessageDeliveredController(ICoachReserveMessageService reserveMessageService)
         {
-            _companionReserveMessageService = companionReserveMessageService;
+            _reserveMessageService = reserveMessageService;
         }
 
         [HttpPut]
         [ProducesResponseType(typeof(BaseResultDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> Put([FromBody] CoachReserveMessageDeliveredDto dto)
         {
-            var result = await _companionReserveMessageService.UpdateDeliveredDto(dto);
+            var result = await _reserveMessageService.UpdateDeliveredDto(dto);
             return Ok(result);
         }
     }

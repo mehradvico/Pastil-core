@@ -39,8 +39,9 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv.Iface
         /// <summary>از PaymentService بعد از پرداخت موفق (یا پرداخت کامل با کیف پول) صدا زده می‌شود.</summary>
         Task<BaseResultDto> CoachReservePaymentCallback(long? reserveId, bool fromWallet = false);
 
-        /// <summary>تغییر زمان نوبت توسط مالک (ownerUserId) یا ادمین (null)؛ به کاربر پوش و پیامک می‌رود. مدت و بسته‌ها عوض نمی‌شود.</summary>
+        /// <summary>پیشنهاد زمان آزاد توسط مالک مرکز. زمان رزرو با تأیید رزروکننده تغییر می‌کند.</summary>
         Task<BaseResultDto<CoachReserveVDto>> RescheduleAsync(long id, DateTime newDoDate, long? ownerUserId);
+        Task<BaseResultDto<CoachReserveVDto>> DecideRescheduleAsync(long id, long proposalId, long bookerId, bool accept);
 
         /// <summary>تکمیل رزرو توسط مالک (ownerUserId) یا ادمین (null) بعد از زمان نوبت.</summary>
         /// <summary>تکمیل با بدنه‌ی اختیاری مبلغ نهایی/دریافتی در محل؛ userId = مالک یا پرسنل انتخاب‌شده، null = ادمین.</summary>
@@ -51,7 +52,9 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv.Iface
     {
         Task<BaseResultDto> ApproveAsync(long reserveId, long? ownerUserId, CancellationToken cancellationToken = default);
         Task<BaseResultDto> RejectAsync(long reserveId, string reason, long? ownerUserId, CancellationToken cancellationToken = default);
-        /// <summary>لغو توسط خود کاربر: تا ۱۲ ساعت قبل از نوبت با برگشت کامل مبلغ به کیف پول، بعد از آن بدون برگشت.</summary>
+        /// <summary>لغو رزرو پرداخت‌شده و تکمیل‌نشده فقط توسط مالک مربی؛ ثبت اتمی درخواست بازپرداخت کامل برای بررسی ادمین.</summary>
+        Task<BaseResultDto> CancelByOwnerAsync(long reserveId, string reason, long ownerUserId, CancellationToken cancellationToken = default);
+        /// <summary>لغو توسط خود کاربر: تا ۱۲ ساعت قبل از نوبت با ثبت درخواست بازپرداخت کامل برای تأیید ادمین، بعد از آن بدون استحقاق بازپرداخت.</summary>
         Task<BaseResultDto> CancelByBookerAsync(long reserveId, long bookerId, CancellationToken cancellationToken = default);
         /// <summary>لغو توسط ادمین؛ refund = true کل مبلغ پرداخت‌شده را به کیف پول کاربر برمی‌گرداند.</summary>
         Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default);

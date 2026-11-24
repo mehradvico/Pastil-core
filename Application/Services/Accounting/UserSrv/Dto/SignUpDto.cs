@@ -1,4 +1,4 @@
-﻿namespace Application.Services.Dto
+namespace Application.Services.Dto
 {
     public class SignUpDto
     {

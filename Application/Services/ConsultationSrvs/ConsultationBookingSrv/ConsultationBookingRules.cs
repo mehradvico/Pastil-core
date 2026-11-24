@@ -22,7 +22,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
             Full
         }
 
-        // WeekDayId پروژه: ۱ شنبه … ۷ جمعه (مثل CompanionAssistanceTime)
+        // WeekDayId پروژه: ۱ شنبه … ۷ جمعه (مثل برنامه‌ی هفتگی مراکز)
         public static int WeekDayId(DateTime date) => (((int)date.DayOfWeek + 1) % 7) + 1;
 
         // «HH:mm» ⇒ دقیقه از نیمه‌شب؛ نامعتبر ⇒ null. «24:00» فقط برای پایان بازه مجاز است.

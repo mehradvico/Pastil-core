@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 using System.Collections.Generic;
 using System.Threading.Tasks;

@@ -45,7 +45,7 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseSearchDto<ProductOrderDto>), 200)]
         public IActionResult Get([FromQuery] ProductOrderInputDto dto)
         {
-            var productOrders = productOrderService.Search(dto);
+            var productOrders = productOrderService.Search(dto, paidOnly: true);
             return Ok(productOrders);
         }
 

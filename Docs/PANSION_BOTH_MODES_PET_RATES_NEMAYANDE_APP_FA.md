@@ -109,13 +109,13 @@
 بدنه‌ی افزودن و ویرایش:
 
 ```json
-{ "id": 11, "pansionId": 73, "petId": 1, "petSize": "Large", "pansionPrice": 500000, "schoolPrice": null }
+{ "id": 11, "pansionId": 73, "petId": 1, "petSize": "L", "pansionPrice": 500000, "schoolPrice": null }
 ```
 
 | فیلد | قاعده |
 |---|---|
 | `id` | برای افزودن `0` |
-| `petSize` | `Small`، `Medium`، `Large`؛ `null` = همه‌ی سایزها |
+| `petSize` | یک کد از `XS`، `S`، `M`، `L`، `XL`، `G` یا `null` برای همهٔ سایزها |
 | `pansionPrice` | قیمت هر شب؛ `null` یا صفر = قیمت پایه‌ی مرکز |
 | `schoolPrice` | قیمت هر ساعت مهد؛ `null` یا صفر = قیمت پایه‌ی مرکز |
 

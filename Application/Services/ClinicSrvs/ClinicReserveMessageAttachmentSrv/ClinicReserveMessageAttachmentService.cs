@@ -120,7 +120,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageAttachmentSrv
 
                 if (string.IsNullOrWhiteSpace(dto.Url))
                 {
-                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.CompanionReserveAttachmentUrlRequired, dto);
+                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.ProviderReserveAttachmentUrlRequired, dto);
                 }
 
                 if (!Application.Common.Security.AttachmentUrlPolicy.IsAllowed(dto.Url) ||
@@ -131,17 +131,17 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageAttachmentSrv
 
                 if (string.IsNullOrWhiteSpace(dto.ContentType))
                 {
-                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.CompanionReserveAttachmentContentTypeRequired, dto);
+                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.ProviderReserveAttachmentContentTypeRequired, dto);
                 }
 
                 if (dto.FileSize <= 0)
                 {
-                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.CompanionReserveAttachmentFileSizeInvalid, dto);
+                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.ProviderReserveAttachmentFileSizeInvalid, dto);
                 }
 
                 if (dto.Order < 0)
                 {
-                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.CompanionReserveAttachmentOrderInvalid, dto);
+                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.ProviderReserveAttachmentOrderInvalid, dto);
                 }
 
                 var message = await GetMessageQuery().FirstOrDefaultAsync(s => s.Id == dto.ClinicReserveMessageId && !s.Deleted);
@@ -156,7 +156,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageAttachmentSrv
                     return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.AccessDenied, dto);
                 }
 
-                var imageTypeId = (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_Image;
+                var imageTypeId = (long)ReservationMessageTypeEnum.ReservationMessageType_Image;
 
                 if (message.ClinicReserveMessageTypeId != imageTypeId)
                 {
@@ -167,14 +167,14 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageAttachmentSrv
 
                 if (!normalizedContentType.StartsWith("image/"))
                 {
-                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.InvalidCompanionReserveImageContentType, dto);
+                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.InvalidProviderReserveImageContentType, dto);
                 }
 
                 var duplicateUrlExists = await _context.ClinicReserveMessageAttachments.AnyAsync(s => s.ClinicReserveMessageId == dto.ClinicReserveMessageId && s.Url == dto.Url && !s.Deleted);
 
                 if (duplicateUrlExists)
                 {
-                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.CompanionReserveAttachmentAlreadyExists, dto);
+                    return new BaseResultDto<ClinicReserveMessageAttachmentDto>(false, Resource.Notification.ProviderReserveAttachmentAlreadyExists, dto);
                 }
 
                 var item = mapper.Map<ClinicReserveMessageAttachment>(dto);

@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Interface;
 using Application.Services.SchoolSrvs.SchoolCourseSrv.Iface;
@@ -42,7 +42,7 @@ namespace Api.Areas.Common.Controllers
         {
             // فایل ویدیوی دوره‌ی مدرسه: فقط خریدار پرداخت‌کرده، نماینده‌ی صاحب مدرسه یا ادمین
             var user = _currentUser.CurrentUser;
-            if (!await _schoolCourseService.CanReadLessonFileAsync(id, user.UserId, user.CompanionId, user.RoleEnum == RoleEnum.Admin.ToString()))
+            if (!await _schoolCourseService.CanReadLessonFileAsync(id, user.UserId, user.RoleEnum == RoleEnum.Admin.ToString()))
                 return NotFound(new BaseResultDto(false, Resource.Notification.NothingFound));
             var item = await _fileService.FindVDtoAsync(id);
             return Ok(item);

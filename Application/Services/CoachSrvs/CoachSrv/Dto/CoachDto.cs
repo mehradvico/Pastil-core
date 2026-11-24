@@ -126,7 +126,6 @@ namespace Application.Services.CoachSrvs.CoachSrv.Dto
     public class CoachVDto : CoachMinVDto
     {
         public string ActivationValue { get; set; }
-        public long? LegacyCompanionId { get; set; }
         public long? StateId { get; set; }
         public long? NeighborhoodId { get; set; }
         public long? PictureId { get; set; }

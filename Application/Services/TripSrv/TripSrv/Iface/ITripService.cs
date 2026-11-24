@@ -27,7 +27,6 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         Task<BaseResultDto<int>> AdminCancelPetResanServiceAsync(TripAdminActionDto dto);
         Task<BaseResultDto<Application.Services.TripSrv.PetResanServiceSrv.Dto.PetResanServiceBulkCancelResultDto>> AdminCancelPetResanServicesAsync(Application.Services.TripSrv.PetResanServiceSrv.Dto.PetResanServiceBulkCancelDto dto);
         Task<BaseResultDto<TripVDto>> AdminCancelAsync(TripAdminActionDto dto, Application.Common.Enumerable.TripCancelInitiatorEnum initiator = Application.Common.Enumerable.TripCancelInitiatorEnum.Admin);
-        Task CancelLinkedTripForCompanionReserveAsync(long companionReserveId);
         Task CancelLinkedTripForClinicReserveAsync(long clinicReserveId);
         Task CancelLinkedTripForPansionReserveAsync(long pansionReserveId);
         Task CancelLinkedTripForSchoolReserveAsync(long schoolReserveId);
@@ -51,8 +50,6 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         Task<BaseResultDto<TripLiveDto>> GetLiveForDriverAsync(long tripId, long driverId);
 
         // پت‌رسان — حالت دو: سفر متصل به رزرو
-        Task<BaseResultDto<TripDto>> CreateReservationLinkedTripAsync(TripReservationCreateDto dto, long userId);
-        Task<BaseResultDto<TripVDto>> GetTripForReservationAsync(long companionReserveId, long userId);
         Task<BaseResultDto<TripDto>> CreateReservationLinkedTripForPansionAsync(TripPansionReservationCreateDto dto, long userId);
         Task<BaseResultDto<TripVDto>> GetTripForPansionReservationAsync(long pansionReserveId, long userId);
         Task<BaseResultDto<TripDto>> CreateReservationLinkedTripForClinicAsync(TripClinicReservationCreateDto dto, long userId);

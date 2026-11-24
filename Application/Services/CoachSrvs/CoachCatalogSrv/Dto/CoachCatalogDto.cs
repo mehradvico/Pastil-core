@@ -1,14 +1,18 @@
 ﻿using Application.Services.Filing.PictureSrv.Dto;
+using Application.Common.Helpers;
 using System.Collections.Generic;
 
 namespace Application.Services.CoachSrvs.CoachCatalogSrv.Dto
 {
     public static class CoachPetSizes
     {
-        public const string Small = "Small";
-        public const string Medium = "Medium";
-        public const string Large = "Large";
-        public static readonly string[] All = { Small, Medium, Large };
+        public const string ExtraSmall = VenuePetSizes.ExtraSmall;
+        public const string Small = VenuePetSizes.Small;
+        public const string Medium = VenuePetSizes.Medium;
+        public const string Large = VenuePetSizes.Large;
+        public const string ExtraLarge = VenuePetSizes.ExtraLarge;
+        public const string Giant = VenuePetSizes.Giant;
+        public static readonly string[] All = VenuePetSizes.All;
     }
 
     public class CoachServiceInputDto
@@ -63,9 +67,9 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv.Dto
         public double PrePaymentPrice { get; set; }
         public long? PictureId { get; set; }
         public string Discription { get; set; }
-        /// <summary>Small/Medium/Large؛ خالی = همه‌ی سایزها.</summary>
+        /// <summary>سایزها به شکل CSV با کدهای XS، S، M، L، XL و G (Giant). مقدار خالی یعنی همهٔ سایزها.</summary>
         public string PetSize { get; set; }
-        /// <summary>چند سایز (Small/Medium/Large)؛ اگر پر باشد بر PetSize مقدم است. خالی یا هر سه = همه‌ی سایزها.</summary>
+        /// <summary>لیست غیرخالی بر PetSize مقدم است. انتخاب هر شش اندازه یعنی همهٔ سایزها.</summary>
         public List<string> PetSizes { get; set; }
         /// <summary>قیمت به‌ازای نحوه‌ی ارائه. اگر خالی باشد بسته همه‌ی حالت‌ها را با Price/PrePaymentPrice ارائه می‌دهد؛ اگر پر باشد فقط حالت‌های لیست‌شده (Price/PrePaymentPrice بسته = ارزان‌ترین حالت).</summary>
         public List<CoachPackageTypeDto> Types { get; set; } = new List<CoachPackageTypeDto>();
@@ -84,7 +88,7 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv.Dto
         public string ActivationValue { get; set; }
         public string Discription { get; set; }
         public string PetSize { get; set; }
-        /// <summary>سایزهای بسته به‌صورت لیست؛ خالی = همه‌ی سایزها. PetSize همان مقدار به‌صورت «Small,Medium» است.</summary>
+        /// <summary>سایزهای بسته به‌صورت لیست. لیست خالی یعنی همهٔ سایزها. PetSize همین مقدار را در قالب CSV مانند «XS,M» دارد.</summary>
         public List<string> PetSizes { get; set; } = new List<string>();
         public List<CoachPackageTypeVDto> Types { get; set; } = new List<CoachPackageTypeVDto>();
     }

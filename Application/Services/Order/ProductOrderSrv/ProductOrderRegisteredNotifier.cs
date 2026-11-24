@@ -60,12 +60,6 @@ namespace Application.Services.Order.ProductOrderSrv
 
         public async Task NotifyAsync(ProductOrderRegisteredNotification data)
         {
-            await StepAsync("user sms", () => _messageSender.SendMessageAsync(
-                messageType: MessageTypeEnum.UserRegisterOrder, mobileReceptor: data.UserMobile, emailReceptor: null,
-                token1: data.NameToken, token2: data.OrderCode, token3: data.OrderId, token4: data.StoreNamesText), data);
-
-            await StepAsync("pushes", () => SendPushesAsync(data), data);
-
             await StepAsync("admin notice", () => _noticeService.CreateAsync(new NoticeCreateDto
             {
                 Label = NoticeTypeLabels.ProductOrderRegistered,
@@ -75,9 +69,23 @@ namespace Application.Services.Order.ProductOrderSrv
                 DeduplicationKey = $"{NoticeTypeLabels.ProductOrderRegistered}:{data.OrderId}",
                 Metadata = new Dictionary<string, string>
                 {
-                    { "userName", data.UserFullName }, { "orderId", data.OrderId }, { "mobile", data.UserMobile }
+                    { "userName", data.UserFullName }, { "orderId", data.OrderId }, { "mobile", data.UserMobile },
+                    { "storeNames", string.IsNullOrWhiteSpace(data.StoreNamesText) ? "پاستیل" : data.StoreNamesText }
                 }
             }), data);
+
+            // توکن کاوه‌نگار فاصله نمی‌پذیرد و حداکثر ۱۰۰ کاراکتر است.
+            var smsStoreNames = (data.StoreNamesText ?? string.Empty).Replace("، ", "،").Replace(' ', '‌');
+            if (smsStoreNames.Length > 100)
+                smsStoreNames = smsStoreNames[..100];
+            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueAsync(_context, _logger,
+                MessageTypeEnum.AdminNewProductOrder, data.OrderCode ?? data.OrderId, data.UserFullName, smsStoreNames);
+
+            await StepAsync("user sms", () => _messageSender.SendMessageAsync(
+                messageType: MessageTypeEnum.UserRegisterOrder, mobileReceptor: data.UserMobile, emailReceptor: null,
+                token1: data.NameToken, token2: data.OrderCode, token3: data.OrderId, token4: smsStoreNames), data);
+
+            await StepAsync("pushes", () => SendPushesAsync(data), data);
 
             foreach (var mobile in data.StoreMobiles)
             {
@@ -122,7 +130,7 @@ namespace Application.Services.Order.ProductOrderSrv
 
             foreach (var userId in storeUserIds)
                 await PushSafeAsync(PushTypeEnum.PushRegisterOrderStore, userId, data);
-            foreach (var userId in adminUserIds.Except(storeUserIds))
+            foreach (var userId in adminUserIds)
                 await PushSafeAsync(PushTypeEnum.PushRegisterOrderAdmin, userId, data);
         }
 

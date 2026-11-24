@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -165,14 +165,8 @@
   <data name="AfterRent" xml:space="preserve">
     <value>After Rent</value>
   </data>
-  <data name="CompanionReserves" xml:space="preserve">
-    <value>Companion Reserves</value>
-  </data>
   <data name="ItemId" xml:space="preserve">
     <value>Item Id</value>
-  </data>
-  <data name="CompanionName" xml:space="preserve">
-    <value>Companion Name</value>
   </data>
   <data name="BookerName" xml:space="preserve">
     <value>Booker Name</value>
@@ -206,9 +200,6 @@
   </data>
   <data name="RebatePrice" xml:space="preserve">
     <value>Rebate Price</value>
-  </data>
-  <data name="CompanionShare" xml:space="preserve">
-    <value>Companion Share</value>
   </data>
   <data name="SiteShare" xml:space="preserve">
     <value>Site Share</value>
@@ -347,9 +338,6 @@
   </data>
   <data name="AssistanceType" xml:space="preserve">
     <value>Assistance Type</value>
-  </data>
-  <data name="CompanionReserveReports" xml:space="preserve">
-    <value>Companion Reserve Reports</value>
   </data>
   <data name="ConsultationChannelChat" xml:space="preserve">
     <value>Chat</value>

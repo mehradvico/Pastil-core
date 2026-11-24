@@ -1,4 +1,5 @@
-﻿using System;
+using Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto;
+using System;
 using System.Collections.Generic;
 
 namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
@@ -8,6 +9,7 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
     {
         public double WalletAmount { get; set; }
         public ProviderFinanceSummaryVDto Finance { get; set; } = new ProviderFinanceSummaryVDto();
+        public ProviderPoolSummaryVDto ConsultationPool { get; set; }
         public List<ProviderVenueOverviewVDto> Venues { get; set; } = new List<ProviderVenueOverviewVDto>();
         public List<ProviderBankCardVDto> BankCards { get; set; } = new List<ProviderBankCardVDto>();
         public List<ProviderSettlementVDto> RecentSettlements { get; set; } = new List<ProviderSettlementVDto>();
@@ -17,6 +19,8 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
     public class ProviderFinanceSummaryVDto
     {
         public int ItemCount { get; set; }
+        public double ServiceAmount { get; set; }
+        public double FinalProviderShare { get; set; }
         public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
         public double SettledShare { get; set; }
@@ -29,7 +33,7 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
 
     public class ProviderVenueOverviewVDto
     {
-        /// <summary>Companion / Store / Groomer / Clinic / Coach / School / Pansion</summary>
+        /// <summary>Consultation / Store / Groomer / Clinic / Coach / School / Pansion</summary>
         public string Kind { get; set; }
         public long Id { get; set; }
         public string Name { get; set; }
@@ -40,6 +44,8 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
 
         // حسابداری این نمایندگی
         public int ItemCount { get; set; }
+        public double ServiceAmount { get; set; }
+        public double FinalProviderShare { get; set; }
         public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
         public double SettledShare { get; set; }
@@ -47,11 +53,6 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
         // فقط Store: سفارش‌هایی که مشتری «تحویل نگرفتم» زده (قبل از تسویه باید بررسی شوند)
         public int NotReceivedCount { get; set; }
 
-        // فقط Companion
-        public int ServiceCount { get; set; }
-        public int StaffCount { get; set; }
-        public int PansionCount { get; set; }
-        public int SchoolCount { get; set; }
     }
 
     public class ProviderBankCardVDto
@@ -67,7 +68,7 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
     public class ProviderSettlementVDto
     {
         public long Id { get; set; }
-        /// <summary>Companion / Store / Groomer / Clinic / Coach / School / Pansion: کدام استخر تسویه شده.</summary>
+        /// <summary>Consultation / Store / Groomer / Clinic / Coach / School / Pansion: کدام استخر تسویه شده.</summary>
         public string Kind { get; set; }
         public double PaidPrice { get; set; }
         public long ItemCount { get; set; }

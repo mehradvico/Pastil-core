@@ -1,4 +1,4 @@
-﻿using Application.Common.Helpers;
+using Application.Common.Helpers;
 using Application.Common.Dto.Result;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.GroomerSrvs.GroomerCatalogSrv.Dto;
@@ -6,7 +6,7 @@ using Application.Services.GroomerSrvs.GroomerCatalogSrv.Iface;
 using AutoMapper;
 using Entities.Entities.GroomerField;
 using Entities.Entities.ProviderField;
-using Application.Services.CompanionSrvs.AssistanceSrv;
+using Application.Services.ServiceCatalogSrvs.AssistanceSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence.Interface;
@@ -48,11 +48,10 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
 
         public async Task<BaseResultDto<List<GroomerServiceVDto>>> ListPublicAsync(long groomerId, string petSize)
         {
-            var size = NormalizePetSize(petSize);
             var query = _context.GroomerServices.AsNoTracking()
                 .Where(s => s.GroomerId == groomerId && !s.Deleted && s.Active && s.Approved
                             && s.Groomer.Active && s.Groomer.Approved && !s.Groomer.Deleted);
-            var list = await ProjectAsync(query, size, onlyActivePackages: true);
+            var list = await ProjectAsync(query, petSize, onlyActivePackages: true);
             // خدمتی که برای این سایز هیچ بسته‌ی قابل‌رزرو ندارد نمایش داده نمی‌شود.
             return new BaseResultDto<List<GroomerServiceVDto>>(true, list.Where(s => s.Packages.Count > 0).ToList());
         }
@@ -335,10 +334,7 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
             return null;
         }
 
-        /// <summary>اندازه‌ی نرمال‌شده؛ خالی یا نامعتبر = null (برای ورودی نامعتبر، ValidatePackageAsync قبلاً خطا می‌دهد).</summary>
-        private static string NormalizePetSize(string value) => VenuePetSizes.One(value);
-
-        /// <summary>سایزهای بسته برای ذخیره («Small,Medium»؛ null = همه). ورودی نامعتبر را ValidatePackageAsync قبلاً رد کرده است.</summary>
+        /// <summary>سایزهای اعتبارسنجی‌شدهٔ بسته برای ذخیره، مثلاً «S,M» یا null برای همه.</summary>
         private static string PackageSizes(GroomerServicePackageInputDto dto) =>
             VenuePetSizes.TryNormalizeSet(dto.PetSize, dto.PetSizes, out var sizes) ? sizes : null;
 
@@ -349,7 +345,7 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                 s.Id, s.GroomerId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
                 s.Active, s.Approved, s.ActivationValue, s.CommissionPercent, VenuePercent = s.Groomer.CommissionPercent, s.DurationMinutes, s.Description,
                 Packages = s.Packages
-                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active) && (petSize == null || p.PetSize == null || p.PetSize.Contains(petSize)))
+                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active))
                     .OrderBy(p => p.Price)
                     .Select(p => new { p.Id, p.GroomerServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize })
                     .ToList(),
@@ -371,7 +367,8 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                 DurationMinutes = r.DurationMinutes,
                 Description = r.Description,
                 UserIds = r.UserIds,
-                Packages = r.Packages.Select(p => new GroomerServicePackageVDto
+                Packages = r.Packages.Where(p => string.IsNullOrWhiteSpace(petSize) || VenuePetSizes.Matches(p.PetSize, petSize))
+                    .Select(p => new GroomerServicePackageVDto
                 {
                     Id = p.Id,
                     GroomerServiceId = p.GroomerServiceId,
@@ -383,7 +380,7 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                     Active = p.Active,
                     ActivationValue = p.ActivationValue,
                     Discription = p.Discription,
-                    PetSize = p.PetSize,
+                    PetSize = VenuePetSizes.ForRead(p.PetSize),
                     PetSizes = VenuePetSizes.Split(p.PetSize),
                 }).ToList(),
             }).ToList();

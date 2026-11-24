@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using System;
 
 namespace Application.Services.Accounting.UserTokenSrv.Dto

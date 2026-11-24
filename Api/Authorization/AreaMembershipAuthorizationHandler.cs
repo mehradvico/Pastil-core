@@ -17,7 +17,6 @@ public sealed class AreaMembershipRequirement : IAuthorizationRequirement
 
 public static class AreaMembership
 {
-    /// <summary>کاربر عضو ناحیه است؟ Seller = فروشگاه، Companion = مرکز (مالک یا عضو تأییدشده)، Driver = راننده. Admin همیشه عضو حساب می‌شود.</summary>
     public static bool IsMember(string area, CurrentUserDto user)
     {
         if (user == null)
@@ -29,7 +28,7 @@ public static class AreaMembership
         return area?.ToLowerInvariant() switch
         {
             "seller" => user.StoreId > 0,
-            "companion" => (user.CompanionId ?? 0) > 0 || user.IsCompanionUser,
+            "provider" => user.ProviderId > 0,
             "driver" => user.DriverId > 0,
             _ => true
         };
@@ -37,7 +36,6 @@ public static class AreaMembership
 }
 
 /// <summary>
-/// سیاست عضویت ناحیه‌های Seller/Companion/Driver. حالت پیش‌فرض Audit است: غیرعضو رد نمی‌شود ولی رویداد AreaNonMember در
 /// Security.Audit ثبت می‌شود (تا جریان‌های قبل از عضویت که ممکن است این ناحیه‌ها را صدا بزنند شناسایی شوند). بعد از یک دوره بدون رویداد
 /// مشروع، با Security:AreaPolicyMode=Enforce (env PASTIL_AREA_POLICY_MODE) غیرعضو رد می‌شود.
 /// </summary>
@@ -84,9 +82,7 @@ public sealed class AreaMembershipAuthorizationHandler : AuthorizationHandler<Ar
             _audit.Observed("AreaNonMember", user?.UserId, detail: $"{requirement.Area}:{(enforce ? "denied" : "allowed_audit_mode")}");
         }
 
-        // ناحیه‌ی Companion با ProviderPanelAccessFilter (بررسی دیتابیسی: ارائه‌دهنده / مالک مرکز / عضو تیم) اعمال می‌شود؛ قاعده‌ی توکنیِ بالا
-        // (CompanionId/IsCompanionUser) مالکان کلینیک/مربی/آرایشگاه و ارائه‌دهنده‌های بدون Companion را اشتباهاً رد می‌کرد، پس برای Companion هرگز رد نمی‌کند.
-        if (!enforce || string.Equals(requirement.Area, "Companion", StringComparison.OrdinalIgnoreCase))
+        if (!enforce || string.Equals(requirement.Area, "Provider", StringComparison.OrdinalIgnoreCase))
             context.Succeed(requirement);
 
         return Task.CompletedTask;

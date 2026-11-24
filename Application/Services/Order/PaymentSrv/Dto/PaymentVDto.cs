@@ -9,11 +9,9 @@ namespace Application.Services.Order.PaymentSrv.Dto
         public string PaymentCode { get; set; }
         public long? MerchantId { get; set; }
         public string ProductOrderId { get; set; }
-        public long? CompanionReserveId { get; set; }
         public long? PasnionReserveId { get; set; }
         public long? TripId { get; set; }
         public long? CargoId { get; set; }
-        public long? CompanionInsurancePackageSaleId { get; set; }
         public string RefNumber { get; set; }
         public double Amount { get; set; }
         public string BonusCode { get; set; }

@@ -3,7 +3,7 @@ using Api.Filters;
 using Application.Common.CurrentUser;
 using Application.Common.Interface;
 using Application.Services.Accounting.UserSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionPanelAccessSrv;
+using Application.Services.ProviderSrvs.ProviderPanelAccessSrv;
 using Application.Services.Dto;
 using Application.Services.ProviderSrvs.ProviderUserSrv;
 using Application.Services.ProviderSrvs.ProviderUserSrv.Dto;
@@ -74,16 +74,16 @@ public class ProviderStaffAccessTests
     }
 
     [Theory]
-    [InlineData("Companion", "ProviderUserRole", "Post", "POST")]
-    [InlineData("Companion", "ProviderUserRole", "Get", "GET")]
-    [InlineData("Companion", "ProviderUser", "Post", "POST")]
-    [InlineData("Companion", "ProviderUser", "Role", "PUT")]
-    [InlineData("Companion", "ProviderPermission", "Get", "GET")]
-    [InlineData("Companion", "Clinic", "Post", "POST")]
-    [InlineData("Companion", "Clinic", "Delete", "DELETE")]
-    [InlineData("Companion", "FinanceCompanion", "Get", "GET")]
-    [InlineData("Companion", "CompanionUserGetMobile", "Get", "GET")]
-    [InlineData("Companion", "SomeFutureController", "Get", "GET")]
+    [InlineData("Provider", "ProviderUserRole", "Post", "POST")]
+    [InlineData("Provider", "ProviderUserRole", "Get", "GET")]
+    [InlineData("Provider", "ProviderUser", "Post", "POST")]
+    [InlineData("Provider", "ProviderUser", "Role", "PUT")]
+    [InlineData("Provider", "ProviderPermission", "Get", "GET")]
+    [InlineData("Provider", "Clinic", "Post", "POST")]
+    [InlineData("Provider", "Clinic", "Delete", "DELETE")]
+    [InlineData("Provider", "ConsultationFinance", "Get", "GET")]
+    [InlineData("Provider", "ConsultationSettlement", "Get", "GET")]
+    [InlineData("Provider", "SomeFutureController", "Get", "GET")]
     [InlineData("Seller", "SomeFutureController", "Post", "POST")]
     public void Owner_level_endpoints_are_never_open_to_panel_staff(string area, string controller, string action, string method)
     {
@@ -91,12 +91,12 @@ public class ProviderStaffAccessTests
     }
 
     [Theory]
-    [InlineData("Companion", "ClinicReserve", "Get", "GET", "Clinic.Reserve.View")]
-    [InlineData("Companion", "ClinicReserve", "Approve", "PUT", "Clinic.Reserve.Manage")]
-    [InlineData("Companion", "ClinicSettlement", "Get", "GET", "Clinic.Finance.View")]
-    [InlineData("Companion", "Clinic", "Put", "PUT", "Clinic.Profile.Manage")]
-    [InlineData("Companion", "GroomerPortfolio", "Post", "POST", "Groomer.Portfolio.Manage")]
-    [InlineData("Companion", "SchoolTeaching", "Dashboard", "GET", "School.Finance.View")]
+    [InlineData("Provider", "ClinicReserve", "Get", "GET", "Clinic.Reserve.View")]
+    [InlineData("Provider", "ClinicReserve", "Approve", "PUT", "Clinic.Reserve.Manage")]
+    [InlineData("Provider", "ClinicSettlement", "Get", "GET", "Clinic.Finance.View")]
+    [InlineData("Provider", "Clinic", "Put", "PUT", "Clinic.Profile.Manage")]
+    [InlineData("Provider", "GroomerPortfolio", "Post", "POST", "Groomer.Portfolio.Manage")]
+    [InlineData("Provider", "SchoolTeaching", "Dashboard", "GET", "School.Finance.View")]
     [InlineData("Seller", "ProductOrder", "Get", "GET", "Store.Order.View")]
     [InlineData("Seller", "Settlement", "Get", "GET", "Store.Finance.View")]
     public void Venue_endpoints_map_to_their_mother_scope_section_and_level(string area, string controller, string action, string method, string key)
@@ -142,20 +142,20 @@ public class ProviderStaffAccessTests
     private const long ProviderId = 3;
 
     private static async Task<(IActionResult? Result, HttpContext Http)> RunAsync(string area, string controller, string action, string method,
-        string? header, ProviderActingAccess? membership, CompanionPanelEntry entry = CompanionPanelEntry.None)
+        string? header, ProviderActingAccess? membership, ProviderPanelEntry entry = ProviderPanelEntry.None)
     {
         var services = new ServiceCollection();
         var real = new CurrentUserDto { UserId = StaffUserId, RoleId = 4, RoleEnum = "Customer", RoleName = "c" };
         services.AddSingleton<ICurrentUserHelper>(FakeProxy<ICurrentUserHelper>.Create((m, _) => m.Name == "get_CurrentUser" ? real : null).Instance);
-        services.AddSingleton<ICompanionPanelAccessService>(FakeProxy<ICompanionPanelAccessService>.Create((m, _) =>
-            m.Name == nameof(ICompanionPanelAccessService.EntryAsync) ? Task.FromResult(entry) : null).Instance);
+        services.AddSingleton<IProviderPanelAccessService>(FakeProxy<IProviderPanelAccessService>.Create((m, _) =>
+            m.Name == nameof(IProviderPanelAccessService.EntryAsync) ? Task.FromResult(entry) : null).Instance);
         services.AddSingleton<IProviderUserService>(FakeProxy<IProviderUserService>.Create((m, args) =>
             m.Name == nameof(IProviderUserService.ResolveActingAsync)
                 ? Task.FromResult((long)args![1]! == ProviderId ? membership : null)
                 : null).Instance);
         services.AddSingleton<IUserService>(FakeProxy<IUserService>.Create((m, args) =>
             m.Name == nameof(IUserService.GetCurrentUserByIdAsync)
-                ? Task.FromResult<CurrentUserDto?>(new CurrentUserDto { UserId = (long)args![0]!, RoleId = 1, RoleEnum = "Admin", CompanionId = 9 })
+                ? Task.FromResult<CurrentUserDto?>(new CurrentUserDto { UserId = (long)args![0]!, RoleId = 1, RoleEnum = "Admin", ProviderId = 9 })
                 : null).Instance);
 
         var http = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
@@ -184,7 +184,7 @@ public class ProviderStaffAccessTests
     [Fact]
     public async Task Staff_with_the_endpoint_permission_acts_as_the_owner_but_keeps_their_own_role_and_identity_trail()
     {
-        var (result, http) = await RunAsync("Companion", "ClinicSettlement", "Get", "GET", "3", Member("Clinic.Finance.View"));
+        var (result, http) = await RunAsync("Provider", "ClinicSettlement", "Get", "GET", "3", Member("Clinic.Finance.View"));
 
         Assert.Null(result);
         var acting = ProviderActingContext.Get(http);
@@ -201,10 +201,10 @@ public class ProviderStaffAccessTests
     public async Task Accountant_of_the_clinic_cannot_open_clinic_reserves_or_other_venues()
     {
         var accountant = Member("Clinic.Finance.View");
-        AssertDenied((await RunAsync("Companion", "ClinicReserve", "Get", "GET", "3", accountant)).Result);
-        AssertDenied((await RunAsync("Companion", "GroomerSettlement", "Get", "GET", "3", accountant)).Result);
+        AssertDenied((await RunAsync("Provider", "ClinicReserve", "Get", "GET", "3", accountant)).Result);
+        AssertDenied((await RunAsync("Provider", "GroomerSettlement", "Get", "GET", "3", accountant)).Result);
         AssertDenied((await RunAsync("Seller", "Settlement", "Get", "GET", "3", accountant)).Result);
-        var (_, http) = await RunAsync("Companion", "ClinicReserve", "Get", "GET", "3", accountant);
+        var (_, http) = await RunAsync("Provider", "ClinicReserve", "Get", "GET", "3", accountant);
         Assert.Null(ProviderActingContext.Get(http));
     }
 
@@ -212,18 +212,18 @@ public class ProviderStaffAccessTests
     public async Task Staff_with_every_permission_still_cannot_define_roles_permissions_or_staff()
     {
         var all = Member(ProviderPermissionCatalog.Keys.ToArray());
-        AssertDenied((await RunAsync("Companion", "ProviderUserRole", "Post", "POST", "3", all)).Result);
-        AssertDenied((await RunAsync("Companion", "ProviderUserRole", "Put", "PUT", "3", all)).Result);
-        AssertDenied((await RunAsync("Companion", "ProviderUser", "Post", "POST", "3", all)).Result);
-        AssertDenied((await RunAsync("Companion", "ProviderPermission", "Get", "GET", "3", all)).Result);
-        AssertDenied((await RunAsync("Companion", "Clinic", "Post", "POST", "3", all)).Result);
+        AssertDenied((await RunAsync("Provider", "ProviderUserRole", "Post", "POST", "3", all)).Result);
+        AssertDenied((await RunAsync("Provider", "ProviderUserRole", "Put", "PUT", "3", all)).Result);
+        AssertDenied((await RunAsync("Provider", "ProviderUser", "Post", "POST", "3", all)).Result);
+        AssertDenied((await RunAsync("Provider", "ProviderPermission", "Get", "GET", "3", all)).Result);
+        AssertDenied((await RunAsync("Provider", "Clinic", "Post", "POST", "3", all)).Result);
     }
 
     [Fact]
     public async Task View_permission_does_not_allow_writes()
     {
-        AssertDenied((await RunAsync("Companion", "ClinicReserve", "Approve", "PUT", "3", Member("Clinic.Reserve.View"))).Result);
-        Assert.Null((await RunAsync("Companion", "ClinicReserve", "Approve", "PUT", "3", Member("Clinic.Reserve.Manage"))).Result);
+        AssertDenied((await RunAsync("Provider", "ClinicReserve", "Approve", "PUT", "3", Member("Clinic.Reserve.View"))).Result);
+        Assert.Null((await RunAsync("Provider", "ClinicReserve", "Approve", "PUT", "3", Member("Clinic.Reserve.Manage"))).Result);
     }
 
     [Theory]
@@ -233,19 +233,19 @@ public class ProviderStaffAccessTests
     [InlineData("0")]
     public async Task Header_for_a_provider_the_user_does_not_work_for_is_denied(string header)
     {
-        AssertDenied((await RunAsync("Companion", "ClinicReserve", "Get", "GET", header, Member("Clinic.Reserve.Manage"))).Result);
+        AssertDenied((await RunAsync("Provider", "ClinicReserve", "Get", "GET", header, Member("Clinic.Reserve.Manage"))).Result);
     }
 
     [Fact]
     public async Task Revoked_or_unaccepted_membership_is_denied()
     {
-        AssertDenied((await RunAsync("Companion", "ClinicReserve", "Get", "GET", "3", membership: null)).Result);
+        AssertDenied((await RunAsync("Provider", "ClinicReserve", "Get", "GET", "3", membership: null)).Result);
     }
 
     [Fact]
     public async Task Personal_endpoints_ignore_the_header_and_run_as_the_real_user()
     {
-        var (result, http) = await RunAsync("Companion", "ConsultationOnline", "Put", "PUT", "3", Member(), CompanionPanelEntry.StaffOnly);
+        var (result, http) = await RunAsync("Provider", "ConsultationOnline", "Put", "PUT", "3", Member(), ProviderPanelEntry.StaffOnly);
         Assert.Null(result);
         Assert.Null(ProviderActingContext.Get(http));
     }
@@ -253,19 +253,19 @@ public class ProviderStaffAccessTests
     [Fact]
     public async Task Venue_operators_without_header_reach_only_personal_or_operator_endpoints()
     {
-        Assert.Null((await RunAsync("Companion", "ConsultationSession", "Get", "GET", null, null, CompanionPanelEntry.StaffOnly)).Result);
-        Assert.Null((await RunAsync("Companion", "SchoolTeaching", "Attendance", "PUT", null, null, CompanionPanelEntry.StaffOnly)).Result);
-        Assert.Null((await RunAsync("Companion", "CompanionReserveDebt", "MarkPaid", "PUT", null, null, CompanionPanelEntry.StaffOnly)).Result);
-        AssertDenied((await RunAsync("Companion", "ClinicReserve", "Get", "GET", null, null, CompanionPanelEntry.StaffOnly)).Result);
-        AssertDenied((await RunAsync("Companion", "ClinicSettlement", "Get", "GET", null, null, CompanionPanelEntry.StaffOnly)).Result);
-        AssertDenied((await RunAsync("Companion", "ClinicUser", "Post", "POST", null, null, CompanionPanelEntry.StaffOnly)).Result);
+        Assert.Null((await RunAsync("Provider", "ConsultationSession", "Get", "GET", null, null, ProviderPanelEntry.StaffOnly)).Result);
+        Assert.Null((await RunAsync("Provider", "SchoolTeaching", "Attendance", "PUT", null, null, ProviderPanelEntry.StaffOnly)).Result);
+        Assert.Null((await RunAsync("Provider", "ReserveDebt", "MarkPaid", "PUT", null, null, ProviderPanelEntry.StaffOnly)).Result);
+        AssertDenied((await RunAsync("Provider", "ClinicReserve", "Get", "GET", null, null, ProviderPanelEntry.StaffOnly)).Result);
+        AssertDenied((await RunAsync("Provider", "ClinicSettlement", "Get", "GET", null, null, ProviderPanelEntry.StaffOnly)).Result);
+        AssertDenied((await RunAsync("Provider", "ClinicUser", "Post", "POST", null, null, ProviderPanelEntry.StaffOnly)).Result);
     }
 
     [Fact]
     public async Task Provider_staff_without_header_get_nothing_and_owners_keep_their_panel()
     {
-        AssertDenied((await RunAsync("Companion", "ClinicReserve", "Get", "GET", null, Member("Clinic.Reserve.Manage"))).Result);
-        Assert.Null((await RunAsync("Companion", "ProviderUserRole", "Post", "POST", null, null, CompanionPanelEntry.Owner)).Result);
+        AssertDenied((await RunAsync("Provider", "ClinicReserve", "Get", "GET", null, Member("Clinic.Reserve.Manage"))).Result);
+        Assert.Null((await RunAsync("Provider", "ProviderUserRole", "Post", "POST", null, null, ProviderPanelEntry.Owner)).Result);
     }
 }
 

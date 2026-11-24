@@ -17,8 +17,9 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv.Dto
         public string StatusReason { get; set; }
         public DateTime? StatusChangedDate { get; set; }
         public bool StatusChangedByAdmin { get; set; }
-        /// <summary>مبلغی که با لغو این بسته به کیف پول کاربر برگشته.</summary>
+        /// <summary>مبلغ پیشنهادی بازپرداخت؛ تا تأیید ادمین، کیف پول افزایش نمی‌یابد.</summary>
         public double RefundAmount { get; set; }
+        /// <summary>تاریخ واریز واقعی پس از تأیید ادمین؛ null یعنی هنوز واریزی ثبت نشده.</summary>
         public DateTime? RefundDate { get; set; }
         public bool AddedAfterPayment { get; set; }
         public DateTime CreateDate { get; set; }

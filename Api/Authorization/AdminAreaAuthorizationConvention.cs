@@ -20,7 +20,7 @@ public sealed class AdminAreaAuthorizationConvention : IApplicationModelConventi
     /// </summary>
     public static readonly IReadOnlySet<string> SuperAdminOnlyControllers = Application.Common.Security.SuperAdminControllers.Names;
 
-    private static readonly string[] MembershipAreas = { "Seller", "Companion", "Driver" };
+    private static readonly string[] MembershipAreas = { "Seller", "Provider", "Driver" };
 
     public void Apply(ApplicationModel application)
     {

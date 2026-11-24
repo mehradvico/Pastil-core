@@ -17,13 +17,14 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
     {
         private const int MaxPetHistoryItems = 20;
 
-        public static async Task<List<ConsultationPetProfileVDto>> BuildAsync(IDataBaseContext context, long purchaseId, long userId)
+        public static async Task<List<ConsultationPetProfileVDto>> BuildAsync(IDataBaseContext context, long purchaseId, long userId, bool includeMedical = true, bool selectedPetsOnly = false)
         {
             var petIds = await context.ConsultationPurchasePets.AsNoTracking()
                 .Where(p => p.ConsultationPurchaseId == purchaseId)
                 .Select(p => p.UserPetId)
                 .ToListAsync();
-            // خرید قدیمی بدون پت انتخاب‌شده: همه‌ی پت‌های فعال مشتری
+            if (selectedPetsOnly && petIds.Count == 0) return new List<ConsultationPetProfileVDto>();
+            // نمای ادمین برای خرید قدیمی بدون پت انتخاب‌شده: پت‌های مشتری
             var petQuery = context.UserPets.AsNoTracking().Where(p => p.UserId == userId);
             petQuery = petIds.Count > 0 ? petQuery.Where(p => petIds.Contains(p.Id)) : petQuery.Where(p => !p.Deleted);
             var pets = await petQuery
@@ -32,7 +33,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
             var ids = pets.Select(p => p.Id).ToList();
 
             var records = (await context.UserPetRecords.AsNoTracking()
-                    .Where(r => ids.Contains(r.UserPetId))
+                    .Where(r => includeMedical && ids.Contains(r.UserPetId))
                     .OrderByDescending(r => r.CreateDate)
                     .Select(r => new { r.UserPetId, r.Id, r.Name, r.CreateDate, OperatorName = (r.Operator.FirstName + " " + r.Operator.LastName).Trim() })
                     .ToListAsync())
@@ -44,7 +45,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
 
             var done = (int)Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveStatusEnum.Complete;
             var visits = (await context.ClinicReserves.AsNoTracking()
-                    .Where(r => ids.Contains(r.UserPetId) && r.Status == done && !r.IsCancel)
+                    .Where(r => includeMedical && ids.Contains(r.UserPetId) && r.Status == done && !r.IsCancel)
                     .OrderByDescending(r => r.DoDate)
                     .Select(r => new { r.UserPetId, r.Id, r.DoDate, VenueName = r.Clinic.Name, Title = r.ClinicService.Assistance.Name, r.CompleteDetail })
                     .ToListAsync())
@@ -56,14 +57,14 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
 
             var completed = (int)ConsultationPurchaseStatusEnum.Completed;
             var consultations = (await context.ConsultationPurchasePets.AsNoTracking()
-                    .Where(p => ids.Contains(p.UserPetId) && p.ConsultationPurchaseId != purchaseId && p.ConsultationPurchase.Status == completed)
+                    .Where(p => includeMedical && ids.Contains(p.UserPetId) && p.ConsultationPurchaseId != purchaseId && p.ConsultationPurchase.Status == completed)
                     .OrderByDescending(p => p.ConsultationPurchase.StartDate ?? p.ConsultationPurchase.CreateDate)
                     .Select(p => new
                     {
                         p.UserPetId,
                         p.ConsultationPurchase.Id,
                         Date = p.ConsultationPurchase.StartDate ?? p.ConsultationPurchase.CreateDate,
-                        VenueName = p.ConsultationPurchase.Companion != null ? p.ConsultationPurchase.Companion.Name
+                        VenueName = p.ConsultationPurchase.Provider != null ? (p.ConsultationPurchase.Provider.User.FirstName + " " + p.ConsultationPurchase.Provider.User.LastName).Trim()
                             : p.ConsultationPurchase.Clinic != null ? p.ConsultationPurchase.Clinic.Name : p.ConsultationPurchase.Coach.Name,
                         p.ConsultationPurchase.PackageName
                     })
@@ -86,7 +87,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 IsMale = p.IsMale,
                 IsSterile = p.IsSterile,
                 Birthday = p.Birthday,
-                AgeMonths = Application.Services.CompanionSrvs.CompanionDayScheduleSrv.CompanionDayScheduleRules.AgeMonths(p.Birthday, now),
+                AgeMonths = Application.Common.Helpers.PetAgeRules.AgeMonths(p.Birthday, now),
                 Size = p.Size,
                 Weight = p.Weight,
                 MicroChipCode = p.MicroChipCode,
@@ -98,6 +99,14 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 PastConsultations = consultations.TryGetValue(p.Id, out var cs) ? cs : new List<ConsultationPetVisitVDto>()
             }).ToList();
             return list;
+        }
+
+        private static int AgeMonths(DateTime birthday, DateTime now)
+        {
+            if (birthday == default || birthday > now) return 0;
+            var months = (now.Year - birthday.Year) * 12 + now.Month - birthday.Month;
+            if (now.Day < birthday.Day) months--;
+            return Math.Max(0, months);
         }
 
         private static PictureVDto ToPicture(Picture picture) => picture == null ? null : new PictureVDto

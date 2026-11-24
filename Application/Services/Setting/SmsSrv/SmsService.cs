@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Setting.SmsSrv
 {
-    public class SmsService : ISmsService
+    public class SmsService : ISmsService, IAdminRegistrationSmsDispatcher
     {
         private readonly IDataBaseContext _context;
         public SmsService(IDataBaseContext _context)
@@ -20,11 +20,19 @@ namespace Application.Services.Setting.SmsSrv
             this._context = _context;
         }
 
-        public async Task SendSmsGroupAsync(int pageSize = 100)
+        public Task SendSmsGroupAsync(int pageSize = 100) => SendGroupAsync(pageSize, false);
+
+        public Task SendAdminRegistrationGroupAsync(int pageSize = 100) => SendGroupAsync(pageSize, true);
+
+        private async Task SendGroupAsync(int pageSize, bool adminOnly)
         {
             var justNow = DateTime.Now;
 
-            var items = _context.Smses.Include(s => s.SmsType).Where(s => s.IsSend == false && s.Status == null && (s.SendDate == null || (s.SendDate.HasValue && s.SendDate.Value < justNow))).Take(pageSize).AsTracking();
+            var labels = AdminRegistrationSms.Labels;
+            var items = _context.Smses.Include(s => s.SmsType)
+                .Where(s => labels.Contains(s.SmsType.Label) == adminOnly)
+                .Where(s => s.IsSend == false && s.Status == null && (s.SendDate == null || (s.SendDate.HasValue && s.SendDate.Value < justNow)))
+                .OrderBy(s => s.Id).Take(pageSize).AsTracking();
             if (items.Any())
             {
                 var groupType = items.GroupBy(s => s.SmsType);

@@ -43,13 +43,13 @@ public class AbandonedCartReminderRulesTests
     public void Enum_values_used_by_the_jobs_stay_stable()
     {
         Assert.Equal(93, (int)PushTypeEnum.PushAbandonedCart);
-        // enum پیامک ordinal است: مقدار جدید باید آخرین عضو بماند
-        Assert.Equal(MessageTypeEnum.ProductOrderReadyUrgentStore, Enum.GetValues<MessageTypeEnum>().Last());
-        Assert.Equal(MessageTypeEnum.ProductOrderReadyNowStore, Enum.GetValues<MessageTypeEnum>().SkipLast(1).Last());
-        Assert.Equal(MessageTypeEnum.ProductOrderSellerReminderStore, Enum.GetValues<MessageTypeEnum>().SkipLast(2).Last());
-        Assert.Equal(MessageTypeEnum.ProductOrderSlotStore, Enum.GetValues<MessageTypeEnum>().SkipLast(3).Last());
-        Assert.Equal(MessageTypeEnum.UnpaidReserveReminder, Enum.GetValues<MessageTypeEnum>().SkipLast(4).Last());
-        Assert.Equal(MessageTypeEnum.ProductOrderExpressUser, Enum.GetValues<MessageTypeEnum>().SkipLast(19).Last());
-        Assert.Equal(MessageTypeEnum.UserAbandonedCart, Enum.GetValues<MessageTypeEnum>().SkipLast(35).Last());
+        // Appending later SMS types is allowed; persisted ordinals must stay unchanged.
+        Assert.Equal(82, (int)MessageTypeEnum.ProductOrderReadyUrgentStore);
+        Assert.Equal(81, (int)MessageTypeEnum.ProductOrderReadyNowStore);
+        Assert.Equal(80, (int)MessageTypeEnum.ProductOrderSellerReminderStore);
+        Assert.Equal(79, (int)MessageTypeEnum.ProductOrderSlotStore);
+        Assert.Equal(78, (int)MessageTypeEnum.UnpaidReserveReminder);
+        Assert.Equal(63, (int)MessageTypeEnum.ProductOrderExpressUser);
+        Assert.Equal(47, (int)MessageTypeEnum.UserAbandonedCart);
     }
 }

@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.PrescriptionSrv.Dto;
@@ -31,72 +31,37 @@ namespace Application.Services.PrescriptionSrv
         }
 
         // هدف تشخیص‌داده‌شده: دقیقاً یکی از رزرو/خرید + مالکیت‌ها
-        private sealed record Resolved(long? ReserveId, long? PurchaseId, long? CompanionId, long BookerId, long? AgentUserId, bool Writable, long? ClinicReserveId = null, long? ClinicId = null, long? CoachId = null);
+        private sealed record Resolved(long? ClinicReserveId, long? PurchaseId, long? ClinicId, long BookerId, bool Writable);
 
         private async Task<Resolved> ResolveAsync(PrescriptionTargetDto target)
         {
-            if (target == null)
-                return null;
-
-            var given = (target.CompanionReserveId.HasValue ? 1 : 0) + (target.ClinicReserveId.HasValue ? 1 : 0) + (target.ConsultationPurchaseId.HasValue ? 1 : 0) + (target.OnlineSessionId.HasValue ? 1 : 0);
-            if (given != 1)
-                return null;
-
-            if (target.CompanionReserveId.HasValue)
-            {
-                var r = await _context.CompanionReserves.AsNoTracking()
-                    .Where(s => s.Id == target.CompanionReserveId.Value)
-                    .Select(s => new { s.Id, s.BookerId, s.IsReserved, s.IsCancel, CompanionId = s.CompanionAssistance.CompanionId })
-                    .FirstOrDefaultAsync();
-                return r == null ? null : new Resolved(r.Id, null, r.CompanionId, r.BookerId, null, r.IsReserved && !r.IsCancel);
-            }
-
+            if (target == null) return null;
+            var given = (target.ClinicReserveId.HasValue ? 1 : 0) + (target.ConsultationPurchaseId.HasValue ? 1 : 0) + (target.OnlineSessionId.HasValue ? 1 : 0);
+            if (given != 1) return null;
             if (target.ClinicReserveId.HasValue)
             {
-                var r = await _context.ClinicReserves.AsNoTracking()
+                var reserve = await _context.ClinicReserves.AsNoTracking()
                     .Where(s => s.Id == target.ClinicReserveId.Value)
                     .Select(s => new { s.Id, s.BookerId, s.IsReserved, s.IsCancel, s.ClinicId })
                     .FirstOrDefaultAsync();
-                return r == null ? null : new Resolved(null, null, 0, r.BookerId, null, r.IsReserved && !r.IsCancel, r.Id, r.ClinicId);
+                return reserve == null ? null : new Resolved(reserve.Id, null, reserve.ClinicId, reserve.BookerId, reserve.IsReserved && !reserve.IsCancel);
             }
-
-            var purchasesQuery = _context.ConsultationPurchases.AsNoTracking();
-            var purchaseFilter = target.ConsultationPurchaseId.HasValue
-                ? purchasesQuery.Where(s => s.Id == target.ConsultationPurchaseId.Value)
-                : purchasesQuery.Where(s => s.OnlineSessionId == target.OnlineSessionId.Value);
-            var p = await purchaseFilter
-                .Select(s => new { s.Id, s.UserId, s.CompanionId, s.ClinicId, s.CoachId, s.AgentUserId, s.Status })
-                .FirstOrDefaultAsync();
-            if (p == null)
-                return null;
-            // نسخه‌ی مشاوره فقط بعد از شروع مشاوره توسط نماینده (در جریان یا پایان‌یافته) ثبت می‌شود
-            var writable = p.Status == (int)ConsultationPurchaseStatusEnum.Active || p.Status == (int)ConsultationPurchaseStatusEnum.Completed;
-            return new Resolved(null, p.Id, p.CompanionId, p.UserId, p.AgentUserId, writable, null, p.ClinicId, p.CoachId);
+            var query = _context.ConsultationPurchases.AsNoTracking();
+            query = target.ConsultationPurchaseId.HasValue
+                ? query.Where(s => s.Id == target.ConsultationPurchaseId.Value)
+                : query.Where(s => s.OnlineSessionId == target.OnlineSessionId.Value);
+            var purchase = await query.Select(s => new { s.Id, s.UserId, s.ClinicId, s.Status }).FirstOrDefaultAsync();
+            if (purchase == null) return null;
+            var writable = purchase.Status == (int)ConsultationPurchaseStatusEnum.Active || purchase.Status == (int)ConsultationPurchaseStatusEnum.Completed;
+            return new Resolved(null, purchase.Id, purchase.ClinicId, purchase.UserId, writable);
         }
 
-        private async Task<bool> IsCompanionSideAsync(Resolved target, long userId)
+        private async Task<bool> IsMedicalSideAsync(Resolved target, long userId)
         {
-            if (target.AgentUserId == userId)
-                return true;
-            if (target.ClinicId.HasValue)
-            {
-                if (await _context.Clinics.AsNoTracking().AnyAsync(s => s.Id == target.ClinicId && s.OwnerId == userId))
-                    return true;
-                return await _context.ClinicUsers.AsNoTracking().AnyAsync(s =>
-                    s.ClinicId == target.ClinicId && s.UserId == userId && !s.Deleted && s.Active && s.UserAccept == true);
-            }
-            if (target.CoachId.HasValue)
-            {
-                if (await _context.Coaches.AsNoTracking().AnyAsync(s => s.Id == target.CoachId && s.OwnerId == userId))
-                    return true;
-                return await _context.CoachUsers.AsNoTracking().AnyAsync(s =>
-                    s.CoachId == target.CoachId && s.UserId == userId && !s.Deleted && s.Active && s.UserAccept == true);
-            }
-            var isOwner = await _context.Companions.AsNoTracking().AnyAsync(s => s.Id == target.CompanionId && s.OwnerId == userId);
-            if (isOwner)
-                return true;
-            return await _context.CompanionUsers.AsNoTracking().AnyAsync(s =>
-                s.CompanionId == target.CompanionId && s.UserId == userId && !s.Deleted && s.Active && s.UserAccept == true);
+            if (!target.ClinicId.HasValue) return false;
+            return await _context.Clinics.AsNoTracking().AnyAsync(clinic =>
+                clinic.Id == target.ClinicId.Value && !clinic.Deleted &&
+                (clinic.OwnerId == userId || clinic.ClinicUsers.Any(member => member.UserId == userId && !member.Deleted && member.Active && member.UserAccept == true)));
         }
 
         public async Task<BaseResultDto<PrescriptionVDto>> UpsertAsync(long userId, PrescriptionUpsertDto dto)
@@ -112,7 +77,7 @@ namespace Application.Services.PrescriptionSrv
                 var target = await ResolveAsync(dto);
                 if (target == null)
                     return new BaseResultDto<PrescriptionVDto>(false, Resource.Notification.NothingFound, null);
-                if (!await IsCompanionSideAsync(target, userId))
+                if (!await IsMedicalSideAsync(target, userId))
                     return new BaseResultDto<PrescriptionVDto>(false, Resource.Notification.AccessDenied, null);
                 if (!target.Writable)
                     return new BaseResultDto<PrescriptionVDto>(false, Resource.Notification.PleaseChangeTheStatus, null);
@@ -127,8 +92,7 @@ namespace Application.Services.PrescriptionSrv
                 var prescription = await _context.OnlinePrescriptions.AsTracking()
                     .Include(s => s.Pictures)
                     .FirstOrDefaultAsync(s => !s.Deleted &&
-                        ((target.ReserveId.HasValue && s.CompanionReserveId == target.ReserveId) ||
-                         (target.ClinicReserveId.HasValue && s.ClinicReserveId == target.ClinicReserveId) ||
+                        ((target.ClinicReserveId.HasValue && s.ClinicReserveId == target.ClinicReserveId) ||
                          (target.PurchaseId.HasValue && s.ConsultationPurchaseId == target.PurchaseId)));
 
                 var now = DateTime.Now;
@@ -136,7 +100,6 @@ namespace Application.Services.PrescriptionSrv
                 {
                     prescription = new OnlinePrescription
                     {
-                        CompanionReserveId = target.ReserveId,
                         ClinicReserveId = target.ClinicReserveId,
                         ConsultationPurchaseId = target.PurchaseId,
                         AuthorUserId = userId,
@@ -165,12 +128,12 @@ namespace Application.Services.PrescriptionSrv
             }
         }
 
-        public async Task<BaseResultDto<PrescriptionVDto>> GetForCompanionAsync(long userId, PrescriptionTargetDto target)
+        public async Task<BaseResultDto<PrescriptionVDto>> GetForProviderAsync(long userId, PrescriptionTargetDto target)
         {
             var resolved = await ResolveAsync(target);
             if (resolved == null)
                 return new BaseResultDto<PrescriptionVDto>(false, Resource.Notification.NothingFound, null);
-            if (!await IsCompanionSideAsync(resolved, userId))
+            if (!await IsMedicalSideAsync(resolved, userId))
                 return new BaseResultDto<PrescriptionVDto>(false, Resource.Notification.AccessDenied, null);
             return await LoadForTargetAsync(resolved);
         }
@@ -187,8 +150,7 @@ namespace Application.Services.PrescriptionSrv
         {
             var id = await _context.OnlinePrescriptions.AsNoTracking()
                 .Where(s => !s.Deleted &&
-                    ((target.ReserveId.HasValue && s.CompanionReserveId == target.ReserveId) ||
-                     (target.ClinicReserveId.HasValue && s.ClinicReserveId == target.ClinicReserveId) ||
+                    ((target.ClinicReserveId.HasValue && s.ClinicReserveId == target.ClinicReserveId) ||
                      (target.PurchaseId.HasValue && s.ConsultationPurchaseId == target.PurchaseId)))
                 .Select(s => (long?)s.Id)
                 .FirstOrDefaultAsync();
@@ -205,7 +167,6 @@ namespace Application.Services.PrescriptionSrv
                 .Select(s => new PrescriptionVDto
                 {
                     Id = s.Id,
-                    CompanionReserveId = s.CompanionReserveId,
                     ClinicReserveId = s.ClinicReserveId,
                     ConsultationPurchaseId = s.ConsultationPurchaseId,
                     Text = s.Text,

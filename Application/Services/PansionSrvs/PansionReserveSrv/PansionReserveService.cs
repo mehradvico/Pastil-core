@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
@@ -7,8 +7,8 @@ using Application.Common.Helpers.Iface;
 using Application.Common.Interface;
 using Application.Common.Service;
 using Application.Services.Accounting.ScoreTransactionSrv.Iface;
+using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionReserveSrv.Dto;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.Order.PaymentSrv;
 using Application.Services.PansionSrvs.PansionReserveSrv.Dto;
@@ -128,10 +128,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             {
                 model = model.Where(s => s.UserPetId == baseSearchDto.UserPetId.Value);
             }
-            if (baseSearchDto.CompanionId.HasValue)
-            {
-                model = model.Where(s => s.Pansion.CompanionId == baseSearchDto.CompanionId.Value);
-            }
             if (baseSearchDto.ProviderId.HasValue)
             {
                 model = model.Where(s => s.Pansion.ProviderId == baseSearchDto.ProviderId.Value);
@@ -171,6 +167,18 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             return new PansionReserveSearchDto(baseSearchDto, model, mapper);
         }
 
+        public override BaseResultDto UpdateDto(PansionReserveDto dto)
+        {
+            using var tx = _context.BeginTransactionAsync(IsolationLevel.Serializable).GetAwaiter().GetResult();
+            _context.AcquireTransactionLockAsync($"reserve-edit:pansion:{dto.Id}").GetAwaiter().GetResult();
+            var locked = _context.PansionReserves.AsNoTracking().Any(r => r.Id == dto.Id
+                && (r.IsReserved || r.Permitted || r.DoneDate != null || r.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete));
+            if (locked) return new BaseResultDto(false, Resource.Notification.ThisReserveIsCompleted);
+            var result = base.UpdateDto(dto);
+            if (result.IsSuccess) tx.Commit();
+            return result;
+        }
+
         public override async Task<BaseResultDto<PansionReserveDto>> InsertAsyncDto(PansionReserveDto dto)
         {
             try
@@ -182,7 +190,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 }
                 else
                 {
-                    if (await Application.Services.CompanionSrvs.CompanionReserveDebtSrv.CompanionReserveDebtRules.IsLockedAsync(_context, dto.BookerId, DateTime.Now))
+                    if (await Application.Services.ReserveDebtSrv.ReserveDebtRules.IsLockedAsync(_context, dto.BookerId, DateTime.Now))
                         return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.UnpaidDebtLocked, dto);
 
                     var item = mapper.Map<PansionReserve>(dto);
@@ -386,15 +394,13 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     .AsNoTracking()
                     .Include(s => s.Booker)
                     .Include(s => s.Pansion)
-                    .ThenInclude(s => s.Companion)
-                    .ThenInclude(s => s.Owner)
                     .Include(s => s.Pansion)
                     .ThenInclude(s => s.Provider)
                     .ThenInclude(s => s.User)
                     .FirstOrDefaultAsync(s => s.Id == reserveId);
 
                 // مالک پانسیون: کاربر ارائه‌دهنده، وگرنه مالک نمایندگی (پانسیون قدیمی)
-                var owner = reserve?.Pansion?.Provider?.User ?? reserve?.Pansion?.Companion?.Owner;
+                var owner = reserve?.Pansion?.Provider?.User;
                 if (reserve?.Booker == null || owner == null)
                 {
                     _logger.LogError("Notification data for pansion reserve {ReserveId} is incomplete.", reserveId);
@@ -439,11 +445,17 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
                 await RunPostCommitActionAsync(
                     () => _pushNotificationService.SendPushAsync(
-                        PushTypeEnum.PushRegisterPansionCompanion,
+                        PushTypeEnum.PushRegisterPansionProvider,
                         owner.Id,
                         token1: nameText),
                     reserveId,
                     "pansion push");
+
+                await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueReservationAsync(
+                    _context, _logger, MessageTypeEnum.AdminNewPansionReserve, reserve.Id);
+                await ReservationAdminPush.SendAsync(_context, _pushNotificationService, _logger,
+                    PushTypeEnum.PushRegisterPansionAdmin, reserve.Id, "پانسیون",
+                    $"{booker.FirstName} {booker.LastName}".Trim(), pansion.Name);
 
                 await RunPostCommitActionAsync(
                     () => _notificationService.CreateAsync(new NoticeCreateDto
@@ -549,6 +561,10 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     return new BaseResultDto(false, Resource.Notification.HaveBeenReserved);
                 }
 
+                await _clubPointIntegrationService.CapturePaymentAsync(reserve.BookerId, ClubPointSourceTypeEnum.PansionReservation, reserve.Id.ToString(),
+                    reserve.Price, Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Commission(reserve.Price, PansionCommissionPercent(reserve, reserve.Pansion)),
+                    Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.PastilCoupon(reserve.Rebate, reserve.RebatePrice), reserve.PaymentPrice);
+
                 if (fromWallet && reserve.FromWallet && reserve.WalletPrice > 0)
                 {
                     var walletItem = new WalletDto()
@@ -601,7 +617,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 {
                     var ownerId = await _context.Pansions.AsNoTracking()
                         .Where(p => p.Id == approvalPansionId)
-                        .Select(p => p.Provider != null ? (long?)p.Provider.UserId : p.Companion != null ? (long?)p.Companion.OwnerId : null)
+                        .Select(p => p.Provider != null ? (long?)p.Provider.UserId : null)
                         .FirstOrDefaultAsync();
                     var petName = await _context.UserPets.AsNoTracking()
                         .Where(p => p.Id == approvalPetId).Select(p => p.Pet.Name).FirstOrDefaultAsync();
@@ -627,7 +643,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             var funded = VenueFundedRebateRules.IsFundedBy(item.Rebate, ClubRewardTargetTypeEnum.Pansion, item.PansionId);
             var commissionBase = funded ? item.Price : item.PaymentPrice;
             var siteShare = (double)((decimal)commissionBase * PansionCommissionPercent(item, item.Pansion) / 100m);
-            (item.CompanionShare, item.SiteShare) = funded
+            (item.ProviderShare, item.SiteShare) = funded
                 ? VenueFundedRebateRules.Split(item.Price, item.RebatePrice, siteShare, VenueFundedRebateRules.SitePercent(item.Rebate))
                 : (item.PaymentPrice - siteShare, siteShare);
 
@@ -647,7 +663,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
 
             // برخی نقش‌های سفارشی (مثل مدیر اصلی) به‌جای Label دقیق "Admin"، از طریق پرمیشن‌های
-            // ناحیه‌ی Admin تعریف می‌شوند - همان الگویی که در CompanionReserveService.UpdateCancelDto اصلاح شد.
             var isAdmin = _currentUser.CurrentUser.RoleEnum == RoleEnum.Admin.ToString() ||
                 await _context.Roles
                     .Where(r => r.Id == _currentUser.CurrentUser.RoleId)
@@ -719,11 +734,27 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             {
                 return new BaseResultDto<PansionReserveStatusDto>(false, Resource.Notification.PansionReserveAwaitingOwnerApproval, dto);
             }
+            if (item.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete || item.DoneDate.HasValue)
+                return new BaseResultDto(false, Resource.Notification.ThisReserveIsCompleted);
             var wasComplete = item.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete;
-            item.StatusId = dto.StatusId;
-
-            _context.PansionReserves.Update(item);
-            await _context.SaveChangesAsync();
+            if (dto.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete)
+            {
+                var completed = await new Application.Services.ReserveCompleteSrv.StaySchoolReserveCompletion(_context)
+                    .CompleteAsync("pansion", item.Id, ownerUserId, dto.Completion);
+                if (!completed.IsSuccess) return completed;
+                item.StatusId = dto.StatusId;
+            }
+            if (dto.StatusId != (long)PansionReserveStatusEnum.PansionReserveState_Complete)
+            {
+                await using var statusTransaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+                await _context.AcquireTransactionLockAsync($"reserve-edit:pansion:{item.Id}");
+                await _context.Entry(item).ReloadAsync();
+                if (item.DoneDate.HasValue || item.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete || item.IsCancel)
+                    return new BaseResultDto(false, Resource.Notification.ThisReserveIsCompleted);
+                item.StatusId = dto.StatusId;
+                await _context.SaveChangesAsync();
+                await statusTransaction.CommitAsync();
+            }
 
             if (dto.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete &&
                 !wasComplete &&

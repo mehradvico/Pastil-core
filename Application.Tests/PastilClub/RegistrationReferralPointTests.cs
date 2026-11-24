@@ -11,74 +11,18 @@ namespace Application.Tests.PastilClub;
 
 public class RegistrationReferralPointTests
 {
-    [Fact]
-    public async Task UserReferral_AwardsReferrerAndNewUser()
-    {
-        var pointEventService = new CapturingPointEventService();
-        var service = new ClubPointIntegrationService(
-            pointEventService,
-            NullLogger<ClubPointIntegrationService>.Instance);
-
-        await service.RegistrationReferralCompletedAsync(20, 10, false);
-
-        Assert.Collection(
-            pointEventService.Events,
-            item =>
-            {
-                Assert.Equal(10, item.UserId);
-                Assert.Equal(ClubPointEventTypeEnum.UserReferralReferrer, item.EventType);
-                Assert.Equal(ClubPointSourceTypeEnum.UserReferral, item.SourceType);
-                Assert.Equal(20, item.SourceId);
-            },
-            item =>
-            {
-                Assert.Equal(20, item.UserId);
-                Assert.Equal(ClubPointEventTypeEnum.UserReferralReferee, item.EventType);
-                Assert.Equal(ClubPointSourceTypeEnum.UserReferral, item.SourceType);
-                Assert.Equal(20, item.SourceId);
-            });
-    }
-
-    [Fact]
-    public async Task BusinessReferral_AwardsOwnerAndNewUser()
-    {
-        var pointEventService = new CapturingPointEventService();
-        var service = new ClubPointIntegrationService(
-            pointEventService,
-            NullLogger<ClubPointIntegrationService>.Instance);
-
-        await service.RegistrationReferralCompletedAsync(20, 10, true);
-
-        Assert.Collection(
-            pointEventService.Events,
-            item =>
-            {
-                Assert.Equal(10, item.UserId);
-                Assert.Equal(ClubPointEventTypeEnum.UserReferralReferrer, item.EventType);
-                Assert.Equal(ClubPointSourceTypeEnum.BusinessReferral, item.SourceType);
-            },
-            item =>
-            {
-                Assert.Equal(20, item.UserId);
-                Assert.Equal(ClubPointEventTypeEnum.BusinessReferralUser, item.EventType);
-                Assert.Equal(ClubPointSourceTypeEnum.BusinessReferral, item.SourceType);
-            });
-    }
-
     [Theory]
-    [InlineData(0, 10)]
-    [InlineData(20, 0)]
-    [InlineData(20, 20)]
-    public async Task InvalidReferral_DoesNotAward(long newUserId, long referrerUserId)
+    [InlineData(20, 10, false)]
+    [InlineData(20, 10, true)]
+    [InlineData(0, 10, false)]
+    [InlineData(20, 0, false)]
+    [InlineData(20, 20, false)]
+    public async Task Signup_DoesNotAwardEitherParty(long newUserId, long referrerUserId, bool business)
     {
-        var pointEventService = new CapturingPointEventService();
-        var service = new ClubPointIntegrationService(
-            pointEventService,
-            NullLogger<ClubPointIntegrationService>.Instance);
-
-        await service.RegistrationReferralCompletedAsync(newUserId, referrerUserId, false);
-
-        Assert.Empty(pointEventService.Events);
+        var events = new CapturingPointEventService();
+        var service = new ClubPointIntegrationService(events, NullLogger<ClubPointIntegrationService>.Instance, null!);
+        await service.RegistrationReferralCompletedAsync(newUserId, referrerUserId, business);
+        Assert.Empty(events.Events);
     }
 
     private sealed class CapturingPointEventService : IClubPointEventService

@@ -417,7 +417,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
             await Add("مربی", "رزرو مربی", db.CoachReserves.AsNoTracking().Where(x => petIds.Contains(x.UserPetId) && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("پانسیون", "رزرو پانسیون", db.PansionReserves.AsNoTracking().Where(x => petIds.Contains(x.UserPetId) && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("مدرسه پت", "رزرو مدرسه", db.SchoolReserves.AsNoTracking().Where(x => petIds.Contains(x.UserPetId) && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
-            await Add("همیار", "رزرو خدمت همیار", db.CompanionReserves.AsNoTracking().Where(x => x.BookerId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("مشاوره", "خرید مشاوره", db.ConsultationPurchases.AsNoTracking().Where(x => x.UserId == userId && x.PaidDate != null && x.PaidDate >= from && x.PaidDate < to).Select(x => x.PaidDate.Value));
             await Add("میکروچیپ", "درخواست میکروچیپ", db.PetMicrochipRequests.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
 

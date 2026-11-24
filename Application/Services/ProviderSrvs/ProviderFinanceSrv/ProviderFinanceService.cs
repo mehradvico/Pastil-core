@@ -1,6 +1,6 @@
 using Application.Common.Dto.Result;
-using Application.Services.FinanceSrvs.FinanceCompanionSrv.Dto;
-using Application.Services.FinanceSrvs.FinanceCompanionSrv.Iface;
+using Application.Services.FinanceSrvs.FinancePansionSrv.Dto;
+using Application.Services.FinanceSrvs.FinancePansionSrv.Iface;
 using Application.Services.FinanceSrvs.FinanceStoreSrv.Dto;
 using Application.Services.FinanceSrvs.SettlementSrv;
 using Application.Services.FinanceSrvs.UserBankCardSrv.Dto;
@@ -20,7 +20,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
 {
     /// <summary>
     /// حسابداری ارائه‌دهنده‌محور. مانده‌ها با همان تعریفِ ردیف‌های قابل تسویه (SettlementSources) از دیتابیس تجمیع می‌شوند و
-    /// ریز ردیف‌ها از سرویس‌های مالی موجود (FinanceCompanion/FinanceStore) می‌آید تا یک عدد در دو جا دو جور نشان داده نشود.
+    /// ریز ردیف‌ها از سرویس‌های مالی موجود (FinancePansion/FinanceStore) می‌آید تا یک عدد در دو جا دو جور نشان داده نشود.
     /// درصدها این‌جا محاسبه نمی‌شوند؛ از سهم‌های ثبت‌شده‌ی هر ردیف می‌خوانیم.
     /// </summary>
     public class ProviderFinanceService : IProviderFinanceService
@@ -28,18 +28,15 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         private const int UnassignedVenueLimit = 50;
 
         private readonly IDataBaseContext _context;
-        private readonly IFinanceCompanionService _financeCompanion;
         private readonly IFinanceStoreService _financeStore;
         private readonly IUserBankCardService _bankCards;
 
         public ProviderFinanceService(
             IDataBaseContext context,
-            IFinanceCompanionService financeCompanion,
             IFinanceStoreService financeStore,
             IUserBankCardService bankCards)
         {
             _context = context;
-            _financeCompanion = financeCompanion;
             _financeStore = financeStore;
             _bankCards = bankCards;
         }
@@ -50,16 +47,22 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         {
             public int Count { get; set; }
             public int UnsettledCount { get; set; }
+            public double ServiceAmount { get; set; }
+            public double FinalProviderShare { get; set; }
             public double ProviderShare { get; set; }
             public double SiteShare { get; set; }
+            public double DeliveryPrice { get; set; }
             public double SettledShare { get; set; }
             public double UnsettledShare { get; set; }
 
-            public void Add(double providerShare, double siteShare, bool permitted)
+            public void Add(double providerShare, double siteShare, bool permitted, double deliveryPrice = 0)
             {
                 Count++;
+                ServiceAmount += providerShare + siteShare;
+                FinalProviderShare += providerShare;
                 ProviderShare += providerShare;
                 SiteShare += siteShare;
+                DeliveryPrice += deliveryPrice;
                 if (permitted)
                     SettledShare += providerShare;
                 else
@@ -73,8 +76,11 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             {
                 Count += other.Count;
                 UnsettledCount += other.UnsettledCount;
+                ServiceAmount += other.ServiceAmount;
+                FinalProviderShare += other.FinalProviderShare;
                 ProviderShare += other.ProviderShare;
                 SiteShare += other.SiteShare;
+                DeliveryPrice += other.DeliveryPrice;
                 SettledShare += other.SettledShare;
                 UnsettledShare += other.UnsettledShare;
             }
@@ -97,6 +103,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
 
         public async Task<ProviderFinanceSearchVDto> SearchAsync(ProviderFinanceInputDto input)
         {
+            input ??= new ProviderFinanceInputDto();
             var pageIndex = Math.Max(1, input.PageIndex);
             var pageSize = Math.Clamp(input.PageSize, 1, 200);
 
@@ -112,10 +119,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .ToListAsync();
             var providerIds = providers.Select(p => p.Id).ToList();
 
-            var companionMap = await _context.Companions.AsNoTracking()
-                .Where(c => c.ProviderId != null && providerIds.Contains(c.ProviderId.Value))
-                .Select(c => new { c.Id, ProviderId = c.ProviderId.Value, c.Deleted })
-                .ToListAsync();
             var storeMap = await _context.Stores.AsNoTracking()
                 .Where(s => s.ProviderId != null && providerIds.Contains(s.ProviderId.Value))
                 .Select(s => new { s.Id, ProviderId = s.ProviderId.Value, s.Deleted })
@@ -137,9 +140,10 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             var groomerTotals = await GroomerTotalsAsync(groomerMap.Select(g => g.Id).ToList());
             var clinicTotals = await ClinicTotalsAsync(clinicMap.Select(g => g.Id).ToList());
             var coachTotals = await CoachTotalsAsync(coachMap.Select(g => g.Id).ToList());
-            var companionTotals = await CompanionTotalsAsync(companionMap.Select(c => c.Id).ToList());
+
             var providerSchoolTotals = await ProviderSchoolTotalsAsync(providerIds);
             var providerPansionTotals = await ProviderPansionTotalsAsync(providerIds);
+            var consultationTotals = await ProviderConsultationTotalsAsync(providerIds);
             var pansionCounts = await _context.Pansions.AsNoTracking()
                 .Where(s => s.ProviderId != null && providerIds.Contains(s.ProviderId.Value) && !s.Deleted)
                 .GroupBy(s => s.ProviderId.Value)
@@ -163,18 +167,14 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             var rows = new List<ProviderFinanceRowVDto>();
             foreach (var p in providers)
             {
-                var companionPool = new Totals();
-                foreach (var c in companionMap.Where(c => c.ProviderId == p.Id))
-                    if (companionTotals.TryGetValue(c.Id, out var t))
-                        companionPool.Add(t);
 
                 var storePool = StorePoolTotals(storeData, storeToProvider, p.Id, out _, out _);
 
-                stats.TryGetValue((p.Id, SettlementKindEnum.Companion), out var cs);
                 stats.TryGetValue((p.Id, SettlementKindEnum.Store), out var ss);
                 stats.TryGetValue((p.Id, SettlementKindEnum.Groomer), out var gs);
                 stats.TryGetValue((p.Id, SettlementKindEnum.Clinic), out var cls);
                 stats.TryGetValue((p.Id, SettlementKindEnum.Coach), out var cos);
+                stats.TryGetValue((p.Id, SettlementKindEnum.Consultation), out var cns);
 
                 var groomerPool = new Totals();
                 foreach (var g in groomerMap.Where(g => g.ProviderId == p.Id))
@@ -195,6 +195,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 providerPansionTotals.TryGetValue(p.Id, out var pansionPool);
                 pansionPool ??= new Totals();
                 stats.TryGetValue((p.Id, SettlementKindEnum.Pansion), out var pns);
+                consultationTotals.TryGetValue(p.Id, out var consultationPool);
+                consultationPool ??= new Totals();
 
                 rows.Add(new ProviderFinanceRowVDto
                 {
@@ -203,27 +205,40 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Name = $"{p.FirstName} {p.LastName}".Trim(),
                     Mobile = p.Mobile,
                     Active = p.Active,
-                    CompanionCount = companionMap.Count(c => c.ProviderId == p.Id && !c.Deleted),
                     StoreCount = storeMap.Count(s => s.ProviderId == p.Id && !s.Deleted),
                     GroomerCount = groomerMap.Count(g => g.ProviderId == p.Id && !g.Deleted),
                     ClinicCount = clinicMap.Count(g => g.ProviderId == p.Id && !g.Deleted),
                     CoachCount = coachMap.Count(g => g.ProviderId == p.Id && !g.Deleted),
                     SchoolCount = schoolCounts.TryGetValue(p.Id, out var sc) ? sc : 0,
                     PansionCount = pansionCounts.TryGetValue(p.Id, out var pc) ? pc : 0,
-                    CompanionUnsettled = companionPool.UnsettledShare,
+                    ConsultationUnsettled = consultationPool.UnsettledShare,
                     StoreUnsettled = storePool.UnsettledShare,
                     GroomerUnsettled = groomerPool.UnsettledShare,
                     ClinicUnsettled = clinicPool.UnsettledShare,
                     CoachUnsettled = coachPool.UnsettledShare,
                     SchoolUnsettled = schoolPool.UnsettledShare,
                     PansionUnsettled = pansionPool.UnsettledShare,
-                    TotalUnsettled = companionPool.UnsettledShare + storePool.UnsettledShare + groomerPool.UnsettledShare + clinicPool.UnsettledShare + coachPool.UnsettledShare + schoolPool.UnsettledShare + pansionPool.UnsettledShare,
-                    TotalSettled = companionPool.SettledShare + storePool.SettledShare + groomerPool.SettledShare + clinicPool.SettledShare + coachPool.SettledShare + schoolPool.SettledShare + pansionPool.SettledShare,
-                    PaidOut = (cs?.Paid ?? 0) + (ss?.Paid ?? 0) + (gs?.Paid ?? 0) + (cls?.Paid ?? 0) + (cos?.Paid ?? 0) + (schs?.Paid ?? 0) + (pns?.Paid ?? 0),
-                    LastSettlementDate = new[] { cs?.Last, ss?.Last, gs?.Last, cls?.Last, cos?.Last, schs?.Last, pns?.Last }.Max(),
+                    ActivityTotals = new[] {
+                        ToSummary(SettlementKindEnum.Consultation, consultationPool, cns, 0, 0),
+                        ToSummary(SettlementKindEnum.Store, storePool, null, 0, 0),
+                        ToSummary(SettlementKindEnum.Groomer, groomerPool, null, 0, 0),
+                        ToSummary(SettlementKindEnum.Clinic, clinicPool, null, 0, 0),
+                        ToSummary(SettlementKindEnum.Coach, coachPool, null, 0, 0),
+                        ToSummary(SettlementKindEnum.School, schoolPool, null, 0, 0),
+                        ToSummary(SettlementKindEnum.Pansion, pansionPool, null, 0, 0),
+                    }.ToList(),
+                    TotalUnsettled = consultationPool.UnsettledShare + storePool.UnsettledShare + groomerPool.UnsettledShare + clinicPool.UnsettledShare + coachPool.UnsettledShare + schoolPool.UnsettledShare + pansionPool.UnsettledShare,
+                    TotalSettled = consultationPool.SettledShare + storePool.SettledShare + groomerPool.SettledShare + clinicPool.SettledShare + coachPool.SettledShare + schoolPool.SettledShare + pansionPool.SettledShare,
+                    PaidOut = (cns?.Paid ?? 0) + (ss?.Paid ?? 0) + (gs?.Paid ?? 0) + (cls?.Paid ?? 0) + (cos?.Paid ?? 0) + (schs?.Paid ?? 0) + (pns?.Paid ?? 0),
+                    LastSettlementDate = new[] { cns?.Last, ss?.Last, gs?.Last, cls?.Last, cos?.Last, schs?.Last, pns?.Last }.Max(),
                     HasApprovedCard = usersWithCard.Contains(p.UserId),
                 });
             }
+
+            if (input.HasFinalShare == true)
+                rows = rows.Where(r => r.ActivityTotals.Sum(pool => pool.FinalProviderShare) > 0).ToList();
+            else if (input.HasFinalShare == false)
+                rows = rows.Where(r => r.ActivityTotals.Sum(pool => pool.FinalProviderShare) <= 0).ToList();
 
             if (input.HasUnsettled == true)
                 rows = rows.Where(r => r.TotalUnsettled > 0).ToList();
@@ -232,7 +247,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
 
             rows = input.SortBy == Common.Enumerable.SortEnum.Old
                 ? rows.OrderBy(r => r.ProviderId).ToList()
-                : rows.OrderByDescending(r => r.TotalUnsettled).ThenByDescending(r => r.ProviderId).ToList();
+                : rows.OrderByDescending(r => r.ActivityTotals.Sum(pool => pool.FinalProviderShare)).ThenByDescending(r => r.ProviderId).ToList();
 
             var result = new ProviderFinanceSearchVDto
             {
@@ -247,11 +262,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
 
         private async Task<List<ProviderUnassignedVenueVDto>> UnassignedVenuesAsync()
         {
-            var companions = await _context.Companions.AsNoTracking()
-                .Where(c => c.ProviderId == null && !c.Deleted)
-                .OrderBy(c => c.Id).Take(UnassignedVenueLimit)
-                .Select(c => new ProviderUnassignedVenueVDto { Kind = SettlementKindEnum.Companion, Id = c.Id, Name = c.Name })
-                .ToListAsync();
+
             var stores = await _context.Stores.AsNoTracking()
                 .Where(s => s.ProviderId == null && !s.Deleted)
                 .OrderBy(s => s.Id).Take(UnassignedVenueLimit)
@@ -283,7 +294,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .OrderBy(g => g.Id).Take(UnassignedVenueLimit)
                 .Select(g => new ProviderUnassignedVenueVDto { Kind = SettlementKindEnum.Pansion, Id = g.Id, Name = g.Name })
                 .ToListAsync();
-            return companions.Concat(stores).Concat(groomers).Concat(clinics).Concat(coaches).Concat(schools).Concat(pansions).ToList();
+            return stores.Concat(groomers).Concat(clinics).Concat(coaches).Concat(schools).Concat(pansions).ToList();
         }
 
         // ------------------------------------------------------------------ جزئیات
@@ -297,11 +308,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             if (provider == null)
                 return new BaseResultDto<ProviderFinanceDetailVDto>(false, Resource.Notification.ProviderNotFound, null);
 
-            var companions = await _context.Companions.AsNoTracking()
-                .Where(c => c.ProviderId == providerId)
-                .OrderBy(c => c.Id)
-                .Select(c => new { c.Id, c.Name, c.Active, c.Deleted })
-                .ToListAsync();
             var stores = await _context.Stores.AsNoTracking()
                 .Where(s => s.ProviderId == providerId)
                 .OrderBy(s => s.Id)
@@ -325,7 +331,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .Select(g => new { g.Id, g.Name, g.Active, g.Deleted })
                 .ToListAsync();
 
-            var companionTotals = await CompanionTotalsAsync(companions.Select(c => c.Id).ToList());
             var groomerTotals = await GroomerTotalsAsync(groomers.Select(g => g.Id).ToList());
             var clinicTotals = await ClinicTotalsAsync(clinics.Select(g => g.Id).ToList());
             var coachTotals = await CoachTotalsAsync(coaches.Select(g => g.Id).ToList());
@@ -333,16 +338,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             var stats = await SettlementStatsAsync(new[] { providerId });
 
             var storeToProvider = stores.ToDictionary(s => s.Id, _ => providerId);
-            var companionPool = new Totals();
             var venues = new List<ProviderFinanceVenueVDto>();
 
-            foreach (var c in companions)
-            {
-                companionTotals.TryGetValue(c.Id, out var t);
-                t ??= new Totals();
-                companionPool.Add(t);
-                venues.Add(ToVenue(SettlementKindEnum.Companion, c.Id, c.Name, c.Active, c.Deleted, t));
-            }
 
             var groomerPool = new Totals();
             foreach (var g in groomers)
@@ -378,7 +375,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .Select(s => new { s.Id, s.Name, s.Active, s.Deleted })
                 .ToListAsync();
             var schoolTotals = (await ProviderFinanceQueries.SchoolReserveGroupsBySchool(_context, providerId).ToListAsync())
-                .ToDictionary(r => r.Key, r => new Totals { Count = r.Count, UnsettledCount = r.UnsettledCount, ProviderShare = r.ProviderShare, SiteShare = r.SiteShare, SettledShare = r.SettledShare, UnsettledShare = r.UnsettledShare });
+                .ToDictionary(r => r.Key, r => new Totals { Count = r.Count, UnsettledCount = r.UnsettledCount, ServiceAmount = r.ServiceAmount, FinalProviderShare = r.FinalProviderShare, ProviderShare = r.ProviderShare, SiteShare = r.SiteShare, SettledShare = r.SettledShare, UnsettledShare = r.UnsettledShare });
             foreach (var s in schoolRows)
             {
                 schoolTotals.TryGetValue(s.Id, out var t);
@@ -395,7 +392,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .Select(s => new { s.Id, s.Name, s.Active, s.Deleted })
                 .ToListAsync();
             var pansionTotals = (await ProviderFinanceQueries.PansionReserveGroupsByPansion(_context, providerId).ToListAsync())
-                .ToDictionary(r => r.Key, r => new Totals { Count = r.Count, UnsettledCount = r.UnsettledCount, ProviderShare = r.ProviderShare, SiteShare = r.SiteShare, SettledShare = r.SettledShare, UnsettledShare = r.UnsettledShare });
+                .ToDictionary(r => r.Key, r => new Totals { Count = r.Count, UnsettledCount = r.UnsettledCount, ServiceAmount = r.ServiceAmount, FinalProviderShare = r.FinalProviderShare, ProviderShare = r.ProviderShare, SiteShare = r.SiteShare, SettledShare = r.SettledShare, UnsettledShare = r.UnsettledShare });
             foreach (var s in pansionRows)
             {
                 pansionTotals.TryGetValue(s.Id, out var t);
@@ -405,21 +402,24 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             }
 
             var storePool = StorePoolTotals(storeData, storeToProvider, providerId, out var notReceived, out var shared);
+            shared = await SettlementSources.UnallocatedStoreOrders(_context, stores.Select(s => s.Id).ToList()).CountAsync();
             foreach (var s in stores)
             {
                 var t = new Totals();
                 foreach (var row in storeData.Rows.Where(r => r.StoreId == s.Id && storeData.Spans.TryGetValue(r.OrderId, out var span) && span.StoreCount == 1))
-                    t.Add(row.StoreShare, row.SiteShare, row.Permitted);
+                    t.Add(row.StoreShare, row.SiteShare, row.Permitted, row.DeliveryPrice);
                 venues.Add(ToVenue(SettlementKindEnum.Store, s.Id, s.Name, s.Active, s.Deleted, t));
             }
 
-            stats.TryGetValue((providerId, SettlementKindEnum.Companion), out var cs);
             stats.TryGetValue((providerId, SettlementKindEnum.Store), out var ss);
             stats.TryGetValue((providerId, SettlementKindEnum.Groomer), out var gs);
             stats.TryGetValue((providerId, SettlementKindEnum.Clinic), out var cls);
             stats.TryGetValue((providerId, SettlementKindEnum.Coach), out var cos);
             stats.TryGetValue((providerId, SettlementKindEnum.School), out var schs);
             stats.TryGetValue((providerId, SettlementKindEnum.Pansion), out var pns);
+            stats.TryGetValue((providerId, SettlementKindEnum.Consultation), out var cns);
+            var consultationTotals = await ProviderConsultationTotalsAsync(new[] { providerId });
+            var consultationPool = consultationTotals.GetValueOrDefault(providerId) ?? new Totals();
 
             var detail = new ProviderFinanceDetailVDto
             {
@@ -428,7 +428,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 Name = $"{provider.FirstName} {provider.LastName}".Trim(),
                 Mobile = provider.Mobile,
                 Active = provider.Active,
-                CompanionPool = ToSummary(SettlementKindEnum.Companion, companionPool, cs, 0, 0),
+                ConsultationPool = ToSummary(SettlementKindEnum.Consultation, consultationPool, cns, 0, 0),
                 StorePool = ToSummary(SettlementKindEnum.Store, storePool, ss, notReceived, shared),
                 GroomerPool = ToSummary(SettlementKindEnum.Groomer, groomerPool, gs, 0, 0),
                 ClinicPool = ToSummary(SettlementKindEnum.Clinic, clinicPool, cls, 0, 0),
@@ -438,6 +438,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 Venues = venues,
                 Cards = GetCards(provider.UserId),
             };
+            detail.StorePool.AccountingReviewRequiredCount = await SettlementSources.InconsistentStoreOrders(_context, stores.Select(s => s.Id).ToList()).CountAsync();
             return new BaseResultDto<ProviderFinanceDetailVDto>(true, detail);
         }
 
@@ -451,8 +452,11 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 Deleted = deleted,
                 ItemCount = t.Count,
                 UnsettledCount = t.UnsettledCount,
+                ServiceAmount = t.ServiceAmount,
+                FinalProviderShare = t.FinalProviderShare,
                 ProviderShare = t.ProviderShare,
                 SiteShare = t.SiteShare,
+                DeliveryPrice = t.DeliveryPrice,
                 SettledShare = t.SettledShare,
                 UnsettledShare = t.UnsettledShare,
             };
@@ -463,8 +467,11 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 Kind = kind,
                 ItemCount = t.Count,
                 UnsettledCount = t.UnsettledCount,
+                ServiceAmount = t.ServiceAmount,
+                FinalProviderShare = t.FinalProviderShare,
                 ProviderShare = t.ProviderShare,
                 SiteShare = t.SiteShare,
+                DeliveryPrice = t.DeliveryPrice,
                 SettledShare = t.SettledShare,
                 UnsettledShare = t.UnsettledShare,
                 PaidOut = stat?.Paid ?? 0,
@@ -492,6 +499,92 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
 
         // ------------------------------------------------------------------ پیش‌نمایش تسویه
 
+        public async Task<BaseResultDto<ProviderTransactionSearchVDto>> GetTransactionsAsync(long providerId, ProviderTransactionInputDto input)
+        {
+            input ??= new ProviderTransactionInputDto();
+            var pageIndex = Math.Max(1, input.PageIndex);
+            var pageSize = Math.Clamp(input.PageSize, 1, 100);
+            if (input.Kind.HasValue && !Enum.IsDefined(input.Kind.Value))
+                return new BaseResultDto<ProviderTransactionSearchVDto>(false, Resource.Notification.SettlementKindInvalid, null);
+            if (!await _context.Providers.AsNoTracking().AnyAsync(p => p.Id == providerId && !p.Deleted))
+                return new BaseResultDto<ProviderTransactionSearchVDto>(false, Resource.Notification.ProviderNotFound, null);
+
+            var items = new List<ProviderPendingItemVDto>();
+            // DbContext is shared: materialize each source sequentially.
+            foreach (var kind in Enum.GetValues(typeof(SettlementKindEnum)).Cast<SettlementKindEnum>())
+            {
+                if (input.Kind.HasValue && input.Kind.Value != kind) continue;
+                var rows = await GetPoolItemsAsync(providerId, kind, input.Permitted);
+                foreach (var row in rows)
+                {
+                    row.Kind = kind;
+                    if (row.VenueIds.Count == 0) row.VenueIds.Add(row.VenueId);
+                }
+                items.AddRange(rows);
+            }
+
+            var filtered = items.AsEnumerable();
+            if (input.ThisMonth)
+            {
+                var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+                var calendar = new System.Globalization.PersianCalendar();
+                var start = calendar.ToDateTime(calendar.GetYear(now), calendar.GetMonth(now), 1, 0, 0, 0, 0);
+                var end = calendar.AddMonths(start, 1);
+                filtered = filtered.Where(i => i.CompletedAt >= start && i.CompletedAt < end);
+            }
+            if (input.VenueId.HasValue)
+                filtered = filtered.Where(i => i.VenueIds.Contains(input.VenueId.Value));
+            if (!string.IsNullOrWhiteSpace(input.Q))
+            {
+                var q = input.Q.Trim();
+                filtered = filtered.Where(i => (i.Code?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (i.BookerFullName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (i.VenueName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+            var matches = filtered.OrderByDescending(i => i.CompletedAt).ThenBy(i => i.Kind).ThenBy(i => i.VenueId)
+                .ThenBy(i => i.Type).ThenBy(i => i.Id, StringComparer.Ordinal).ToList();
+            var result = new ProviderTransactionSearchVDto
+            {
+                TotalCount = matches.Count,
+                OrderCount = matches.Count(i => i.Type == "Order"),
+                ReserveCount = matches.Count(i => i.Type != "Order"),
+                PaymentPrice = matches.Sum(i => i.PaymentPrice),
+                ServiceAmount = matches.Sum(i => i.ServiceAmount ?? i.PaymentPrice),
+                FinalProviderShare = matches.Sum(i => i.FinalProviderShare ?? i.ProviderShare),
+                ProviderShare = matches.Sum(i => i.ProviderShare),
+                SiteShare = matches.Sum(i => i.SiteShare),
+                DeliveryPrice = matches.Sum(i => i.DeliveryPrice ?? 0),
+                List = matches.Skip((pageIndex - 1) * pageSize).Take(pageSize).ToList(),
+            };
+            return new BaseResultDto<ProviderTransactionSearchVDto>(true, result);
+        }
+
+        private Task<List<ProviderPendingItemVDto>> PendingProviderConsultationItemsAsync(long providerId, bool? permitted)
+            => SettlementSources.ProviderConsultationPurchases(_context, new[] { providerId }).AsNoTracking()
+                .Where(p => !permitted.HasValue || (p.Permitted || _context.SettlementReservations.Any(link => link.ConsultationPurchaseId == p.Id)) == permitted.Value)
+                .Select(p => new ProviderPendingItemVDto {
+                    Id = p.Id.ToString(), Type = "Consultation", VenueId = providerId,
+                    VenueName = (p.Provider.User.FirstName + " " + p.Provider.User.LastName).Trim(),
+                    Code = p.PurchaseCode, BookerFullName = (p.User.FirstName + " " + p.User.LastName).Trim(),
+                    CompletedAt = (p.OnlineSession != null ? p.OnlineSession.EndDate : null) ?? p.ExpireDate ?? p.StartDate ?? p.CreateDate, Permitted = p.Permitted || _context.SettlementReservations.Any(link => link.ConsultationPurchaseId == p.Id),
+                    PaymentPrice = p.PaymentPrice, ServiceAmount = p.ProviderShare + p.SiteShare,
+                    FinalProviderShare = p.ProviderShare, ProviderShare = p.ProviderShare, SiteShare = p.SiteShare,
+                    CommissionPercent = p.CommissionPercent, StatusLabel = "تکمیل‌شده"
+                }).ToListAsync();
+
+        private Task<List<ProviderPendingItemVDto>> GetPoolItemsAsync(long providerId, SettlementKindEnum kind, bool? permitted = false)
+            => kind switch
+            {
+                SettlementKindEnum.Consultation => PendingProviderConsultationItemsAsync(providerId, permitted),
+                SettlementKindEnum.Store => PendingStoreItemsAsync(providerId, permitted),
+                SettlementKindEnum.Groomer => PendingGroomerItemsAsync(providerId, permitted),
+                SettlementKindEnum.Clinic => PendingClinicItemsAsync(providerId, permitted),
+                SettlementKindEnum.Coach => PendingCoachItemsAsync(providerId, permitted),
+                SettlementKindEnum.School => PendingSchoolItemsAsync(providerId, permitted),
+                SettlementKindEnum.Pansion => PendingPansionItemsAsync(providerId, permitted),
+                _ => Task.FromResult(new List<ProviderPendingItemVDto>()),
+            };
+
         public async Task<BaseResultDto<ProviderPendingVDto>> GetPendingAsync(long providerId, SettlementKindEnum kind)
         {
             var provider = await _context.Providers.AsNoTracking()
@@ -501,25 +594,21 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             if (provider == null)
                 return new BaseResultDto<ProviderPendingVDto>(false, Resource.Notification.ProviderNotFound, null);
 
-            var items = kind switch
-            {
-                SettlementKindEnum.Companion => await PendingCompanionItemsAsync(providerId),
-                SettlementKindEnum.Groomer => await PendingGroomerItemsAsync(providerId),
-                SettlementKindEnum.Clinic => await PendingClinicItemsAsync(providerId),
-                SettlementKindEnum.Coach => await PendingCoachItemsAsync(providerId),
-                SettlementKindEnum.School => await PendingSchoolItemsAsync(providerId),
-                SettlementKindEnum.Pansion => await PendingPansionItemsAsync(providerId),
-                _ => await PendingStoreItemsAsync(providerId),
-            };
+            if (!Enum.IsDefined(kind)) return new BaseResultDto<ProviderPendingVDto>(false, Resource.Notification.SettlementKindInvalid, null);
+            var items = await GetPoolItemsAsync(providerId, kind);
+            foreach (var row in items) row.Kind = kind;
 
             var result = new ProviderPendingVDto
             {
+                PreviewToken = SettlementPreviewSnapshot.Create(provider.Id, kind,
+                    items.Select(i => new SettlementPreviewItem(i.Type, i.Id, i.ProviderShare, i.SiteShare, i.DeliveryPrice ?? 0))),
                 Kind = kind,
                 ProviderId = provider.Id,
                 ProviderName = $"{provider.FirstName} {provider.LastName}".Trim(),
                 ItemCount = items.Count,
                 PaymentPrice = items.Sum(i => i.PaymentPrice),
                 SiteShare = items.Sum(i => i.SiteShare),
+                DeliveryPrice = items.Sum(i => i.DeliveryPrice ?? 0),
                 ProviderShare = items.Sum(i => i.ProviderShare),
                 NotReceivedCount = items.Count(i => i.NotReceived),
                 Items = items,
@@ -530,56 +619,17 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     Count = g.Count(),
                     PaymentPrice = g.Sum(i => i.PaymentPrice),
                     SiteShare = g.Sum(i => i.SiteShare),
+                    DeliveryPrice = g.Sum(i => i.DeliveryPrice ?? 0),
                     ProviderShare = g.Sum(i => i.ProviderShare),
                 }).ToList(),
             };
             return new BaseResultDto<ProviderPendingVDto>(true, result);
         }
 
-        private async Task<List<ProviderPendingItemVDto>> PendingCompanionItemsAsync(long providerId)
-        {
-            var companions = await _context.Companions.AsNoTracking()
-                .Where(c => c.ProviderId == providerId)
-                .Select(c => new { c.Id, c.Name })
-                .ToListAsync();
 
-            var items = new List<ProviderPendingItemVDto>();
-            foreach (var c in companions)
-            {
-                var finance = await _financeCompanion.SearchAsync(new FinanceCompanionInputDto { CompanionId = c.Id, Permitted = false });
-                if (!finance.IsSuccess || finance.Data == null)
-                    continue;
-                // ثبت‌نام مدرسه‌ی دارای ارائه‌دهنده در استخر جدای «مدرسه» است
-                var providerSchoolReserveIds = await _context.SchoolReserves.AsNoTracking()
-                    .Where(r => r.SchoolCourse.School.ProviderId != null && r.SchoolCourse.School.CompanionId == c.Id)
-                    .Select(r => r.Id.ToString()).ToListAsync();
-                // رزرو پانسیونِ دارای ارائه‌دهنده هم در استخر جدای «پانسیون» است
-                var providerPansionReserveIds = await _context.PansionReserves.AsNoTracking()
-                    .Where(r => r.Pansion.ProviderId != null && r.Pansion.CompanionId == c.Id)
-                    .Select(r => r.Id.ToString()).ToListAsync();
-                items.AddRange(finance.Data.FinanceCompanionReserves
-                    .Where(r => !(r.IsSchool && providerSchoolReserveIds.Contains(r.ReserveId)))
-                    .Where(r => !(r.IsPansion && providerPansionReserveIds.Contains(r.ReserveId)))
-                    .Select(r => new ProviderPendingItemVDto
-                {
-                    VenueId = c.Id,
-                    VenueName = c.Name,
-                    Type = r.IsConsultation ? "Consultation" : r.IsSchool ? "School" : r.IsPansion ? "Pansion" : "Reserve",
-                    Code = r.ReserveCode,
-                    BookerFullName = r.BookerFullName,
-                    PaymentPrice = r.PaymentPrice,
-                    CommissionPercent = r.CommissionPercent,
-                    SiteShare = r.SiteShare,
-                    ProviderShare = r.CompanionShare,
-                    StatusLabel = r.StatusLabel,
-                }));
-            }
-
-            return items;
-        }
 
         /// <summary>رزروهای تکمیل‌شده‌ی تسویه‌نشده‌ی آرایشگاه‌ها؛ همان تعریف SettlementSources که تسویه می‌پردازد.</summary>
-        private async Task<List<ProviderPendingItemVDto>> PendingGroomerItemsAsync(long providerId)
+        private async Task<List<ProviderPendingItemVDto>> PendingGroomerItemsAsync(long providerId, bool? permitted = false)
         {
             var groomerIds = await _context.Groomers.AsNoTracking()
                 .Where(g => g.ProviderId == providerId)
@@ -589,15 +639,20 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 return new List<ProviderPendingItemVDto>();
 
             return await SettlementSources.GroomerReserves(_context, groomerIds)
-                .Where(r => !r.Permitted)
+                .Where(r => !permitted.HasValue || r.Permitted == permitted.Value)
                 .OrderBy(r => r.Id)
                 .Select(r => new ProviderPendingItemVDto
                 {
+                    CompletedAt = r.DoneDate ?? r.CreateDate,
+                    Id = r.Id.ToString(),
+                    Permitted = r.Permitted,
                     VenueId = r.GroomerId,
                     VenueName = r.Groomer.Name,
                     Type = "Groomer",
                     Code = r.ReserveCode,
                     BookerFullName = (r.Booker.FirstName + " " + r.Booker.LastName).Trim(),
+                    ServiceAmount = r.FinalAmount ?? r.Price,
+                    FinalProviderShare = Math.Max(0d, (r.FinalAmount ?? r.Price) - r.RebatePrice - r.SiteShare),
                     PaymentPrice = r.PaymentPrice,
                     CommissionPercent = r.CommissionPercent,
                     SiteShare = r.SiteShare,
@@ -607,7 +662,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .ToListAsync();
         }
 
-        private async Task<List<ProviderPendingItemVDto>> PendingClinicItemsAsync(long providerId)
+        private async Task<List<ProviderPendingItemVDto>> PendingClinicItemsAsync(long providerId, bool? permitted = false)
         {
             var clinicIds = await _context.Clinics.AsNoTracking()
                 .Where(g => g.ProviderId == providerId)
@@ -617,15 +672,20 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 return new List<ProviderPendingItemVDto>();
 
             var items = await SettlementSources.ClinicReserves(_context, clinicIds)
-                .Where(r => !r.Permitted)
+                .Where(r => !permitted.HasValue || r.Permitted == permitted.Value)
                 .OrderBy(r => r.Id)
                 .Select(r => new ProviderPendingItemVDto
                 {
+                    CompletedAt = r.DoneDate ?? r.CreateDate,
+                    Id = r.Id.ToString(),
+                    Permitted = r.Permitted,
                     VenueId = r.ClinicId,
                     VenueName = r.Clinic.Name,
                     Type = "Clinic",
                     Code = r.ReserveCode,
                     BookerFullName = (r.Booker.FirstName + " " + r.Booker.LastName).Trim(),
+                    ServiceAmount = r.FinalAmount ?? r.Price,
+                    FinalProviderShare = Math.Max(0d, (r.FinalAmount ?? r.Price) - r.RebatePrice - r.SiteShare),
                     PaymentPrice = r.PaymentPrice,
                     CommissionPercent = r.CommissionPercent,
                     SiteShare = r.SiteShare,
@@ -634,67 +694,82 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 })
                 .ToListAsync();
             items.AddRange(await SettlementSources.ClinicConsultationPurchases(_context, clinicIds)
-                .Where(p => !p.Permitted)
+                .Where(p => !permitted.HasValue || p.Permitted == permitted.Value)
                 .OrderBy(p => p.Id)
                 .Select(p => new ProviderPendingItemVDto
                 {
+                    CompletedAt = (p.OnlineSession != null ? p.OnlineSession.EndDate : null) ?? p.ExpireDate ?? p.StartDate ?? p.CreateDate,
+                    Id = p.Id.ToString(),
+                    Permitted = p.Permitted,
                     VenueId = p.ClinicId.Value,
                     VenueName = p.Clinic.Name,
                     Type = "Consultation",
                     Code = p.PurchaseCode,
                     BookerFullName = (p.User.FirstName + " " + p.User.LastName).Trim(),
+                    ServiceAmount = p.ProviderShare + p.SiteShare,
+                    FinalProviderShare = p.ProviderShare,
                     PaymentPrice = p.PaymentPrice,
                     CommissionPercent = p.CommissionPercent,
                     SiteShare = p.SiteShare,
-                    ProviderShare = p.CompanionShare,
+                    ProviderShare = p.ProviderShare,
                     StatusLabel = "Complete",
                 })
                 .ToListAsync());
             return items;
         }
         /// <summary>ثبت‌نام‌های تسویه‌نشده‌ی مدرسه‌های ارائه‌دهنده؛ همان تعریف SettlementSources.ProviderSchoolReserves که تسویه می‌پردازد.</summary>
-        private async Task<List<ProviderPendingItemVDto>> PendingSchoolItemsAsync(long providerId)
+        private async Task<List<ProviderPendingItemVDto>> PendingSchoolItemsAsync(long providerId, bool? permitted = false)
         {
             return await SettlementSources.ProviderSchoolReserves(_context, providerId)
-                .Where(r => !r.Permitted)
+                .Where(r => !permitted.HasValue || r.Permitted == permitted.Value)
                 .OrderBy(r => r.Id)
                 .Select(r => new ProviderPendingItemVDto
                 {
+                    CompletedAt = r.DoneDate ?? r.CreateDate,
+                    Id = r.Id.ToString(),
+                    Permitted = r.Permitted,
                     VenueId = r.SchoolCourse.SchoolId,
                     VenueName = r.SchoolCourse.School.Name,
                     Type = "School",
                     Code = r.ReserveCode,
                     BookerFullName = ((r.Booker.FirstName ?? "") + " " + (r.Booker.LastName ?? "")).Trim(),
+                    ServiceAmount = r.FinalAmount ?? r.Price,
+                    FinalProviderShare = Math.Max(0d, (r.FinalAmount ?? r.Price) - r.RebatePrice - r.SiteShare),
                     PaymentPrice = r.PaymentPrice,
-                    CommissionPercent = r.SchoolCourse.CommissionPercent > 0 ? r.SchoolCourse.CommissionPercent : r.SchoolCourse.School.CommissionPercent,
+                    CommissionPercent = r.CommissionPercent,
                     SiteShare = r.SiteShare,
-                    ProviderShare = r.CompanionShare,
+                    ProviderShare = r.ProviderShare,
                     StatusLabel = null,
                 }).ToListAsync();
         }
 
         /// <summary>رزروهای تسویه‌نشده‌ی پانسیون‌های ارائه‌دهنده؛ همان تعریف SettlementSources.ProviderPansionReserves که تسویه می‌پردازد.</summary>
-        private async Task<List<ProviderPendingItemVDto>> PendingPansionItemsAsync(long providerId)
+        private async Task<List<ProviderPendingItemVDto>> PendingPansionItemsAsync(long providerId, bool? permitted = false)
         {
             return await SettlementSources.ProviderPansionReserves(_context, providerId)
-                .Where(r => !r.Permitted)
+                .Where(r => !permitted.HasValue || r.Permitted == permitted.Value)
                 .OrderBy(r => r.Id)
                 .Select(r => new ProviderPendingItemVDto
                 {
+                    CompletedAt = r.DoneDate ?? r.CreateDate,
+                    Id = r.Id.ToString(),
+                    Permitted = r.Permitted,
                     VenueId = r.PansionId,
                     VenueName = r.Pansion.Name,
                     Type = "Pansion",
                     Code = r.ReserveCode,
                     BookerFullName = ((r.Booker.FirstName ?? "") + " " + (r.Booker.LastName ?? "")).Trim(),
+                    ServiceAmount = r.FinalAmount ?? r.Price,
+                    FinalProviderShare = Math.Max(0d, (r.FinalAmount ?? r.Price) - r.RebatePrice - r.SiteShare),
                     PaymentPrice = r.PaymentPrice,
-                    CommissionPercent = (r.DayCount > 0 ? r.Pansion.DailyCommissionPercent : r.Pansion.HourlyCommissionPercent) > 0 ? (r.DayCount > 0 ? r.Pansion.DailyCommissionPercent : r.Pansion.HourlyCommissionPercent) : r.Pansion.CommissionPercent,
+                    CommissionPercent = r.CommissionPercent,
                     SiteShare = r.SiteShare,
-                    ProviderShare = r.CompanionShare,
+                    ProviderShare = r.ProviderShare,
                     StatusLabel = "Complete",
                 }).ToListAsync();
         }
 
-        private async Task<List<ProviderPendingItemVDto>> PendingCoachItemsAsync(long providerId)
+        private async Task<List<ProviderPendingItemVDto>> PendingCoachItemsAsync(long providerId, bool? permitted = false)
         {
             var coachIds = await _context.Coaches.AsNoTracking()
                 .Where(g => g.ProviderId == providerId)
@@ -704,15 +779,20 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 return new List<ProviderPendingItemVDto>();
 
             var items = await SettlementSources.CoachReserves(_context, coachIds)
-                .Where(r => !r.Permitted)
+                .Where(r => !permitted.HasValue || r.Permitted == permitted.Value)
                 .OrderBy(r => r.Id)
                 .Select(r => new ProviderPendingItemVDto
                 {
+                    CompletedAt = r.DoneDate ?? r.CreateDate,
+                    Id = r.Id.ToString(),
+                    Permitted = r.Permitted,
                     VenueId = r.CoachId,
                     VenueName = r.Coach.Name,
                     Type = "Coach",
                     Code = r.ReserveCode,
                     BookerFullName = (r.Booker.FirstName + " " + r.Booker.LastName).Trim(),
+                    ServiceAmount = r.FinalAmount ?? r.Price,
+                    FinalProviderShare = Math.Max(0d, (r.FinalAmount ?? r.Price) - r.RebatePrice - r.SiteShare),
                     PaymentPrice = r.PaymentPrice,
                     CommissionPercent = r.CommissionPercent,
                     SiteShare = r.SiteShare,
@@ -721,26 +801,31 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 })
                 .ToListAsync();
             items.AddRange(await SettlementSources.CoachConsultationPurchases(_context, coachIds)
-                .Where(p => !p.Permitted)
+                .Where(p => !permitted.HasValue || p.Permitted == permitted.Value)
                 .OrderBy(p => p.Id)
                 .Select(p => new ProviderPendingItemVDto
                 {
+                    CompletedAt = (p.OnlineSession != null ? p.OnlineSession.EndDate : null) ?? p.ExpireDate ?? p.StartDate ?? p.CreateDate,
+                    Id = p.Id.ToString(),
+                    Permitted = p.Permitted,
                     VenueId = p.CoachId.Value,
                     VenueName = p.Coach.Name,
                     Type = "Consultation",
                     Code = p.PurchaseCode,
                     BookerFullName = (p.User.FirstName + " " + p.User.LastName).Trim(),
+                    ServiceAmount = p.ProviderShare + p.SiteShare,
+                    FinalProviderShare = p.ProviderShare,
                     PaymentPrice = p.PaymentPrice,
                     CommissionPercent = p.CommissionPercent,
                     SiteShare = p.SiteShare,
-                    ProviderShare = p.CompanionShare,
+                    ProviderShare = p.ProviderShare,
                     StatusLabel = "Complete",
                 })
                 .ToListAsync());
             return items;
         }
 
-        private async Task<List<ProviderPendingItemVDto>> PendingStoreItemsAsync(long providerId)
+        private async Task<List<ProviderPendingItemVDto>> PendingStoreItemsAsync(long providerId, bool? permitted = false)
         {
             var stores = await _context.Stores.AsNoTracking()
                 .Where(s => s.ProviderId == providerId)
@@ -748,19 +833,27 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .ToListAsync();
 
             // سفارشی که چند فروشگاهِ همین ارائه‌دهنده دارد فقط یک‌بار شمرده می‌شود (همان‌طور که ثبت تسویه می‌پردازد).
-            var seen = new HashSet<string>();
+            var seen = new Dictionary<string, ProviderPendingItemVDto>();
             var items = new List<ProviderPendingItemVDto>();
             foreach (var s in stores)
             {
-                var finance = _financeStore.Search(new FinanceStoreInputDto { StoreId = s.Id, Permitted = false });
+                var finance = _financeStore.Search(new FinanceStoreInputDto { StoreId = s.Id, Permitted = permitted });
                 if (!finance.IsSuccess || finance.Data == null)
-                    continue;
+                    throw new InvalidOperationException("گزارش مالی کامل دریافت نشد؛ دوباره تلاش کنید.");
                 foreach (var o in finance.Data.FinanceProductOrders)
                 {
-                    if (!seen.Add(o.ProductOrderId))
-                        continue;
-                    items.Add(new ProviderPendingItemVDto
+                    if (seen.TryGetValue(o.ProductOrderId, out var existing))
                     {
+                        existing.VenueIds.Add(s.Id);
+                        existing.VenueName += "، " + s.Name;
+                        continue;
+                    }
+                    var item = new ProviderPendingItemVDto
+                    {
+                        CompletedAt = o.CompletedAt,
+                        Id = o.ProductOrderId,
+                        Permitted = o.Permitted,
+                        VenueIds = new List<long> { s.Id },
                         VenueId = s.Id,
                         VenueName = s.Name,
                         Type = "Order",
@@ -775,10 +868,15 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                         CommissionAmount = o.CommissionAmount,
                         NetCommissionAmount = o.NetCommissionAmount,
                         PastilFundedAmount = o.PastilFundedAmount,
+                        FundingSnapshotAvailable = o.FundingSnapshotAvailable,
+                        SiteFundedDiscount = o.SiteFundedDiscount,
+                        ProviderFundedDiscount = o.ProviderFundedDiscount,
                         AccountingReviewRequired = o.AccountingReviewRequired,
                         StatusLabel = o.StatusLabel,
                         NotReceived = o.UserReceived == false,
-                    });
+                    };
+                    seen[o.ProductOrderId] = item;
+                    items.Add(item);
                 }
             }
             return items;
@@ -787,34 +885,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         // ------------------------------------------------------------------ تجمیع از دیتابیس
 
         /// <summary>مجموع هر نمایندگی از چهار منبع تسویه (رزرو خدمت، پانسیون، مشاوره، مدرسه).</summary>
-        private async Task<Dictionary<long, Totals>> CompanionTotalsAsync(IReadOnlyCollection<long> companionIds)
-        {
-            var result = new Dictionary<long, Totals>();
-            if (companionIds.Count == 0)
-                return result;
 
-            void Merge(IEnumerable<GroupRow> rows)
-            {
-                foreach (var row in rows)
-                {
-                    if (!result.TryGetValue(row.Key, out var t))
-                        result[row.Key] = t = new Totals();
-                    t.Count += row.Count;
-                    t.UnsettledCount += row.UnsettledCount;
-                    t.ProviderShare += row.ProviderShare;
-                    t.SiteShare += row.SiteShare;
-                    t.SettledShare += row.SettledShare;
-                    t.UnsettledShare += row.UnsettledShare;
-                }
-            }
 
-            Merge(await ProviderFinanceQueries.CompanionReserveGroups(_context, companionIds).ToListAsync());
-            Merge(await ProviderFinanceQueries.PansionReserveGroups(_context, companionIds).ToListAsync());
-            Merge(await ProviderFinanceQueries.ConsultationGroups(_context, companionIds).ToListAsync());
-            Merge(await ProviderFinanceQueries.SchoolReserveGroups(_context, companionIds).ToListAsync());
-
-            return result;
-        }
 
         /// <summary>مجموع ثبت‌نام مدرسه‌های فقط-ارائه‌دهنده (بدون نمایندگی) به‌ازای هر ارائه‌دهنده؛ جزو استخر «نمایندگی» است.</summary>
         private async Task<Dictionary<long, Totals>> ProviderSchoolTotalsAsync(IReadOnlyCollection<long> providerIds)
@@ -828,6 +900,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 {
                     Count = row.Count,
                     UnsettledCount = row.UnsettledCount,
+                    ServiceAmount = row.ServiceAmount,
+                    FinalProviderShare = row.FinalProviderShare,
                     ProviderShare = row.ProviderShare,
                     SiteShare = row.SiteShare,
                     SettledShare = row.SettledShare,
@@ -838,6 +912,28 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         }
 
         /// <summary>مجموع رزرو پانسیون‌های ارائه‌دهنده (Pansion.ProviderId) به‌ازای هر ارائه‌دهنده؛ استخر «پانسیون».</summary>
+        private async Task<Dictionary<long, Totals>> ProviderConsultationTotalsAsync(IReadOnlyCollection<long> providerIds)
+        {
+            var result = new Dictionary<long, Totals>();
+            if (providerIds.Count == 0)
+                return result;
+            foreach (var row in await ProviderFinanceQueries.ProviderConsultationGroups(_context, providerIds).ToListAsync())
+            {
+                result[row.Key] = new Totals
+                {
+                    Count = row.Count,
+                    UnsettledCount = row.UnsettledCount,
+                    ServiceAmount = row.ServiceAmount,
+                    FinalProviderShare = row.FinalProviderShare,
+                    ProviderShare = row.ProviderShare,
+                    SiteShare = row.SiteShare,
+                    SettledShare = row.SettledShare,
+                    UnsettledShare = row.UnsettledShare,
+                };
+            }
+            return result;
+        }
+
         private async Task<Dictionary<long, Totals>> ProviderPansionTotalsAsync(IReadOnlyCollection<long> providerIds)
         {
             var result = new Dictionary<long, Totals>();
@@ -849,6 +945,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 {
                     Count = row.Count,
                     UnsettledCount = row.UnsettledCount,
+                    ServiceAmount = row.ServiceAmount,
+                    FinalProviderShare = row.FinalProviderShare,
                     ProviderShare = row.ProviderShare,
                     SiteShare = row.SiteShare,
                     SettledShare = row.SettledShare,
@@ -870,6 +968,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 {
                     Count = row.Count,
                     UnsettledCount = row.UnsettledCount,
+                    ServiceAmount = row.ServiceAmount,
+                    FinalProviderShare = row.FinalProviderShare,
                     ProviderShare = row.ProviderShare,
                     SiteShare = row.SiteShare,
                     SettledShare = row.SettledShare,
@@ -892,6 +992,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     result[row.Key] = t = new Totals();
                 t.Count += row.Count;
                 t.UnsettledCount += row.UnsettledCount;
+                t.ServiceAmount += row.ServiceAmount;
+                t.FinalProviderShare += row.FinalProviderShare;
                 t.ProviderShare += row.ProviderShare;
                 t.SiteShare += row.SiteShare;
                 t.SettledShare += row.SettledShare;
@@ -912,6 +1014,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     result[row.Key] = t = new Totals();
                 t.Count += row.Count;
                 t.UnsettledCount += row.UnsettledCount;
+                t.ServiceAmount += row.ServiceAmount;
+                t.FinalProviderShare += row.FinalProviderShare;
                 t.ProviderShare += row.ProviderShare;
                 t.SiteShare += row.SiteShare;
                 t.SettledShare += row.SettledShare;
@@ -947,7 +1051,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             {
                 if (!storeToProvider.TryGetValue(row.StoreId, out var owner) || owner != providerId || !seen.Add(row.OrderId))
                     continue;
-                totals.Add(row.StoreShare, row.SiteShare, row.Permitted);
+                totals.Add(row.StoreShare, row.SiteShare, row.Permitted, row.DeliveryPrice);
                 if (row.Permitted)
                     continue;
                 if (row.UserReceived == false)

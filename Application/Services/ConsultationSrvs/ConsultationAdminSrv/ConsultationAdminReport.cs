@@ -21,7 +21,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             double Price,
             double Rebate,
             double Paid,
-            double CompanionShare,
+            double ProviderShare,
             double SiteShare,
             int Minutes);
 
@@ -53,10 +53,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             summary.RefundedTotal = list.Where(g => g.Status == (int)ConsultationPurchaseStatusEnum.Refunded).Sum(g => g.Paid);
 
             var completed = list.Where(g => g.Status == (int)ConsultationPurchaseStatusEnum.Completed).ToList();
-            summary.CompanionShareCompleted = completed.Sum(g => g.CompanionShare);
+            summary.ProviderShareCompleted = completed.Sum(g => g.ProviderShare);
             summary.SiteShareCompleted = completed.Sum(g => g.SiteShare);
-            summary.SettledShare = completed.Where(g => g.Permitted).Sum(g => g.CompanionShare);
-            summary.UnsettledShare = completed.Where(g => !g.Permitted).Sum(g => g.CompanionShare);
+            summary.SettledShare = completed.Where(g => g.Permitted).Sum(g => g.ProviderShare);
+            summary.UnsettledShare = completed.Where(g => !g.Permitted).Sum(g => g.ProviderShare);
 
             summary.PurchasedMinutes = list
                 .Where(g => g.Status == (int)ConsultationPurchaseStatusEnum.Active || g.Status == (int)ConsultationPurchaseStatusEnum.Completed)

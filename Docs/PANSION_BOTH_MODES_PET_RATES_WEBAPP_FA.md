@@ -58,8 +58,8 @@
   "pansionPrice": 400000,
   "schoolPrice": 60000,
   "pansionPets": [
-    { "id": 11, "petId": 1, "petSize": "Small", "pansionPrice": 300000, "schoolPrice": 50000, "pet": { "id": 1, "name": "سگ" } },
-    { "id": 12, "petId": 1, "petSize": "Large", "pansionPrice": 500000, "schoolPrice": null, "pet": { "id": 1, "name": "سگ" } },
+    { "id": 11, "petId": 1, "petSize": "S", "pansionPrice": 300000, "schoolPrice": 50000, "pet": { "id": 1, "name": "سگ" } },
+    { "id": 12, "petId": 1, "petSize": "L", "pansionPrice": 500000, "schoolPrice": null, "pet": { "id": 1, "name": "سگ" } },
     { "id": 13, "petId": 2, "petSize": null, "pansionPrice": 250000, "schoolPrice": null, "pet": { "id": 2, "name": "گربه" } }
   ]
 }
@@ -67,7 +67,7 @@
 
 | فیلد | مقدار |
 |---|---|
-| `petSize` | `Small`، `Medium`، `Large`؛ `null` = همه‌ی سایزها |
+| `petSize` | یک کد از `XS`، `S`، `M`، `L`، `XL`، `G` یا `null` برای همهٔ سایزها |
 | `pansionPrice` | قیمت هر شب؛ `null` = قیمت پایه‌ی مرکز |
 | `schoolPrice` | قیمت هر ساعت مهد؛ `null` = قیمت پایه‌ی مرکز |
 
@@ -138,6 +138,8 @@ export const canReservePansionMode = (pansion: PansionLike, mode: PansionBooking
 تابع کمکی قیمت را همین‌جا اضافه کنید تا همه‌جا یکسان باشد:
 
 ```ts
+import { normalizePetSize } from './petSizes'
+
 export type PetLike = { petId?: number; pet?: { id?: number }; size?: string | null }
 
 export const matchPansionPetRate = (pansion: PansionLike, pet: PetLike) => {
@@ -148,9 +150,9 @@ export const matchPansionPetRate = (pansion: PansionLike, pet: PetLike) => {
   const ofPet = rows.filter((row) => Number(row?.petId ?? row?.pet?.id) === petId)
   if (!ofPet.length) return { status: 'pet' as const, rate: null }
 
-  const size = String(pet?.size || '').toLowerCase()
-  const rate = (size && ofPet.find((row) => String(row?.petSize || '').toLowerCase() === size))
-    || ofPet.find((row) => !row?.petSize)
+  const size = normalizePetSize(pet?.size)
+  const rate = (size && ofPet.find((row) => normalizePetSize(row?.petSize) === size))
+    || ofPet.find((row) => row?.petSize == null || String(row.petSize).trim() === '')
   return rate ? { status: 'accepted' as const, rate } : { status: 'size' as const, rate: null }
 }
 
@@ -193,7 +195,7 @@ export const pansionUnitPrice = (pansion: PansionLike, mode: PansionBookingMode,
 | سگ | کوچک | ۳۰۰٬۰۰۰ | ۵۰٬۰۰۰ |
 | گربه | همه | ۲۵۰٬۰۰۰ | قیمت پایه |
 
-ستون هر خدمت را فقط وقتی نشان دهید که مرکز آن خدمت را دارد. برچسب‌ها: `Small` کوچک، `Medium` متوسط، `Large` بزرگ.
+ستون هر خدمت را فقط وقتی نشان دهید که مرکز آن خدمت را دارد. شش کد در جدول نمایش داده می‌شوند. `G` به معنی Giant است.
 
 - عنوان‌های «معرفی» و «قوانین» (خط ۷۰ و ۸۵ و ۱۷۳) با `null` کلمه‌ی «پانسیون» را نشان می‌دهند. برای مرکز «هر دو» متن عمومی‌تر مثل «مرکز» بگذارید.
 
@@ -220,7 +222,7 @@ export const pansionUnitPrice = (pansion: PansionLike, mode: PansionBookingMode,
 | حذف | `DELETE /api/Companion/PansionPet?id=11` |
 
 ```json
-{ "id": 11, "pansionId": 1, "petId": 1, "petSize": "Large", "pansionPrice": 500000, "schoolPrice": null }
+{ "id": 11, "pansionId": 1, "petId": 1, "petSize": "L", "pansionPrice": 500000, "schoolPrice": null }
 ```
 
 - پراکسی `server/api/pansion/pansionPet.put.js` وجود ندارد و باید ساخته شود.

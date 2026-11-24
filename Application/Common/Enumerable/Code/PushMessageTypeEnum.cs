@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -9,7 +9,7 @@ namespace Application.Common.Enumerable.Code
     public enum PushMessageTypeEnum
     {
         PushMessageType_Admin = 131,
-        PushMessageType_Companion = 132,
+        PushMessageType_Provider = 132,
         PushMessageType_Pansion = 133,
         PushMessageType_EndUser = 134,
         PushMessageType_Store = 135,

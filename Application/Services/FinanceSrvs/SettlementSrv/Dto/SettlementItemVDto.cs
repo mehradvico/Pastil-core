@@ -10,6 +10,7 @@ namespace Application.Services.FinanceSrvs.SettlementSrv.Dto
         public string BookerFullName { get; set; }
         public double PaymentPrice { get; set; }
         public double SiteShare { get; set; }
+        public double DeliveryPrice { get; set; }
         public double ProviderShare { get; set; }
     }
 }

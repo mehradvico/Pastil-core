@@ -83,7 +83,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             // درصد کارمزد همان لحظه‌ی خرید از پکیج کپی شده؛ پیش‌فرض ۰٪ ⇒ کل مبلغ سهم کلینیک
             var shares = ConsultationPurchaseRules.ComputeShares(purchase.PaymentPrice, purchase.CommissionPercent);
             purchase.SiteShare = shares.Site;
-            purchase.CompanionShare = shares.Companion;
+            purchase.ProviderShare = shares.Provider;
 
             if (purchase.Rebate != null)
                 _rebateService.IncreaseUseCount(purchase.Rebate, purchase.UserId, purchase.RebatePrice);

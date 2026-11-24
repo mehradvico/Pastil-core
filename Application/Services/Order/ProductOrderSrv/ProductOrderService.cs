@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
@@ -375,6 +375,13 @@ namespace Application.Services.Order.ProductOrderSrv
             if (productOrder.IsPaid)
                 return new BaseResultDto(true);
 
+            await UpdateProductOrderCommissionDto(productOrder);
+            var clubAmounts = Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Product(productOrder);
+            await _clubPointIntegrationService.CapturePaymentAsync(productOrder.UserId,
+                Entities.Entities.PastilClubField.ClubPointSourceTypeEnum.ProductOrder, productOrder.Id,
+                clubAmounts.Gross, clubAmounts.Commission, clubAmounts.Discount, clubAmounts.Paid,
+                commissionSnapshotJson: Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.ProductCommissionSnapshot(productOrder));
+
             if (productOrder.ClubFreeDeliveryBenefitId.HasValue && productOrder.ClubDeliveryDiscount > 0)
             {
                 var now = DateTimeOffset.UtcNow;
@@ -485,31 +492,30 @@ namespace Application.Services.Order.ProductOrderSrv
             return new BaseResultDto(true);
         }
 
-        // نام فروشگاه(های) سفارش برای توکن پیامک: توکن‌های کاوه‌نگار فاصله نمی‌پذیرند و SmsService فاصله را «_» می‌کند؛
-        // پس فاصله‌ها از قبل با نیم‌فاصله (ZWNJ) عوض می‌شوند. چند فروشگاه با «،» جدا می‌شوند.
         private static string RegisterOrderStoreNames(ProductOrder productOrder)
         {
             var names = productOrder.ProductOrderStores
                 .Select(productOrderStore => productOrderStore.Store?.Name?.Trim())
                 .Where(name => !string.IsNullOrEmpty(name))
                 .Distinct();
-            var text = string.Join("،", names).Replace(' ', '‌');
-            return text.Length > 100 ? text.Substring(0, 100) : text;
+            return string.Join("، ", names);
         }
 
         public Task UpdateProductOrderCommissionDto(ProductOrder order)
         {
-            if (order == null || order.StoreShare > 0 || order.SiteShare > 0)
+            if (order == null || (order.SiteFundedDiscount.HasValue && order.ProviderFundedDiscount.HasValue) || order.StoreShare > 0 || order.SiteShare > 0)
                 return Task.CompletedTask;
 
-            var (totalStoreShare, totalSiteShare, totalFunded) = ProductOrderCommissionRules.ForOrder(order.ProductOrderStores);
-
-            if (totalStoreShare == 0 && totalSiteShare == 0)
-                return Task.CompletedTask;
-
-            order.PastilFundedAmount = (double)Math.Round(totalFunded, 2);
-            order.StoreShare = (double)totalStoreShare;
-            order.SiteShare = (double)totalSiteShare;
+            var shares = ProductOrderCommissionRules.ForOrder(order);
+            order.PastilFundedAmount = (double)Math.Round(shares.PastilProductDiscount, 2);
+            order.StoreShare = (double)shares.Store;
+            order.SiteFundedDiscount = (double)shares.PastilFunded;
+            order.ProviderFundedDiscount = (double)shares.ProviderFunded;
+            order.RebateSiteFundedPercent = shares.CouponSitePercent;
+            foreach (var store in order.ProductOrderStores.Where(s => !s.Deleted))
+                store.CommissionPercent ??= store.Store.CommissionPercent;
+            // Legacy storage includes delivery. Finance DTOs expose only SitePure as the site's share.
+            order.SiteShare = (double)(shares.SitePure + shares.Delivery);
 
             return Task.CompletedTask;
         }
@@ -572,7 +578,9 @@ namespace Application.Services.Order.ProductOrderSrv
             // «ارسال» با پست: پیامک اختصاصی (فقط یک‌بار، با شماره‌ی پیگیری) جای پیامک عمومی تغییر وضعیت می‌نشیند
             var dedicatedShippedSms = dto.ProductOrderStatusId == statusSend && previousStatusId != statusSend
                 && await TrySendPostShippedAsync(item.Id);
-            if (!dedicatedShippedSms)
+            // Registration/cancellation have dedicated messages. Preparation and delivery status
+            // changes use push/inbox; a repeated status update must not send another SMS.
+            if (!dedicatedShippedSms && previousStatusId != statusSend && dto.ProductOrderStatusId == statusSend)
             await _messageSenderService.SendMessageAsync(messageType: MessageTypeEnum.ProductOrderChangeStatus, mobileReceptor: item.User.Mobile, emailReceptor: null, token1: item.User.FirstName, token2: item.OrderCode);
             return new BaseResultDto(true);
         }

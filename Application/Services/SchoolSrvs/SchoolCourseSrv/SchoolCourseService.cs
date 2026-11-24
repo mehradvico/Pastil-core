@@ -108,10 +108,10 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
 
             if (baseSearchDto.SchoolId.HasValue)
                 model = model.Where(c => c.SchoolId == baseSearchDto.SchoolId.Value);
-            if (baseSearchDto.CompanionId.HasValue)
-                model = model.Where(c => c.School.CompanionId == baseSearchDto.CompanionId.Value);
+            if (baseSearchDto.ProviderId.HasValue)
+                model = model.Where(c => c.School.ProviderId == baseSearchDto.ProviderId.Value);
             if (baseSearchDto.OwnerUserId.HasValue)
-                model = model.Where(c => ((c.School.Provider != null && c.School.Provider.UserId == baseSearchDto.OwnerUserId.Value && !c.School.Provider.Deleted) || (c.School.Companion != null && c.School.Companion.OwnerId == baseSearchDto.OwnerUserId.Value && !c.School.Companion.Deleted)));
+                model = model.Where(c => ((c.School.Provider != null && c.School.Provider.UserId == baseSearchDto.OwnerUserId.Value && !c.School.Provider.Deleted) ));
             if (baseSearchDto.CourseTypeId.HasValue)
                 model = model.Where(c => c.CourseTypeId == baseSearchDto.CourseTypeId.Value);
             if (baseSearchDto.PetId.HasValue)
@@ -299,18 +299,16 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
                 .Select(s => mapper.Map<SchoolCourseSessionDto>(s)).ToList());
         }
 
-        public async Task<bool> CanReadLessonFileAsync(long fileId, long userId, long? companionId, bool isAdmin)
+        public async Task<bool> CanReadLessonFileAsync(long fileId, long userId, bool isAdmin)
         {
             // ویدیوی حذف‌شده هم محافظت‌شده می‌ماند (شناسه‌اش قبلاً در پاسخ عمومی دوره بوده)
             var courses = await _context.SchoolCourseVideos.AsNoTracking()
                 .Where(v => v.FileId == fileId)
-                .Select(v => new { v.SchoolCourseId, v.SchoolCourse.School.CompanionId, ProviderUserId = v.SchoolCourse.School.Provider != null && !v.SchoolCourse.School.Provider.Deleted ? (long?)v.SchoolCourse.School.Provider.UserId : null })
+                .Select(v => new { v.SchoolCourseId, ProviderUserId = v.SchoolCourse.School.Provider != null && !v.SchoolCourse.School.Provider.Deleted ? (long?)v.SchoolCourse.School.Provider.UserId : null })
                 .ToListAsync();
             if (courses.Count == 0)
                 return true;
             if (isAdmin)
-                return true;
-            if (companionId.HasValue && courses.Any(c => c.CompanionId == companionId.Value))
                 return true;
             // مالکِ ارائه‌دهنده‌ی مدرسه (مدرسه‌های بدون نمایندگی)
             if (courses.Any(c => c.ProviderUserId == userId))

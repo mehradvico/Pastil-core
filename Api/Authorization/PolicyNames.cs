@@ -22,7 +22,6 @@ namespace Api.Authorization
 
         public const string AreaMemberPrefix = "AreaMember:";
 
-        /// <summary>عضویت در ناحیه‌ی Seller/Companion/Driver (فروشگاه/مرکز/راننده داشتن).</summary>
         public static string AreaMember(string area) => AreaMemberPrefix + area;
     }
 }

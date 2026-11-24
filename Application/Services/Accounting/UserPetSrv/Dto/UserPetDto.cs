@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Accounting.UserPerRecordSrv.Dto;
 using Application.Services.Filing.PictureSrv.Dto;
 using System;

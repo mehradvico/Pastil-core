@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Services.ClinicSrvs.ClinicReserveItemSrv.Dto;
@@ -22,8 +23,7 @@ using System.Threading.Tasks;
 namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
 {
     /// <summary>
-    /// تأیید/لغو تکی بسته‌های رزرو کلینیک + افزودن بسته حین ویزیت + بازپرداخت سهم بسته‌ی لغوشده به کیف پول کاربر
-    /// (هم‌ارز CompanionReservePackageItemService برای رزرو کلینیک).
+    /// تأیید/لغو تکی بسته‌های رزرو کلینیک + افزودن بسته حین ویزیت + درخواست بررسی بازپرداخت بسته‌ی لغوشده
     /// </summary>
     public class ClinicReserveItemService : IClinicReserveItemService
     {
@@ -66,7 +66,10 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                 return Fail<ClinicReserveItemsVDto>(Resource.Notification.NothingFound);
             if (!await CanManageAsync(reserve, actorUserId, asAdmin))
                 return Fail<ClinicReserveItemsVDto>(Resource.Notification.AccessDenied);
-            return new BaseResultDto<ClinicReserveItemsVDto>(true, await GetViewAsync(reserveId));
+            var view = await GetViewAsync(reserveId);
+            if (asAdmin)
+                view.CanManage = !reserve.IsCancel && !reserve.DoneDate.HasValue && reserve.Status != CompleteStatus;
+            return new BaseResultDto<ClinicReserveItemsVDto>(true, view);
         }
 
         private async Task<ClinicReserveItemsVDto> GetViewAsync(long reserveId)
@@ -84,7 +87,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
             return new ClinicReserveItemsVDto
             {
                 ReserveId = reserveId,
-                CanManage = ClinicReserveItemRules.ReserveIsModifiable(reserve.IsReserved, reserve.IsCancel, reserve.Status, reserve.DoneDate, CompleteStatus),
+                CanManage = false,
                 Items = items,
                 Summary = Summarize(items),
             };
@@ -93,43 +96,51 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
         // ---------------------------------------------------------------- تأیید / لغو
 
         public async Task<BaseResultDto<ClinicReserveItemStatusResultVDto>> SetStatusAsync(
-            long reserveId, long packageId, ClinicReserveItemStatusDto dto, long actorUserId, bool asAdmin)
+            long reserveId, long packageId, ClinicReserveItemStatusDto dto, long actorUserId, bool asAdmin, bool duringCompletion = false)
         {
             try
             {
+                if (!asAdmin && (!duringCompletion || _context.CurrentTransaction == null))
+                    return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.AccessDenied);
                 if (dto == null || !ClinicReserveItemRules.IsValidTarget(dto.Status))
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemStatusInvalid);
 
+                await using var transaction = _context.CurrentTransaction == null
+                    ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+                await _context.AcquireTransactionLockAsync($"reserve-edit:clinic:{reserveId}");
                 var reserve = await LoadAsync(reserveId, tracking: true);
                 if (reserve == null)
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.NothingFound);
                 if (!await CanManageAsync(reserve, actorUserId, asAdmin))
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.AccessDenied);
-                if (!reserve.IsReserved)
+                if (!reserve.IsReserved && !asAdmin)
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemNeedsPaidReserve);
-                if (!ClinicReserveItemRules.ReserveIsModifiable(reserve.IsReserved, reserve.IsCancel, reserve.Status, reserve.DoneDate, CompleteStatus))
+                if (reserve.IsCancel || reserve.DoneDate.HasValue || reserve.Status == CompleteStatus)
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemNotModifiable);
+                if (!reserve.IsReserved && await HasActivePaymentAsync(reserve.Id))
+                    return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ProviderReservePaymentStartedFinancialDataLocked);
 
                 var cancelling = dto.Status == (int)ClinicReserveItemStatusEnum.Cancelled;
+                if (cancelling && !asAdmin && reserve.DoDate > DateTime.Now)
+                    return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemNotModifiable);
                 var reason = Trim(await SanitizeTextHelper.ToSanitizeAsync(dto.Reason?.Trim()), 1000);
                 if (cancelling && string.IsNullOrWhiteSpace(reason))
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.PleaseEnterCancelDetail);
 
-                await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
                 var rows = reserve.Items.OrderBy(i => i.Id).ToList();
                 var item = rows.Where(i => i.ClinicServicePackageId == packageId && i.Status != (int)ClinicReserveItemStatusEnum.Cancelled)
                     .OrderByDescending(i => i.Id).FirstOrDefault();
                 if (item == null)
                 {
                     var any = rows.Any(i => i.ClinicServicePackageId == packageId);
-                    await transaction.RollbackAsync();
+                    if (transaction != null) await transaction.RollbackAsync();
                     return Fail<ClinicReserveItemStatusResultVDto>(any
                         ? Resource.Notification.ClinicReserveItemStatusInvalid
                         : Resource.Notification.ClinicReserveItemNotFound);
                 }
                 if (!ClinicReserveItemRules.CanTransition(item.Status, dto.Status))
                 {
-                    await transaction.RollbackAsync();
+                    if (transaction != null) await transaction.RollbackAsync();
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemStatusInvalid);
                 }
 
@@ -149,17 +160,20 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                     var activeBefore = rows.Where(i => i.Id == item.Id || i.Status != (int)ClinicReserveItemStatusEnum.Cancelled).ToList();
                     var isLast = activeBefore.Count == 1;
                     var totalWeight = activeBefore.Sum(i => i.OnlineAmount);
-                    refund = ClinicReserveItemRules.RefundShare(reserve.PaymentPrice, item.OnlineAmount, totalWeight, isLast);
+                    refund = reserve.IsReserved
+                        ? ClinicReserveItemRules.RefundShare(reserve.PaymentPrice, item.OnlineAmount, totalWeight, isLast)
+                        : 0;
 
                     item.RefundAmount = refund;
-                    item.RefundDate = refund > 0 ? now : (DateTime?)null;
+                    item.RefundDate = null; // Populated only when an administrator approves the wallet credit.
 
                     reserve.PackagePrice = Math.Max(0, reserve.PackagePrice - item.PackagePrice);
                     reserve.Price = Math.Max(0, reserve.Price - item.PackagePrice);
                     reserve.OnlineAmount = Math.Max(0, reserve.OnlineAmount - item.OnlineAmount);
-                    reserve.PaymentPrice = Math.Max(0, reserve.PaymentPrice - refund);
+                    reserve.PaymentPrice = Math.Max(0, reserve.PaymentPrice - (reserve.IsReserved ? refund : item.OnlineAmount));
                     reserve.WalletPrice = Math.Min(reserve.WalletPrice, reserve.PaymentPrice);
-                    RecalculateCommission(reserve, rows);
+                    if (reserve.IsReserved)
+                        RecalculateCommission(reserve, rows);
 
                     if (isLast)
                     {
@@ -173,33 +187,23 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                     if (refund > 0)
                     {
                         var ledgerName = ClinicReserveItemRules.RefundLedgerName(item.Id);
-                        var alreadyCredited = await _context.Wallets.AsNoTracking()
-                            .AnyAsync(w => w.Name == ledgerName && w.UserId == reserve.BookerId && !w.Deleted);
-                        if (!alreadyCredited)
+                        var elapsed = Math.Max(0, (now - reserve.DoDate).TotalMinutes);
+                        var queued = await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context).QueueAsync(
+                            "clinic", reserve.Id, reserve.BookerId, refund, ledgerName,
+                            $"حذف پکیج {item.PackageName} از رزرو کلینیک؛ علت: {reason}؛ دقیقه پس از زمان رزرو: {elapsed:N0}", reserve.DoDate);
+                        if (!queued)
                         {
-                            await _context.SaveChangesAsync(); // شناسه‌ی item برای نام دفتر لازم است
-                            var credit = await _walletService.InsertAsyncDto(new WalletDto
-                            {
-                                Name = ledgerName,
-                                Amount = refund,
-                                IsIncrease = true,
-                                UserId = reserve.BookerId,
-                                Painding = false,
-                            });
-                            if (!credit.IsSuccess)
-                            {
-                                await transaction.RollbackAsync();
-                                return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemRefundFailed);
-                            }
+                            if (transaction != null) await transaction.RollbackAsync();
+                            return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemRefundFailed);
                         }
                     }
                 }
 
                 await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
+                if (transaction != null) await transaction.CommitAsync();
 
-                await RunSafeAsync(() => NotifyBookerAsync(reserve, item, cancelling, refund), "item status push");
-                if (reserveCancelled)
+                if (!duringCompletion) await RunSafeAsync(() => NotifyBookerAsync(reserve, item, cancelling, refund), "item status push");
+                if (reserveCancelled && !duringCompletion)
                 {
                     await RunSafeAsync(() => _tripService.CancelLinkedTripForClinicReserveAsync(reserve.Id), "linked trip cancel");
                     await RunSafeAsync(() => ClinicReserveReminders.RemoveAsync(_context, reserve.Id), "reminders remove");
@@ -222,20 +226,31 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
 
         // ---------------------------------------------------------------- افزودن
 
-        public async Task<BaseResultDto<ClinicReserveItemsVDto>> AddAsync(long reserveId, ClinicReserveItemAddDto dto, long actorUserId, bool asAdmin)
+        public async Task<BaseResultDto<ClinicReserveItemsVDto>> AddAsync(long reserveId, ClinicReserveItemAddDto dto, long actorUserId, bool asAdmin, bool duringCompletion = false)
         {
             try
             {
+                if (!asAdmin && (!duringCompletion || _context.CurrentTransaction == null))
+                    return Fail<ClinicReserveItemsVDto>(Resource.Notification.AccessDenied);
                 if (dto == null || dto.PackageId <= 0)
                     return Fail<ClinicReserveItemsVDto>(Resource.Notification.InvalidData);
 
+                await using var transaction = _context.CurrentTransaction == null
+                    ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+                await _context.AcquireTransactionLockAsync($"reserve-edit:clinic:{reserveId}");
                 var reserve = await LoadAsync(reserveId, tracking: true);
                 if (reserve == null)
                     return Fail<ClinicReserveItemsVDto>(Resource.Notification.NothingFound);
                 if (!await CanManageAsync(reserve, actorUserId, asAdmin))
                     return Fail<ClinicReserveItemsVDto>(Resource.Notification.AccessDenied);
-                if (!ClinicReserveItemRules.ReserveIsModifiable(reserve.IsReserved, reserve.IsCancel, reserve.Status, reserve.DoneDate, CompleteStatus))
+                if (reserve.IsCancel || reserve.DoneDate.HasValue || reserve.Status == CompleteStatus)
                     return Fail<ClinicReserveItemsVDto>(Resource.Notification.ClinicReserveItemNotModifiable);
+                if (!asAdmin && reserve.DoDate > DateTime.Now)
+                    return Fail<ClinicReserveItemsVDto>(Resource.Notification.ClinicReserveItemNotModifiable);
+                if (!asAdmin && !reserve.IsReserved)
+                    return Fail<ClinicReserveItemsVDto>(Resource.Notification.ClinicReserveItemNotModifiable);
+                if (!reserve.IsReserved && await HasActivePaymentAsync(reserve.Id))
+                    return Fail<ClinicReserveItemsVDto>(Resource.Notification.ProviderReservePaymentStartedFinancialDataLocked);
 
                 var package = await _context.ClinicServicePackages.AsNoTracking()
                     .Where(p => p.Id == dto.PackageId && !p.Deleted && p.Active
@@ -260,15 +275,15 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                 if (!resolved.HasValue)
                     return Fail<ClinicReserveItemsVDto>(Resource.Notification.ClinicReservePackageNotOffered);
 
-                await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
                 var active = reserve.Items.Where(i => i.Status != (int)ClinicReserveItemStatusEnum.Cancelled).ToList();
                 if (active.Any(i => i.ClinicServicePackageId == package.Id))
                 {
-                    await transaction.RollbackAsync();
+                    if (transaction != null) await transaction.RollbackAsync();
                     return Fail<ClinicReserveItemsVDto>(Resource.Notification.ClinicReserveDuplicateService);
                 }
                 var clinicPercent = await _context.Clinics.AsNoTracking().Where(c => c.Id == reserve.ClinicId).Select(c => c.CommissionPercent).FirstAsync();
                 var price = resolved.Value.Price;
+                var online = reserve.IsReserved ? 0 : ClinicReserveRules.Deposit(price, resolved.Value.PrePayment);
                 var item = new ClinicReserveItem
                 {
                     ClinicReserveId = reserve.Id,
@@ -277,19 +292,26 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                     PackageName = Trim(package.Name, 300),
                     PackagePrice = price,
                     // بعد از پرداخت چیزی برای این بسته پیش‌پرداخت نشده؛ تفاوت حضوری در کلینیک پرداخت می‌شود (و در تسویه‌ی آنلاین نمی‌آید)
-                    OnlineAmount = 0,
+                    OnlineAmount = online,
                     DurationMinutes = ClinicReserveRules.EffectiveDuration(package.DurationMinutes),
                     CommissionPercent = ClinicReserveRules.ResolveCommission(package.CommissionPercent, clinicPercent),
                     Status = (int)ClinicReserveItemStatusEnum.Pending,
-                    AddedAfterPayment = true,
+                    AddedAfterPayment = reserve.IsReserved,
                     CreateDate = DateTime.Now,
                 };
                 await _context.ClinicReserveItems.AddAsync(item);
                 reserve.PackagePrice += price;
                 reserve.Price += price;
+                if (!reserve.IsReserved)
+                {
+                    reserve.OnlineAmount += online;
+                    reserve.PaymentPrice += online;
+                    if (reserve.FromWallet)
+                        reserve.WalletPrice += online;
+                }
 
                 await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
+                if (transaction != null) await transaction.CommitAsync();
                 return new BaseResultDto<ClinicReserveItemsVDto>(true, await GetViewAsync(reserve.Id));
             }
             catch (Exception ex)
@@ -307,6 +329,10 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
             query = tracking ? query.AsTracking() : query.AsNoTracking();
             return query.Include(r => r.Clinic).Include(r => r.Items).FirstOrDefaultAsync(r => r.Id == id);
         }
+
+        private Task<bool> HasActivePaymentAsync(long reserveId) =>
+            Application.Services.Order.PaymentSrv.PaymentAttemptRules.HasLiveAttemptAsync(
+                _context, PaymentCallbackTypeEnum.ClinicReserve.ToString(), reserveId.ToString());
 
         private async Task<bool> CanManageAsync(ClinicReserve reserve, long actorUserId, bool asAdmin)
         {
@@ -346,16 +372,10 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                 return;
             }
 
-            var parts = activeItems.Select(i => (Weight: i.OnlineAmount, Percent: i.CommissionPercent)).ToList();
-            var shares = ClinicReserveRules.AllocateCommission(reserve.PaymentPrice, parts);
-            for (var index = 0; index < activeItems.Count; index++)
-            {
-                activeItems[index].ProviderShare = shares[index].Provider;
-                activeItems[index].SiteShare = shares[index].Site;
-            }
-            reserve.ProviderShare = shares.Sum(s => s.Provider);
-            reserve.SiteShare = shares.Sum(s => s.Site);
-            reserve.CommissionPercent = Math.Round((decimal)reserve.SiteShare * 100m / (decimal)reserve.PaymentPrice, 2);
+            // Keep the actual allocated rebate funding of the remaining payment rows.
+            reserve.ProviderShare = activeItems.Sum(i => i.ProviderShare);
+            reserve.SiteShare = activeItems.Sum(i => i.SiteShare);
+
         }
 
         private async Task NotifyBookerAsync(ClinicReserve reserve, ClinicReserveItem item, bool cancelled, double refund)
@@ -398,7 +418,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
             Pending = items.Count(i => i.Status == (int)ClinicReserveItemStatusEnum.Pending),
             Approved = items.Count(i => i.Status == (int)ClinicReserveItemStatusEnum.Approved),
             Cancelled = items.Count(i => i.Status == (int)ClinicReserveItemStatusEnum.Cancelled),
-            RefundedTotal = items.Sum(i => i.RefundAmount),
+            RefundedTotal = items.Where(i => i.RefundDate.HasValue).Sum(i => i.RefundAmount),
         };
 
         private static BaseResultDto<T> Fail<T>(string message) where T : class => new BaseResultDto<T>(false, message, null);

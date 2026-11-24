@@ -8,7 +8,6 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv.Iface
     public interface IProviderVenueService
     {
         Task<BaseResultDto<ProviderVenuesVDto>> GetVenuesAsync(long providerId);
-        Task<BaseResultDto> AssignCompanionAsync(ProviderVenueAssignDto dto);
         Task<BaseResultDto> AssignStoreAsync(ProviderVenueAssignDto dto);
         Task<BaseResultDto> AssignGroomerAsync(ProviderVenueAssignDto dto);
         Task<BaseResultDto> AssignClinicAsync(ProviderVenueAssignDto dto);

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Application.Services.Setting.NoticeSrv;
+using Application.Services.CommonSrv.PushNotificationSrv;
 using Xunit;
 
 namespace Application.Tests.Notice;
@@ -15,6 +16,7 @@ public class PanelNoticePushPayloadTests
         Assert.Equal("کاربر جدید ثبت‌نام کرد", root.GetProperty("body").GetString());
         Assert.Equal("/admin/user/edit-5", root.GetProperty("url").GetString());
         Assert.Equal("notice-42", root.GetProperty("tag").GetString());
+        Assert.Equal(AdminPushBranding.IconUrl, root.GetProperty("icon").GetString());
     }
 
     [Theory]

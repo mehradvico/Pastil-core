@@ -33,27 +33,27 @@ namespace Api.Areas.Admin.Controllers
             => Ok(await _service.GetClinicsAsync(q));
 
         /// <summary>همه‌ی پکیج‌های نام‌دار یک کلینیک</summary>
-        [HttpGet("{companionId}")]
+        [HttpGet("{clinicId}")]
         [ProducesResponseType(typeof(BaseResultDto<List<ConsultationPackageAdminVDto>>), 200)]
-        public async Task<IActionResult> Get(long companionId)
-            => Ok(await _service.GetClinicPackagesAsync(companionId));
+        public async Task<IActionResult> Get(long clinicId)
+            => Ok(await _service.GetClinicPackagesAsync(clinicId));
 
         /// <summary>ساخت پکیج برای یک کلینیک</summary>
-        [HttpPost("{companionId}")]
+        [HttpPost("{clinicId}")]
         [ProducesResponseType(typeof(BaseResultDto<ConsultationPackageAdminVDto>), 200)]
-        public async Task<IActionResult> Post(long companionId, [FromBody] ConsultationPackageItemDto dto)
-            => Ok(await _service.CreateClinicPackageAsync(companionId, dto));
+        public async Task<IActionResult> Post(long clinicId, [FromBody] ConsultationPackageItemDto dto)
+            => Ok(await _service.CreateClinicPackageAsync(clinicId, dto));
 
         /// <summary>ویرایش پکیج یک کلینیک (dto.id الزامی)</summary>
-        [HttpPut("{companionId}")]
+        [HttpPut("{clinicId}")]
         [ProducesResponseType(typeof(BaseResultDto<ConsultationPackageAdminVDto>), 200)]
-        public async Task<IActionResult> Put(long companionId, [FromBody] ConsultationPackageItemDto dto)
-            => Ok(await _service.UpdateClinicPackageAsync(companionId, dto));
+        public async Task<IActionResult> Put(long clinicId, [FromBody] ConsultationPackageItemDto dto)
+            => Ok(await _service.UpdateClinicPackageAsync(clinicId, dto));
 
         /// <summary>حذف پکیج یک کلینیک</summary>
-        [HttpDelete("{companionId}")]
+        [HttpDelete("{clinicId}")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
-        public async Task<IActionResult> Delete(long companionId, [FromQuery] long id)
-            => Ok(await _service.DeleteClinicPackageAsync(companionId, id));
+        public async Task<IActionResult> Delete(long clinicId, [FromQuery] long id)
+            => Ok(await _service.DeleteClinicPackageAsync(clinicId, id));
     }
 }

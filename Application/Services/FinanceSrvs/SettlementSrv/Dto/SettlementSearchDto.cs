@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.FinanceSrvs.SettlementSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
@@ -17,11 +17,9 @@ namespace Application.Services.FinanceSrvs.SettlementSrv.Dto
             this.ProviderId = dto.ProviderId;
             this.Kind = dto.Kind;
             this.StoreId = dto.StoreId;
-            this.CompanionId = dto.CompanionId;
         }
         public long? ProviderId { get; set; }
         public Entities.Entities.SettlementKindEnum? Kind { get; set; }
         public long? StoreId { get; set; }
-        public long? CompanionId { get; set; }
     }
 }

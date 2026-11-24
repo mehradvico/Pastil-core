@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.PastilMatchSrvs.PastilMatchReportReasonSrv.Dto;
 using Application.Services.PastilMatchSrvs.PastilMatchReportReasonSrv.Iface;
 using Microsoft.AspNetCore.Authorization;

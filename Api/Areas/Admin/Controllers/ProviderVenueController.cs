@@ -34,12 +34,7 @@ namespace Api.Areas.Admin.Controllers
         /// <summary>
         /// اتصال یک نماینده (کلینیک/آرایشگاه/پانسیون‌دار...) به ارائه‌دهنده
         /// </summary>
-        [HttpPut("companion")]
-        [ProducesResponseType(typeof(BaseResultDto), 200)]
-        public async Task<IActionResult> AssignCompanion(ProviderVenueAssignDto dto)
-        {
-            return Ok(await _service.AssignCompanionAsync(dto));
-        }
+
 
         /// <summary>
         /// اتصال یک فروشگاه به ارائه‌دهنده

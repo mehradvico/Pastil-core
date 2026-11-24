@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Services.Content.CargoSrv.Dto;
 using Application.Services.Content.CargoSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
@@ -31,8 +31,8 @@ namespace Api.Areas.EndUser.Controllers
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Put(CargoSetWalletDto dto)
         {
-            var companion = await _cargoService.SetWalletAsyncDto(dto);
-            return Ok(companion);
+            var result = await _cargoService.SetWalletAsyncDto(dto);
+            return Ok(result);
         }
     }
 }

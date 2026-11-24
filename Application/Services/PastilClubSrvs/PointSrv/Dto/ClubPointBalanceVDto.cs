@@ -8,5 +8,7 @@ namespace Application.Services.PastilClubSrvs.PointSrv.Dto
         public long LifetimeEarnedPoint { get; set; }
         public long LifetimeSpentPoint { get; set; }
         public long LifetimeReversedPoint { get; set; }
+        public long PendingPoint { get; set; }
+        public Application.Services.PastilClubSrvs.LoyaltySrv.ClubTierSummary TierSummary { get; set; }
     }
 }

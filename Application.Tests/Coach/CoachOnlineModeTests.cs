@@ -18,13 +18,13 @@ public class CoachCallRulesTests
     private const int Online = (int)CoachServiceModeEnum.Online;
 
     [Fact]
-    public void Key_NeverCollidesWithCompanionReservesOrSessions()
+    public void Key_NeverCollidesWithPositiveReservesOrSessions()
     {
         var key = CoachCallRules.KeyFor(123);
         Assert.True(key > 2_000_000_000_000_000L);
         Assert.True(CoachCallRules.IsCoachKey(key));
         Assert.Equal(123, CoachCallRules.ReserveIdOf(key));
-        Assert.False(CoachCallRules.IsCoachKey(123));       // رزرو Companion
+        Assert.False(CoachCallRules.IsCoachKey(123));       // رزرو حضوری
         Assert.False(CoachCallRules.IsCoachKey(-5));        // جلسه‌ی آنلاین
     }
 
@@ -93,7 +93,7 @@ public class CoachOnlineModeTests : IClassFixture<CoachLocalDbFixture>
     {
         CoachReserveId = reserveId,
         SenderUserId = senderId,
-        CoachReserveMessageTypeId = (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_Text,
+        CoachReserveMessageTypeId = (long)ReservationMessageTypeEnum.ReservationMessageType_Text,
         Content = content,
     };
 
@@ -114,7 +114,7 @@ public class CoachOnlineModeTests : IClassFixture<CoachLocalDbFixture>
         Assert.False((await NewChat(world.Seed.OtherUserId, out _).InsertAsyncDto(Text(reserveId, world.Seed.OtherUserId))).IsSuccess);
         Assert.False((await NewChat(world.BookerId, out _).InsertAsyncDto(Text(reserveId, world.Seed.OwnerUserId))).IsSuccess);
         var system = Text(reserveId, world.BookerId);
-        system.CoachReserveMessageTypeId = (long)CompanionReserveMessageTypeEnum.CompanionReserveMessageType_System;
+        system.CoachReserveMessageTypeId = (long)ReservationMessageTypeEnum.ReservationMessageType_System;
         Assert.False((await NewChat(world.BookerId, out _).InsertAsyncDto(system)).IsSuccess);
         Assert.False((await NewChat(world.BookerId, out _).InsertAsyncDto(Text(reserveId, world.BookerId, "  "))).IsSuccess);
     }

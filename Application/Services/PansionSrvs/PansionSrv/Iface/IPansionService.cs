@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Interface;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 using Application.Services.PansionSrvs.PansionSrv.Dto;
@@ -16,7 +16,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Iface
     {
         PansionSearchDto Search(PansionInputDto baseSearchDto, bool onlyDeleted = false);
         Task<BaseResultDto<PansionVDto>> FindAsyncVDto(long id, bool includeDeleted = false);
-        // حذف نرم (companionId = مالک کلینیک؛ null = ادمین) و بازگردانی (ادمین)
+        // حذف نرم (providerId = مالک کلینیک؛ null = ادمین) و بازگردانی (ادمین)
         Task<BaseResultDto> SoftDeleteAsync(long id, long? ownerUserId, long actorUserId);
         Task<BaseResultDto> RestoreAsync(long id);
         Task<BaseResultDto> UpdateSiteVisibilityAsync(long id, bool showToSite);

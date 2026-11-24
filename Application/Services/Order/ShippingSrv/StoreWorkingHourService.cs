@@ -70,6 +70,10 @@ namespace Application.Services.Order.ShippingSrv
 
         public async Task<bool> IsOpenAsync(long storeId, DateTime nowUtc, CancellationToken cancellationToken = default)
         {
+            var today = ShippingSlotRules.ToTehran(nowUtc).Date;
+            if (await _context.StoreClosedDates.AsNoTracking()
+                .AnyAsync(item => item.StoreId == storeId && item.Date == today, cancellationToken))
+                return false;
             var hours = await _context.StoreWorkingHours.AsNoTracking()
                 .Where(item => item.StoreId == storeId)
                 .Select(item => new { item.DayOfWeek, item.OpenTime, item.CloseTime })

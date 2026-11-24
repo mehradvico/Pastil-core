@@ -1,11 +1,10 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Common.Service;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
-using Application.Services.CompanionSrvs.CompanionSrv.Dto;
 using Application.Services.PansionSrvs.PansionOwnershipSrv;
 using Application.Services.PansionSrvs.PansionSrv.Dto;
 using Application.Services.PansionSrvs.PansionSrv.Iface;
@@ -59,11 +58,30 @@ namespace Application.Services.PansionSrvs.PansionSrv
 
         public async Task<BaseResultDto<PansionVDto>> FindAsyncVDto(long id, bool includeDeleted = false)
         {
-            var item = await _context.Pansions.Include(s => s.Picture).Include(s => s.Companion).ThenInclude(s => s.Owner).Include(s => s.Provider).ThenInclude(s => s.User).Include(s => s.City).ThenInclude(s => s.State)
+            var item = await _context.Pansions.Include(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).Include(s => s.City).ThenInclude(s => s.State)
                 .Include(s => s.PansionPets.Where(x => !x.Deleted)).ThenInclude(s => s.Pet).Include(s => s.PansionComments).Include(s => s.PansionPictures).ThenInclude(s => s.Picture).FirstOrDefaultAsync(s => s.Id == id && (includeDeleted || !s.Deleted));
             if (item != null)
             {
-                return new BaseResultDto<PansionVDto>(true, mapper.Map<PansionVDto>(item));
+                var result = mapper.Map<PansionVDto>(item);
+                if (item.ProviderId.HasValue)
+                {
+                    var members = await _context.ProviderUsers.AsNoTracking()
+                        .Where(member => member.ProviderId == item.ProviderId.Value && member.Active && !member.Deleted && member.UserAccept == true
+                            && !member.User.Deleted && !member.User.Locked)
+                        .Include(member => member.User).ThenInclude(user => user.Picture)
+                        .OrderBy(member => member.Id).ToListAsync();
+                    result.Members = members.Select(member => new Application.Services.PansionSrvs.PansionSrv.Dto.PublicVenueMemberDto
+                    {
+                        Id = member.Id,
+                        User = new Application.Services.PansionSrvs.PansionSrv.Dto.PublicVenueMemberUserDto
+                        {
+                            Id = member.UserId, FullName = $"{member.User.FirstName} {member.User.LastName}".Trim(),
+                            Expertise = member.User.Expertise,
+                            Picture = mapper.Map<Application.Services.Filing.PictureSrv.Dto.PictureVDto>(member.User.Picture)
+                        }
+                    }).ToList();
+                }
+                return new BaseResultDto<PansionVDto>(true, result);
             }
             return new BaseResultDto<PansionVDto>(false, mapper.Map<PansionVDto>(item));
         }
@@ -83,7 +101,7 @@ namespace Application.Services.PansionSrvs.PansionSrv
 
         public PansionSearchDto Search(PansionInputDto baseSearchDto, bool onlyDeleted = false)
         {
-            var model = _context.Pansions.Include(s => s.Picture).Include(s => s.Companion).ThenInclude(s => s.Owner).Include(s => s.Companion).ThenInclude(s => s.Neighborhood).Include(s => s.Provider).ThenInclude(s => s.User).Include(s => s.City).ThenInclude(s => s.State).Include(s => s.PansionComments)
+            var model = _context.Pansions.Include(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).Include(s => s.City).ThenInclude(s => s.State).Include(s => s.PansionComments)
                 .Include(s => s.PansionPictures).ThenInclude(s => s.Picture).AsQueryable();
             // حذف‌شده‌ها فقط وقتی ادمین صریحاً بخواهد (onlyDeleted) دیده می‌شوند؛ برای بقیه‌ی فراخوان‌ها هرگز.
             model = onlyDeleted ? model.Where(s => s.Deleted) : model.Where(s => !s.Deleted);
@@ -102,10 +120,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
                 model = baseSearchDto.IsDaycare.Value
                     ? model.Where(s => s.IsDaycare == true || (s.IsDaycare == null && s.SchoolPrice > 0))
                     : model.Where(s => s.IsDaycare != true);
-            }
-            if (baseSearchDto.CompanionId.HasValue)
-            {
-                model = model.Where(s => s.CompanionId == baseSearchDto.CompanionId.Value);
             }
             if (baseSearchDto.ProviderId.HasValue)
             {
@@ -138,13 +152,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             {
                 model = model.Where(s => s.CityId == baseSearchDto.CityId.Value);
             }
-            if (baseSearchDto.NeighborhoodIds != null && baseSearchDto.NeighborhoodIds.Any())
-            {
-                model = model.Where(s => s.Companion.NeighborhoodId != null &&
-                    baseSearchDto.NeighborhoodIds.Contains(s.Companion.Neighborhood.Id)
-                );
-            }
-
             if (baseSearchDto.Suggested.HasValue)
             {
                 model = model.Where(s => s.Suggested == baseSearchDto.Suggested.Value);
@@ -222,11 +229,10 @@ namespace Application.Services.PansionSrvs.PansionSrv
                     item.RateCount = 0;
                     item.DailyCommissionPercent = 0;
                     item.HourlyCommissionPercent = 0;
-                    var owner = await ValidateOwnerAsync(dto.ProviderId, dto.CompanionId, requireRole: true);
+                    var owner = await ValidateOwnerAsync(dto.ProviderId, requireRole: true);
                     if (owner.Error != null)
                         return new BaseResultDto<PansionDto>(false, owner.Error, dto);
                     item.ProviderId = owner.ProviderId;
-                    item.CompanionId = owner.CompanionId;
                     await _context.Pansions.AddAsync(item);
                     await _context.SaveChangesAsync();
                     await TryCreateNoticeAsync(item, NoticeTypeLabels.PansionSubmitted, owner.OwnerUserId);
@@ -238,47 +244,26 @@ namespace Application.Services.PansionSrvs.PansionSrv
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Creating pansion request for companion {CompanionId} failed.", dto?.CompanionId);
+                _logger.LogError(ex, "Creating pansion request for provider {ProviderId} failed.", dto?.ProviderId);
                 return new BaseResultDto<PansionDto>(false, Resource.Notification.PansionCreateRequestFailed, dto);
             }
         }
-        private sealed record PansionOwner(long? ProviderId, long? CompanionId, long OwnerUserId, string Error);
+        private sealed record PansionOwner(long? ProviderId, long OwnerUserId, string Error);
 
-        /// <summary>
-        /// مالک پانسیون (۲۰۲۶-۱۱-۰۳): ارائه‌دهنده (با نقش تأییدشده‌ی «پانسیون») یا برای سابقه نمایندگیِ فعال/تأییدشده.
-        /// نمایندگی‌ای که مال همان ارائه‌دهنده نیست کنار گذاشته می‌شود تا مالکیت و تسویه دوگانه نشود.
-        /// requireRole=false فقط وقتی ارائه‌دهنده‌ی پانسیونِ موجود عوض نشده است (ویرایش ادمین بعد از حذف نقش).
-        /// </summary>
-        private async Task<PansionOwner> ValidateOwnerAsync(long? providerId, long? companionId, bool requireRole)
+        private async Task<PansionOwner> ValidateOwnerAsync(long? providerId, bool requireRole)
         {
-            if (providerId is > 0)
-            {
-                var provider = await _context.Providers.AsNoTracking()
-                    .Where(p => p.Id == providerId.Value && !p.Deleted)
-                    .Select(p => new { p.Id, p.UserId })
-                    .FirstOrDefaultAsync();
-                if (provider == null)
-                    return new PansionOwner(null, null, 0, Resource.Notification.ProviderNotFound);
-                if (requireRole && !await _context.ProviderRoleAssignments.AsNoTracking().AnyAsync(a =>
-                        a.ProviderId == provider.Id && a.Approved && !a.Deleted
-                        && a.ProviderRole.Label == ProviderRoleLabels.Pansion && a.ProviderRole.Active && !a.ProviderRole.Deleted))
-                    return new PansionOwner(null, null, 0, Resource.Notification.ProviderRoleRequired);
-                long? keptCompanionId = companionId is > 0 && await _context.Companions.AsNoTracking()
-                    .AnyAsync(c => c.Id == companionId.Value && c.ProviderId == provider.Id && !c.Deleted)
-                    ? companionId : null;
-                return new PansionOwner(provider.Id, keptCompanionId, provider.UserId, null);
-            }
-            if (companionId is > 0)
-            {
-                var companion = await _context.Companions.AsNoTracking()
-                    .Where(c => c.Id == companionId.Value && !c.Deleted && c.Active && c.Approved)
-                    .Select(c => new { c.Id, c.ProviderId, c.OwnerId })
-                    .FirstOrDefaultAsync();
-                if (companion == null)
-                    return new PansionOwner(null, null, 0, Resource.Notification.NothingFound);
-                return new PansionOwner(companion.ProviderId, companion.Id, companion.OwnerId, null);
-            }
-            return new PansionOwner(null, null, 0, Resource.Notification.PansionProviderRequired);
+            if (providerId is not > 0)
+                return new PansionOwner(null, 0, Resource.Notification.PansionProviderRequired);
+            var provider = await _context.Providers.AsNoTracking()
+                .Where(p => p.Id == providerId.Value && !p.Deleted)
+                .Select(p => new { p.Id, p.UserId }).FirstOrDefaultAsync();
+            if (provider == null)
+                return new PansionOwner(null, 0, Resource.Notification.ProviderNotFound);
+            if (requireRole && !await _context.ProviderRoleAssignments.AsNoTracking().AnyAsync(a =>
+                    a.ProviderId == provider.Id && a.Approved && !a.Deleted
+                    && a.ProviderRole.Label == ProviderRoleLabels.Pansion && a.ProviderRole.Active && !a.ProviderRole.Deleted))
+                return new PansionOwner(null, 0, Resource.Notification.ProviderRoleRequired);
+            return new PansionOwner(provider.Id, provider.UserId, null);
         }
 
         // کمیسیون‌ها در فرم ویرایش نیستند و فقط با مسیر کمیسیون عوض می‌شوند.
@@ -301,12 +286,11 @@ namespace Application.Services.PansionSrvs.PansionSrv
                 .FirstOrDefault();
             if (current == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
-            var owner = ValidateOwnerAsync(dto.ProviderId, dto.CompanionId, requireRole: dto.ProviderId != current.ProviderId)
+            var owner = ValidateOwnerAsync(dto.ProviderId, requireRole: dto.ProviderId != current.ProviderId)
                 .GetAwaiter().GetResult();
             if (owner.Error != null)
                 return new BaseResultDto(false, owner.Error);
             dto.ProviderId = owner.ProviderId;
-            dto.CompanionId = owner.CompanionId;
             return base.UpdateDto(dto);
         }
 
@@ -397,7 +381,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
             // مالک با ویرایش عوض نمی‌شود
-            dto.CompanionId = item.CompanionId;
             dto.ProviderId = item.ProviderId;
             dto.Active = false;
             dto.Approve = false;
@@ -428,11 +411,10 @@ namespace Application.Services.PansionSrvs.PansionSrv
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterTheActivationValueReason);
 
             var item = await _context.Pansions
-                .Include(s => s.Companion)
                 .Include(s => s.Provider)
                 .AsTracking()
                 .FirstOrDefaultAsync(s => s.Id == dto.Id && !s.Deleted);
-            var ownerUserId = item?.Provider?.UserId ?? item?.Companion?.OwnerId;
+            var ownerUserId = item?.Provider?.UserId;
             if (ownerUserId == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
@@ -472,7 +454,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
                     Metadata = new Dictionary<string, string>
                     {
                         { "pansionName", item.Name },
-                        { "companionId", item.CompanionId?.ToString() ?? string.Empty },
                         { "providerId", item.ProviderId?.ToString() ?? string.Empty }
                     }
                 });

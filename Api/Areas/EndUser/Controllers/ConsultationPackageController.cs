@@ -27,9 +27,9 @@ namespace Api.Areas.EndUser.Controllers
         [AllowAnonymous]
         [HttpGet]
         [ProducesResponseType(typeof(BaseResultDto<List<ConsultationPackagePublicVDto>>), 200)]
-        public async Task<IActionResult> Get([FromQuery] long? companionId, [FromQuery] long? clinicId, [FromQuery] long? coachId)
+        public async Task<IActionResult> Get([FromQuery] long? providerId, [FromQuery] long? clinicId, [FromQuery] long? coachId)
         {
-            var owner = ConsultationOwner.From(companionId, clinicId, coachId);
+            var owner = ConsultationOwner.From(providerId, clinicId, coachId);
             return owner.HasValue
                 ? Ok(await _service.GetPublicAsync(owner.Value))
                 : Ok(new BaseResultDto<List<ConsultationPackagePublicVDto>>(false, Resource.Notification.InvalidData, null));

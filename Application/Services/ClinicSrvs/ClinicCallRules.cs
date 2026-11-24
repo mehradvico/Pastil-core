@@ -4,8 +4,6 @@ using System;
 namespace Application.Services.ClinicSrvs
 {
     /// <summary>
-    /// قواعد خالص تماس درون‌برنامه‌ای رزرو کلینیک. CallHub تماس‌ها را با یک کلید long ردیابی می‌کند: رزرو Companion = شناسه‌ی رزرو (مثبت)،
-    /// جلسه‌ی آنلاین = منفیِ شناسه، رزرو کلینیک = ClinicCallKeyBase + شناسه‌ی رزرو (بسیار بزرگ‌تر از هر شناسه‌ی رزرو Companion).
     /// </summary>
     public static class ClinicCallRules
     {

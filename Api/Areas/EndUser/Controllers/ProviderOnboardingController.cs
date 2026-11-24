@@ -1,4 +1,5 @@
 using Application.Common.Interface;
+using Application.Services.Setting.NoticeSrv;
 using Entities.Entities.ProviderField;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -34,11 +35,13 @@ namespace Api.Areas.EndUser.Controllers
         };
         private readonly IDataBaseContext _db;
         private readonly ICurrentUserHelper _currentUser;
+        private readonly ProviderOnboardingAdminNotice _adminNotices;
 
-        public ProviderOnboardingController(IDataBaseContext db, ICurrentUserHelper currentUser)
+        public ProviderOnboardingController(IDataBaseContext db, ICurrentUserHelper currentUser, ProviderOnboardingAdminNotice adminNotices)
         {
             _db = db;
             _currentUser = currentUser;
+            _adminNotices = adminNotices;
         }
 
         private long UserId => _currentUser.CurrentUser.UserId;
@@ -206,12 +209,29 @@ namespace Api.Areas.EndUser.Controllers
                 }
                 catch (JsonException) { return BadRequest(new { isSuccess = false, message = "جزئیات فرم معتبر نیست." }); }
             }
-            item.Status = "PendingReview"; item.ReviewerNote = null; item.SubmittedAt = DateTime.UtcNow;
-            item.ConfirmedAt = DateTime.UtcNow;
-            item.UpdatedAt = DateTime.UtcNow;
-            _db.ProviderOnboardingEvents.Add(new ProviderOnboardingEvent { ApplicationId = item.Id, ActorUserId = UserId,
-                Status = "PendingReview", CreatedAt = DateTime.UtcNow });
-            await _db.SaveChangesAsync();
+            var now = DateTime.UtcNow;
+            var submission = new ProviderOnboardingEvent { ApplicationId = item.Id, ActorUserId = UserId,
+                Status = "PendingReview", CreatedAt = now };
+            // A repeated/concurrent submit must not create duplicate review events or alerts.
+            // Detach the validated snapshot so subsequent notice SaveChanges cannot overwrite an admin decision.
+            _db.Entry(item).State = EntityState.Detached;
+            await using (var tx = await _db.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted))
+            {
+                var changed = await _db.ProviderOnboardingApplications
+                    .Where(x => x.Id == item.Id && x.UserId == UserId && x.UpdatedAt == item.UpdatedAt
+                        && (x.Status == "Draft" || x.Status == "NeedsEdit"))
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "PendingReview")
+                        .SetProperty(x => x.ReviewerNote, (string)null).SetProperty(x => x.SubmittedAt, (DateTime?)now)
+                        .SetProperty(x => x.ConfirmedAt, (DateTime?)now).SetProperty(x => x.UpdatedAt, now));
+                if (changed != 1) return Conflict(new { isSuccess = false, message = "وضعیت یا اطلاعات درخواست تغییر کرده است؛ دوباره دریافت کنید." });
+                _db.ProviderOnboardingEvents.Add(submission);
+                await _db.SaveChangesAsync();
+                await tx.CommitAsync();
+            }
+            item.Status = "PendingReview"; item.ReviewerNote = null; item.SubmittedAt = now;
+            item.ConfirmedAt = now; item.UpdatedAt = now;
+            // Delivery runs only after the application and durable submission event have committed.
+            await _adminNotices.TryNotifyAsync(submission.Id);
             return Ok(new { isSuccess = true, data = View(item) });
         }
 

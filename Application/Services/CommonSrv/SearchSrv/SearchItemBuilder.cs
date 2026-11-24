@@ -1,4 +1,4 @@
-﻿using Application.Common.Enumerable;
+using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 using System;
@@ -81,20 +81,33 @@ namespace Application.Services.CommonSrv.SearchSrv
                 }));
             }
 
-            if (result.Companions != null)
-            {
-                items.AddRange(result.Companions.Select(c => new SearchItemDto
-                {
-                    Type = SearchItemType.Companion,
-                    Id = c.Id,
-                    Title = c.Name,
-                    SubTitle = Resource.Notification.SearchResultTypeCompanion,
-                    Picture = c.Icon,
-                    Score = Score(request, c.Name) + Math.Min(10, c.RateAvg),
-                    Url = $"/companion/{c.Id}",
-                    MatchedBy = MatchField(q, ("name", c.Name))
+
+            if (result.Clinics != null)
+                items.AddRange(result.Clinics.Select(venue => new SearchItemDto {
+                    Type = SearchItemType.Clinic, Id = venue.Id, Title = venue.Name,
+                    SubTitle = "کلینیک", Picture = venue.Picture,
+                    Score = Score(request, venue.Name, venue.Summary, venue.AddressValue) + Math.Min(10, venue.RateAvg),
+                    Url = $"/clinic/center-{venue.Id}",
+                    MatchedBy = MatchField(q, ("name", venue.Name), ("summary", venue.Summary), ("address", venue.AddressValue))
                 }));
-            }
+
+            if (result.Coaches != null)
+                items.AddRange(result.Coaches.Select(venue => new SearchItemDto {
+                    Type = SearchItemType.Coach, Id = venue.Id, Title = venue.Name,
+                    SubTitle = "مربی", Picture = venue.Picture,
+                    Score = Score(request, venue.Name, venue.Summary, venue.AddressValue) + Math.Min(10, venue.RateAvg),
+                    Url = $"/coach/center-{venue.Id}",
+                    MatchedBy = MatchField(q, ("name", venue.Name), ("summary", venue.Summary), ("address", venue.AddressValue))
+                }));
+
+            if (result.Groomers != null)
+                items.AddRange(result.Groomers.Select(venue => new SearchItemDto {
+                    Type = SearchItemType.Groomer, Id = venue.Id, Title = venue.Name,
+                    SubTitle = "آرایشگاه", Picture = venue.Picture,
+                    Score = Score(request, venue.Name, venue.Summary, venue.AddressValue) + Math.Min(10, venue.RateAvg),
+                    Url = $"/groomer/groomer-{venue.Id}",
+                    MatchedBy = MatchField(q, ("name", venue.Name), ("summary", venue.Summary), ("address", venue.AddressValue))
+                }));
 
             if (result.Assistances != null)
             {
@@ -141,20 +154,6 @@ namespace Application.Services.CommonSrv.SearchSrv
                 }));
             }
 
-            if (result.Packages != null)
-            {
-                items.AddRange(result.Packages.Select(package => new SearchItemDto
-                {
-                    Type = SearchItemType.CompanionAssistancePackage,
-                    Id = package.Id,
-                    Title = package.Name,
-                    SubTitle = $"{package.CompanionName} · {package.AssistanceName} · {package.Price:N0} تومان",
-                    Picture = package.Picture,
-                    Score = Score(request, package.Name, package.CompanionName, package.AssistanceName, package.Description) + 5,
-                    Url = $"/companion-assistance-package/{package.Id}",
-                    MatchedBy = MatchField(q, ("name", package.Name), ("companion", package.CompanionName), ("assistance", package.AssistanceName), ("description", package.Description))
-                }));
-            }
 
             if (result.Schools != null)
             {
@@ -193,11 +192,11 @@ namespace Application.Services.CommonSrv.SearchSrv
                     Type = SearchItemType.ConsultationPackage,
                     Id = package.Id,
                     Title = package.Name,
-                    SubTitle = $"{Resource.Notification.SearchResultTypeConsultationPackage} · {package.CompanionName}",
+                    SubTitle = $"{Resource.Notification.SearchResultTypeConsultationPackage} · {package.ProviderName}",
                     Picture = package.Picture,
-                    Score = Score(request, package.Name, package.CompanionName, package.Description) + 3,
-                    Url = $"/consultations/buy?{(package.ClinicId.HasValue ? $"clinicId={package.ClinicId}" : package.CoachId.HasValue ? $"coachId={package.CoachId}" : $"companionId={package.CompanionId}")}&packageId={package.Id}",
-                    MatchedBy = MatchField(q, ("name", package.Name), ("companion", package.CompanionName), ("description", package.Description))
+                    Score = Score(request, package.Name, package.ProviderName, package.Description) + 3,
+                    Url = $"/consultations/buy?{(package.ClinicId.HasValue ? $"clinicId={package.ClinicId}" : package.CoachId.HasValue ? $"coachId={package.CoachId}" : $"providerId={package.ProviderId}")}&packageId={package.Id}",
+                    MatchedBy = MatchField(q, ("name", package.Name), ("provider", package.ProviderName), ("description", package.Description))
                 }));
             }
 

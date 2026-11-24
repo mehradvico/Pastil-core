@@ -7,7 +7,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
 {
     public class ConsultationPurchaseAdminInputDto : BaseInputDto
     {
-        public long? CompanionId { get; set; }
+        public long? ProviderId { get; set; }
         public long? ClinicId { get; set; }
         public long? CoachId { get; set; }
         public long? UserId { get; set; }
@@ -21,11 +21,11 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
     {
         public long Id { get; set; }
         public string PurchaseCode { get; set; }
-        // مالک خرید: دقیقاً یکی پر است؛ CompanionName نام همان مرکز است
-        public long? CompanionId { get; set; }
+        // مالک خرید: دقیقاً یکی پر است؛ ProviderName نام همان مرکز است
+        public long? ProviderId { get; set; }
         public long? ClinicId { get; set; }
         public long? CoachId { get; set; }
-        public string CompanionName { get; set; }
+        public string ProviderName { get; set; }
         public long UserId { get; set; }
         public string UserFullName { get; set; }
         public string UserMobile { get; set; }
@@ -40,7 +40,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
         public double WalletPrice { get; set; }
         public double PaymentPrice { get; set; }
         public decimal CommissionPercent { get; set; }
-        public double CompanionShare { get; set; }
+        public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
         // مبلغی که واقعاً برای پاستیل ماند: پرداختیِ خریدهای پرداخت‌شده/فعال/تکمیل‌شده، وگرنه ۰ (لغو/منقضی/بازپرداخت‌شده)
         public double NetPaid { get; set; }
@@ -90,7 +90,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
         public double NetPaidTotal { get; set; }
         public double RefundedTotal { get; set; }
         // سهم‌ها (فقط خریدهای تکمیل‌شده که قابل تسویه‌اند) و وضعیت تسویه
-        public double CompanionShareCompleted { get; set; }
+        public double ProviderShareCompleted { get; set; }
         public double SiteShareCompleted { get; set; }
         public double SettledShare { get; set; }
         public double UnsettledShare { get; set; }
@@ -103,8 +103,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
     public class ConsultationPackageAdminVDto
     {
         public long Id { get; set; }
-        public long CompanionId { get; set; }
-        public string CompanionName { get; set; }
+        public long ProviderId { get; set; }
+        public string ProviderName { get; set; }
         public int ChannelId { get; set; }
         public int DurationMinutes { get; set; }
         public double Price { get; set; }
@@ -152,8 +152,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
     // کلینیک‌هایی که حداقل یک بسته‌ی فعال دارند (نمای خلاصه برای ادمین)
     public class ConsultationClinicAdminVDto
     {
-        public long CompanionId { get; set; }
-        public string CompanionName { get; set; }
+        public long ProviderId { get; set; }
+        public string ProviderName { get; set; }
         public int ActivePackages { get; set; }
         public double MinPrice { get; set; }
         public double MaxPrice { get; set; }

@@ -22,6 +22,8 @@ namespace Application.Services.Order.RebateSrv.Dto
         public string UserMobile { get; set; }
         public ClubRewardTargetTypeEnum? TargetType { get; set; }
         public long? TargetId { get; set; }
+        public Entities.Entities.VenueRebateScopeEnum? ScopeType { get; set; }
+        public long? ScopeId { get; set; }
         public decimal? SiteFundedPercent { get; set; }
         public decimal? ProviderFundedPercent { get; set; }
         public long TypeId { get; set; }

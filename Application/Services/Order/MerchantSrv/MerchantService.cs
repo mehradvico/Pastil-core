@@ -150,7 +150,10 @@ namespace Application.Services.Order.MerchantSrv
             var gatewayMerchant = TryCreateGatewayMerchant(merchant);
             if (gatewayMerchant == null)
                 return new BaseResultDto(false, Resource.Notification.MerchantGatewayCredentialsDecryptionFailed);
+            var gatewayWatch = System.Diagnostics.Stopwatch.StartNew();
             var gatewayResult = await gateway.StartAsync(dto, gatewayMerchant);
+            _logger.LogInformation("Payment gateway {Provider} start for payment {PaymentId} took {ElapsedMs} ms (success: {Success}).",
+                gateway.Provider, dto.PaymentId, gatewayWatch.ElapsedMilliseconds, gatewayResult.IsSuccess);
 
             if (!gatewayResult.IsSuccess)
             {
@@ -207,7 +210,10 @@ namespace Application.Services.Order.MerchantSrv
             var gatewayMerchant = TryCreateGatewayMerchant(merchant);
             if (gatewayMerchant == null)
                 return new BaseResultDto(false, Resource.Notification.MerchantGatewayCredentialsDecryptionFailed);
+            var gatewayWatch = System.Diagnostics.Stopwatch.StartNew();
             var gatewayResult = await gateway.CallbackAsync(payment, gatewayMerchant, request);
+            _logger.LogInformation("Payment gateway {Provider} callback for payment {PaymentId} took {ElapsedMs} ms (success: {Success}, pending: {Pending}).",
+                gateway.Provider, payment.Id, gatewayWatch.ElapsedMilliseconds, gatewayResult.IsSuccess, gatewayResult.IsPending);
 
             // درگاه تستی پاستیل پول واقعی جابه‌جا نمی‌کند: نتیجه‌اش TEST_ ثبت می‌شود تا از تسویه و بازپرداخت کنار بماند
             return await SaveCallbackResultAsync(payment, gatewayResult, merchant.BankId == (long)MerchantEnum.pastilTest);

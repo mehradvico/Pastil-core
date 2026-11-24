@@ -45,7 +45,7 @@ public class ConsultationAdminReportTests
         var summary = ConsultationAdminReport.BuildSummary(null);
         Assert.Equal(0, summary.TotalCount);
         Assert.Empty(summary.CountByStatus);
-        Assert.Equal(0, summary.NetPaidTotal + summary.RefundedTotal + summary.CompanionShareCompleted + summary.SettledShare + summary.UnsettledShare);
+        Assert.Equal(0, summary.NetPaidTotal + summary.RefundedTotal + summary.ProviderShareCompleted + summary.SettledShare + summary.UnsettledShare);
     }
 
     [Fact]
@@ -76,10 +76,10 @@ public class ConsultationAdminReportTests
         Assert.Equal(150_000, s.RefundedTotal);
 
         // سهم فقط برای تکمیل‌شده‌ها؛ تسویه‌شده و تسویه‌نشده جدا
-        Assert.Equal(540_000 + 400_000, s.CompanionShareCompleted);
+        Assert.Equal(540_000 + 400_000, s.ProviderShareCompleted);
         Assert.Equal(400_000, s.SettledShare);
         Assert.Equal(540_000, s.UnsettledShare);
-        Assert.Equal(s.CompanionShareCompleted, s.SettledShare + s.UnsettledShare);
+        Assert.Equal(s.ProviderShareCompleted, s.SettledShare + s.UnsettledShare);
 
         // مدت خریداری‌شده فقط فعال + تکمیل‌شده
         Assert.Equal(60 + 90 + 60, s.PurchasedMinutes);

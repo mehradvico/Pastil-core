@@ -68,7 +68,7 @@ public class SuperAdminIdentityTests
 
     [Theory]
     [InlineData((long)RoleEnum.Customer)]
-    [InlineData((long)RoleEnum.Companion)]
+    [InlineData((long)RoleEnum.Provider)]
     [InlineData(6L)]
     public void Same_mobile_without_the_manager_role_never_matches(long roleId)
     {
