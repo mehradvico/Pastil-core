@@ -60,6 +60,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             if (tokenExpiration > refreshExpiration)
                 tokenExpiration = refreshExpiration;
 
+            tokenExpiration = DateTimeOffset.FromUnixTimeSeconds(new DateTimeOffset(tokenExpiration).ToUnixTimeSeconds()).UtcDateTime;
             var claims = new List<Claim>
                 {
                     new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("D")),
@@ -114,7 +115,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
 
         // Old binaries only look up SHA256(rawToken). A bound refresh cannot enter their bearer-only path.
         private static string HashRefresh(string value) =>
-            (value.StartsWith("p1.", StringComparison.Ordinal) ? "pastil.refresh.v1\n" + value : value).Tosha256Hash();
+            value.StartsWith("p1.", StringComparison.Ordinal) ? "p1:" + value.Tosha256Hash() : value.Tosha256Hash();
 
         private async Task<UserToken> LocateAsync(RefreshTokenDto input)
         {
@@ -135,7 +136,11 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 // Lock the account before touching receipt rows. Rotations, replay and logout use this order.
             }
             if (match != null)
+            {
+                if (match.InstallationKeyHash == null)
+                    await _context.AcquireTransactionLockAsync($"token-refresh:{match.RefreshTokenHash}");
                 await _context.AcquireTransactionLockAsync($"user-session:{match.UserId}");
+            }
             if (operation.HasValue && installationKeyHash != null)
             {
                 var used = await _context.UserTokens.Where(x => x.InstallationKeyHash == installationKeyHash &&
@@ -149,7 +154,10 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 .SingleOrDefaultAsync(x => x.Id == match.Id);
             if (source == null) return new SessionError(SessionError.Token);
             if (source.InstallationKeyHash != installationKeyHash || (source.InstallationKeyHash != null) != operation.HasValue)
+            {
+                _audit.Failure("InstallationProof", detail: "session_key_mismatch");
                 return new SessionError(SessionError.Proof);
+            }
             if (source.User == null || source.User.Deleted || source.User.Locked)
                 return new SessionError(SessionError.Account);
 
@@ -202,6 +210,13 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 source.RefreshInputHash = inputHash;
                 source.RecoverUntilUtc = DateTime.UtcNow.AddHours(RefreshRecoveryProtection.WindowHours);
                 source.EncryptedReplacement = recovery.Seal(source, next);
+                if (source.RotatedFromTokenId.HasValue)
+                {
+                    // The predecessor can never be recovered again. Keep only its operation identity.
+                    await _context.UserTokens.Where(x => x.Id == source.RotatedFromTokenId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.EncryptedReplacement, (string)null)
+                            .SetProperty(x => x.RecoverUntilUtc, (DateTime?)null));
+                }
                 await _context.SaveChangesAsync();
             }
             await tx.CommitAsync();
@@ -216,8 +231,14 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 .Select(x => new { x.Deleted, x.RefreshOperationId, x.RefreshTokenExp }).SingleOrDefaultAsync();
             if (successor == null || (successor.Deleted && successor.RefreshOperationId == null))
                 return new SessionError(SessionError.Revoked);
-            if (successor.Deleted || source.RefreshOperationId != operation)
-                return new SessionError(SessionError.Superseded);
+            if (successor.Deleted)
+            {
+                var liveExpiry = await _context.UserTokens.Where(x => x.SessionId == source.SessionId && !x.Deleted)
+                    .MaxAsync(x => (DateTime?)x.RefreshTokenExp);
+                if (liveExpiry == null) return new SessionError(SessionError.Revoked);
+                if (liveExpiry <= DateTime.UtcNow) return new SessionError(SessionError.Expired);
+            }
+            if (successor.Deleted || source.RefreshOperationId != operation) return new SessionError(SessionError.Superseded);
             if (successor.RefreshTokenExp <= DateTime.UtcNow) return new SessionError(SessionError.Expired);
             if (source.RecoverUntilUtc <= DateTime.UtcNow || source.RecoverUntilUtc == null)
                 return new SessionError(SessionError.Window);
@@ -337,8 +358,9 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
         public async Task PurgeRecoveryDataAsync()
         {
             var now = DateTime.UtcNow;
-            await _context.UserTokens.Where(x => x.EncryptedReplacement != null && x.RecoverUntilUtc <= now)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.EncryptedReplacement, (string)null));
+            await _context.UserTokens.Where(x => x.RecoverUntilUtc <= now)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.EncryptedReplacement, (string)null)
+                    .SetProperty(x => x.RecoverUntilUtc, (DateTime?)null));
             await _context.UsedInstallationProofs.Where(x => x.ExpiresUtc <= now).ExecuteDeleteAsync();
         }
 
@@ -359,7 +381,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
         private async Task<BaseResultDto> CloseSessionAsync(UserToken row, string installationKeyHash)
         {
             if (row == null) return new SessionError(SessionError.Token);
-            if (installationKeyHash != null && installationKeyHash != row.InstallationKeyHash)
+            if (installationKeyHash != row.InstallationKeyHash)
                 return new SessionError(SessionError.Proof);
             await using var tx = await _context.BeginTransactionAsync(IsolationLevel.ReadCommitted);
             await _context.AcquireTransactionLockAsync($"user-session:{row.UserId}");

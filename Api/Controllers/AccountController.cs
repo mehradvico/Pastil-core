@@ -1,5 +1,8 @@
 ﻿using Application.Common.Enumerable.Message;
 using Application.Common.Dto.Result;
+using Application.Common.Security;
+using Application.Services.Accounting.UserTokenSrv;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Application.Services.Accounting.OtpVerifySrv.Dto;
 using Application.Services.Accounting.OtpVerifySrv.Iface;
 using Application.Services.Accounting.UserSrv.Dto;
@@ -18,22 +21,28 @@ namespace Api.Controllers
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class AccountController : ControllerBase
     {
         private readonly IUserService userService;
         private readonly IUserTokenService userTokenService;
         private readonly IOtpVerifyService otpVerifyService;
-        //private readonly IReminderService reminderService;
+        private readonly InstallationProofService proofs;
+        private readonly RefreshRecoveryProtection recovery;
+        private readonly ISecurityAudit audit;
 
         /// <summary> 
         /// مدیریت حساب کاربری
         /// </summary>
-        public AccountController(IUserService userService, IUserTokenService userTokenService, IOtpVerifyService otpVerifyService)
+        public AccountController(IUserService userService, IUserTokenService userTokenService, IOtpVerifyService otpVerifyService,
+            InstallationProofService proofs, RefreshRecoveryProtection recovery, ISecurityAudit audit)
         {
             this.userService = userService;
             this.userTokenService = userTokenService;
             this.otpVerifyService = otpVerifyService;
-            //this.reminderService = reminderService;
+            this.proofs = proofs;
+            this.recovery = recovery;
+            this.audit = audit;
         }
         /// <summary>
         /// بررسی کاربر  SignUp=1,OneFactor = 2,TwoFactor = 3, Locked=4
@@ -63,11 +72,29 @@ namespace Api.Controllers
         /// </summary>
         [HttpPost]
         [Route("signin")]
+        [Api.Filters.SessionContract]
         [EnableRateLimiting("AccountSignIn")]
         public async Task<IActionResult> Post(SignInDto dto)
         {
-            var signIn = await userService.SignIn(dto);
-            return Ok(signIn);
+            if (!ModelState.IsValid || dto == null || string.IsNullOrWhiteSpace(dto.Mobile))
+                return SessionResult(new SessionError(SessionError.Input), "SignIn");
+            string? keyHash = null;
+            if (Request.Headers.TryGetValue("DPoP", out var proof))
+            {
+                if (string.IsNullOrWhiteSpace(dto.Code) && string.IsNullOrWhiteSpace(dto.Password))
+                    return SessionResult(new SessionError(SessionError.Input), "SignIn");
+                if (!recovery.EnrollmentEnabled) return SessionResult(new SessionError(SessionError.Temporary), "SignIn");
+                recovery.CheckEnrollmentConfiguration();
+                keyHash = await proofs.VerifyAsync(proof.ToString(), "signin", InstallationProofService.Digest(dto.Mobile));
+                if (keyHash == null) return SessionResult(new SessionError(SessionError.Proof), "SignIn");
+            }
+            var signIn = await userService.SignIn(dto, keyHash);
+            if (keyHash != null && !signIn.IsSuccess && signIn is not SessionError)
+                return SessionResult(new SessionError(SessionError.Credentials, signIn.Messages.FirstOrDefault()?.Item1), "SignIn");
+            // Older callers read password/OTP business failures from the HTTP 200 envelope.
+            if (keyHash == null && signIn is SessionError legacy && legacy.ErrorCode != SessionError.Permission)
+                return Ok(signIn);
+            return SessionResult(signIn, "SignIn");
         }
         /// <summary>گزینه‌های منبع آشنایی و مشخصات فیلد وابسته در فرم ثبت‌نام.</summary>
         [HttpGet("referral-sources")]
@@ -148,19 +175,45 @@ namespace Api.Controllers
         /// </summary>
         [HttpPost]
         [Route("refreshtoken")]
+        [Api.Filters.SessionContract]
         [EnableRateLimiting("RefreshToken")]
         public async Task<IActionResult> Post(RefreshTokenDto dto)
         {
-            // بدنه‌ی ناقص خطای درخواست است (نه توکن نامعتبر)؛ قبلاً با NullReference به ۵۰۰ می‌رسید
-            if (dto == null || string.IsNullOrWhiteSpace(dto.Token) || string.IsNullOrWhiteSpace(dto.RefreshToken))
-                return BadRequest(new BaseResultDto(false, Resource.Notification.InvalidData));
+            if (!ValidPair(dto)) return SessionResult(new SessionError(SessionError.Input), "RefreshToken");
+            Guid? operation = null;
+            string? keyHash = null;
+            var hasOperation = Request.Headers.TryGetValue("Idempotency-Key", out var key);
+            var hasProof = Request.Headers.TryGetValue("DPoP", out var proof);
+            if (hasOperation || hasProof)
+            {
+                if (!hasOperation || key.Count != 1 || !Guid.TryParseExact(key.ToString(), "D", out var id) || id == Guid.Empty)
+                    return SessionResult(new SessionError(SessionError.Input), "RefreshToken");
+                if (!hasProof) return SessionResult(new SessionError(SessionError.Proof), "RefreshToken");
+                operation = id;
+                keyHash = await proofs.VerifyAsync(proof.ToString(), "refreshtoken", InstallationProofService.InputHash(dto), id);
+                if (keyHash == null) return SessionResult(new SessionError(SessionError.Proof), "RefreshToken");
+            }
+            return SessionResult(await userTokenService.RefreshTokenAsync(dto, keyHash, operation), "RefreshToken");
+        }
 
-            var reset = await userTokenService.RefreshTokenAsync(dto);
-            // اعتبارنامه‌ی refresh باطل/منقضی/استفاده‌شده/متعلق به نشست بسته‌شده = ۴۰۱ (قبلاً ۲۰۰ با isSuccess:false)؛ بدنه همان BaseResultDto
-            // می‌ماند تا کلاینت‌هایی که بدنه را می‌خوانند بشکنند. خطای موقت سرور به ۵۰۰ می‌رود، نه اینجا.
-            if (!reset.IsSuccess)
-                return Unauthorized(reset);
-            return Ok(reset);
+        [HttpGet("session-capabilities")]
+        public IActionResult SessionCapabilities()
+        {
+            if (recovery.EnrollmentEnabled) recovery.CheckEnrollmentConfiguration();
+            return Ok(new { refreshRecovery = recovery.EnrollmentEnabled, protocol = "dpop-v1",
+                algorithm = "ES256", recoveryWindowHours = RefreshRecoveryProtection.WindowHours });
+        }
+
+        private bool ValidPair(RefreshTokenDto? dto) => ModelState.IsValid && dto != null &&
+            !string.IsNullOrWhiteSpace(dto.Token) && dto.Token.Length <= 16384 &&
+            !string.IsNullOrWhiteSpace(dto.RefreshToken) && dto.RefreshToken.Length <= 512 &&
+            (dto.DeviceId == null || dto.DeviceId.Length <= 200);
+
+        private IActionResult SessionResult(BaseResultDto result, string eventName)
+        {
+            if (result is not SessionError error) return Ok(result);
+            audit.Failure(eventName, detail: error.ErrorCode);
+            return StatusCode(error.HttpStatus(), error);
         }
 
         /// <summary>
@@ -168,11 +221,21 @@ namespace Api.Controllers
         /// </summary>
         [HttpPost]
         [Route("signout")]
-        public async Task<IActionResult> Post()
+        [Api.Filters.SessionContract]
+        [EnableRateLimiting("RefreshToken")]
+        public async Task<IActionResult> SignOutSession([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RefreshTokenDto? pair = null)
         {
+            var hasProof = Request.Headers.TryGetValue("DPoP", out var proof);
+            if (hasProof || pair != null || !ModelState.IsValid)
+            {
+                if (!ValidPair(pair)) return SessionResult(new SessionError(SessionError.Input), "SignOut");
+                if (!hasProof) return SessionResult(new SessionError(SessionError.Proof), "SignOut");
+                var keyHash = await proofs.VerifyAsync(proof.ToString(), "signout", InstallationProofService.InputHash(pair!));
+                if (keyHash == null) return SessionResult(new SessionError(SessionError.Proof), "SignOut");
+                return SessionResult(await userTokenService.SignOutBoundAsync(pair!, keyHash), "SignOut");
+            }
             var accessToken = await HttpContext.GetTokenAsync("access_token");
-            var signout = await userTokenService.SignOut(accessToken);
-            return Ok(signout);
+            return SessionResult(await userTokenService.SignOut(accessToken), "SignOut");
         }
     }
 }

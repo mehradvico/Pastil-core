@@ -18,74 +18,33 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
 {
     public class OnTokenValidatedService : IOnTokenValidatedService
     {
-        private IUserService userService;
-        private IRoleService roleService;
-        private IUserTokenService userTokenSevice;
-        private ICurrentUserHelper currentUserHelper;
+        private readonly IUserService userService;
 
-        public OnTokenValidatedService(IUserService userService, IRoleService roleService, IUserTokenService userTokenSevice, ICurrentUserHelper currentUserHelper)
+        public OnTokenValidatedService(IUserService userService)
         {
             this.userService = userService;
-            this.roleService = roleService;
-            this.userTokenSevice = userTokenSevice;
-            this.currentUserHelper = currentUserHelper;
         }
 
         public async Task Execute(TokenValidatedContext context)
         {
 
-            if (!(context.SecurityToken is JsonWebToken Token))
+            if (context.SecurityToken is not JsonWebToken token ||
+                !long.TryParse(context.Principal?.FindFirst("UserId")?.Value, out var userId) || userId <= 0)
             {
                 context.NoResult();
-                // endpoint عمومی: نشست نامعتبر = مهمان؛ نوشتن ۴۰۱ و ادامه‌ی pipeline اتصال را قطع می‌کرد
-                if (AnonymousEndpoint.Allows(context.HttpContext)) return;
-                context.Response.StatusCode = 401;
-                context.Response.ContentType = "application/json";
-                context.Response.WriteAsync(JsonSerializer.Serialize(new BaseResultDto(isSuccess: false, val: Resource.Notification.InvalidToken))).Wait();
-                return;
-            }
-            var claimsidentity = context.Principal.Identity as ClaimsIdentity;
-            if (claimsidentity?.Claims == null || !claimsidentity.Claims.Any())
-            {
-                context.NoResult();
-                // endpoint عمومی: نشست نامعتبر = مهمان؛ نوشتن ۴۰۱ و ادامه‌ی pipeline اتصال را قطع می‌کرد
-                if (AnonymousEndpoint.Allows(context.HttpContext)) return;
-                context.Response.StatusCode = 401;
-                context.Response.ContentType = "application/json";
-                context.Response.WriteAsync(JsonSerializer.Serialize(new BaseResultDto(isSuccess: false, val: Resource.Notification.InvalidToken))).Wait();
-                return;
-            }
-            var userId = claimsidentity.FindFirst("UserId")?.Value;
-            if (!long.TryParse(userId, out long userLong))
-            {
-                context.NoResult();
-                // endpoint عمومی: نشست نامعتبر = مهمان؛ نوشتن ۴۰۱ و ادامه‌ی pipeline اتصال را قطع می‌کرد
-                if (AnonymousEndpoint.Allows(context.HttpContext)) return;
-                context.Response.StatusCode = 401;
-                context.Response.ContentType = "application/json";
-                context.Response.WriteAsync(JsonSerializer.Serialize(new BaseResultDto(isSuccess: false, val: Resource.Notification.InvalidToken))).Wait();
+                context.HttpContext.Items[typeof(SessionError)] = new SessionError(SessionError.Token);
                 return;
             }
 
-            //long storeId = currentUserHelper.CurrentUser.StoreId;
-            string area = (string)context.HttpContext.Request.RouteValues["area"] ?? null;
-            string controller = (string)context.HttpContext.Request.RouteValues["controller"] ?? null;
-            string action = (string)context.HttpContext.Request.RouteValues["action"] ?? null;
-            long? tokenRoleId = long.TryParse(claimsidentity.FindFirst("RoleId")?.Value, out var parsedRoleId) ? parsedRoleId : null;
-            var (userCheck, isSuperAdmin) = await userService.CheckUserWithIdentityAsync(Token.UnsafeToString(), userLong, area, controller, action, tokenRoleId);
+            var route = context.HttpContext.Request.RouteValues;
+            var area = route["area"] as string;
+            long? tokenRoleId = long.TryParse(context.Principal.FindFirst("RoleId")?.Value, out var roleId) ? roleId : null;
+            var (userCheck, isSuperAdmin) = await userService.CheckUserWithIdentityAsync(token.UnsafeToString(), userId,
+                area, route["controller"] as string, route["action"] as string, tokenRoleId);
             if (!userCheck.IsSuccess)
             {
                 context.NoResult();
-                // endpoint عمومی: نشست نامعتبر = مهمان؛ نوشتن ۴۰۱ و ادامه‌ی pipeline اتصال را قطع می‌کرد
-                if (AnonymousEndpoint.Allows(context.HttpContext)) return;
-                // «دسترسی ندارید» با «نشست/توکن نامعتبر» فرق دارد: کلاینت‌ها (پنل) روی ۴۰۱ تلاش refresh و در
-                // نهایت خروج انجام می‌دهند؛ برای کاربری که فقط به یک endpoint مجوز ندارد باید ۴۰۳ برگردد
-                // تا نشست سالمش با هر poll پریشان (rotate/پاک) نشود.
-                var isPermissionDenied = userCheck.Messages?.Any(message =>
-                    message?.Item1 == Resource.Notification.YouHaveNotPermission) == true;
-                context.Response.StatusCode = isPermissionDenied ? 403 : 401;
-                context.Response.ContentType = "application/json";
-                context.Response.WriteAsync(JsonSerializer.Serialize(userCheck)).Wait();
+                context.HttpContext.Items[typeof(SessionError)] = userCheck as SessionError ?? new SessionError(SessionError.Token);
                 return;
             }
 

@@ -4,6 +4,9 @@ namespace Application.Services.Accounting.UserTokenSrv;
 
 public sealed class SessionError : BaseResultDto
 {
+    public const string AccessExpired = "access_token_expired";
+    public const string Credentials = "invalid_credentials";
+    public const string Rate = "rate_limited";
     public const string Expired = "session_expired";
     public const string Revoked = "session_revoked";
     public const string Account = "account_unavailable";
@@ -20,7 +23,7 @@ public sealed class SessionError : BaseResultDto
 
     public SessionError(string code, string message = null) : base(false, message ?? code switch
     {
-        Expired or Window => Resource.Notification.TokenExpired,
+        AccessExpired or Expired or Window => Resource.Notification.TokenExpired,
         Revoked or Superseded => Resource.Notification.SessionEndedSignInAgain,
         Account => Resource.Notification.TheUserAccountIsBlocked,
         Permission => Resource.Notification.AccessDenied,
@@ -31,6 +34,7 @@ public sealed class SessionError : BaseResultDto
 
     public int HttpStatus() => ErrorCode switch
     {
+        Rate => 429,
         Input => 400,
         Permission => 403,
         Conflict or Superseded => 409,

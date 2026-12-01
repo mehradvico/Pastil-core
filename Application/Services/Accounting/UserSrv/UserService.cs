@@ -11,6 +11,7 @@ using Application.Services.Accounting.OtpVerifySrv.Dto;
 using Application.Services.Accounting.OtpVerifySrv.Iface;
 using Application.Services.Accounting.UserSrv.Dto;
 using Application.Services.Accounting.UserSrv.Iface;
+using Application.Services.Accounting.UserTokenSrv;
 using Application.Services.Accounting.UserTokenSrv.Dto;
 using Application.Services.Accounting.UserTokenSrv.Iface;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
@@ -429,7 +430,7 @@ namespace Application.Services.UserSrv
             var userToken = await _context.UserTokens.Include(s => s.User).ThenInclude(s => s.Stores.Where(a => a.Active)).Include(s => s.User).ThenInclude(s => s.Role).ThenInclude(s => s.Permissions)
                 .FirstOrDefaultAsync(x => x.UserId == userId && x.TokenHash == hashed);
             if (userToken == null)
-                return (new BaseResultDto(isSuccess: false, val: Resource.Notification.InvalidToken), false);
+                return (new SessionError(SessionError.Token), false);
             // access token ای که همین چند ثانیه‌ی پیش با refresh جایگزین شده (Deleted) و جانشینش هنوز زنده است،
             // برای درخواست‌های موازیِ در راه هنوز معتبر می‌ماند؛ خروج (SignOut) و باطل‌سازی کل نشست‌ها جانشین را هم
             // Deleted می‌کنند، پس آن‌ها این مهلت را نمی‌گیرند. جزئیات: TokenRotationPolicy.
@@ -440,17 +441,15 @@ namespace Application.Services.UserSrv
                 tokenIsDeleted = !await _context.UserTokens.AnyAsync(t =>
                     t.RotatedFromTokenId == userToken.Id && !t.Deleted && t.CreateDate >= graceStart);
             }
-            if (userToken.TokenExp < DateTime.UtcNow || tokenIsDeleted)
-                return (new BaseResultDto(isSuccess: false, val: Resource.Notification.TokenExpired), false);
-            else if (userToken.User.Deleted)
-                return (new BaseResultDto(isSuccess: false, val: Resource.Notification.UserNotFount), false);
-            else if (userToken.User.Locked)
-                return (new BaseResultDto(isSuccess: false, val: Resource.Notification.TheUserAccountIsBlocked), false);
+            if (tokenIsDeleted || userToken.TokenExp <= DateTime.UtcNow)
+                return (new SessionError(SessionError.AccessExpired), false);
+            if (userToken.User.Deleted || userToken.User.Locked)
+                return (new SessionError(SessionError.Account), false);
             // نقش داخل JWT هنگام صدور ثابت می‌شود (policy «AdminOnly» فقط همان claim را می‌خواند). ادمینی که تنزل رتبه یا نقشش عوض
             // شده تا انقضای توکن (تا ۱۰۰ دقیقه) همچنان ادمین می‌ماند؛ اگر نقش فعلی در دیتابیس با claim نمی‌خواند توکن رد می‌شود
             // و کلاینت با refresh توکنی با نقش درست می‌گیرد.
             else if (tokenRoleId.HasValue && tokenRoleId.Value != userToken.User.RoleId)
-                return (new BaseResultDto(isSuccess: false, val: Resource.Notification.TokenExpired), false);
+                return (new SessionError(SessionError.Token), false);
 
             // ادمین اصلی (SuperAdminIdentity): بدون هیچ ردیف RolePermission به همه‌ی endpointها دسترسی دارد.
             // نقش «مدیر» (RoleId = 2) دیگر bypass ندارد و مثل بقیه‌ی نقش‌ها تابع RolePermission است.
@@ -459,7 +458,7 @@ namespace Application.Services.UserSrv
                 return (new BaseResultDto(isSuccess: true), true);
 
             if ((!string.IsNullOrEmpty(area)) && (area.ToLower().Equals("admin")) && !userToken.User.Role.Permissions.Any(s => !s.Deleted && s.Area.ToLower().Equals(area.ToLower()) && s.Controller.ToLower().Equals(controller.ToLower()) && s.Action.ToLower().Equals(action.ToLower())))
-                return (new BaseResultDto(isSuccess: false, val: Resource.Notification.YouHaveNotPermission), false);
+                return (new SessionError(SessionError.Permission, Resource.Notification.YouHaveNotPermission), false);
 
             return (new BaseResultDto(isSuccess: true), false);
         }
@@ -485,12 +484,12 @@ namespace Application.Services.UserSrv
             else if (item.Deleted)
             {
                 _audit.Failure("SignIn", item.Id, user.Mobile, "user_deleted");
-                return new BaseResultDto(isSuccess: false, val: Resource.Notification.UserNotFound);
+                return new SessionError(SessionError.Account, Resource.Notification.UserNotFound);
             }
             else if (item.Locked)
             {
                 _audit.Failure("SignIn", item.Id, user.Mobile, "account_locked");
-                return new BaseResultDto(isSuccess: false, val: Resource.Notification.TheUserAccountIsBlocked);
+                return new SessionError(SessionError.Account);
             }
             // ادمین اصلی بدون هیچ ردیف مجوزی وارد پنل می‌شود؛ نقش «مدیر» و بقیه فقط با داشتن مجوز ناحیه‌ی Admin
             var isSuperAdmin = SuperAdminIdentity.Matches(item, configuration);
@@ -500,7 +499,7 @@ namespace Application.Services.UserSrv
                 !item.Role.Permissions.Any(permission => !permission.Deleted && permission.Area == "Admin"))
             {
                 _audit.Failure("SignIn", item.Id, user.Mobile, "panel_access_denied");
-                return new BaseResultDto(isSuccess: false, val: Resource.Notification.AccessDenied);
+                return new SessionError(SessionError.Permission);
             }
             if (user.IsSiteAdmin &&
                 !isSuperAdmin &&
@@ -510,7 +509,7 @@ namespace Application.Services.UserSrv
                     permission.Controller == "SiteDashboard"))
             {
                 _audit.Failure("SignIn", item.Id, user.Mobile, "site_panel_access_denied");
-                return new BaseResultDto(isSuccess: false, val: Resource.Notification.AccessDenied);
+                return new SessionError(SessionError.Permission);
             }
 
             var codeVerified = await otpVerifyService.IsVerified(new OtpVerifyVDto() { Mobile = item.Mobile, Email = item.Email, Code = user.Code, IsAdmin = user.IsAdmin });
@@ -602,7 +601,7 @@ namespace Application.Services.UserSrv
                 var minutes = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalMinutes));
                 return new ThrottledPasswordResult
                 {
-                    Blocked = new BaseResultDto(isSuccess: false, val: string.Format(Resource.Pattern.TooManyLoginAttempts, minutes))
+                    Blocked = new SessionError(SessionError.Rate, string.Format(Resource.Pattern.TooManyLoginAttempts, minutes))
                 };
             }
 
@@ -1074,7 +1073,8 @@ namespace Application.Services.UserSrv
                     .Include(s => s.User).Include(s => s.User).ThenInclude(s => s.Driver)
                     .Include(s => s.User).ThenInclude(s => s.UserCurrentLocation).ThenInclude(s => s.City)
                     .Include(s => s.User).ThenInclude(s => s.UserCurrentLocation).ThenInclude(s => s.Neighborhood)
-                    .Include(s => s.User).ThenInclude(s => s.Stores).FirstOrDefaultAsync(x => x.TokenHash == hashed);
+                    .Include(s => s.User).ThenInclude(s => s.Stores).FirstOrDefaultAsync(x =>
+                        x.TokenHash == hashed && !x.User.Deleted && !x.User.Locked);
                 if (userToken != null)
                 {
                     var currentUser = mapper.Map<CurrentUserDto>(userToken.User);

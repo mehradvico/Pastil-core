@@ -3,6 +3,7 @@ using Application.Common.CurrentUser;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Interface;
+using Application.Services.Accounting.UserTokenSrv;
 using Application.Common.Security;
 using Application.Services.Accounting.UserSrv.Iface;
 using Application.Services.ProviderSrvs.ProviderPanelAccessSrv;
@@ -40,8 +41,11 @@ public sealed class ProviderPanelAccessFilter : IAsyncAuthorizationFilter
 
         var services = http.RequestServices;
         var current = (services.GetService(typeof(ICurrentUserHelper)) as ICurrentUserHelper)?.CurrentUser;
-        if (current == null)
+        if (current == null || current.UserId <= 0)
+        {
+            context.Result = new UnauthorizedObjectResult(new SessionError(SessionError.Token));
             return;
+        }
         if (string.Equals(current.RoleEnum, RoleEnum.Admin.ToString(), StringComparison.Ordinal))
             return;
 
@@ -136,5 +140,5 @@ public sealed class ProviderPanelAccessFilter : IAsyncAuthorizationFilter
     }
 
     private static void Deny(AuthorizationFilterContext context, string message) =>
-        context.Result = new ObjectResult(new BaseResultDto(false, message)) { StatusCode = StatusCodes.Status403Forbidden };
+        context.Result = new ObjectResult(new SessionError(SessionError.Permission, message)) { StatusCode = StatusCodes.Status403Forbidden };
 }

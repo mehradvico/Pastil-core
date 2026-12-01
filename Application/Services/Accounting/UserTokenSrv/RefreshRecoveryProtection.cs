@@ -35,13 +35,14 @@ public sealed class RefreshRecoveryProtection(IConfiguration configuration)
             !System.Text.RegularExpressions.Regex.IsMatch(id, @"\A[A-Za-z0-9_-]+\z"))
             throw new InvalidOperationException("Invalid recovery encryption key identifier.");
         var value = configuration["RefreshRecovery:Keys:" + id];
-        if (value == null || !Convert.TryFromBase64String(value, new byte[32], out var size) || size != 32)
+        var key = new byte[32];
+        if (value == null || !Convert.TryFromBase64String(value, key, out var size) || size != key.Length)
             throw new InvalidOperationException("Missing or invalid recovery encryption key.");
-        return Convert.FromBase64String(value);
+        return key;
     }
 
     private static byte[] AssociatedData(UserToken source) => Encoding.ASCII.GetBytes(
-        FormattableString.Invariant($"pastil.refresh.v1/{source.Id}/{source.InstallationKeyHash}/{source.RefreshOperationId:D}/{source.RefreshInputHash}"));
+        FormattableString.Invariant($"pastil.refresh.v1/{source.Id}/{source.SessionId:D}/{source.InstallationKeyHash}/{source.RefreshOperationId:D}/{source.RefreshInputHash}/{source.RecoverUntilUtc.Value.Ticks}"));
 
     public string Seal(UserToken source, UserTokenDto replacement)
     {

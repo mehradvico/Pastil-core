@@ -12992,7 +12992,7 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Security.UsedInstallationProof", b =>
                 {
-                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
                     b.Property<DateTime>("ExpiresUtc").HasColumnType("datetime2");
                     b.HasKey("Id");
                     b.HasIndex("ExpiresUtc");
@@ -13010,7 +13010,7 @@ namespace Persistence.Migrations
                     b.HasIndex("InstallationKeyHash", "RefreshOperationId").IsUnique().HasFilter("[RefreshOperationId] IS NOT NULL");
                     b.HasIndex("SessionId").HasFilter("[SessionId] IS NOT NULL");
                     b.HasIndex("RotatedFromTokenId");
-                    b.HasIndex("RecoverUntilUtc").HasFilter("[EncryptedReplacement] IS NOT NULL");
+                    b.HasIndex("RecoverUntilUtc").HasFilter("[RecoverUntilUtc] IS NOT NULL");
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");

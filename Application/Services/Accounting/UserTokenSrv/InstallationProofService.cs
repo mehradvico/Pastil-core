@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Application.Services.Accounting.UserTokenSrv.Dto;
+using Application.Common.Security;
 using Entities.Entities.Security;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,7 @@ using System.Threading.Tasks;
 namespace Application.Services.Accounting.UserTokenSrv;
 
 // DPoP token-endpoint profile. Access tokens used at resource endpoints remain Bearer.
-public sealed class InstallationProofService(IDataBaseContext db, RefreshRecoveryProtection protection)
+public sealed class InstallationProofService(IDataBaseContext db, RefreshRecoveryProtection protection, ISecurityAudit audit)
 {
     public static string Digest(string value) =>
         WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -30,12 +31,19 @@ public sealed class InstallationProofService(IDataBaseContext db, RefreshRecover
     {
         var endpoint = protection.Endpoint(action);
         var proof = Parse(jwt, endpoint, inputHash, operation);
-        if (proof == null || !Fresh(proof.IssuedAt)) return null;
+        if (proof == null)
+        {
+            audit.Failure("InstallationProof", detail: "invalid_signature_or_claims");
+            return null;
+        }
         // Reserve the nonce separately. Even a failed business operation needs a fresh signature on retry.
         await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         await db.AcquireTransactionLockAsync($"dpop:{proof.Id:D}");
         if (!Fresh(proof.IssuedAt) || await db.UsedInstallationProofs.AnyAsync(p => p.Id == proof.Id))
+        {
+            audit.Failure("InstallationProof", detail: "stale_or_replayed");
             return null;
+        }
         db.UsedInstallationProofs.Add(new UsedInstallationProof
         {
             Id = proof.Id,
@@ -86,7 +94,7 @@ public sealed class InstallationProofService(IDataBaseContext db, RefreshRecover
             var canonical = $"{{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"{x}\",\"y\":\"{y}\"}}";
             return new Verified(Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(canonical))), id, iat);
         }
-        catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException or ArgumentException)
+        catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException or ArgumentException or InvalidOperationException)
         {
             return null;
         }

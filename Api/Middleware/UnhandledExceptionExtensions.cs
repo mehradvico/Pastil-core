@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using System.Text.Json;
+using Application.Services.Accounting.UserTokenSrv;
 
 namespace Api.Middleware
 {
@@ -17,6 +18,19 @@ namespace Api.Middleware
                 errorApp.Run(async context =>
                 {
                     var feature = context.Features.Get<IExceptionHandlerFeature>();
+                    var path = context.Request.Path;
+                    if (!context.Response.HasStarted && (path.StartsWithSegments("/api/Account/refreshtoken") ||
+                        path.StartsWithSegments("/api/Account/signin") || path.StartsWithSegments("/api/Account/signout") ||
+                        path.StartsWithSegments("/api/Account/session-capabilities") || path.StartsWithSegments("/api/EndUser/CurrentUser")))
+                    {
+                        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("SessionContract");
+                        logger.LogError("Session operation failed on {Path}, reason {Code}, exception type {Type}, trace {TraceId}",
+                            path, SessionError.Temporary, feature?.Error.GetType().Name, context.TraceIdentifier);
+                        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                        context.Response.Headers.CacheControl = "no-store";
+                        await context.Response.WriteAsJsonAsync(new SessionError(SessionError.Temporary));
+                        return;
+                    }
                     if (feature?.Error != null)
                     {
                         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>()

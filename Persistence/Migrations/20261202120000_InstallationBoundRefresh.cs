@@ -21,7 +21,7 @@ public class InstallationBoundRefresh : Migration
             new[] { "InstallationKeyHash", "RefreshOperationId" }, unique: true, filter: "[RefreshOperationId] IS NOT NULL");
         db.CreateIndex("IX_UserTokens_SessionId", "UserTokens", "SessionId", filter: "[SessionId] IS NOT NULL");
         db.CreateIndex("IX_UserTokens_RotatedFromTokenId", "UserTokens", "RotatedFromTokenId");
-        db.CreateIndex("IX_UserTokens_RecoverUntilUtc", "UserTokens", "RecoverUntilUtc", filter: "[EncryptedReplacement] IS NOT NULL");
+        db.CreateIndex("IX_UserTokens_RecoverUntilUtc", "UserTokens", "RecoverUntilUtc", filter: "[RecoverUntilUtc] IS NOT NULL");
         db.CreateTable("UsedInstallationProofs", columns: t => new
         {
             Id = t.Column<Guid>(nullable: false),

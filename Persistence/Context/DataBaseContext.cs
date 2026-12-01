@@ -2357,7 +2357,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     .HasFilter("[RefreshOperationId] IS NOT NULL");
                 b.HasIndex(x => x.SessionId).HasFilter("[SessionId] IS NOT NULL");
                 b.HasIndex(x => x.RotatedFromTokenId);
-                b.HasIndex(x => x.RecoverUntilUtc).HasFilter("[EncryptedReplacement] IS NOT NULL");
+                b.HasIndex(x => x.RecoverUntilUtc).HasFilter("[RecoverUntilUtc] IS NOT NULL");
             });
             CacheUpdateDateConfiguration.Configure(modelBuilder);
             base.OnModelCreating(modelBuilder);

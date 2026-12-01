@@ -1,5 +1,6 @@
 using Application.Common.Security;
 using Api.HangFire;
+using Application.Services.Accounting.UserTokenSrv;
 using Api.Authorization;
 using Api.Filters;
 using Api.Health;
@@ -82,9 +83,11 @@ builder.Services.AddRateLimiter(options =>
         await context.HttpContext.Response.WriteAsJsonAsync(new
         {
             isSuccess = false,
+            code = 0,
+            errorCode = SessionError.Rate,
             messages = new[]
             {
-                new { item1 = "تعداد درخواست‌ها زیاد است. لطفاً کمی بعد دوباره تلاش کنید." }
+                new { item1 = "تعداد درخواست‌ها زیاد است. لطفاً کمی بعد دوباره تلاش کنید.", item2 = "" }
             },
             retryAfterSeconds
         }, cancellationToken);
@@ -521,11 +524,7 @@ builder.Services.AddAuthentication(Options =>
                      return Task.CompletedTask;
 
                  },
-                 OnForbidden = context =>
-                 {
-                     return Task.CompletedTask;
-
-                 }
+                 OnForbidden = context => context.Response.WriteAsJsonAsync(new SessionError(SessionError.Permission))
              };
 
          });

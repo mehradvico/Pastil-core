@@ -1,5 +1,6 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.Interface;
+using Application.Services.Accounting.UserTokenSrv;
 using Application.Services.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Microsoft.AspNetCore.Authorization;
@@ -37,9 +38,9 @@ namespace Api.Areas.EndUser.Controllers
         public async Task<IActionResult> Get()
         {
             var currentUser = _currentUserHelper.CurrentUser;
-            if (currentUser == null)
+            if (currentUser == null || currentUser.UserId <= 0)
             {
-                return Ok(new BaseResultDto(false));
+                return Unauthorized(new SessionError(SessionError.Token));
             }
             else
             {
