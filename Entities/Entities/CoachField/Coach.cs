@@ -13,6 +13,8 @@ namespace Entities.Entities.CoachField
     /// </summary>
     public class Coach : Seo_Full_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long? ProviderId { get; set; }
         /// <summary>کاربر مالک (همان کاربر ارائه‌دهنده).</summary>
         public long OwnerId { get; set; }

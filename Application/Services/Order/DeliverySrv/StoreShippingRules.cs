@@ -1,8 +1,13 @@
-﻿namespace Application.Services.Order.DeliverySrv
+﻿using Application.Common.Enumerable;
+using Entities.Entities;
+using Entities.Entities.ShippingField;
+using System.Linq;
+
+namespace Application.Services.Order.DeliverySrv
 {
     /// <summary>
     /// روش‌های ارسالی که قیمت و پس‌کرایه‌بودنشان را خودِ فروشگاه تعیین می‌کند (پست، تیپاکس، ماهکس، الوپیک)
-    /// و قاعده‌ی جغرافیایی آن‌ها: الوپیک فقط تهران؛ بقیه برای خارج از تهران (و داخل تهران فقط اگر فروشگاه الوپیک فعال ندارد).
+    /// هر روش با محدوده‌ای که فروشگاه تعیین کرده نمایش داده می‌شود. الوپیک فقط مقصد تهران را پوشش می‌دهد.
     /// </summary>
     public static class StoreShippingRules
     {
@@ -22,9 +27,35 @@
             return n == "تهران";
         }
 
-        public static bool AloPeykApplies(bool destinationIsTehran) => destinationIsTehran;
+        public static bool PastilCourierCovers(Store origin, Address destination)
+        {
+            if (origin?.Location == null || destination?.Location == null ||
+                destination.CityId <= 0 || origin.CityId != destination.CityId || !IsTehran(destination.City?.Name))
+                return false;
 
-        public static bool NationalCarrierApplies(bool destinationIsTehran, bool storeHasActiveAloPeyk) =>
-            !destinationIsTehran || !storeHasActiveAloPeyk;
+            var boundary = destination.City.Boundary;
+            return boundary == null || (boundary.Intersects(origin.Location) && boundary.Intersects(destination.Location));
+        }
+
+        public static IQueryable<Delivery> AvailableForStore(this IQueryable<Delivery> deliveries, CartStore cartStore, Address address)
+        {
+            if (cartStore == null)
+                return deliveries.Where(item => false);
+
+            var active = deliveries.Where(item => item.StoreId == cartStore.StoreId && item.Active && !item.Deleted);
+            if (!PastilCourierCovers(cartStore.Store, address))
+                active = active.Where(item => item.ShippingProvider != ShippingProviderEnum.Miare &&
+                    item.DeliveryType.Label != nameof(DeliveryTypeEnum.DeliveryType_Miare));
+
+            if (address == null)
+                return active.Where(item => item.DeliveryType.Label == nameof(DeliveryTypeEnum.DeliveryType_InStore));
+
+            var cityId = address.CityId;
+            var stateId = address.City?.StateId;
+            var isTehran = IsTehran(address.City?.Name);
+            return active.Where(item =>
+                (item.CityId == cityId || (item.CityId == null && (item.StateId == null || item.StateId == stateId))) &&
+                (isTehran || item.DeliveryType.Label != AloPeykLabel));
+        }
     }
 }

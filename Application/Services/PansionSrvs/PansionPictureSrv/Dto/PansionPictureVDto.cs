@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Filing.PictureSrv.Dto;
 using Entities.Entities.PansionField;
 using System;
@@ -11,6 +11,9 @@ namespace Application.Services.PansionSrvs.PansionPictureSrv.Dto
 {
     public class PansionPictureVDto : Id_FieldDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long PansionId { get; set; }
         public long PictureId { get; set; }
 

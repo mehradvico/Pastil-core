@@ -53,9 +53,9 @@ namespace Api.Controllers
         [HttpGet]
         [Route("userrole")]
         [EnableRateLimiting("AccountLookup")]
-        public async Task<IActionResult> Get(string mobile)
+        public async Task<IActionResult> Get(string mobile, [FromQuery] bool forTarantula = false)
         {
-            var userrole = await userService.UserRole(mobile);
+            var userrole = await userService.UserRole(mobile, forTarantula);
             return Ok(userrole);
         }
         /// <summary>
@@ -69,6 +69,11 @@ namespace Api.Controllers
             var signIn = await userService.SignIn(dto);
             return Ok(signIn);
         }
+        /// <summary>گزینه‌های منبع آشنایی و مشخصات فیلد وابسته در فرم ثبت‌نام.</summary>
+        [HttpGet("referral-sources")]
+        public BaseResultDto<IReadOnlyList<ReferralSourceOptionDto>> GetReferralSources() =>
+            new(true, ReferralSourceOptionDto.Options);
+
         /// <summary>
         /// ثبت نام حساب کاربری
         /// </summary>
@@ -77,6 +82,8 @@ namespace Api.Controllers
         [EnableRateLimiting("AccountSignIn")]
         public async Task<IActionResult> Post(SignUpDto dto)
         {
+            if (dto == null || !ModelState.IsValid)
+                return BadRequest(new BaseResultDto(false, Resource.Notification.InvalidData));
             var signUp = await userService.SignUp(dto);
             return Ok(signUp);
         }

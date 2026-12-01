@@ -6,5 +6,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
     {
         public ShippingProviderEnum Provider { get; set; }
         public string ExternalShipmentId { get; set; }
+        public string TrackingCode { get; set; }
     }
 }

@@ -1,4 +1,4 @@
-﻿using Application.Services.Filing.PictureSrv.Dto;
+using Application.Services.Filing.PictureSrv.Dto;
 using Application.Common.Helpers;
 using System.Collections.Generic;
 
@@ -54,6 +54,9 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv.Dto
 
     public class CoachPackageTypeVDto : CoachPackageTypeDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public string ModeName { get; set; }
     }
@@ -77,6 +80,9 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv.Dto
 
     public class CoachServicePackageVDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public long CoachServiceId { get; set; }
         public string Name { get; set; }
@@ -95,6 +101,9 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv.Dto
 
     public class CoachServiceVDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public long CoachId { get; set; }
         public long AssistanceId { get; set; }

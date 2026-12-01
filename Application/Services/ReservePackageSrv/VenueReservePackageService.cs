@@ -46,12 +46,14 @@ namespace Application.Services.ReservePackageSrv
             _logger = logger;
         }
 
-        public async Task<BaseResultDto<VenueReservePackagesVDto>> GetAsync(string kind, long id, long actor, bool admin)
+        public async Task<BaseResultDto<VenueReservePackagesVDto>> GetAsync(string kind, long id, long actor, bool admin,
+            long? actingProviderId = null)
         {
             if (kind == "coach")
             {
                 var r = await _context.CoachReserves.AsNoTracking().Include(x => x.Coach).Include(x => x.Items)
-                    .FirstOrDefaultAsync(x => x.Id == id);
+                    .FirstOrDefaultAsync(x => x.Id == id && (actingProviderId == null ||
+                        (x.Coach.OwnerId == actor && (x.Coach.ProviderId == null || x.Coach.ProviderId == actingProviderId))));
                 if (r == null) return Fail(Resource.Notification.NothingFound);
                 if (!await CanCoachAsync(r, actor, admin)) return Fail(Resource.Notification.AccessDenied);
                 return new BaseResultDto<VenueReservePackagesVDto>(true, await ViewAsync(kind, id,
@@ -63,7 +65,8 @@ namespace Application.Services.ReservePackageSrv
             {
                 var r = await _context.GroomerReserves.AsNoTracking().Include(x => x.Groomer)
                     .Include(x => x.Items).ThenInclude(i => i.GroomerServicePackage)
-                    .FirstOrDefaultAsync(x => x.Id == id);
+                    .FirstOrDefaultAsync(x => x.Id == id && (actingProviderId == null ||
+                        (x.Groomer.OwnerId == actor && (x.Groomer.ProviderId == null || x.Groomer.ProviderId == actingProviderId))));
                 if (r == null) return Fail(Resource.Notification.NothingFound);
                 if (!await CanGroomerAsync(r, actor, admin)) return Fail(Resource.Notification.AccessDenied);
                 return new BaseResultDto<VenueReservePackagesVDto>(true, await ViewAsync(kind, id,

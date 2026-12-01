@@ -6,6 +6,13 @@ namespace Application.Services.Order.ShippingSrv.Provider
     {
         public long StoreId { get; set; }
         public ShippingProviderEnum Provider { get; set; }
+        public ShippingPaymentModeEnum PaymentMode { get; set; }
+        public long? OriginCityId { get; set; }
+        public long? DestinationCityId { get; set; }
+        public string OriginCityName { get; set; }
+        public string OriginStateName { get; set; }
+        public string DestinationCityName { get; set; }
+        public string DestinationStateName { get; set; }
         public double OriginLatitude { get; set; }
         public double OriginLongitude { get; set; }
         public double DestinationLatitude { get; set; }

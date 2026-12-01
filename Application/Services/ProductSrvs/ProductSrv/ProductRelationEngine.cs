@@ -146,7 +146,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
         // ───────────── مرحله‌ی سنی ─────────────
 
-        private static LifeStage StageOf(string text)
+        internal static LifeStage StageOf(string text)
         {
             var tokens = Tokenize(text);
             bool Has(params string[] w) => w.Any(x => tokens.Contains(Normalize(x)));
@@ -217,7 +217,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             Rule("bird_hanging", "آویز"),
             Rule("perch", "نشیمنگاه", "نردبان", "تاب", "میله", "پرچ", "چوب قفس"),
             Rule("cage", "قفس", "آکواریوم", "تراریوم", "کلبه"),
-            Rule("wet_food", "کنسرو", "پوچ", "غذای مرطوب", "غذا مرطوب", "پاته", "ژله", "pouch"),
+            Rule("wet_food", "کنسرو", "پوچ", "غذای مرطوب", "غذا مرطوب", "غذای تر", "غذا تر", "پاته", "ژله", "pouch"),
         };
 
         private static bool ContainsPhrase(string[] tokens, string[] phrase)
@@ -233,21 +233,24 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return false;
         }
 
-        public static string KindOfText(string text)
+        public static string KindOfText(string text) => IdentifyKind(text).Kind;
+
+        public static (string Kind, string Term) IdentifyKind(string text)
         {
             var tokens = Tokenize(text);
-            if (tokens.Length == 0) return null;
+            if (tokens.Length == 0) return (null, null);
             foreach (var rule in KindRules)
-                if (rule.Phrases.Any(p => ContainsPhrase(tokens, p)))
-                    return rule.Kind;
+                foreach (var phrase in rule.Phrases)
+                    if (ContainsPhrase(tokens, phrase))
+                        return (rule.Kind, string.Join(' ', phrase));
             // «پد shawn 60*90» : واژه‌ی پد + ابعاد زیرانداز (و نه پد گوش/دندان/انگشتی که بالاتر گرفته شد)
             if (tokens.Contains("پد") && tokens.Any(t => t == "60" || t == "90" || t == "45" || t == "33"))
-                return "pad";
+                return ("pad", "پد");
             // غذای خشک: «غذا/غذای» + «خشک» (نه شیر خشک که بالاتر گرفته شد)
             var hasFood = tokens.Contains("غذا") || tokens.Contains("غذای");
-            if (hasFood && tokens.Contains("خشک")) return "dry_food";
-            if (hasFood) return "food";
-            return null;
+            if (hasFood && tokens.Contains("خشک")) return ("dry_food", "خشک");
+            if (hasFood) return ("food", "غذا");
+            return (null, null);
         }
 
         // فقط وقتی «دسته‌ی برگ» یک نوع کالای یکدست است از آن به‌عنوان نوع پیش‌فرض استفاده می‌شود

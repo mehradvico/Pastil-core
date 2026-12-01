@@ -13,6 +13,8 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
 
     public class ProductVarietyDto
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public string Name { get; set; }
         public string Label { get; set; }
@@ -21,6 +23,8 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
 
     public class ProductVarietyValueDto
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public string Name { get; set; }
         public string Label { get; set; }

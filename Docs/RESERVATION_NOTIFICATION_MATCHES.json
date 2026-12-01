@@ -1,0 +1,497 @@
+{
+  "sourceCount": 70,
+  "newSmsCount": 31,
+  "newPushCount": 16,
+  "entries": [
+    {
+      "scenarioKey": "provider_accept.initial",
+      "sms": "ServiceReserveForProvider",
+      "push": "PushClinicReserveApprovalRequired",
+      "smsPreviouslyRegistered": true,
+      "pushPreviouslyRegistered": true
+    },
+    {
+      "scenarioKey": "provider_accept.reminder",
+      "sms": "ProviderReserveDecisionReminder",
+      "push": "PushAutomationPRV1",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_accept.admin",
+      "sms": "ReserveFlowProviderAcceptAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_accept.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "time_missing.initial",
+      "sms": "ReserveFlowTimeMissingInitial",
+      "push": "PushReserveFlowTimeMissingInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "time_missing.reminder",
+      "sms": "ReserveFlowTimeMissingInitial",
+      "push": "PushReserveFlowTimeMissingInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "time_missing.admin",
+      "sms": "ReserveFlowTimeMissingAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "time_missing.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_time.initial",
+      "sms": "ReserveFlowCustomerTimeInitial",
+      "push": "PushReserveFlowCustomerTimeInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_time.reminder",
+      "sms": "ReserveFlowCustomerTimeInitial",
+      "push": "PushReserveFlowCustomerTimeInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_time.admin",
+      "sms": "ReserveFlowCustomerTimeAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_time.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "payment.initial",
+      "sms": "UnpaidReserveReminder",
+      "push": "PushUnpaidReserve",
+      "smsPreviouslyRegistered": true,
+      "pushPreviouslyRegistered": true
+    },
+    {
+      "scenarioKey": "payment.reminder",
+      "sms": "UnpaidReserveReminder",
+      "push": "PushUnpaidReserve",
+      "smsPreviouslyRegistered": true,
+      "pushPreviouslyRegistered": true
+    },
+    {
+      "scenarioKey": "payment.admin",
+      "sms": "ReserveFlowPaymentAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "payment.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_ready.initial",
+      "sms": "ReserveFlowProviderReadyInitial",
+      "push": "PushReserveFlowProviderReadyInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_ready.reminder",
+      "sms": "ReserveFlowProviderReadyInitial",
+      "push": "PushReserveFlowProviderReadyInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_ready.admin",
+      "sms": "ReserveFlowProviderReadyAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_ready.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_start.initial",
+      "sms": "ReserveFlowProviderStartInitial",
+      "push": "PushReserveFlowProviderStartInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_start.reminder",
+      "sms": "ReserveFlowProviderStartInitial",
+      "push": "PushReserveFlowProviderStartInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_start.admin",
+      "sms": "ReserveFlowProviderStartAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_start.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_complete.initial",
+      "sms": "ProviderReserveCompletionReminder",
+      "push": "PushAutomationPRV4",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_complete.reminder",
+      "sms": "ProviderReserveCompletionReminder",
+      "push": "PushAutomationPRV4",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_complete.admin",
+      "sms": "ReserveFlowProviderCompleteAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_complete.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_complete.initial",
+      "sms": "ReserveFlowCustomerCompleteInitial",
+      "push": "PushReserveFlowCustomerCompleteInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_complete.reminder",
+      "sms": "ReserveFlowCustomerCompleteInitial",
+      "push": "PushReserveFlowCustomerCompleteInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_complete.admin",
+      "sms": "ReserveFlowCustomerCompleteAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_complete.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_decline.initial",
+      "sms": "ReserveFlowProviderDeclineInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_decline.reminder",
+      "sms": "ReserveFlowProviderDeclineInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_decline.admin",
+      "sms": "ReserveFlowProviderDeclineInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "provider_decline.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_no_show.initial",
+      "sms": "ReserveFlowCustomerNoShowInitial",
+      "push": "PushReserveFlowCustomerNoShowInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_no_show.reminder",
+      "sms": "ReserveFlowCustomerNoShowInitial",
+      "push": "PushReserveFlowCustomerNoShowInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_no_show.admin",
+      "sms": "ReserveFlowCustomerNoShowAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "customer_no_show.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "cancel_review.initial",
+      "sms": "ReserveFlowCancelReviewInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "cancel_review.reminder",
+      "sms": "ReserveFlowCancelReviewInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "cancel_review.admin",
+      "sms": "ReserveFlowCancelReviewInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "cancel_review.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "refund.initial",
+      "sms": "ReserveFlowRefundInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "refund.reminder",
+      "sms": "ReserveFlowRefundInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "refund.admin",
+      "sms": "ReserveFlowRefundInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "refund.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "dispute.initial",
+      "sms": "ReserveFlowDisputeInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "dispute.reminder",
+      "sms": "ReserveFlowDisputeInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "dispute.admin",
+      "sms": "ReserveFlowDisputeInitial",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "dispute.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "boarding_handover.initial",
+      "sms": "ReserveFlowBoardingHandoverInitial",
+      "push": "PushReserveFlowBoardingHandoverInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "boarding_handover.reminder",
+      "sms": "ReserveFlowBoardingHandoverInitial",
+      "push": "PushReserveFlowBoardingHandoverInitial",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "boarding_handover.admin",
+      "sms": "ReserveFlowBoardingHandoverAdmin",
+      "push": "PushAutomationAdminEscalation",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "boarding_handover.backup",
+      "sms": "ReserveFlowProviderAcceptBackup",
+      "push": "PushReserveFlowProviderAcceptBackup",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.received_customer",
+      "sms": "ServiceReserveForUser",
+      "push": "PushRegisterReserveUser",
+      "smsPreviouslyRegistered": true,
+      "pushPreviouslyRegistered": true
+    },
+    {
+      "scenarioKey": "notice.accepted_customer",
+      "sms": "GroomerReserveApprovedForUser",
+      "push": "PushClinicReserveApproved",
+      "smsPreviouslyRegistered": true,
+      "pushPreviouslyRegistered": true
+    },
+    {
+      "scenarioKey": "notice.time_confirmed_provider",
+      "sms": "ReserveFlowNoticeTimeConfirmedProvider",
+      "push": "PushReserveFlowNoticeTimeConfirmedProvider",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.time_confirmed_customer",
+      "sms": "ReserveFlowNoticeTimeConfirmedCustomer",
+      "push": "PushReserveFlowNoticeTimeConfirmedCustomer",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.day_before_provider",
+      "sms": "ReserveFlowNoticeDayBeforeProvider",
+      "push": "PushReserveFlowNoticeDayBeforeProvider",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.day_before_customer",
+      "sms": "UserReserveDayBefore",
+      "push": "PushAutomationRES4DayBefore",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.two_hours_provider",
+      "sms": "ReserveFlowNoticeTwoHoursProvider",
+      "push": "PushReserveFlowNoticeTwoHoursProvider",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.two_hours_customer",
+      "sms": "ReserveFlowNoticeTwoHoursCustomer",
+      "push": "PushAutomationRES4",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.payment_success",
+      "sms": "ReserveFlowNoticePaymentSuccess",
+      "push": "PushReserveFlowNoticePaymentSuccess",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.service_started",
+      "sms": "ReserveFlowNoticeServiceStarted",
+      "push": "PushReserveFlowNoticeServiceStarted",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.booking_cancelled_provider",
+      "sms": "GroomerReserveCancelledForGroomer",
+      "push": "PushClinicReserveCancelledByBooker",
+      "smsPreviouslyRegistered": true,
+      "pushPreviouslyRegistered": true
+    },
+    {
+      "scenarioKey": "notice.booking_cancelled_customer",
+      "sms": "GroomerReserveCancelledByAdminForUser",
+      "push": "PushCancelReserveUser",
+      "smsPreviouslyRegistered": true,
+      "pushPreviouslyRegistered": true
+    },
+    {
+      "scenarioKey": "notice.dispute_received",
+      "sms": "ReserveFlowNoticeDisputeReceived",
+      "push": "PushReserveFlowNoticeDisputeReceived",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    },
+    {
+      "scenarioKey": "notice.resolved_customer",
+      "sms": "ReserveFlowNoticeResolvedCustomer",
+      "push": "PushReserveFlowNoticeResolvedCustomer",
+      "smsPreviouslyRegistered": false,
+      "pushPreviouslyRegistered": false
+    }
+  ]
+}

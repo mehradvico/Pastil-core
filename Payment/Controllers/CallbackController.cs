@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Helpers;
 using Application.Services.Order.PaymentSrv.Iface;
 using Application.Services.Order.PaymentSrv.Dto;
@@ -29,6 +29,8 @@ namespace Payment.Controllers
         [Route("callback/{id:long}/{callbackToken}")]
         public async Task<IActionResult> Index(long id, string callbackToken)
         {
+            Response.Headers["Referrer-Policy"]="no-referrer";
+            Response.Headers["Cache-Control"]="no-store";
             try
             {
                 var payment = await _paymentService.CallbackPayment(id, callbackToken);
@@ -62,3 +64,5 @@ namespace Payment.Controllers
         }
     }
 }
+
+

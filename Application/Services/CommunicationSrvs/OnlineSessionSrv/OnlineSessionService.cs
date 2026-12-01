@@ -446,7 +446,7 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
 
         private static PictureVDto ToPictureVDto(Entities.Entities.Picture picture) => picture == null ? null : new PictureVDto
         {
-            Id = picture.Id,
+            UpdateDate = picture.UpdateDate, Id = picture.Id,
             // همان نگاشت AutoMapper (Picture → PictureVDto): BaseUrl پوشه است و Url مسیر کامل فایل
             BaseUrl = picture.Url,
             Url = picture.Url + "/" + picture.Name,

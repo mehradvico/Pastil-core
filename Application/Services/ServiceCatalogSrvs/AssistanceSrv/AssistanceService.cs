@@ -207,7 +207,7 @@ namespace Application.Services.ServiceCatalogSrvs.AssistanceSrv
             var query = _context.Assistances.Where(s => s.Deleted == false && s.Active && !s.IsGrooming);
             var list = await query.Where(predicate)
                 .Take(SearchQueryHelper.CandidateCount(request.AssistanceCount))
-                .Select(s => new SearchAssistanceDto { Id = s.Id, Name = s.Name, PictureId = s.PictureId, Picture = mapper.Map<PictureVDto>(s.Picture) })
+                .Select(s => new SearchAssistanceDto { UpdateDate = s.UpdateDate, Id = s.Id, Name = s.Name, PictureId = s.PictureId, Picture = mapper.Map<PictureVDto>(s.Picture) })
                 .ToListAsync();
             return list;
         }

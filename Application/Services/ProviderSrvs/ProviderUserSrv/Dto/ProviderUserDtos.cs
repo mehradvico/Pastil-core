@@ -112,11 +112,19 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv.Dto
         public string RoleName { get; set; }
         public List<string> Permissions { get; set; } = new();
         public List<string> Scopes { get; set; } = new();
+        public List<ProviderMembershipCenterVDto> Centers { get; set; } = new();
         /// <summary>
         /// فروشگاهی که درخواست‌های Seller این کارمند (با هدر X-Provider-Id) روی آن اجرا می‌شوند؛ فقط اگر دسترسی فروشگاه دارد، وگرنه null.
         /// معادل بی‌شناسه: GET api/Seller/Store/Current.
         /// </summary>
         public long? StoreId { get; set; }
+    }
+
+    public class ProviderMembershipCenterVDto
+    {
+        public string Scope { get; set; }
+        public long Id { get; set; }
+        public string Name { get; set; }
     }
 
     /// <summary>نتیجه‌ی اعتبارسنجی «کار کردن به‌جای ارائه‌دهنده» برای یک درخواست پنل.</summary>

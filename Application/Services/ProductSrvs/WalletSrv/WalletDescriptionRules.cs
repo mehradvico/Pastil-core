@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Application.Common.Helpers;
 
 namespace Application.Services.ProductSrvs.WalletSrv
 {
@@ -39,6 +40,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
         public Dictionary<long, string> ClinicReserves { get; } = new();
         public Dictionary<long, string> CoachReserves { get; } = new();
         public Dictionary<long, string> Consultations { get; } = new();
+        public Dictionary<long, string> Trips { get; } = new();
     }
 
     // شرح تراکنش کیف پول هرگز خالی نیست و می‌گوید پول برای چه آمد/رفت (شارژ کاربر، شارژ دستی ادمین، پرداخت رزرو RSV-…،
@@ -119,7 +121,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
 
             if (wallet.PaymentId.HasValue)
             {
-                var paymentCode = Code(codes.Payments, wallet.PaymentId.Value);
+                var paymentCode = Code(codes.Payments, wallet.PaymentId.Value, "#" + wallet.PaymentId.Value);
                 return wallet.IsIncrease
                     ? string.Format(Resource.Pattern.WalletReasonUserCharge, paymentCode)
                     : string.Format(Resource.Pattern.WalletReasonPayFor, string.Format(Resource.Pattern.WalletTargetPayment, paymentCode));
@@ -139,7 +141,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
             var id = TryGetLedgerId(name, PaymentRefundPrefix);
             if (id.HasValue)
                 return string.Format(Resource.Pattern.WalletReasonRefundFor,
-                    string.Format(Resource.Pattern.WalletTargetPayment, Code(codes.Payments, id.Value)));
+                    string.Format(Resource.Pattern.WalletTargetPayment, Code(codes.Payments, id.Value, "#" + id.Value)));
 
             id = TryGetLedgerId(name, GroomerReserveRefundPrefix);
             if (id.HasValue)
@@ -175,7 +177,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
                     ? foundClinic
                     : (null, null);
                 return string.Format(Resource.Pattern.WalletReasonProviderPackageRefund,
-                    string.Format(Resource.Pattern.WalletTargetClinicReserve, string.IsNullOrWhiteSpace(clinicItem.ReserveCode) ? "#" + id.Value : clinicItem.ReserveCode),
+                    string.Format(Resource.Pattern.WalletTargetClinicReserve, string.IsNullOrWhiteSpace(clinicItem.ReserveCode) ? ReservationPublicCode.Missing : clinicItem.ReserveCode),
                     string.IsNullOrWhiteSpace(clinicItem.PackageName) ? "#" + id.Value : clinicItem.PackageName);
             }
 
@@ -196,7 +198,7 @@ namespace Application.Services.ProductSrvs.WalletSrv
             id = TryGetLedgerId(name, TripCancelRefundPrefix);
             if (id.HasValue)
                 return string.Format(Resource.Pattern.WalletReasonCancelRefundFor,
-                    string.Format(Resource.Pattern.WalletTargetTrip, id.Value));
+                    string.Format(Resource.Pattern.WalletTargetTrip, Code(codes.Trips, id.Value)));
 
             id = TryGetLedgerId(name, CoachDebtPrefix);
             if (id.HasValue)
@@ -221,25 +223,25 @@ namespace Application.Services.ProductSrvs.WalletSrv
             if (!string.IsNullOrWhiteSpace(wallet.ProductOrderId))
                 return string.Format(Resource.Pattern.WalletTargetProductOrder, OrderCode(codes, wallet.ProductOrderId));
 
-            if (wallet.PansionReserveId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetPansionReserve, Code(codes.PansionReserves, wallet.PansionReserveId.Value));
-            if (wallet.GroomerReserveId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetGroomerReserve, Code(codes.GroomerReserves, wallet.GroomerReserveId.Value));
-            if (wallet.ClinicReserveId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetClinicReserve, Code(codes.ClinicReserves, wallet.ClinicReserveId.Value));
-            if (wallet.CoachReserveId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetCoachReserve, Code(codes.CoachReserves, wallet.CoachReserveId.Value));
-            if (wallet.SchoolReserveId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetSchoolReserve, Code(codes.SchoolReserves, wallet.SchoolReserveId.Value));
-            if (wallet.ConsultationPurchaseId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetConsultation, Code(codes.Consultations, wallet.ConsultationPurchaseId.Value));
-            if (wallet.TripId.HasValue)
-                return string.Format(Resource.Pattern.WalletTargetTrip, wallet.TripId.Value);
+            if (ReservationTarget(wallet, codes) is { } reservation)
+                return string.Format(reservation.Pattern, reservation.Code);
             if (wallet.CargoId.HasValue)
                 return string.Format(Resource.Pattern.WalletTargetCargo, wallet.CargoId.Value);
 
             if (wallet.PastilAiSubscriptionId.HasValue)
                 return string.Format(Resource.Pattern.WalletTargetPastilAi, wallet.PastilAiSubscriptionId.Value);
+            return null;
+        }
+
+        internal static (string Pattern, string Code)? ReservationTarget(WalletDescribeInput wallet, WalletCodeLookup codes)
+        {
+            if (wallet.PansionReserveId is long pansion) return (Resource.Pattern.WalletTargetPansionReserve, Code(codes.PansionReserves, pansion));
+            if (wallet.GroomerReserveId is long groomer) return (Resource.Pattern.WalletTargetGroomerReserve, Code(codes.GroomerReserves, groomer));
+            if (wallet.ClinicReserveId is long clinic) return (Resource.Pattern.WalletTargetClinicReserve, Code(codes.ClinicReserves, clinic));
+            if (wallet.CoachReserveId is long coach) return (Resource.Pattern.WalletTargetCoachReserve, Code(codes.CoachReserves, coach));
+            if (wallet.SchoolReserveId is long school) return (Resource.Pattern.WalletTargetSchoolReserve, Code(codes.SchoolReserves, school));
+            if (wallet.ConsultationPurchaseId is long consultation) return (Resource.Pattern.WalletTargetConsultation, Code(codes.Consultations, consultation));
+            if (wallet.TripId is long trip) return (Resource.Pattern.WalletTargetTrip, Code(codes.Trips, trip));
             return null;
         }
 
@@ -251,8 +253,8 @@ namespace Application.Services.ProductSrvs.WalletSrv
             return string.Format(isIncrease ? Resource.Pattern.WalletReasonAdminChargeNote : Resource.Pattern.WalletReasonAdminDebitNote, note);
         }
 
-        private static string Code(Dictionary<long, string> codes, long id) =>
-            codes.TryGetValue(id, out var code) && !string.IsNullOrWhiteSpace(code) ? code : "#" + id;
+        private static string Code(Dictionary<long, string> codes, long id, string fallback = ReservationPublicCode.Missing) =>
+            codes.TryGetValue(id, out var code) && !string.IsNullOrWhiteSpace(code) ? code : fallback;
 
         private static string OrderCode(WalletCodeLookup codes, string orderId) =>
             codes.Orders.TryGetValue(orderId ?? string.Empty, out var code) && !string.IsNullOrWhiteSpace(code) ? code : orderId;

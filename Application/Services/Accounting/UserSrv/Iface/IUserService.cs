@@ -14,6 +14,7 @@ namespace Application.Services.Accounting.UserSrv.Iface
         UserVDto GetVDto(long userId);
         /// <summary>ویرایش پروفایل توسط خود کاربر: ایمیل فقط از ChangeEmail (OTP) و تأیید دومرحله‌ای فقط روشن‌شدنی است.</summary>
         BaseResultDto UpdateSelfDto(UserDto dto);
+        Task<BaseResultDto> ResetOtpTryCountAsync(long userId, CurrentUserDto actor);
         public UserSearchDto Search(UserInputDto searchDto);
         Task<BaseResultDto> CheckUser(string token, long userId, string area, string controller, string action, long? tokenRoleId = null);
         /// <summary>
@@ -21,7 +22,7 @@ namespace Application.Services.Accounting.UserSrv.Iface
         /// تا OnTokenValidatedService بدون کوئری اضافه نشانه‌ی تأییدشده را روی درخواست بگذارد.
         /// </summary>
         Task<(BaseResultDto Result, bool IsSuperAdmin)> CheckUserWithIdentityAsync(string token, long userId, string area, string controller, string action, long? tokenRoleId = null);
-        Task<BaseResultDto> SignIn(SignInDto user);
+        Task<BaseResultDto> SignIn(SignInDto user, string installationKeyHash = null);
         Task<BaseResultDto> SignUp(SignUpDto user);
         Task<BaseResultDto> ChangePassword(ChangePasswordDto user);
         Task<BaseResultDto> ForgetPassword(ForgetPasswordDto dto);
@@ -32,7 +33,7 @@ namespace Application.Services.Accounting.UserSrv.Iface
         Task<CurrentUserDto> GetCurrentUserByIdAsync(long userId);
         List<UserVDto> GetWithRole(RoleEnum roleEnum);
         Task<BaseResultDto> UserDetail(UserDetailDto user);
-        Task<BaseResultDto> UserRole(string mobile);
+        Task<BaseResultDto> UserRole(string mobile, bool forTarantula = false);
         Task<BaseResultDto> ChangeMobileRequestAsync(ChangeMobileDto dto);
         Task<BaseResultDto> ChangeMobileAsync(ChangeMobileDto dto);
         Task<BaseResultDto> ChangeEmailRequestAsync(ChangeEmailDto dto);

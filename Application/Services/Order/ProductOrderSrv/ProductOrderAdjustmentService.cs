@@ -80,7 +80,10 @@ namespace Application.Services.Order.ProductOrderSrv
             if (actor == OrderAdjustActor.Store && string.IsNullOrWhiteSpace(reason))
                 return new BaseResultDto(false, Resource.Notification.OrderAdjustReasonRequired);
 
-            var order = await OrderGraph().FirstOrDefaultAsync(item => item.Id == orderId && !item.Deleted, cancellationToken);
+            var hasTipax = await _context.ProductOrderStores.AsNoTracking().AnyAsync(os => os.ProductOrderId == orderId &&
+                !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Tipax, cancellationToken);
+            var orderQuery = hasTipax ? OrderGraph().AsNoTracking() : OrderGraph();
+            var order = await orderQuery.FirstOrDefaultAsync(item => item.Id == orderId && !item.Deleted, cancellationToken);
             var check = Validate(order, actor, storeId, cancelWholeOrder: true);
             if (check != null)
                 return check;
@@ -89,10 +92,31 @@ namespace Application.Services.Order.ProductOrderSrv
             if (canceledId == 0)
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
 
+            if (hasTipax)
+            {
+                var cancellation = await _shipmentService.CancelTipaxBeforeRefundAsync(order.Id, actor == OrderAdjustActor.Store, cancellationToken);
+                if (!cancellation.IsSuccess) return cancellation;
+            }
+
             await using (var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken))
             {
                 try
                 {
+                    if (hasTipax)
+                    {
+                        // Serialize concurrent refunds after the carrier call, and re-read quantities and carrier status.
+                        var locked = await _context.ProductOrders.Where(o => o.Id == orderId && !o.Deleted && o.IsPaid &&
+                                o.ProductOrderStateId != canceledId && o.CancelledDate == null)
+                            .ExecuteUpdateAsync(set => set.SetProperty(o => o.ProductOrderStateId, o => o.ProductOrderStateId), cancellationToken);
+                        if (locked == 0) return new BaseResultDto(false, Resource.Notification.OrderAdjustNotAllowedShipped);
+                        order = await OrderGraph().SingleAsync(o => o.Id == orderId, cancellationToken);
+                        check = Validate(order, actor, storeId, cancelWholeOrder: true);
+                        if (check != null) return check;
+                        if (await _context.ProductOrderStores.AsNoTracking().AnyAsync(os => os.ProductOrderId == orderId && !os.Deleted &&
+                                os.ShippingProvider == ShippingProviderEnum.Tipax && (os.Shipment == null ||
+                                (os.Shipment.Status != ShipmentStatusEnum.Cancelled && os.Shipment.Status != ShipmentStatusEnum.Failed)), cancellationToken))
+                            return new BaseResultDto(false, "برای بازگشت وجه، ابتدا لغو همه مرسوله‌های تیپاکس باید تأیید شود.");
+                    }
                     foreach (var line in LiveItems(order))
                         await RestoreStockAsync(line.ProductItemId, line.ProductId, line.Count, cancellationToken);
 
@@ -123,6 +147,9 @@ namespace Application.Services.Order.ProductOrderSrv
 
             // بعد از ثبت: لغو سفر (میاره)، امتیاز باشگاه، پیام‌ها (هیچ‌کدام نباید لغوِ انجام‌شده را خراب کنند)
             var warning = string.Empty;
+            var carrierWarning = order.ProductOrderStores.Any(os => !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Tipax)
+                ? "لغو مرسوله هنوز از طرف شرکت حمل تأیید نشده است. وضعیت مرسوله را پیگیری کنید."
+                : Resource.Notification.OrderCancelMiareWarning;
             try
             {
                 await _shipmentService.CancelForOrderAsync(order.Id, cancellationToken);
@@ -131,12 +158,12 @@ namespace Application.Services.Order.ProductOrderSrv
                     shipment.Status != ShipmentStatusEnum.Cancelled && shipment.Status != ShipmentStatusEnum.Failed &&
                     shipment.Status != ShipmentStatusEnum.Delivered, cancellationToken);
                 if (stillActive)
-                    warning = " " + Resource.Notification.OrderCancelMiareWarning;
+                    warning = " " + carrierWarning;
             }
             catch (Exception exception)
             {
                 _logger.LogWarning(exception, "Cancelling shipments of order {OrderId} failed.", order.Id);
-                warning = " " + Resource.Notification.OrderCancelMiareWarning;
+                warning = " " + carrierWarning;
             }
             try { await _clubPoints.ProductOrderReversedAsync(order.UserId, order.Id); }
             catch (Exception exception) { _logger.LogWarning(exception, "Club reversal for cancelled order {OrderId} failed.", order.Id); }
@@ -177,6 +204,8 @@ namespace Application.Services.Order.ProductOrderSrv
                 .Sum(item => item.Id == line.Id ? newCount : item.Count);
             if (remainingAfter <= 0)
                 return await CancelOrderAsync(order.Id, actor, storeId, reason, cancellationToken);
+            if (orderStore.ShippingProvider == ShippingProviderEnum.Tipax)
+                return new BaseResultDto(false, "تغییر تعداد کالاهای بخش تیپاکس، وزن و ارزش بیمه‌شده بسته را تغییر می‌دهد. برای اصلاح، سفارش را از مسیر لغو سفارش پیگیری کنید و با تعداد صحیح سفارش جدید ثبت کنید.");
             // Do not reprice a historical payment using today's mutable commission/coupon settings.
             if (!order.RebateSiteFundedPercent.HasValue || order.ProductOrderStores.Any(s => !s.Deleted && !s.CommissionPercent.HasValue))
                 return new BaseResultDto(false, "نرخ کمیسیون یا سهم تأمین تخفیف اولیه این سفارش قدیمی ثبت نشده است؛ پیش از تعدیل، بررسی مالی لازم است.");
@@ -267,6 +296,8 @@ namespace Application.Services.Order.ProductOrderSrv
 
             foreach (var shipment in order.ProductOrderStores.Select(store => store.Shipment).Where(shipment => shipment != null))
             {
+                if (shipment.Provider == ShippingProviderEnum.Tipax && shipment.TipaxTraceCode != null && cancelWholeOrder && actor == OrderAdjustActor.Store)
+                    return new BaseResultDto(false, "درخواست ثبت مرسوله به تیپاکس ارسال شده است. برای لغو با پشتیبانی تماس بگیرید.");
                 var gate = ProductOrderAdjustmentRules.GateForShipment(shipment.Status, cancelWholeOrder);
                 if (gate == ProductOrderAdjustmentRules.ShipmentGate.Blocked)
                     return new BaseResultDto(false, Resource.Notification.OrderAdjustNotAllowedShipped);

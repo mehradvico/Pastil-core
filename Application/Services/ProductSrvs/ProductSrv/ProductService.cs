@@ -87,7 +87,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
         private IQueryable<Product> BaseSaerch(ProductInputDto searchDto) => BaseSaerch(searchDto, out _);
 
-        private IQueryable<Product> BaseSaerch(ProductInputDto searchDto, out SearchQueryPlan searchPlan)
+        private IQueryable<Product> BaseSaerch(ProductInputDto searchDto, out SearchQueryPlan searchPlan, bool applyStoreFilters = true)
         {
             searchPlan = null;
             var query = _context.Products.Include(s => s.Category).Include(s => s.Brand).Include(s => s.Status).Include(s => s.Type).Include(s => s.Picture).Where(s => !s.Deleted).AsQueryable();
@@ -205,6 +205,18 @@ namespace Application.Services.ProductSrvs.ProductSrv
                     ? query.Where(s => s.ProductItems.Any(x => x.StoreId == searchDto.StoreId && x.Active && !x.Deleted))
                     : query.Where(s => s.ProductItems.Any(x => x.StoreId == searchDto.StoreId));
 
+                if (AdminStoreProductCatalog.Enabled(searchDto))
+                {
+                    query = query.Where(p => p.ProductItems.Any(i => i.StoreId == searchDto.StoreId.Value && !i.Deleted));
+                    if (applyStoreFilters && (searchDto.HasPicture.HasValue || searchDto.StoreAvailable.HasValue ||
+                        searchDto.StoreHasPrice.HasValue || searchDto.StoreHasStock.HasValue))
+                    {
+                        var matches = AdminStoreProductCatalog.Filter(
+                            AdminStoreProductCatalog.States(query, searchDto.StoreId.Value), searchDto).Select(s => s.Id);
+                        query = query.Where(p => matches.Contains(p.Id));
+                    }
+                }
+
             }
             // جستجوی عمومی سایت/اپ (Available): اول محصولاتِ موجود و قیمت‌دار، بعد ناموجودها؛ مرتب‌سازیِ انتخابی کاربر داخل هر گروه اعمال می‌شود.
             IOrderedQueryable<Product> ordered = null;
@@ -281,6 +293,20 @@ namespace Application.Services.ProductSrvs.ProductSrv
             if (baseSearchDto.ApplyStorePrice) ApplyStorePrices(result.List, baseSearchDto.StoreId);
             MarkExpressShipping(result.List);
             MarkSellerStores(result.List);
+            if (baseSearchDto.StoreId.HasValue && !baseSearchDto.ApplyStorePrice)
+            {
+                var availability = Application.Services.ProductSrvs.ProductItemSrv.ProductAvailabilityReader.Read(
+                    _context, baseSearchDto.StoreId.Value, result.List.Select(p => p.Id));
+                foreach (var row in result.List)
+                    if (availability.TryGetValue(row.Id, out var value)) row.Availability = value;
+            }
+            if (AdminStoreProductCatalog.Enabled(baseSearchDto))
+            {
+                var scope = BaseSaerch(baseSearchDto, out _, applyStoreFilters: false);
+                result.StoreFilterCounts = AdminStoreProductCatalog.Counts(
+                    AdminStoreProductCatalog.States(scope, baseSearchDto.StoreId.Value), baseSearchDto);
+                AdminStoreProductCatalog.FillOffers(_context, result, baseSearchDto.StoreId.Value);
+            }
             return result;
         }
 
@@ -833,6 +859,8 @@ WHERE LEN(value) >= 2;
 
 SELECT TOP(@ProductCount)
     p.Id,
+    p.UpdateDate,
+    pi.UpdateDate AS ProductItemUpdateDate,
     p.Name,
     p.SecondName,
 
@@ -844,6 +872,7 @@ SELECT TOP(@ProductCount)
     ISNULL(st.Name, '') AS StoreName,
 
     picture.Id AS PictureId,
+    picture.UpdateDate,
     picture.Url + '/' + picture.Name AS Url,
     picture.Url AS BaseUrl,
     picture.Name,

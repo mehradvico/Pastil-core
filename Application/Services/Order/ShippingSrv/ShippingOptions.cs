@@ -10,8 +10,6 @@ namespace Application.Services.Order.ShippingSrv
         public decimal DefaultLengthCm { get; set; } = 20;
         public decimal DefaultWidthCm { get; set; } = 20;
         public decimal DefaultHeightCm { get; set; } = 20;
-        // فقط میاره در ارسال فروشگاه نمایش داده شود (روش‌های دیگر هر فروشگاه در استعلام نادیده گرفته می‌شوند)
-        public bool MiareOnly { get; set; }
         // بازه‌های تحویل: از فردا چند روز قابل انتخاب است (تحویل همان روز نداریم)
         public int SlotHorizonDays { get; set; } = 3;
         // فاصله‌ی اطمینان بعد از زمان آماده‌سازی فروشگاه (دقیقه): تأیید فروشنده، رسیدن پیک و ... (بازه فقط وقتی نمایش داده می‌شود
@@ -29,7 +27,7 @@ namespace Application.Services.Order.ShippingSrv
         // ارسال اکسپرس (میاره + Boost). طراحی: backend/Docs/MIARE_EXPRESS_SHIPPING_FA.md
         public ShippingExpressOptions Express { get; set; } = new();
         public ShippingProviderOptions AloPeyk { get; set; } = new();
-        public ShippingProviderOptions Tipax { get; set; } = new();
+        public TipaxProviderOptions Tipax { get; set; } = new();
         public ShippingProviderOptions SnappBox { get; set; } = new();
         // میاره فقط درون‌شهری/نزدیک است و area_coverage آن مقصد را نمی‌سنجد؛ پس فاصله‌ی فروشگاه تا آدرس مشتری اینجا محدود می‌شود (کیلومتر هوایی)
         public ShippingProviderOptions Miare { get; set; } = new() { MaxDistanceKm = 45 };
@@ -67,6 +65,31 @@ namespace Application.Services.Order.ShippingSrv
         public int DeliveryMaxHours { get; set; } = 3;
     }
 
+    public sealed class TipaxProviderOptions : ShippingProviderOptions
+    {
+        public TipaxProviderOptions()
+        {
+            Enabled = false;
+            BaseUrl = "https://omapi.tipax.ir";
+            AmountUnit = "IRR";
+        }
+
+        public string TokenUrl { get; set; } = "https://igtgatewayapi.tipax.ir/Token";
+        public string Username { get; set; }
+        public string Password { get; set; }
+        public string CallbackUrl { get; set; }
+        public string WebhookSecret { get; set; }
+        public int IntercityServiceId { get; set; } = 5;
+        public int IntracityServiceId { get; set; } = 7;
+        public int RouteServiceId { get; set; } = 1;
+        public int PackType { get; set; }
+        public int PackageContentId { get; set; }
+        public int? PackingId { get; set; }
+        public int[] PickedUpStatusIds { get; set; } = System.Array.Empty<int>();
+        public int[] DeliveredStatusIds { get; set; } = System.Array.Empty<int>();
+        public int[] CancelledStatusIds { get; set; } = System.Array.Empty<int>();
+    }
+
     public class ShippingProviderOptions
     {
         public bool Enabled { get; set; } = true;
@@ -89,6 +112,7 @@ namespace Application.Services.Order.ShippingSrv
         /// <summary>
         /// تنظیم قدیمی واحد میاره؛ برای سازگاری با پیکربندی موجود نگه داشته شده است.
         /// طبق قرارداد فعلی، عدد خام میاره بدون تقسیم بر ۱۰ به‌عنوان تومان استفاده می‌شود.
+        /// تیپاکس این مقدار را در سازنده روی IRR قرار می‌دهد و فقط همین واحد را می‌پذیرد.
         /// </summary>
         public string AmountUnit { get; set; } = "Toman";
     }

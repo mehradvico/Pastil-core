@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Service;
 using Application.Services.LocationFields.CitySrv.Dto;
 using Application.Services.LocationFields.CitySrv.Iface;
@@ -51,7 +51,7 @@ namespace Application.Services.LocationFields.CitySrv
         }
         public async Task<LocationBoundaryVDto> FindBoundaryAsync(long id)
         {
-            return await _context.Cities.AsNoTracking().Where(x => x.Id == id).Select(x => new LocationBoundaryVDto{Id = x.Id, Name = x.Name, Boundary = x.Boundary}).FirstOrDefaultAsync();
+            return await _context.Cities.AsNoTracking().Where(x => x.Id == id).Select(x => new LocationBoundaryVDto{UpdateDate = x.UpdateDate, Id = x.Id, Name = x.Name, Boundary = x.Boundary}).FirstOrDefaultAsync();
         }
     }
 }

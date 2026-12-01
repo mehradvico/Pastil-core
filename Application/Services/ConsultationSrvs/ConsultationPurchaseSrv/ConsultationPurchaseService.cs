@@ -19,7 +19,6 @@ using System;
 using System.Collections.Generic;
 
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
@@ -201,8 +200,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 // فقط موجودی نقد (اعتبار تبلیغاتی باشگاه برای مشاوره تعریف نشده و در برداشت نهایی اعمال نمی‌شود)
                 var walletBalance = dto.FromWallet ? await _walletService.GetAmountValueAsync(userId) : 0;
                 var amounts = ConsultationPurchaseRules.ComputeAmounts(package.Price, rebateDiscount, dto.FromWallet, walletBalance);
-                if (amounts.Gateway > 0 && (!dto.MerchantId.HasValue || dto.MerchantId.Value <= 0))
-                    return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
 
                 var typeId = await _context.Codes.AsNoTracking()
                     .Where(s => s.Label == PaymentTypeEnum.PaymentType_ConsultationPurchase.ToString() && s.Active)
@@ -627,7 +624,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
         {
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                purchase.PurchaseCode = ConsultationPurchaseRules.NewPurchaseCode(DateTime.Now, RandomNumberGenerator.GetInt32(10000));
+                purchase.PurchaseCode = ConsultationPurchaseRules.NewPurchaseCode(purchase.CreateDate, await _context.GetNextBusinessCodeNumberAsync());
                 try
                 {
                     await _context.ConsultationPurchases.AddAsync(purchase);

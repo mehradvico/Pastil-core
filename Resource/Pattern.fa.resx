@@ -580,7 +580,7 @@
     <value>مشاوره {0}</value>
   </data>
   <data name="WalletTargetTrip" xml:space="preserve">
-    <value>سفر پت‌رسان #{0}</value>
+    <value>سفر پت‌رسان {0}</value>
   </data>
   <data name="WalletTargetCargo" xml:space="preserve">
     <value>ارسال بار #{0}</value>
@@ -688,7 +688,7 @@
     <value>وقت ارائه خدمت آنلاین {2} برای «{0}» در «{1}» فرا رسیده است.</value>
   </data>
   <data name="PushCoachReserveApprovalRequired" xml:space="preserve">
-    <value>رزرو جدید {1} در {0} منتظر تأیید شماست.</value>
+    <value>رزرو جدید {1} برای {0} منتظر تأیید شماست.</value>
   </data>
   <data name="PushCoachReserveApproved" xml:space="preserve">
     <value>رزرو {1} در {0} توسط مربی تأیید شد.</value>

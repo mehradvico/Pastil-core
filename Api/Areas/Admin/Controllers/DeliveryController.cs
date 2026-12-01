@@ -55,7 +55,9 @@ namespace Api.Areas.Admin.Controllers
         public async Task<IActionResult> Post(DeliveryDto DeliveryDto)
         {
 
-            var dto = await DeliveryService.InsertAsyncDto(DeliveryDto);
+            var dto = DeliveryDto.ShippingProvider == Entities.Entities.ShippingField.ShippingProviderEnum.Tipax
+                ? await DeliveryService.InsertForStoreAsync(DeliveryDto, DeliveryDto.StoreId ?? 0)
+                : await DeliveryService.InsertAsyncDto(DeliveryDto);
             return Ok(dto);
         }
         /// <summary>
@@ -64,9 +66,11 @@ namespace Api.Areas.Admin.Controllers
 
         [HttpPut]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
-        public IActionResult Put(DeliveryDto DeliveryDto)
+        public async Task<IActionResult> Put(DeliveryDto DeliveryDto)
         {
-            var dto = DeliveryService.UpdateDto(DeliveryDto);
+            var dto = DeliveryDto.ShippingProvider == Entities.Entities.ShippingField.ShippingProviderEnum.Tipax
+                ? await DeliveryService.UpdateForStoreAsync(DeliveryDto, DeliveryDto.StoreId ?? 0)
+                : DeliveryService.UpdateDto(DeliveryDto);
             return Ok(dto);
         }
         /// <summary>

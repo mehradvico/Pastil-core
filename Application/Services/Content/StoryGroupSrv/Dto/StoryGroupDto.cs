@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +9,9 @@ namespace Application.Services.Content.StoryGroupSrv.Dto
 {
     public class StoryGroupDto : Name_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public int Priority { get; set; }
         public long PictureId { get; set; }
         public bool Active { get; set; }

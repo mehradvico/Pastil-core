@@ -18,6 +18,7 @@ public sealed partial class HesabfaSyncService
     private readonly HesabfaLedgerReader _reader;
     private readonly IDataBaseContext _db;
     private readonly HesabfaProviderProfileReader _profiles;
+    private readonly HesabfaCatalogReader _catalog;
     private readonly JobStorage _storage;
     private readonly ILogger<HesabfaSyncService> _logger;
     private readonly Dictionary<string, string> _codes = new(StringComparer.Ordinal);
@@ -26,10 +27,11 @@ public sealed partial class HesabfaSyncService
     private string StateKey => "hesabfa:" + Identity;
 
     public HesabfaSyncService(HesabfaOptions options, HesabfaClient client, HesabfaLedgerReader reader,
-        IDataBaseContext db, JobStorage storage, ILogger<HesabfaSyncService> logger, HesabfaProviderProfileReader profiles)
+        IDataBaseContext db, JobStorage storage, ILogger<HesabfaSyncService> logger, HesabfaProviderProfileReader profiles, HesabfaCatalogReader catalog)
     {
         _options = options; _client = client; _reader = reader; _db = db; _storage = storage; _logger = logger;
         _profiles = profiles;
+        _catalog = catalog;
     }
 
     public object Status()
@@ -39,6 +41,13 @@ public sealed partial class HesabfaSyncService
         var providerProgress = ReadProviderProgress(state.GetValueOrDefault("providerSync"));
         if (providerProgress != null && !string.IsNullOrWhiteSpace(providerProgress.RunId))
             providerProgress.JobId = state.GetValueOrDefault("providerJob:" + providerProgress.RunId);
+        var catalogProgress = ReadCatalogProgress(state.GetValueOrDefault("catalogSync"));
+        if (catalogProgress != null && !string.IsNullOrWhiteSpace(catalogProgress.RunId))
+            catalogProgress.JobId = state.GetValueOrDefault("catalogJob:" + catalogProgress.RunId);
+        var historyProgress = ReadHistoryProgress(state.GetValueOrDefault("historySync"));
+        if (historyProgress != null && !string.IsNullOrWhiteSpace(historyProgress.RunId))
+            historyProgress.JobId = state.GetValueOrDefault("historyJob:" + historyProgress.RunId);
+        var native = connection.GetAllEntriesFromHash(NativeStateKey) ?? new Dictionary<string, string>();
         // Only operational fields; never return mapping hashes, keys or tokens.
         return new
         {
@@ -47,6 +56,13 @@ public sealed partial class HesabfaSyncService
             LastDate = Value("lastDate"), LastError = Value("lastError"), LastErrorDate = Value("lastErrorDate"),
             NextHistoryDate = Value("nextHistoryDate"), LastJobAtUtc = Value("lastJobAtUtc"),
             ProviderSync = providerProgress,
+            CatalogSync = catalogProgress,
+            HistorySync = historyProgress,
+            NativeIncome = new { Requested = _options.NativeIncomeAutoSync, _options.NativeIncomeStartDate,
+                AccountsConfigured = !string.IsNullOrWhiteSpace(_options.NativeGrossIncomeAccount)
+                    && !string.IsNullOrWhiteSpace(_options.NativeIncomeClearingAccount) && !string.IsNullOrWhiteSpace(_options.NativeCustomerAdvanceAccount),
+                LastSuccessAtUtc = native.GetValueOrDefault("lastSuccessAtUtc"), LastError = native.GetValueOrDefault("lastError"),
+                Backlog = native.GetValueOrDefault("backlog"), ActiveCount = native.GetValueOrDefault("activeCount") },
             PendingErrors = state.Where(x => x.Key.StartsWith("error:", StringComparison.Ordinal) && !string.IsNullOrEmpty(x.Value))
                 .Select(x => new { Date = x.Key[6..], Message = x.Value }).OrderBy(x => x.Date).ToList()
         };
@@ -55,15 +71,21 @@ public sealed partial class HesabfaSyncService
 
     public async Task TickAsync(CancellationToken ct)
     {
-        if (!_options.Enabled || !_options.AutoSync) return;
+        if (!_options.Enabled || (!_options.AutoSync && !_options.NativeIncomeAutoSync)) return;
         using var connection = _storage.GetConnection();
         using var gate = connection.AcquireDistributedLock("hesabfa-lock:" + AccountId, TimeSpan.FromSeconds(10));
         try
         {
-            var remote = await OpenConnectionAsync(ct);
+            var remote = await _client.ReadConnectionAsync(ct, nativeIncome: _options.NativeIncomeAutoSync);
+            if (remote.Closed) throw new HesabfaException("سال مالی مقصد بسته است.");
             var today = TehranToday();
             if (today < remote.StartDate || today > remote.EndDate)
                 throw new HesabfaException("تاریخ امروز خارج از سال مالی مقصد است؛ YearId سال جدید باید صریحاً تنظیم شود.");
+            if (_options.NativeIncomeAutoSync && !await ReconcileNativeIncomeAsync(remote, connection, ct))
+            {
+                Set(connection, "lastJobAtUtc", DateTime.UtcNow.ToString("O"));
+                return;
+            }
             var state = connection.GetAllEntriesFromHash(StateKey);
             var history = state != null && DateTime.TryParseExact(state.GetValueOrDefault("nextHistoryDate"), "yyyy-MM-dd",
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var cursor) ? cursor.Date : remote.StartDate;
@@ -84,6 +106,7 @@ public sealed partial class HesabfaSyncService
         catch (Exception ex)
         {
             Set(connection, "lastError", SafeMessage(ex));
+            if (_options.NativeIncomeAutoSync) NativeSet(connection, "lastError", SafeMessage(ex));
             Set(connection, "lastJobAtUtc", DateTime.UtcNow.ToString("O"));
             _logger.LogWarning("Hesabfa synchronization could not start; see the protected integration status.");
             throw new HesabfaException(SafeMessage(ex));
@@ -145,6 +168,7 @@ public sealed partial class HesabfaSyncService
 
     private async Task ReconcileDayAsync(DateTime day, HesabfaConnectionDto remote, IStorageConnection connection, CancellationToken ct, bool opening)
     {
+        ConfigureNativeLedgerProjection(connection, remote);
         var preview = opening ? await _reader.ReadOpeningAsync(day, ct) : await _reader.ReadDayAsync(day, ct);
         var suffix = opening ? "opening" : Format(day);
         var rows = new List<Row>();
@@ -156,7 +180,34 @@ public sealed partial class HesabfaSyncService
             if (signed == 0) continue;
             rows.Add(new Row(line.Account, line.Source, signed, signed, contact, item, remote.Currency));
         }
-        var expectedHash = Fingerprint(rows, day, remote.Currency);
+        await ReconcileProjectedRowsAsync(day, remote, connection, ct, opening, suffix, rows);
+    }
+
+    public async Task<HesabfaDayPreviewDto> PreviewAccountingAsync(DateTime date, HesabfaConnectionDto remote, CancellationToken ct, bool opening = false)
+    {
+        using var connection = _storage.GetConnection();
+        ConfigureNativeLedgerProjection(connection, remote);
+        return opening ? await _reader.ReadOpeningAsync(date, ct) : await _reader.ReadDayAsync(date, ct);
+    }
+
+    private void ConfigureNativeLedgerProjection(IStorageConnection connection, HesabfaConnectionDto remote)
+    {
+        var nativeState = connection.GetAllEntriesFromHash(NativeStateKey) ?? new Dictionary<string, string>();
+        var ownsNative = nativeState.Keys.Any(key => key.StartsWith("source:", StringComparison.Ordinal));
+        if ((_options.NativeIncomeAutoSync || ownsNative) && (nativeState.GetValueOrDefault("backlog") == bool.TrueString
+            || !string.IsNullOrWhiteSpace(nativeState.GetValueOrDefault("lastError"))))
+            throw new HesabfaException("تطبیق رسیدهای درآمد کامل نشده است؛ سند روزانه تا رفع خطا ارسال نمی‌شود.");
+        _reader.SetNativeIncomeSources(nativeState.Where(p => p.Key.StartsWith("source:", StringComparison.Ordinal))
+            .Select(p => NativeRead(p.Value)).Where(e => e.Committed).Select(e => e.Key));
+        var nativeScope = _options.NativeIncomeAutoSync && _options.NativeIncomeStartDate.HasValue
+            && _options.NativeIncomeStartDate.Value.Date >= remote.StartDate && _options.NativeIncomeStartDate.Value.Date <= remote.EndDate;
+        _reader.SetNativeIncomeScope(nativeScope ? _options.NativeIncomeStartDate : null, nativeScope ? remote.EndDate : null);
+    }
+
+    private async Task ReconcileProjectedRowsAsync(DateTime day, HesabfaConnectionDto remote, IStorageConnection connection,
+        CancellationToken ct, bool opening, string suffix, List<Row> rows)
+    {
+        var expectedHash = Fingerprint(rows, day, remote.Currency, reference: "");
         var documentIdentity = $"Pastil/{Identity}/{suffix}/";
         var numberKey = "document:" + suffix;
         var state = connection.GetAllEntriesFromHash(StateKey);
@@ -187,16 +238,28 @@ public sealed partial class HesabfaSyncService
         {
             var doc = existing.Value;
             var description = Text(doc, "Description");
-            if (!description.StartsWith(documentIdentity, StringComparison.Ordinal) || Text(doc, "Project") != _options.Instance)
-                throw new HesabfaException("شناسه یا پروژهٔ سند متصل‌شده در حسابفا تغییر دستی کرده؛ بازنویسی انجام نشد.");
+            if (!description.StartsWith(documentIdentity, StringComparison.Ordinal))
+                throw new HesabfaException("شناسهٔ سند متصل‌شده در حسابفا تغییر کرده؛ بازنویسی انجام نشد.");
             var currentRows = doc.GetProperty("Transactions").EnumerateArray().Select(Row.FromRemote).ToList();
             var actualDate = DateTime.Parse(Text(doc, "Date"), CultureInfo.InvariantCulture).Date;
             var actualHash = Fingerprint(currentRows, actualDate, remote.Currency,
+                doc.GetProperty("Status").GetInt32(), reference: "");
+            var oldHash = Fingerprint(currentRows, actualDate, remote.Currency,
                 doc.GetProperty("Status").GetInt32(), Text(doc, "Reference"));
+            var version2 = description[documentIdentity.Length..].StartsWith("v2:", StringComparison.Ordinal);
+            var header = JsonSerializer.Serialize(new { Project = Text(doc, "Project"), Reference = Text(doc, "Reference") });
+            var headerGuard = state?.GetValueOrDefault("header:" + suffix);
+            if (headerGuard != null && headerGuard != header)
+                throw new HesabfaException("پروژه یا ارجاع سند در حسابفا تغییر دستی کرده است؛ بازنویسی انجام نشد.");
             observedHash = actualHash;
-            if (description[documentIdentity.Length..] != actualHash)
+            var recoverablePending = pending != null && NativeDocumentMatches(doc, pending.Document)
+                && (Text(doc, "Project") == "" || Text(doc, "Project") == _options.Instance);
+            var contentVerified = version2 ? description[documentIdentity.Length..] == "v2:" + actualHash
+                : description[documentIdentity.Length..] == oldHash && Text(doc, "Project") == _options.Instance || recoverablePending;
+            if (!contentVerified || version2 && headerGuard == null && !recoverablePending)
                 throw new HesabfaException("محتوای سند پاستیل در حسابفا تغییر دستی کرده؛ برای حفظ تغییرات، ارسال متوقف شد.");
-            if (actualHash == expectedHash)
+            Set(connection, "header:" + suffix, header);
+            if (version2 && actualHash == expectedHash)
             {
                 Set(connection, "fingerprint:" + suffix, expectedHash);
                 Set(connection, "pending:" + suffix, "");
@@ -226,7 +289,7 @@ public sealed partial class HesabfaSyncService
         {
             ["reference"] = int.Parse(day.ToString("yyyyMMdd", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture),
             ["date"] = day.ToString("yyyy-MM-ddT00:00:00", CultureInfo.InvariantCulture),
-            ["description"] = documentIdentity + expectedHash,
+            ["description"] = documentIdentity + "v2:" + expectedHash,
             ["project"] = _options.Instance,
             ["debit"] = rows.Where(x => x.Signed > 0).Sum(x => x.Signed),
             ["credit"] = -rows.Where(x => x.Signed < 0).Sum(x => x.Signed),
@@ -263,15 +326,16 @@ public sealed partial class HesabfaSyncService
             Set(connection, "pending:" + suffix, "");
             throw;
         }
-        var savedRows = saved.GetProperty("Transactions").EnumerateArray().Select(Row.FromRemote).ToList();
-        var savedDay = DateTime.Parse(Text(saved, "Date"), CultureInfo.InvariantCulture).Date;
-        if (Fingerprint(savedRows, savedDay, currency, saved.GetProperty("Status").GetInt32(), Text(saved, "Reference")) != pending.Fingerprint
-            || Text(saved, "Description") != pending.Document.GetProperty("description").GetString()
-            || Text(saved, "Project") != _options.Instance)
+        // Save responses and server-normalized Project/Reference are not the financial source of truth.
+        saved = await _client.PostAsync("document/get", new { number = saved.GetProperty("Number").GetInt32() }, ct);
+        if (!NativeDocumentMatches(saved, pending.Document))
             throw new HesabfaException("سند ذخیره‌شده با پیش‌نمایش تطبیق ندارد؛ بررسی سند حسابفا لازم است.");
         Set(connection, "document:" + suffix, saved.GetProperty("Number").GetInt32().ToString(CultureInfo.InvariantCulture));
+        Set(connection, "header:" + suffix, JsonSerializer.Serialize(new { Project = Text(saved, "Project"), Reference = Text(saved, "Reference") }));
         Set(connection, "fingerprint:" + suffix, pending.Fingerprint);
-        Set(connection, "pending:" + suffix, "");
+        // A recovered v1 create must retain its exact payload until the next reconciliation upgrades its description.
+        if (Text(pending.Document, "description").StartsWith($"Pastil/{Identity}/{suffix}/v2:", StringComparison.Ordinal))
+            Set(connection, "pending:" + suffix, "");
     }
 
     private async Task<string> ContactAsync(string key, IStorageConnection state, CancellationToken ct, Action<bool>? onMapped = null)

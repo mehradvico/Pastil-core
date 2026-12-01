@@ -23,9 +23,13 @@ namespace Entities.Entities.Security
         public long RoleId { get; set; }
         public string ReferralCode { get; set; }
         public RegistrationReferralSource RegistrationReferralSource { get; set; }
+        public const int ReferralOtherTextMaxLength = 200;
+        public string RegistrationReferralOtherText { get; set; }
         public string UsedReferralCode { get; set; }
         public long? ReferredByUserId { get; set; }
         public long? ReferredByClinicId { get; set; }
+        public long? ReferredByGroomerId { get; set; }
+        public long? ReferredByCoachId { get; set; }
         public long? ReferredByStoreId { get; set; }
         public string RequestCode { get; set; }
         public string Expertise { get; set; }

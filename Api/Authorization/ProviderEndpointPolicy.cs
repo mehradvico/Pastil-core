@@ -203,11 +203,20 @@ public static class ProviderEndpointPolicy
 
     public static bool IsMapped(string area, string controller) => MapOf(area)?.ContainsKey(controller ?? string.Empty) == true;
 
-    public static ProviderEndpointRule Resolve(string area, string controller, string action, string httpMethod)
+    public static ProviderEndpointRule Resolve(string area, string controller, string action, string httpMethod, string kind = null)
     {
         var map = MapOf(area);
         if (map == null || controller == null || !map.TryGetValue(controller, out var rule))
             return new ProviderEndpointRule(ProviderEndpointMode.OwnerOnly);
+
+        // The completion form reads packages through a shared route. Use the reservation's venue scope.
+        if (map == Provider && string.Equals(controller, "VenueReservePackage", StringComparison.OrdinalIgnoreCase)
+            && action == "Get" && HttpMethods.IsGet(httpMethod))
+        {
+            var scope = kind switch { "coach" => ProviderRoleLabels.Coach, "groomer" => ProviderRoleLabels.Groomer, _ => null };
+            if (scope != null)
+                return new ProviderEndpointRule(ProviderEndpointMode.Permission, Key(scope, Sec.Reserve, ProviderPermissionCatalog.View), rule.StaffAllowed);
+        }
 
         if (rule.Actions != null && action != null && rule.Actions.TryGetValue(action, out var actionRule))
             return actionRule;

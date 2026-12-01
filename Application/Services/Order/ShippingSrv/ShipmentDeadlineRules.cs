@@ -8,7 +8,7 @@ namespace Application.Services.Order.ShippingSrv
     {
         public const string SellerConfirmExpiredReason = "SellerConfirmExpired";
         public const int MinExtendMinutes = 15;
-        public const int MaxExtendMinutes = 480;
+        public const int MaxExtendMinutes = 1440;
         public const int DefaultExtendMinutes = 60;
 
         public static bool IsValidMinutes(int minutes) => minutes >= MinExtendMinutes && minutes <= MaxExtendMinutes;

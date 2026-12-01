@@ -9,6 +9,7 @@ using Application.Services.CoachSrvs.CoachCatalogSrv.Dto;
 using Application.Services.CoachSrvs.CoachReserveSrv;
 using Application.Services.CoachSrvs.CoachSrv;
 using Application.Services.CoachSrvs.CoachSrv.Dto;
+using Application.Services.ReservationAutomationSrv;
 using Application.Services.Order.RebateSrv.Dto;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
@@ -100,10 +101,16 @@ public static class CoachReserveTestKit
         FakeProxy<ICoachNotifier>.Create();
 
     public static CoachReserveService NewReserveService(
-        CoachLocalDbFixture fixture, IWalletService? wallet = null, IRebateService? rebate = null, ICoachNotifier? push = null) =>
-        new(fixture.NewContext(), wallet ?? NewWallet(fixture).Wallet, rebate ?? NewRebate(), push ?? NewPush().Push,
+        CoachLocalDbFixture fixture, IWalletService? wallet = null, IRebateService? rebate = null, ICoachNotifier? push = null)
+    {
+        var context = fixture.NewContext();
+        return new(context, wallet ?? NewWallet(fixture).Wallet, rebate ?? NewRebate(), push ?? NewPush().Push,
             FakeProxy<IScoreTransactionService>.Create().Instance, FakeProxy<IClubPointIntegrationService>.Create().Instance,
-            NullLogger<CoachReserveService>.Instance);
+            NullLogger<CoachReserveService>.Instance, NewAutomation(context));
+    }
+
+    public static ReservationAutomationService NewAutomation(DataBaseContext context) =>
+        new(context, new ReservationAutomationSource(context), NullLogger<ReservationAutomationService>.Instance);
 
     public static CoachReserveApprovalService NewApprovalService(
         CoachLocalDbFixture fixture, IWalletService? wallet = null, ICoachNotifier? push = null

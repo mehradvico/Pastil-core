@@ -1,6 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Interface;
+using Application.Common.Security;
 using Application.Common.Service;
 using Application.Services.Accounting.PermissionSrv.Dto;
 using Application.Services.Accounting.PermissionSrv.Iface;
@@ -63,7 +64,7 @@ namespace Application.Services.PermissionSrv
             var roleId = _currentUser.RoleId;
 
             var all = _context.Permissions
-                .Where(s => !s.Deleted)
+                .Where(s => !s.Deleted && (s.Area == null || s.Area != TarantulaDirectLogin.Area))
                 .Select(s => new MenuNode
                 {
                     Id = s.Id,
@@ -162,17 +163,24 @@ namespace Application.Services.PermissionSrv
         public BaseResultDto MyAdminActions()
         {
             if (_currentUser.IsSuperAdmin)
-                return new BaseResultDto<PermissionActionsDto>(true, new PermissionActionsDto { IsFullAccess = true, Items = new List<PermissionActionItemDto>() });
+                return new BaseResultDto<PermissionActionsDto>(true, new PermissionActionsDto { IsFullAccess = true, CanLoginToTarantula = true, Items = new List<PermissionActionItemDto>() });
 
-            var items = _context.Permissions
-                .Where(s => !s.Deleted && s.Area != null && s.Area.ToLower() == "admin" && s.Controller != null && s.Action != null
+            var grants = _context.Permissions
+                .Where(s => !s.Deleted && s.Area != null && s.Controller != null && s.Action != null
                             && s.Roles.Any(a => a.Id == _currentUser.RoleId))
+                .Select(s => new { s.Area, s.Controller, s.Action })
+                .ToList();
+            var items = grants
+                .Where(s => string.Equals(s.Area, "Admin", System.StringComparison.OrdinalIgnoreCase)
+                            && !SuperAdminControllers.Contains(s.Controller))
                 .Select(s => new PermissionActionItemDto { Controller = s.Controller, Action = s.Action })
-                .AsEnumerable()
-                .Where(item => !Application.Common.Security.SuperAdminControllers.Contains(item.Controller))
                 .ToList();
 
-            return new BaseResultDto<PermissionActionsDto>(true, new PermissionActionsDto { IsFullAccess = false, Items = items });
+            return new BaseResultDto<PermissionActionsDto>(true, new PermissionActionsDto
+            {
+                Items = items,
+                CanLoginToTarantula = items.Count > 0 || grants.Any(p => TarantulaDirectLogin.Matches(p.Area, p.Controller, p.Action))
+            });
         }
     }
 }

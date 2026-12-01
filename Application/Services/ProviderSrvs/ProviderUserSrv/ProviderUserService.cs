@@ -21,6 +21,7 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
         Task<BaseResultDto> DeleteRoleAsync(long ownerUserId, long roleId);
         Task<BaseResultDto<List<ProviderUserVDto>>> ListUsersAsync(long ownerUserId);
         Task<BaseResultDto<ProviderUserVDto>> InviteAsync(long ownerUserId, ProviderUserInviteDto dto);
+        Task<BaseResultDto<ProviderUserVDto>> AddByAdminAsync(long providerId, ProviderUserInviteDto dto);
         Task<BaseResultDto> ChangeRoleAsync(long ownerUserId, ProviderUserRoleChangeDto dto);
         Task<BaseResultDto> SetActiveAsync(long ownerUserId, long providerUserId, bool active);
         Task<BaseResultDto> RemoveAsync(long ownerUserId, long providerUserId);
@@ -337,13 +338,19 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
             return (await ScopesOfProviderAsync(provider.Id, provider.UserId)).Contains(role.Scope);
         }
 
-        public async Task<BaseResultDto<ProviderUserVDto>> InviteAsync(long ownerUserId, ProviderUserInviteDto dto)
+        public Task<BaseResultDto<ProviderUserVDto>> InviteAsync(long ownerUserId, ProviderUserInviteDto dto) =>
+            AddUserAsync(OwnedProviderAsync(ownerUserId), dto, addedByAdmin: false);
+
+        public Task<BaseResultDto<ProviderUserVDto>> AddByAdminAsync(long providerId, ProviderUserInviteDto dto) =>
+            AddUserAsync(_context.Providers.AsNoTracking().FirstOrDefaultAsync(p => p.Id == providerId && !p.Deleted), dto, addedByAdmin: true);
+
+        private async Task<BaseResultDto<ProviderUserVDto>> AddUserAsync(Task<Provider> providerLookup, ProviderUserInviteDto dto, bool addedByAdmin)
         {
             try
             {
-                var provider = await OwnedProviderAsync(ownerUserId);
+                var provider = await providerLookup;
                 if (provider == null)
-                    return new BaseResultDto<ProviderUserVDto>(false, Resource.Notification.ProviderOwnerOnlyAction, null);
+                    return new BaseResultDto<ProviderUserVDto>(false, addedByAdmin ? Resource.Notification.ProviderNotFound : Resource.Notification.ProviderOwnerOnlyAction, null);
                 if (dto == null || !await RoleBelongsAsync(provider, dto.ProviderUserRoleId))
                     return new BaseResultDto<ProviderUserVDto>(false, Resource.Notification.ProviderUserRoleNotFound, null);
 
@@ -359,10 +366,12 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                 if (user.Id == provider.UserId)
                     return new BaseResultDto<ProviderUserVDto>(false, Resource.Notification.ProviderUserCannotInviteSelf, null);
 
-                // دعوتِ ردشده را می‌شود دوباره فرستاد؛ دعوت منتظر یا کارمند فعلی تکراری است.
+                await using var transaction = _context.CurrentTransaction == null
+                    ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead) : null;
+                await _context.AcquireTransactionLockAsync($"provider-team:{provider.Id}");
                 var existing = await _context.ProviderUsers.AsTracking()
                     .FirstOrDefaultAsync(u => u.ProviderId == provider.Id && u.UserId == user.Id && !u.Deleted);
-                if (existing != null && existing.UserAccept != false)
+                if (existing != null && (existing.UserAccept == true || (!addedByAdmin && existing.UserAccept == null)))
                     return new BaseResultDto<ProviderUserVDto>(false, Resource.Notification.ProviderUserAlreadyExists, null);
                 if (existing == null && await _context.ProviderUsers.CountAsync(u => u.ProviderId == provider.Id && !u.Deleted) >= MaxUsersPerProvider)
                     return new BaseResultDto<ProviderUserVDto>(false, Resource.Notification.ProviderUserLimitReached, null);
@@ -371,17 +380,19 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                 var staff = existing ?? new ProviderUser { ProviderId = provider.Id, UserId = user.Id, CreateDate = now };
                 staff.ProviderUserRoleId = dto.ProviderUserRoleId;
                 staff.Active = true;
-                staff.UserAccept = null;
+                staff.UserAccept = addedByAdmin ? true : null;
                 staff.InviteDate = now;
                 if (existing == null)
                     await _context.ProviderUsers.AddAsync(staff);
                 await _context.SaveChangesAsync();
 
                 var roleName = await _context.ProviderUserRoles.AsNoTracking().Where(r => r.Id == staff.ProviderUserRoleId).Select(r => r.Name).FirstAsync();
+                if (transaction != null)
+                    await transaction.CommitAsync();
                 return new BaseResultDto<ProviderUserVDto>(true, new ProviderUserVDto
                 {
                     Id = staff.Id, UserId = user.Id, FirstName = user.FirstName, LastName = user.LastName, Mobile = user.Mobile,
-                    ProviderUserRoleId = staff.ProviderUserRoleId, RoleName = roleName, UserAccept = null, InviteDate = now, Active = true,
+                    ProviderUserRoleId = staff.ProviderUserRoleId, RoleName = roleName, UserAccept = staff.UserAccept, InviteDate = now, Active = true,
                 });
             }
             catch (DbUpdateException ex)
@@ -460,18 +471,18 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
 
         public async Task<BaseResultDto> RespondInviteAsync(long providerUserId, long userId, bool accept)
         {
-            var staff = await _context.ProviderUsers.AsTracking()
+            var staff = await _context.ProviderUsers.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == providerUserId && u.UserId == userId && !u.Deleted);
             if (staff == null)
                 return new BaseResultDto(false, Resource.Notification.ProviderUserInviteNotFound);
             if (staff.UserAccept != null)
                 return new BaseResultDto(false, Resource.Notification.ProviderUserInviteAnswered);
 
-            staff.UserAccept = accept;
-            if (!accept)
-                staff.Active = false;
-            await _context.SaveChangesAsync();
-            return new BaseResultDto(true);
+            var changed = await _context.ProviderUsers
+                .Where(u => u.Id == providerUserId && u.UserId == userId && !u.Deleted && u.UserAccept == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.UserAccept, (bool?)accept)
+                    .SetProperty(u => u.Active, u => accept && u.Active));
+            return changed == 0 ? new BaseResultDto(false, Resource.Notification.ProviderUserInviteAnswered) : new BaseResultDto(true);
         }
 
         public async Task<List<ProviderMembershipVDto>> ListMembershipsAsync(long userId)
@@ -497,6 +508,8 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                 var keys = await EffectiveKeysAsync(r.ProviderId, r.OwnerUserId, r.TemplateScope, r.Keys);
                 if (keys == null)
                     continue;
+                var scopes = keys.Select(ProviderPermissionCatalog.ScopeOf).Distinct().ToList();
+                var storeId = scopes.Contains(ProviderRoleLabels.Store) ? await ResolveStoreIdAsync(r.ProviderId, r.OwnerUserId) : null;
                 result.Add(new ProviderMembershipVDto
                 {
                     ProviderUserId = r.Id,
@@ -505,14 +518,40 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                     ProviderUserRoleId = r.ProviderUserRoleId,
                     RoleName = r.RoleName,
                     Permissions = keys,
-                    Scopes = keys.Select(ProviderPermissionCatalog.ScopeOf).Distinct().ToList(),
-                    // فقط کارمندی که دسترسی فروشگاه دارد شناسه‌ی فروشگاه را می‌گیرد (برای GET Seller/Store/{id} و صفحه‌ی خانه)
-                    StoreId = keys.Any(k => ProviderPermissionCatalog.ScopeOf(k) == ProviderRoleLabels.Store)
-                        ? await ResolveStoreIdAsync(r.ProviderId, r.OwnerUserId)
-                        : null,
+                    Scopes = scopes,
+                    StoreId = storeId,
+                    Centers = await MembershipCentersAsync(r.ProviderId, r.OwnerUserId, storeId, scopes),
                 });
             }
             return result;
+        }
+
+        private Task<List<ProviderMembershipCenterVDto>> MembershipCentersAsync(long providerId, long ownerUserId, long? storeId, List<string> scopes)
+        {
+            var centers = _context.Stores.AsNoTracking()
+                .Where(c => scopes.Contains(ProviderRoleLabels.Store) && !c.Deleted && c.Id == storeId && c.ProviderId == providerId)
+                .Select(c => new ProviderMembershipCenterVDto { Scope = ProviderRoleLabels.Store, Id = c.Id, Name = c.Name })
+                .Concat(_context.Clinics.AsNoTracking()
+                    .Where(c => scopes.Contains(ProviderRoleLabels.Clinic) && !c.Deleted &&
+                        (c.ProviderId == providerId || (c.ProviderId == null && c.OwnerId == ownerUserId)))
+                    .Select(c => new ProviderMembershipCenterVDto { Scope = ProviderRoleLabels.Clinic, Id = c.Id, Name = c.Name }))
+                .Concat(_context.Groomers.AsNoTracking()
+                    .Where(c => scopes.Contains(ProviderRoleLabels.Groomer) && !c.Deleted &&
+                        (c.ProviderId == providerId || (c.ProviderId == null && c.OwnerId == ownerUserId)))
+                    .Select(c => new ProviderMembershipCenterVDto { Scope = ProviderRoleLabels.Groomer, Id = c.Id, Name = c.Name }))
+                .Concat(_context.Coaches.AsNoTracking()
+                    .Where(c => scopes.Contains(ProviderRoleLabels.Coach) && !c.Deleted &&
+                        (c.ProviderId == providerId || (c.ProviderId == null && c.OwnerId == ownerUserId)))
+                    .Select(c => new ProviderMembershipCenterVDto { Scope = ProviderRoleLabels.Coach, Id = c.Id, Name = c.Name }))
+                .Concat(_context.Pansions.AsNoTracking()
+                    .Where(c => scopes.Contains(ProviderRoleLabels.Pansion) && !c.Deleted &&
+                        c.ProviderId == providerId)
+                    .Select(c => new ProviderMembershipCenterVDto { Scope = ProviderRoleLabels.Pansion, Id = c.Id, Name = c.Name }))
+                .Concat(_context.Schools.AsNoTracking()
+                    .Where(c => scopes.Contains(ProviderRoleLabels.School) && !c.Deleted &&
+                        c.ProviderId == providerId)
+                    .Select(c => new ProviderMembershipCenterVDto { Scope = ProviderRoleLabels.School, Id = c.Id, Name = c.Name }));
+            return centers.OrderBy(c => c.Scope).ThenBy(c => c.Name).ThenBy(c => c.Id).ToListAsync();
         }
 
         public async Task<long?> ResolveStoreIdAsync(long providerId, long ownerUserId)

@@ -27,7 +27,7 @@ namespace Api.Controllers
         /// </summary>
         [HttpGet]
         [CustomOutputCache(CacheTypeEnum.StaticPage)]
-        [ProducesResponseType(typeof(StaticPageVDto), 200)]
+        [ProducesResponseType(typeof(Application.Common.Dto.Result.BaseResultDto<StaticPageVDto>), 200)]
         public async Task<IActionResult> Get(string label)
         {
             var staticPage = await StaticPageService.GetByLabelAsync(label);

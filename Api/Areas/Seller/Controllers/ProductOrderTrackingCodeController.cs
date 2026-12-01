@@ -43,6 +43,10 @@ namespace Api.Areas.Seller.Controllers
                 typed.Data?.ProductOrderStores == null || !typed.Data.ProductOrderStores.Any(s => s.StoreId == _currentUser.CurrentUser.StoreId))
                 return Ok(new BaseResultDto(false, Resource.Notification.AccessDenied));
 
+            var ownStores = typed.Data.ProductOrderStores.Where(s => !s.Deleted && s.StoreId == _currentUser.CurrentUser.StoreId);
+            if (ownStores.Any(s => s.ShippingProvider == Entities.Entities.ShippingField.ShippingProviderEnum.Tipax) &&
+                ownStores.All(s => s.ShippingProvider == Entities.Entities.ShippingField.ShippingProviderEnum.Tipax))
+                return Ok(new BaseResultDto(false, "کد رهگیری مرسوله تیپاکس را شرکت حمل اعلام می‌کند."));
             var dto = await _productOrderService.ChangeTrackingCode(productOrderDto);
             return Ok(dto);
         }

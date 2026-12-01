@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +9,8 @@ namespace Entities.Entities
 {
     public class StoryGroup : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public int Priority { get; set; }
         public long PictureId { get; set; }
         public bool Active { get; set; }

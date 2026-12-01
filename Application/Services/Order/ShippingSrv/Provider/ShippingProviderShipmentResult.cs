@@ -4,6 +4,9 @@ namespace Application.Services.Order.ShippingSrv.Provider
     public class ShippingProviderShipmentResult
     {
         public bool IsSuccess { get; set; }
+        public bool RegistrationPending { get; set; }
+        public bool OutcomeUnknown { get; set; }
+        public string CorrelationId { get; set; }
         public string ExternalShipmentId { get; set; }
         public string TrackingCode { get; set; }
         public string ErrorMessage { get; set; }

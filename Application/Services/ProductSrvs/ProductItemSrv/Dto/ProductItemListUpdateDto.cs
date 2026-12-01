@@ -5,6 +5,8 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
 {
     public class ProductItemListUpdateDto
     {
+        public ProductAvailabilityDto Availability { get; set; }
+
         public long StoreId { get; set; }
         public long ProductId { get; set; }
         public ProductMinVDto Product { get; set; }

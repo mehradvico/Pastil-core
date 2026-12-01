@@ -10,6 +10,7 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv.Dto
     public class UserBankCardApproveDto : Id_FieldDto
     {
         public bool Approved { get; set; }
+        public DateTime? LastUpdateDate { get; set; }
         public string AdminDetail { get; set; }
     }
 }

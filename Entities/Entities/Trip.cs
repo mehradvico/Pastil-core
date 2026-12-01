@@ -13,6 +13,7 @@ namespace Entities.Entities
 {
     public class Trip : Id_Field
     {
+        public string ReserveCode { get; private set; }
         public Point Origin { get; set; }
         public Point Destination { get; set; }
         public Point SecondDestination { get; set; }

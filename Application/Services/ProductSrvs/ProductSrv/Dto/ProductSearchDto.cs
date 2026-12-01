@@ -41,6 +41,7 @@ namespace Application.Services.ProductSrv.Dto
         /// وگرنه null. برای نمایش «نتایج برای …» در کلاینت.
         /// </summary>
         public string CorrectedQ { get; set; }
+        public StoreProductFilterCountsDto StoreFilterCounts { get; set; }
 
         /// <summary>کلمه‌هایی از Q که هیچ محصولی نداشتند و برای خالی‌نماندن نتیجه کنار گذاشته شدند؛ وگرنه null.</summary>
         public string[] IgnoredWords { get; set; }

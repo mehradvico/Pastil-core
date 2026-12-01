@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using Entities.Entities.LocationField;
 using NetTopologySuite.Geometries;
 using System.Collections.Generic;
@@ -9,6 +9,8 @@ namespace Entities.Entities
 {
     public class State : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public string EnName { get; set; }
         public long CountryId { get; set; }
         public Geometry? Boundary { get; set; }

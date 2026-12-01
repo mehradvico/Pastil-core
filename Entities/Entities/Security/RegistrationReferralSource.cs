@@ -7,6 +7,9 @@ namespace Entities.Entities.Security
         PetShop = 2,
         Acquaintances = 3,
         SocialMedia = 4,
-        Other = 5
+        Other = 5,
+        Groomer = 6,
+        Coach = 7,
+        Google = 8
     }
 }

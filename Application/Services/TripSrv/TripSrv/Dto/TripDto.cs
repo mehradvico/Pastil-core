@@ -15,6 +15,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
 {
     public class TripDto : Id_FieldDto
     {
+        public string ReserveCode { get; set; }
         public PointDto Origin { get; set; }
         public PointDto Destination { get; set; }
         public PointDto SecondDestination { get; set; }

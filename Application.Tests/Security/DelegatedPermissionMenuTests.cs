@@ -35,8 +35,30 @@ public class DelegatedPermissionMenuTests
         Assert.Equal("ContentManagement", group.Label);
         Assert.Equal("Banner", Assert.Single(group.Children).Controller);
         var actions = Assert.IsType<BaseResultDto<PermissionActionsDto>>(service.MyAdminActions());
+        Assert.True(actions.Data.CanLoginToTarantula);
         var grant = Assert.Single(actions.Data.Items);
         Assert.Equal(("Banner", "Get"), (grant.Controller, grant.Action));
+    }
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public void Tarantula_direct_login_requires_a_live_grant_and_gives_no_panel_actions(bool deleted, bool assigned, bool allowed)
+    {
+        var marketing = new Role { Id = 8, Label = "MarketingAdmin" };
+        var rows = new PermissionRows([
+            new() { Id = 15, Area = "Tarantula", Controller = "Console", Action = "Login", Deleted = deleted, Roles = assigned ? [marketing] : [] },
+        ]);
+        var context = FakeProxy<IDataBaseContext>.Create((_, _) => rows);
+        var user = FakeProxy<ICurrentUserHelper>.Create((_, _) => new CurrentUserDto { RoleId = marketing.Id });
+        var service = new PermissionService(context.Instance, null!, user.Instance);
+
+        var actions = Assert.IsType<BaseResultDto<PermissionActionsDto>>(service.MyAdminActions()).Data;
+        Assert.Equal(allowed, actions.CanLoginToTarantula);
+        Assert.False(actions.IsFullAccess);
+        Assert.Empty(actions.Items);
+        Assert.Empty(Assert.IsType<BaseResultDto<List<PermissionMenuDto>>>(service.Menu()).Data);
     }
 
     private sealed class PermissionRows(IEnumerable<Permission> rows) : DbSet<Permission>, IQueryable<Permission>

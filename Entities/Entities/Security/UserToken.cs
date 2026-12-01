@@ -12,6 +12,13 @@ namespace Entities.Entities.Security
         public string RefreshTokenHash { get; set; }
         public DateTime RefreshTokenExp { get; set; }
         public string DeviceName { get; set; }
+        public Guid? SessionId { get; set; }
+        public string InstallationKeyHash { get; set; }
+        // A receipt belongs to the input row. Keep its identity after erasing the ciphertext.
+        public Guid? RefreshOperationId { get; set; }
+        public string RefreshInputHash { get; set; }
+        public DateTime? RecoverUntilUtc { get; set; }
+        public string EncryptedReplacement { get; set; }
         public bool Deleted { get; set; }
         public long UserId { get; set; }
         public User User { get; set; }

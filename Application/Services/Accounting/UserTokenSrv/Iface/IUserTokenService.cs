@@ -15,7 +15,9 @@ namespace Application.Services.Accounting.UserTokenSrv.Iface
             DateTime? refreshTokenExpiresAt = null,
             long? rotatedFromTokenId = null,
             string deviceName = null);
-        Task<BaseResultDto> RefreshTokenAsync(RefreshTokenDto refreshToken);
+        Task<BaseResultDto> RefreshTokenAsync(RefreshTokenDto refreshToken, string installationKeyHash = null, Guid? operation = null);
+        Task PurgeRecoveryDataAsync();
+        Task<BaseResultDto> SignOutBoundAsync(RefreshTokenDto pair, string installationKeyHash);
         /// <summary>حذف ردیف‌های توکنی که بیش از ۳۰ روز از انقضای refresh‌شان گذشته؛ تعداد حذف‌شده را برمی‌گرداند.</summary>
         Task<int> PurgeExpiredAsync();
         Task<BaseResultDto> SignOut(string token);
@@ -24,6 +26,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Iface
             bool isAdmin = false,
             bool rememberMe = false,
             string deviceId = null,
-            bool revokeOnlySameClientKind = false);
+            bool revokeOnlySameClientKind = false,
+            string installationKeyHash = null);
     }
 }

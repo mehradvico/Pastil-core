@@ -5,6 +5,8 @@ namespace Entities.Entities
 {
     public class AssistanceQuestionnaire : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public int Priority { get; set; }
         public bool Active { get; set; }
         public bool Deleted { get; set; }

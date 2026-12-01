@@ -12,6 +12,10 @@ LTRIM(RTRIM(CONCAT(u.FirstName,N' ',u.LastName))) Name,
 u.FirstName,u.LastName,u.Mobile,u.Email,u.NaturalCode,
 a.FirstName ApprovedFirstName,a.LastName ApprovedLastName,a.NationalCode ApprovedNationalCode,
 a.ApplicantType,a.CompanyName,a.CompanyNationalId,a.BusinessName,a.BusinessAddress,a.BusinessPhone,
+a.CardNumber ApprovedCardNumber,a.Iban ApprovedIban,
+(SELECT card.CardNumber,card.ShebaNumber Iban,card.CardHolderName Holder,bank.BankName
+ FROM dbo.UserBankCards card LEFT JOIN dbo.BankCards bank ON bank.Id=card.BankCardId
+ WHERE card.UserId=p.UserId AND card.Approved=1 AND card.Deleted=0 ORDER BY card.Id FOR JSON PATH) CardsJson,
 a.City ApprovedCity,loc.State ApprovedState,loc.Country ApprovedCountry,
 (SELECT b.Name,b.Phone,b.Email,b.AddressValue Address,c.Name City,s.Name State,country.Name Country
  FROM Businesses b

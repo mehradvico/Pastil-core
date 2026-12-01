@@ -10,6 +10,9 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
 {
     public class PansionDto : Name_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public bool? IsDaycare { get; set; }
         // مالک: ارائه‌دهنده (ProviderId)؛ ProviderId فقط برای پانسیون‌های قدیمی زیر نمایندگی (۲۰۲۶-۱۱-۰۳)
         public long? ProviderId { get; set; }

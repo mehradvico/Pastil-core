@@ -532,7 +532,7 @@
     <value>consultation {0}</value>
   </data>
   <data name="WalletTargetTrip" xml:space="preserve">
-    <value>Pet-Rasan trip #{0}</value>
+    <value>Pet-Rasan trip {0}</value>
   </data>
   <data name="WalletTargetCargo" xml:space="preserve">
     <value>cargo shipment #{0}</value>

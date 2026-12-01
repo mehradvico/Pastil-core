@@ -1,0 +1,168 @@
+-- Reviewed catalog reconciliation; touches only exact labels from our original import. No sends.
+SET NOCOUNT ON; SET XACT_ABORT ON;
+BEGIN TRY
+BEGIN TRANSACTION;
+DECLARE @lock int; EXEC @lock=sp_getapplock @Resource=N'ReservationSmsSpec',@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=15000;
+IF @lock<0 THROW 51000,'Catalog lock unavailable',1;
+DECLARE @removeSms TABLE(Label nvarchar(150)); INSERT INTO @removeSms VALUES (N'ReserveFlowProviderAcceptInitial'),
+(N'ReserveFlowProviderAcceptReminder'),
+(N'ReserveFlowTimeMissingReminder'),
+(N'ReserveFlowTimeMissingBackup'),
+(N'ReserveFlowCustomerTimeReminder'),
+(N'ReserveFlowCustomerTimeBackup'),
+(N'ReserveFlowPaymentInitial'),
+(N'ReserveFlowPaymentReminder'),
+(N'ReserveFlowPaymentBackup'),
+(N'ReserveFlowProviderReadyReminder'),
+(N'ReserveFlowProviderReadyBackup'),
+(N'ReserveFlowProviderStartReminder'),
+(N'ReserveFlowProviderStartBackup'),
+(N'ReserveFlowProviderCompleteInitial'),
+(N'ReserveFlowProviderCompleteReminder'),
+(N'ReserveFlowProviderCompleteBackup'),
+(N'ReserveFlowCustomerCompleteReminder'),
+(N'ReserveFlowCustomerCompleteBackup'),
+(N'ReserveFlowProviderDeclineReminder'),
+(N'ReserveFlowProviderDeclineAdmin'),
+(N'ReserveFlowProviderDeclineBackup'),
+(N'ReserveFlowCustomerNoShowReminder'),
+(N'ReserveFlowCustomerNoShowBackup'),
+(N'ReserveFlowCancelReviewReminder'),
+(N'ReserveFlowCancelReviewAdmin'),
+(N'ReserveFlowCancelReviewBackup'),
+(N'ReserveFlowRefundReminder'),
+(N'ReserveFlowRefundAdmin'),
+(N'ReserveFlowRefundBackup'),
+(N'ReserveFlowDisputeReminder'),
+(N'ReserveFlowDisputeAdmin'),
+(N'ReserveFlowDisputeBackup'),
+(N'ReserveFlowBoardingHandoverReminder'),
+(N'ReserveFlowBoardingHandoverBackup'),
+(N'ReserveFlowNoticeReceivedCustomer'),
+(N'ReserveFlowNoticeAcceptedCustomer'),
+(N'ReserveFlowNoticeDayBeforeCustomer'),
+(N'ReserveFlowNoticeBookingCancelledProvider'),
+(N'ReserveFlowNoticeBookingCancelledCustomer');
+DECLARE @removePush TABLE(Label nvarchar(150)); INSERT INTO @removePush VALUES (N'PushReserveFlowProviderAcceptInitial'),
+(N'PushReserveFlowProviderAcceptReminder'),
+(N'PushReserveFlowProviderAcceptAdmin'),
+(N'PushReserveFlowTimeMissingReminder'),
+(N'PushReserveFlowTimeMissingAdmin'),
+(N'PushReserveFlowTimeMissingBackup'),
+(N'PushReserveFlowCustomerTimeReminder'),
+(N'PushReserveFlowCustomerTimeAdmin'),
+(N'PushReserveFlowCustomerTimeBackup'),
+(N'PushReserveFlowPaymentInitial'),
+(N'PushReserveFlowPaymentReminder'),
+(N'PushReserveFlowPaymentAdmin'),
+(N'PushReserveFlowPaymentBackup'),
+(N'PushReserveFlowProviderReadyReminder'),
+(N'PushReserveFlowProviderReadyAdmin'),
+(N'PushReserveFlowProviderReadyBackup'),
+(N'PushReserveFlowProviderStartReminder'),
+(N'PushReserveFlowProviderStartAdmin'),
+(N'PushReserveFlowProviderStartBackup'),
+(N'PushReserveFlowProviderCompleteInitial'),
+(N'PushReserveFlowProviderCompleteReminder'),
+(N'PushReserveFlowProviderCompleteAdmin'),
+(N'PushReserveFlowProviderCompleteBackup'),
+(N'PushReserveFlowCustomerCompleteReminder'),
+(N'PushReserveFlowCustomerCompleteAdmin'),
+(N'PushReserveFlowCustomerCompleteBackup'),
+(N'PushReserveFlowProviderDeclineInitial'),
+(N'PushReserveFlowProviderDeclineReminder'),
+(N'PushReserveFlowProviderDeclineAdmin'),
+(N'PushReserveFlowProviderDeclineBackup'),
+(N'PushReserveFlowCustomerNoShowReminder'),
+(N'PushReserveFlowCustomerNoShowAdmin'),
+(N'PushReserveFlowCustomerNoShowBackup'),
+(N'PushReserveFlowCancelReviewInitial'),
+(N'PushReserveFlowCancelReviewReminder'),
+(N'PushReserveFlowCancelReviewAdmin'),
+(N'PushReserveFlowCancelReviewBackup'),
+(N'PushReserveFlowRefundInitial'),
+(N'PushReserveFlowRefundReminder'),
+(N'PushReserveFlowRefundAdmin'),
+(N'PushReserveFlowRefundBackup'),
+(N'PushReserveFlowDisputeInitial'),
+(N'PushReserveFlowDisputeReminder'),
+(N'PushReserveFlowDisputeAdmin'),
+(N'PushReserveFlowDisputeBackup'),
+(N'PushReserveFlowBoardingHandoverReminder'),
+(N'PushReserveFlowBoardingHandoverAdmin'),
+(N'PushReserveFlowBoardingHandoverBackup'),
+(N'PushReserveFlowNoticeReceivedCustomer'),
+(N'PushReserveFlowNoticeAcceptedCustomer'),
+(N'PushReserveFlowNoticeDayBeforeCustomer'),
+(N'PushReserveFlowNoticeTwoHoursCustomer'),
+(N'PushReserveFlowNoticeBookingCancelledProvider'),
+(N'PushReserveFlowNoticeBookingCancelledCustomer');
+IF EXISTS(SELECT 1 FROM Smses s JOIN MessageTypes m ON m.Id=s.SmsTypeId JOIN @removeSms r ON r.Label=m.Label) THROW 51000,'A duplicate SMS template has history; cleanup stopped',1;
+IF EXISTS(SELECT 1 FROM PushNotifications n JOIN PushPatterns p ON p.Id=n.PushPatternId JOIN PushTypes t ON t.Id=p.PushTypeId JOIN @removePush r ON r.Label=t.Label) THROW 51000,'A duplicate push template has history; cleanup stopped',1;
+DELETE s FROM SmsSettings s JOIN MessageTypes m ON m.Id=s.SmsTypeId JOIN @removeSms r ON r.Label=m.Label;
+DELETE m FROM MessageTypes m JOIN @removeSms r ON r.Label=m.Label;
+DELETE s FROM PushSettings s JOIN PushPatterns p ON p.Id=s.PushPatternId JOIN PushTypes t ON t.Id=p.PushTypeId JOIN @removePush r ON r.Label=t.Label;
+DELETE p FROM PushPatterns p JOIN PushTypes t ON t.Id=p.PushTypeId JOIN @removePush r ON r.Label=t.Label;
+DELETE t FROM PushTypes t JOIN @removePush r ON r.Label=t.Label;
+DECLARE @sms TABLE(Label nvarchar(150),Name nvarchar(300),Body nvarchar(max));
+INSERT INTO @sms VALUES (N'ReserveFlowProviderAcceptAdmin',N'رزرو جدید؛ وندور تأیید نکرده / admin',N'هشدار پاستیل: رزرو %token تا پایان مهلت توسط ارائه‌دهنده تأیید نشده است. پرونده %token10 نیازمند رسیدگی شماست: %token20'),
+(N'ReserveFlowProviderAcceptBackup',N'رزرو جدید؛ وندور تأیید نکرده / backup',N'هشدار پاستیل: پرونده %token10 مرتبط با رزرو %token هنوز توسط ادمین کشیک پذیرفته نشده است. لطفاً رسیدگی کنید: %token20'),
+(N'ReserveFlowTimeMissingInitial',N'وندور پذیرفته اما ساعت تعیین نکرده / initial',N'پاستیل: لطفاً ساعت مراجعه رزرو %token را مشخص کنید: %token20'),
+(N'ReserveFlowTimeMissingAdmin',N'وندور پذیرفته اما ساعت تعیین نکرده / admin',N'هشدار: زمان رزرو %token هنوز مشخص نشده. پرونده %token10 برای ادمین ایجاد شد: %token20'),
+(N'ReserveFlowCustomerTimeInitial',N'مشتری زمان پیشنهادی را تأیید نکرده / initial',N'پاستیل: برای رزرو %token ساعت %token3 پیشنهاد شده است. لطفاً تأیید یا درخواست تغییر ثبت کنید: %token20'),
+(N'ReserveFlowCustomerTimeAdmin',N'مشتری زمان پیشنهادی را تأیید نکرده / admin',N'پاستیل / پشتیبانی: مشتری هنوز زمان رزرو %token را تأیید نکرده است. پرونده %token10 را بررسی کنید: %token20'),
+(N'ReserveFlowPaymentAdmin',N'مشتری پرداخت لازم را انجام نداده / admin',N'هشدار عملیات: پرداخت رزرو %token تکمیل نشده است. پرونده %token10 را بررسی کنید: %token20'),
+(N'ReserveFlowProviderReadyInitial',N'ارائه‌دهنده آمادگی پیش از خدمت را تأیید نکرده / initial',N'پاستیل: لطفاً آمادگی حضور برای رزرو %token در ساعت %token3 را تأیید کنید: %token20'),
+(N'ReserveFlowProviderReadyAdmin',N'ارائه‌دهنده آمادگی پیش از خدمت را تأیید نکرده / admin',N'هشدار عملیات: وندور آمادگی رزرو %token را تأیید نکرده. پرونده %token10: %token20'),
+(N'ReserveFlowProviderStartInitial',N'زمان شروع گذشته؛ وندور شروع را ثبت نکرده / initial',N'پاستیل: شروع خدمت رزرو %token ثبت نشده است. لطفاً وضعیت حضور را اعلام کنید: %token20'),
+(N'ReserveFlowProviderStartAdmin',N'زمان شروع گذشته؛ وندور شروع را ثبت نکرده / admin',N'هشدار: شروع خدمت رزرو %token ثبت نشده است. پرونده %token10 نیاز به بررسی دارد: %token20'),
+(N'ReserveFlowProviderCompleteAdmin',N'پایان زمان خدمت؛ وندور اتمام را ثبت نکرده / admin',N'هشدار: خدمت رزرو %token پس از موعد هنوز تکمیل نشده. پرونده %token10 را بررسی کنید: %token20'),
+(N'ReserveFlowCustomerCompleteInitial',N'وندور پایان را ثبت کرده؛ مشتری تأیید نکرده / initial',N'پاستیل: ارائه‌دهنده پایان خدمت رزرو %token را ثبت کرد. لطفاً نتیجه را تأیید یا مشکل را گزارش کنید: %token20'),
+(N'ReserveFlowCustomerCompleteAdmin',N'وندور پایان را ثبت کرده؛ مشتری تأیید نکرده / admin',N'پاستیل / پشتیبانی: تأیید مشتری برای پایان رزرو %token ثبت نشده. پرونده %token10: %token20'),
+(N'ReserveFlowProviderDeclineInitial',N'وندور رزرو را رد کرده؛ نیاز به جایگزین / initial',N'پاستیل / عملیات: رزرو %token توسط وندور رد شده است. لطفاً جایگزین بررسی شود: %token20'),
+(N'ReserveFlowCustomerNoShowInitial',N'عدم حضور مشتری یا عدم پاسخ در محل / initial',N'پاستیل: ارائه‌دهنده برای رزرو %token اعلام حضور کرده است. لطفاً وضعیت حضور خود را مشخص کنید: %token20'),
+(N'ReserveFlowCustomerNoShowAdmin',N'عدم حضور مشتری یا عدم پاسخ در محل / admin',N'پاستیل / عملیات: احتمال عدم حضور مشتری در رزرو %token ثبت شده است. پرونده %token10: %token20'),
+(N'ReserveFlowCancelReviewInitial',N'لغو رزرو؛ بررسی وجه یا ظرفیت باقی مانده / initial',N'پاستیل / پشتیبانی: رزرو %token لغو شده و نیازمند تعیین تکلیف وجه/ظرفیت است: %token20'),
+(N'ReserveFlowRefundInitial',N'بازپرداخت تأییدشده اجرا نشده / initial',N'پاستیل / مالی: بازپرداخت رزرو %token نیازمند اقدام است: %token20'),
+(N'ReserveFlowDisputeInitial',N'گزارش اختلاف یا مشکل خدمت / initial',N'پاستیل / پشتیبانی: برای رزرو %token گزارش مشکل ثبت شد. پرونده %token10 را بررسی کنید: %token20'),
+(N'ReserveFlowBoardingHandoverInitial',N'پانسیون؛ تحویل نهایی حیوان تأیید نشده / initial',N'پاستیل: لطفاً وضعیت تحویل حیوان برای رزرو %token را ثبت کنید: %token20'),
+(N'ReserveFlowBoardingHandoverAdmin',N'پانسیون؛ تحویل نهایی حیوان تأیید نشده / admin',N'هشدار: تحویل در رزرو %token ثبت نشده. پرونده %token10: %token20'),
+(N'ReserveFlowNoticeTimeConfirmedProvider',N'تأیید قطعی ساعت — وندور',N'پاستیل: ساعت رزرو %token برای %token3 قطعی شد. جزئیات: %token20'),
+(N'ReserveFlowNoticeTimeConfirmedCustomer',N'تأیید قطعی ساعت — مشتری',N'پاستیل: زمان رزرو %token برای %token3 ثبت نهایی شد. جزئیات: %token20'),
+(N'ReserveFlowNoticeDayBeforeProvider',N'یادآوری ۲۴ ساعت قبل — وندور',N'یادآوری پاستیل: کمتر از ۲۴ ساعت تا خدمت رزرو %token در %token3 باقی مانده است. %token20'),
+(N'ReserveFlowNoticeTwoHoursProvider',N'یادآوری ۲ ساعت قبل — وندور',N'پاستیل: حدود ۲ ساعت تا شروع خدمت رزرو %token باقی مانده است. لطفاً آماده باشید. %token20'),
+(N'ReserveFlowNoticeTwoHoursCustomer',N'یادآوری ۲ ساعت قبل — مشتری',N'پاستیل: نوبت رزرو %token حدود ۲ ساعت دیگر است. جزئیات: %token20'),
+(N'ReserveFlowNoticePaymentSuccess',N'پرداخت موفق — مشتری',N'پاستیل: پرداخت رزرو %token با موفقیت ثبت شد. رسید را از اینجا ببینید: %token20'),
+(N'ReserveFlowNoticeServiceStarted',N'شروع خدمت — مشتری',N'پاستیل: شروع خدمت رزرو %token توسط ارائه‌دهنده ثبت شد. وضعیت: %token20'),
+(N'ReserveFlowNoticeDisputeReceived',N'ثبت شکایت — مشتری',N'پاستیل: گزارش شما درباره رزرو %token دریافت شد. کد پیگیری %token10. وضعیت: %token20'),
+(N'ReserveFlowNoticeResolvedCustomer',N'نتیجه رسیدگی — مشتری',N'پاستیل: پرونده مرتبط با رزرو %token بررسی شد. نتیجه را در حساب خود مشاهده کنید: %token20');
+DECLARE @push TABLE(Label nvarchar(150),Name nvarchar(300),Body nvarchar(max));
+INSERT INTO @push VALUES (N'PushReserveFlowProviderAcceptBackup',N'رزرو جدید؛ وندور تأیید نکرده / backup',N'هشدار پاستیل: پرونده {3} مرتبط با رزرو {0} هنوز توسط ادمین کشیک پذیرفته نشده است. لطفاً رسیدگی کنید: {4}'),
+(N'PushReserveFlowTimeMissingInitial',N'وندور پذیرفته اما ساعت تعیین نکرده / initial',N'پاستیل: لطفاً ساعت مراجعه رزرو {0} را مشخص کنید: {4}'),
+(N'PushReserveFlowCustomerTimeInitial',N'مشتری زمان پیشنهادی را تأیید نکرده / initial',N'پاستیل: برای رزرو {0} ساعت {2} پیشنهاد شده است. لطفاً تأیید یا درخواست تغییر ثبت کنید: {4}'),
+(N'PushReserveFlowProviderReadyInitial',N'ارائه‌دهنده آمادگی پیش از خدمت را تأیید نکرده / initial',N'پاستیل: لطفاً آمادگی حضور برای رزرو {0} در ساعت {2} را تأیید کنید: {4}'),
+(N'PushReserveFlowProviderStartInitial',N'زمان شروع گذشته؛ وندور شروع را ثبت نکرده / initial',N'پاستیل: شروع خدمت رزرو {0} ثبت نشده است. لطفاً وضعیت حضور را اعلام کنید: {4}'),
+(N'PushReserveFlowCustomerCompleteInitial',N'وندور پایان را ثبت کرده؛ مشتری تأیید نکرده / initial',N'پاستیل: ارائه‌دهنده پایان خدمت رزرو {0} را ثبت کرد. لطفاً نتیجه را تأیید یا مشکل را گزارش کنید: {4}'),
+(N'PushReserveFlowCustomerNoShowInitial',N'عدم حضور مشتری یا عدم پاسخ در محل / initial',N'پاستیل: ارائه‌دهنده برای رزرو {0} اعلام حضور کرده است. لطفاً وضعیت حضور خود را مشخص کنید: {4}'),
+(N'PushReserveFlowBoardingHandoverInitial',N'پانسیون؛ تحویل نهایی حیوان تأیید نشده / initial',N'پاستیل: لطفاً وضعیت تحویل حیوان برای رزرو {0} را ثبت کنید: {4}'),
+(N'PushReserveFlowNoticeTimeConfirmedProvider',N'تأیید قطعی ساعت — وندور',N'پاستیل: ساعت رزرو {0} برای {2} قطعی شد. جزئیات: {4}'),
+(N'PushReserveFlowNoticeTimeConfirmedCustomer',N'تأیید قطعی ساعت — مشتری',N'پاستیل: زمان رزرو {0} برای {2} ثبت نهایی شد. جزئیات: {4}'),
+(N'PushReserveFlowNoticeDayBeforeProvider',N'یادآوری ۲۴ ساعت قبل — وندور',N'یادآوری پاستیل: کمتر از ۲۴ ساعت تا خدمت رزرو {0} در {2} باقی مانده است. {4}'),
+(N'PushReserveFlowNoticeTwoHoursProvider',N'یادآوری ۲ ساعت قبل — وندور',N'پاستیل: حدود ۲ ساعت تا شروع خدمت رزرو {0} باقی مانده است. لطفاً آماده باشید. {4}'),
+(N'PushReserveFlowNoticePaymentSuccess',N'پرداخت موفق — مشتری',N'پاستیل: پرداخت رزرو {0} با موفقیت ثبت شد. رسید را از اینجا ببینید: {4}'),
+(N'PushReserveFlowNoticeServiceStarted',N'شروع خدمت — مشتری',N'پاستیل: شروع خدمت رزرو {0} توسط ارائه‌دهنده ثبت شد. وضعیت: {4}'),
+(N'PushReserveFlowNoticeDisputeReceived',N'ثبت شکایت — مشتری',N'پاستیل: گزارش شما درباره رزرو {0} دریافت شد. کد پیگیری {3}. وضعیت: {4}'),
+(N'PushReserveFlowNoticeResolvedCustomer',N'نتیجه رسیدگی — مشتری',N'پاستیل: پرونده مرتبط با رزرو {0} بررسی شد. نتیجه را در حساب خود مشاهده کنید: {4}');
+DECLARE @number bigint=(SELECT TOP(1) n.Id FROM SmsNumbers n JOIN SmsProviders p ON p.Id=n.SmsProviderId WHERE p.Label=N'KavenegarLookup' ORDER BY n.Id);
+IF @number IS NULL THROW 51000,'Lookup number missing',1;
+INSERT INTO MessageTypes(Name,Label,Body,Description,Pattern) SELECT Name,Label,Body,Name,Body FROM @sms t WHERE NOT EXISTS(SELECT 1 FROM MessageTypes m WHERE m.Label=t.Label);
+INSERT INTO SmsSettings(SmsNumberId,SmsTypeId) SELECT @number,m.Id FROM MessageTypes m JOIN @sms t ON t.Label=m.Label WHERE NOT EXISTS(SELECT 1 FROM SmsSettings s WHERE s.SmsTypeId=m.Id);
+INSERT INTO PushTypes(Name,Label) SELECT Name,Label FROM @push t WHERE NOT EXISTS(SELECT 1 FROM PushTypes p WHERE p.Label=t.Label);
+INSERT INTO PushPatterns(PushTypeId,Title,Body,Url,Icon,Tag,IsActive) SELECT p.Id,t.Name,t.Body,N'{4}',NULL,t.Label,1 FROM @push t JOIN PushTypes p ON p.Label=t.Label WHERE NOT EXISTS(SELECT 1 FROM PushPatterns x WHERE x.PushTypeId=p.Id);
+INSERT INTO PushSettings(PushPatternId,IsEnabled) SELECT p.Id,1 FROM PushPatterns p JOIN PushTypes pt ON pt.Id=p.PushTypeId JOIN @push t ON pt.Label=t.Label WHERE NOT EXISTS(SELECT 1 FROM PushSettings s WHERE s.PushPatternId=p.Id);
+COMMIT;
+END TRY
+BEGIN CATCH
+IF @@TRANCOUNT>0 ROLLBACK;
+THROW;
+END CATCH;

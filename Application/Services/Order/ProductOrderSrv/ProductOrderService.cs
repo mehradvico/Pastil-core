@@ -58,6 +58,7 @@ namespace Application.Services.Order.ProductOrderSrv
         private readonly IScoreTransactionService _scoreService;
         private readonly IClubPointIntegrationService _clubPointIntegrationService;
         private readonly IShipmentService _shipmentService;
+        private readonly IProductOrderAdjustmentService _adjustments;
         private readonly ILogger<ProductOrderService> _logger;
         private readonly Application.Common.PostCommit.IPostCommitQueue _postCommit;
         private readonly IProductOrderRegisteredNotifier _registeredNotifier;
@@ -68,6 +69,7 @@ namespace Application.Services.Order.ProductOrderSrv
             IMessageSenderService messageSenderService,
             IClubPointIntegrationService clubPointIntegrationService,
             IShipmentService shipmentService,
+            IProductOrderAdjustmentService adjustments,
             ILogger<ProductOrderService> logger,
             Application.Common.PostCommit.IPostCommitQueue postCommit,
             IProductOrderRegisteredNotifier registeredNotifier) : base(_context, mapper)
@@ -89,6 +91,7 @@ namespace Application.Services.Order.ProductOrderSrv
             this._scoreService = scoreService;
             this._clubPointIntegrationService = clubPointIntegrationService;
             this._shipmentService = shipmentService;
+            this._adjustments = adjustments;
             this._logger = logger;
         }
         public async Task<BaseResultDto> FindAsyncVDto(string id, long? userId = null)
@@ -369,7 +372,7 @@ namespace Application.Services.Order.ProductOrderSrv
 
         public async Task<BaseResultDto> ProductPaymentCallback(string productOrderId, bool fromWallet = false)
         {
-            var productOrder = await _context.ProductOrders.AsTracking().Include(s => s.User).Include(s => s.Address).Include(s => s.Rebate).Include(s => s.ProductOrderStores).ThenInclude(s => s.Store).Include(s => s.ProductOrderStores).ThenInclude(s => s.ProductOrderItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.Product).FirstOrDefaultAsync(s => s.Id == productOrderId);
+            var productOrder = await _context.ProductOrders.AsTracking().Include(s => s.User).Include(s => s.Address).ThenInclude(s => s.City).Include(s => s.Rebate).Include(s => s.ProductOrderStores).ThenInclude(s => s.Store).Include(s => s.ProductOrderStores).ThenInclude(s => s.ProductOrderItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.Product).FirstOrDefaultAsync(s => s.Id == productOrderId);
             if (productOrder == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             if (productOrder.IsPaid)
@@ -422,6 +425,7 @@ namespace Application.Services.Order.ProductOrderSrv
             {
                 _rebateService.IncreaseUseCount(productOrder);
             }
+            await _shipmentService.StagePaidTipaxShipmentsAsync(productOrder);
             productOrder.IsPaid = true;
             await UpdateProductOrderCommissionDto(productOrder);
             double scoreRatio = 10000;
@@ -441,9 +445,9 @@ namespace Application.Services.Order.ProductOrderSrv
             {
                 await _shipmentService.CreateForPaidOrderAsync(productOrder);
             }
-            catch
+            catch (Exception exception)
             {
-                // پرداخت موفق نباید به دلیل اختلال سرویس حمل‌ونقل ناموفق اعلام شود.
+                _logger.LogWarning(exception, "Post-payment shipment creation failed for order {OrderId}.", productOrder.Id);
             }
             var cart = await _context.Carts.AsTracking().Include(s => s.CartStores.Where(a => a.Active)).ThenInclude(s => s.CartItems).FirstOrDefaultAsync(s => s.UserId == productOrder.UserId);
             if (cart != null)
@@ -541,6 +545,11 @@ namespace Application.Services.Order.ProductOrderSrv
             // «ارسال» برای سفارش میاره خودکار و با تحویل واقعی کالا به پیک (وب‌هوک) ثبت می‌شود؛ فروشنده نمی‌تواند زودتر دستی بزند
             // (وگرنه مشتری پیامک «تحویل میاره شد» می‌گیرد در حالی که پیک هنوز نیامده).
             var sendStatusId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Send.ToString());
+            if (dto.ProductOrderStatusId == sendStatusId && item.ProductOrderStatusId != sendStatusId &&
+                await _context.ProductOrderStores.AnyAsync(os => os.ProductOrderId == item.Id && !os.Deleted &&
+                    os.ShippingProvider == ShippingProviderEnum.Tipax && (os.Shipment == null ||
+                    (os.Shipment.Status != ShipmentStatusEnum.PickedUp && os.Shipment.Status != ShipmentStatusEnum.Delivered))))
+                return new BaseResultDto(false, "ارسال سفارش پس از جمع‌آوری مرسوله توسط تیپاکس ثبت می‌شود.");
             if (!allowMiareOverride && dto.ProductOrderStatusId == sendStatusId && item.ProductOrderStatusId != sendStatusId &&
                 await _context.ProductOrderStores.AnyAsync(os => os.ProductOrderId == item.Id && !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Miare))
                 return new BaseResultDto(false, Resource.Notification.ShipmentMiareManualShipBlocked);
@@ -823,13 +832,20 @@ namespace Application.Services.Order.ProductOrderSrv
             if (!await _context.Codes.AnyAsync(c => c.Id == dto.ProductOrderStateId && stateLabels.Contains(c.Label)))
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
 
+            var canceledState = await _codeService.GetIdByLabelAsync(ProductOrderStateEnum.ProductOrderState_Canceled.ToString());
+            var hasTipax = await _context.ProductOrderStores.AsNoTracking().AnyAsync(os =>
+                os.ProductOrderId == item.Id && !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Tipax);
+            if (hasTipax && (item.CancelledDate != null || item.ProductOrderStateId == canceledState))
+                return new BaseResultDto(false, "سفارش لغوشده تیپاکس قابل تغییر نیست.");
+            if (dto.ProductOrderStateId == canceledState)
+            {
+                if (hasTipax)
+                    return new BaseResultDto(false, "برای لغو سفارش تیپاکس و بازگشت وجه از عملیات «لغو سفارش» استفاده کنید.");
+                StampCancellation(item, byStoreId);
+            }
+
             item.ProductOrderState = null;
             item.ProductOrderStateId = dto.ProductOrderStateId;
-
-            var canceledState = await _codeService.GetIdByLabelAsync(ProductOrderStateEnum.ProductOrderState_Canceled.ToString());
-            if (dto.ProductOrderStateId == canceledState)
-                StampCancellation(item, byStoreId);
-
             _context.ProductOrders.Update(item);
             await _context.SaveChangesAsync();
 
@@ -843,6 +859,10 @@ namespace Application.Services.Order.ProductOrderSrv
             var productOrder = await _context.ProductOrders.Include(s => s.DeliveryType).Include(s => s.User).FirstOrDefaultAsync(s => s.Id == order.Id);
             if (productOrder != null)
             {
+                if (await _context.ProductOrderStores.AnyAsync(s => s.ProductOrderId == order.Id && !s.Deleted && s.ShippingProvider == ShippingProviderEnum.Tipax) &&
+                    !await _context.ProductOrderStores.AnyAsync(s => s.ProductOrderId == order.Id && !s.Deleted &&
+                        s.ShippingProvider != ShippingProviderEnum.Tipax && s.ShippingProvider != ShippingProviderEnum.Miare))
+                    return new BaseResultDto(false, "کد رهگیری مرسوله تیپاکس پس از تأیید شرکت حمل ثبت می‌شود.");
                 productOrder.TrackingCode = order.TrackingCode;
                 _context.ProductOrders.Update(productOrder);
                 _context.SaveChanges();
@@ -933,12 +953,26 @@ namespace Application.Services.Order.ProductOrderSrv
         }
         public async Task<BaseResultDto> AnswerCancelRequestAsync(ProductOrderDto productOrder)
         {
-            var item = await _context.ProductOrders.Include(s => s.User).FirstOrDefaultAsync(s => s.Id == productOrder.Id);
+            var item = await _context.ProductOrders.AsNoTracking().Include(s => s.User).FirstOrDefaultAsync(s => s.Id == productOrder.Id);
             if (item != null)
             {
+                var canceledState = await _codeService.GetIdByLabelAsync(ProductOrderStateEnum.ProductOrderState_Canceled.ToString());
+                var hasTipax = item.IsPaid && await _context.ProductOrderStores.AsNoTracking().AnyAsync(os => os.ProductOrderId == item.Id &&
+                    !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Tipax);
+                if (hasTipax)
+                {
+                    if (item.CancelledDate != null || item.ProductOrderStateId == canceledState)
+                        return new BaseResultDto(false, "سفارش لغوشده تیپاکس قابل تغییر نیست.");
+                    if (productOrder.ProductOrderStateId == canceledState)
+                        return await _adjustments.CancelOrderAsync(item.Id, OrderAdjustActor.Admin, 0, productOrder.AdminDescription ?? item.UserDescription);
+                    if (await _context.Shipments.AsNoTracking().AnyAsync(s => s.ProductOrderStore.ProductOrderId == item.Id &&
+                        s.Provider == ShippingProviderEnum.Tipax && (s.Status == ShipmentStatusEnum.CancellationPending || s.Status == ShipmentStatusEnum.Cancelled)))
+                        return new BaseResultDto(false, "لغو مرسوله تیپاکس شروع شده است. نتیجه لغو را پیگیری کنید.");
+                    item.CancelRequestDate = null;
+                }
+
                 item.ProductOrderStateId = productOrder.ProductOrderStateId;
                 item.AdminDescription = productOrder.AdminDescription;
-                var canceledState = await _codeService.GetIdByLabelAsync(ProductOrderStateEnum.ProductOrderState_Canceled.ToString());
                 if (productOrder.ProductOrderStateId == canceledState)
                     StampCancellation(item, null);
                 _context.ProductOrders.Update(item);
@@ -980,7 +1014,8 @@ namespace Application.Services.Order.ProductOrderSrv
                     return false;
 
                 var storeNames = await _context.ProductOrderStores.AsNoTracking()
-                    .Where(os => os.ProductOrderId == orderId && !os.Deleted && os.ShippingProvider != ShippingProviderEnum.Miare)
+                    .Where(os => os.ProductOrderId == orderId && !os.Deleted &&
+                        os.ShippingProvider != ShippingProviderEnum.Miare && os.ShippingProvider != ShippingProviderEnum.Tipax)
                     .Select(os => os.Store.Name)
                     .ToListAsync();
                 if (storeNames.Count == 0)

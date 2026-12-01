@@ -1,4 +1,4 @@
-﻿using AngleSharp.Dom;
+using AngleSharp.Dom;
 using Application.Common.Dto.Input;
 using Application.Common.Dto.Result;
 using Application.Common.Service;
@@ -49,7 +49,7 @@ namespace Application.Services.LocationFields.StateSrv
 
         public async Task<LocationBoundaryVDto> FindBoundaryAsync(long id)
         {
-            return await _context.States.AsNoTracking().Where(x => x.Id == id).Select(x => new LocationBoundaryVDto { Id = x.Id, Name = x.Name, Boundary = x.Boundary }).FirstOrDefaultAsync();
+            return await _context.States.AsNoTracking().Where(x => x.Id == id).Select(x => new LocationBoundaryVDto { UpdateDate = x.UpdateDate, Id = x.Id, Name = x.Name, Boundary = x.Boundary }).FirstOrDefaultAsync();
         }
     }
 }

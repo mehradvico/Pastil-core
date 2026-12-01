@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using Entities.Entities.LocationField;
 using Entities.Entities.ProviderField;
 using Entities.Entities.Security;
@@ -10,6 +10,8 @@ namespace Entities.Entities
 {
     public class Store : Seo_Full_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public string ReferralCode { get; set; }
         /// <summary>ارائه‌دهنده‌ی صاحب فروشگاه. Users (جدول StoreUser) پرسنل فروشگاه هستند.</summary>
         public long? ProviderId { get; set; }

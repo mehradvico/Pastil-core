@@ -1,10 +1,13 @@
-﻿using Application.Services.Filing.PictureSrv.Dto;
+using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.Setting.CodeSrv.Dto;
 
 namespace Application.Services.ProductSrvs.ProductSrv.Dto
 {
     public class ProductGroupVDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public string GroupName { get; set; }
         public string GroupTitle { get; set; }
         public int GroupPriority { get; set; }

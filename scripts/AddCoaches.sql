@@ -831,7 +831,7 @@ IF NOT EXISTS (
 BEGIN
     DECLARE @Types TABLE (Id bigint, Name nvarchar(200), Label nvarchar(200), Title nvarchar(200), Body nvarchar(500), Url nvarchar(200), Tag nvarchar(200));
     INSERT INTO @Types (Id, Name, Label, Title, Body, Url, Tag) VALUES
-        (154, N'رزرو مربی منتظر تأیید (به مربی)', N'PushCoachReserveApprovalRequired', N'رزرو جدید منتظر تأیید', N'رزرو جدید {1} در {0} منتظر تأیید شماست.', N'/companionProfile/coachReserve', N'coach-reserve-approval'),
+        (154, N'رزرو مربی منتظر تأیید (به مربی)', N'PushCoachReserveApprovalRequired', N'رزرو جدید منتظر تأیید', N'رزرو جدید {1} برای {0} منتظر تأیید شماست.', N'/companionProfile/coachReserve', N'coach-reserve-approval'),
         (155, N'رزرو مربی تأیید شد (به کاربر)', N'PushCoachReserveApproved', N'رزرو شما تأیید شد', N'رزرو {1} در {0} توسط مربی تأیید شد.', N'/reserve', N'coach-reserve-approved'),
         (156, N'رزرو مربی رد شد (به کاربر)', N'PushCoachReserveRejected', N'رزرو شما رد شد', N'رزرو شما در {0} رد شد و مبلغ به کیف پول شما برگشت. دلیل: {1}', N'/reserve', N'coach-reserve-rejected'),
         (157, N'مربی به رزرو پاسخ نداد، رزرو لغو شد (به کاربر)', N'PushCoachReserveExpired', N'رزرو شما لغو شد', N'مربی {0} در مهلت مقرر به رزرو شما پاسخ نداد؛ رزرو لغو و مبلغ به کیف پول شما برگشت.', N'/reserve', N'coach-reserve-expired'),

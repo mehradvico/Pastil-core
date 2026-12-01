@@ -23,7 +23,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
 
         private const string ZarinPalApiUrl = "https://api.zarinpal.com/pg/v4/payment/request.json";
         private const string ZarinPalVerificationUrl = "https://api.zarinpal.com/pg/v4/payment/verify.json";
-        private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan CallbackAttemptTimeout = TimeSpan.FromSeconds(6);
         private static readonly TimeSpan ReconcileAttemptTimeout = TimeSpan.FromSeconds(20);
         private const int VerifyMaxAttempts = 2;

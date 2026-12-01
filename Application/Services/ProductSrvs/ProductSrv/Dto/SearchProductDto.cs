@@ -6,6 +6,8 @@ namespace Application.Services.ProductSrvs.ProductSrv.Dto
 {
     public class SearchProductDto : Name_FieldDto
     {
+        public System.DateTime UpdateDate { get; set; }
+        public System.DateTime ProductItemUpdateDate { get; set; }
         public string SecondName { get; set; }
         public string CategoryName { get; set; }
         public string BrandName { get; set; }

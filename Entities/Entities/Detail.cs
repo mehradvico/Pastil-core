@@ -1,9 +1,11 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 
 namespace Entities.Entities
 {
     public class Detail : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public string Label { get; set; }
         public string UiLabel { get; set; }
         public string Title { get; set; }

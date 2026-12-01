@@ -5,6 +5,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto
 {
     public class SearchConsultationPackageDto : Name_FieldDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime? UpdateDate { get; set; }
+
         public long? ProviderId { get; set; }
         public long? ClinicId { get; set; }
         public long? CoachId { get; set; }

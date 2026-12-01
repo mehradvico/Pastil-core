@@ -27,6 +27,129 @@ namespace Persistence.Migrations
 
             modelBuilder.HasSequence("PaymentCodeSequence");
 
+            modelBuilder.Entity("Entities.Entities.ReservationAutomationSetting", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<bool>("Enabled").ValueGeneratedOnAdd().HasDefaultValue(false).HasColumnType("bit");
+                    b.Property<DateTime>("ActivatedAt").HasColumnType("datetime2");
+                    b.Property<long?>("PrimaryAdminId").HasColumnType("bigint");
+                    b.Property<long?>("BackupAdminId").HasColumnType("bigint");
+                    b.HasKey("Id");
+                    b.ToTable("ReservationAutomationSettings");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationAutomationRule", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<string>("Service").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<string>("Scenario").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<int>("InitialMinutes").HasColumnType("int");
+                    b.Property<int>("ReminderMinutes").HasColumnType("int");
+                    b.Property<int>("AdminMinutes").HasColumnType("int");
+                    b.Property<int>("BackupMinutes").HasColumnType("int");
+                    b.Property<bool>("Enabled").HasColumnType("bit");
+                    b.HasKey("Id");
+                    b.HasIndex("Service", "Scenario").IsUnique();
+                    b.ToTable("ReservationAutomationRules");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationAutomationFact", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<long>("ReserveId").HasColumnType("bigint");
+                    b.Property<string>("Revision").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime?>("ReadyAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("StartedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("ProviderArrivedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("ContactAttemptAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("NoShowReportedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("CustomerCompletedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("HandoverAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("DisputedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("ResolvedAt").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("Kind", "ReserveId", "Revision").IsUnique();
+                    b.HasIndex("UpdatedAt");
+                    b.ToTable("ReservationAutomationFacts");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationAutomationCase", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<long>("ReserveId").HasColumnType("bigint");
+                    b.Property<string>("Revision").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("Scenario").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<DateTime>("AnchorAt").HasColumnType("datetime2");
+                    b.Property<DateTime>("LastSeenAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("ClosedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("AcknowledgedAt").HasColumnType("datetime2");
+                    b.Property<long?>("PrimaryAdminId").HasColumnType("bigint");
+                    b.Property<long?>("BackupAdminId").HasColumnType("bigint");
+                    b.HasKey("Id");
+                    b.HasIndex("Kind", "ReserveId", "Revision", "Scenario").IsUnique();
+                    b.HasIndex("ClosedAt", "LastSeenAt");
+                    b.HasIndex("PrimaryAdminId", "ClosedAt");
+                    b.ToTable("ReservationAutomationCases");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationAutomationDelivery", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<long>("CaseId").HasColumnType("bigint");
+                    b.Property<int>("Stage").HasColumnType("int");
+                    b.Property<long>("UserId").HasColumnType("bigint");
+                    b.Property<string>("Channel").IsRequired().HasMaxLength(8).HasColumnType("nvarchar(8)");
+                    b.Property<string>("Label").IsRequired().HasMaxLength(160).HasColumnType("nvarchar(160)");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("AttemptedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("CompletedAt").HasColumnType("datetime2");
+                    b.Property<string>("Error").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<long?>("SmsId").HasColumnType("bigint");
+                    b.Property<long?>("PushNotificationId").HasColumnType("bigint");
+                    b.HasKey("Id");
+                    b.HasIndex("CaseId", "Stage", "UserId", "Channel").IsUnique();
+                    b.HasIndex("SmsId").IsUnique().HasFilter("[SmsId] IS NOT NULL");
+                    b.HasIndex("PushNotificationId").IsUnique().HasFilter("[PushNotificationId] IS NOT NULL");
+                    b.HasIndex("CompletedAt", "AttemptedAt", "CreatedAt");
+                    b.ToTable("ReservationAutomationDeliveries");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationAutomationDelivery", b =>
+                {
+                    b.HasOne("Entities.Entities.ReservationAutomationCase", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Entities.Entities.ProviderField.VenueChangeLog", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<DateTime>("OccurredAtUtc").HasColumnType("datetime2");
+                    b.Property<long>("ActorUserId").HasColumnType("bigint");
+                    b.Property<string>("ActorName").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("ScopeKind").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<long>("ScopeId").HasColumnType("bigint");
+                    b.Property<string>("Action").IsRequired().HasMaxLength(32).HasColumnType("nvarchar(32)");
+                    b.Property<string>("EntityType").IsRequired().HasMaxLength(160).HasColumnType("nvarchar(160)");
+                    b.Property<string>("EntityId").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("ChangesJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("Source").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.HasKey("Id");
+                    b.HasIndex("ScopeKind", "ScopeId", "OccurredAtUtc", "Id");
+                    b.ToTable("VenueChangeLogs");
+                });
+
             modelBuilder.Entity("BrandCategory", b =>
                 {
                     b.Property<long>("BrandsId")
@@ -175,6 +298,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Assistance", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -223,10 +351,16 @@ namespace Persistence.Migrations
                     b.HasIndex("ProviderRoleId");
 
                     b.ToTable("Assistances");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.AssistanceGroup", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -248,10 +382,16 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("AssistanceGroups");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.AssistanceQuestionnaire", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -278,6 +418,7 @@ namespace Persistence.Migrations
                     b.HasIndex("AssistanceId");
 
                     b.ToTable("AssistanceQuestionnaires");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Bank", b =>
@@ -337,6 +478,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Banner", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -402,10 +548,16 @@ namespace Persistence.Migrations
                         .HasFilter("[Slug] IS NOT NULL AND [Deleted] = 0");
 
                     b.ToTable("Banners");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.BaseDetail", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -448,6 +600,7 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("BaseDetails");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Brand", b =>
@@ -520,7 +673,9 @@ namespace Persistence.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("UpdateDate")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
 
                     b.HasKey("Id");
 
@@ -533,6 +688,7 @@ namespace Persistence.Migrations
                         .HasFilter("[Slug] IS NOT NULL AND [Deleted] = 0");
 
                     b.ToTable("Brands");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Cargo", b =>
@@ -881,7 +1037,9 @@ namespace Persistence.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("UpdateDate")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
 
                     b.HasKey("Id");
 
@@ -897,10 +1055,16 @@ namespace Persistence.Migrations
                         .HasFilter("[Slug] IS NOT NULL AND [Deleted] = 0");
 
                     b.ToTable("Categories");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.Clinic", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1099,6 +1263,7 @@ namespace Persistence.Migrations
                     b.HasIndex("CityId", "Active", "Approved", "Deleted");
 
                     b.ToTable("Clinics");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicPet", b =>
@@ -1129,6 +1294,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicPicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1154,6 +1324,7 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("ClinicPictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicReserve", b =>
@@ -1567,6 +1738,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicService", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1608,10 +1784,16 @@ namespace Persistence.Migrations
                     b.HasIndex("ClinicId", "AssistanceId");
 
                     b.ToTable("ClinicServices");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicServicePackage", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1656,10 +1838,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("ClinicServicePackages");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicServicePackagePicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1685,10 +1873,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("ClinicServicePackagePictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicServicePackageType", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1715,6 +1909,7 @@ namespace Persistence.Migrations
                     b.HasIndex("ClinicServicePackageId", "Mode");
 
                     b.ToTable("ClinicServicePackageTypes");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicServiceUser", b =>
@@ -1751,6 +1946,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicTime", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1787,10 +1987,16 @@ namespace Persistence.Migrations
                     b.HasIndex("ClinicId", "WeekDayId");
 
                     b.ToTable("ClinicTimes");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicType", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1813,6 +2019,7 @@ namespace Persistence.Migrations
                     b.HasIndex("ClinicId", "TypeId");
 
                     b.ToTable("ClinicTypes");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicUser", b =>
@@ -1890,6 +2097,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicZone", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -1922,6 +2134,7 @@ namespace Persistence.Migrations
                     b.HasIndex("ClinicId", "CityId");
 
                     b.ToTable("ClinicZones");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ClubReward", b =>
@@ -1959,6 +2172,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.CoachField.Coach", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2162,6 +2380,7 @@ namespace Persistence.Migrations
                     b.HasIndex("CityId", "Active", "Approved", "Deleted");
 
                     b.ToTable("Coaches");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachPet", b =>
@@ -2192,6 +2411,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachPicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2217,6 +2441,7 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("CoachPictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachReserve", b =>
@@ -2614,6 +2839,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachService", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2655,10 +2885,16 @@ namespace Persistence.Migrations
                     b.HasIndex("CoachId", "AssistanceId");
 
                     b.ToTable("CoachServices");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachServicePackage", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2703,10 +2939,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("CoachServicePackages");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachServicePackagePicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2732,10 +2974,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("CoachServicePackagePictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachServicePackageType", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2771,6 +3019,7 @@ namespace Persistence.Migrations
                     b.HasIndex("CoachServicePackageId", "Mode");
 
                     b.ToTable("CoachServicePackageTypes");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachServiceUser", b =>
@@ -2807,6 +3056,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachTime", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2843,6 +3097,7 @@ namespace Persistence.Migrations
                     b.HasIndex("CoachId", "WeekDayId");
 
                     b.ToTable("CoachTimes");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachUser", b =>
@@ -2920,6 +3175,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.CoachField.CoachZone", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2952,10 +3212,16 @@ namespace Persistence.Migrations
                     b.HasIndex("CoachId", "CityId");
 
                     b.ToTable("CoachZones");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Code", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -2985,10 +3251,16 @@ namespace Persistence.Migrations
                     b.HasIndex("CodeGroupId");
 
                     b.ToTable("Codes");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.CodeGroup", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -3004,6 +3276,7 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("CodeGroups");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Comment", b =>
@@ -3104,6 +3377,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ServiceCatalogField.Expertise", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -3134,6 +3412,7 @@ namespace Persistence.Migrations
                     b.HasIndex("Name", "Deleted");
 
                     b.ToTable("Expertises");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ConsultationAvailability", b =>
@@ -3248,7 +3527,9 @@ namespace Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("UpdateDate")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
 
                     b.HasKey("Id");
 
@@ -3263,6 +3544,7 @@ namespace Persistence.Migrations
                     b.ToTable("ConsultationPackages", t =>
                         {
                             t.HasCheckConstraint("CK_ConsultationPackages_Owner", "(CASE WHEN [ProviderId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [ClinicId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [CoachId] IS NULL THEN 0 ELSE 1 END) = 1");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                         });
                 });
 
@@ -3508,6 +3790,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ContactUsGroup", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -3532,6 +3819,7 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("ContactUsGroups");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ContactUsItem", b =>
@@ -3560,6 +3848,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Country", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -3575,6 +3868,7 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Countries");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Delivery", b =>
@@ -3672,6 +3966,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Detail", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -3703,6 +4002,7 @@ namespace Persistence.Migrations
                     b.HasIndex("TypeId");
 
                     b.ToTable("Details");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Discount", b =>
@@ -4186,6 +4486,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Feature", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -4232,10 +4537,16 @@ namespace Persistence.Migrations
                     b.HasIndex("TypeId");
 
                     b.ToTable("Features");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.FeatureItem", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -4259,10 +4570,16 @@ namespace Persistence.Migrations
                     b.HasIndex("FeatureId");
 
                     b.ToTable("FeatureItems");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.File", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -4299,10 +4616,16 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Files");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Gallery", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -4378,10 +4701,16 @@ namespace Persistence.Migrations
                         .HasFilter("[Slug] IS NOT NULL AND [Deleted] = 0");
 
                     b.ToTable("Galleries");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.GalleryItem", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -4419,10 +4748,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("GalleryItems");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.Groomer", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -4633,6 +4968,7 @@ namespace Persistence.Migrations
                     b.HasIndex("CityId", "Active", "Approved", "Deleted");
 
                     b.ToTable("Groomers");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerPet", b =>
@@ -4663,6 +4999,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerPicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -4688,6 +5029,7 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("GroomerPictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerPortfolioLike", b =>
@@ -5059,6 +5401,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerService", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5100,10 +5447,16 @@ namespace Persistence.Migrations
                     b.HasIndex("GroomerId", "AssistanceId");
 
                     b.ToTable("GroomerServices");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerServicePackage", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5148,10 +5501,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("GroomerServicePackages");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerServicePackagePicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5177,6 +5536,7 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("GroomerServicePackagePictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerServiceUser", b =>
@@ -5213,6 +5573,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerTime", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5249,6 +5614,7 @@ namespace Persistence.Migrations
                     b.HasIndex("GroomerId", "WeekDayId");
 
                     b.ToTable("GroomerTimes");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerUser", b =>
@@ -5320,6 +5686,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerZone", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5352,6 +5723,7 @@ namespace Persistence.Migrations
                     b.HasIndex("GroomerId", "CityId");
 
                     b.ToTable("GroomerZones");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Hashtag", b =>
@@ -5410,6 +5782,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.LocationField.City", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5430,10 +5807,16 @@ namespace Persistence.Migrations
                     b.HasIndex("StateId");
 
                     b.ToTable("Cities");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.LocationField.Park", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5465,10 +5848,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("Parks");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.LocationField.ParkPicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5494,6 +5883,7 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("ParkPictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.MapKey", b =>
@@ -5712,6 +6102,7 @@ namespace Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("MissingProducts");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.MissingProductPicture", b =>
@@ -5742,6 +6133,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Neighborhood", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5765,6 +6161,7 @@ namespace Persistence.Migrations
                     b.HasIndex("CityId");
 
                     b.ToTable("Neighborhoods");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Newsletter", b =>
@@ -6275,6 +6672,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.PansionField.Pansion", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -6381,6 +6783,7 @@ namespace Persistence.Migrations
                     b.HasIndex("StateId");
 
                     b.ToTable("Pansions", t => t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL"));
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PansionField.PansionPet", b =>
@@ -6421,6 +6824,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.PansionField.PansionPicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -6446,6 +6854,7 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("PansionPictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PansionField.PansionReserve", b =>
@@ -8617,6 +9026,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Pet", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -8649,10 +9063,16 @@ namespace Persistence.Migrations
                         .HasFilter("[Slug] IS NOT NULL AND [Deleted] = 0");
 
                     b.ToTable("Pets");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PetBreed", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -8692,10 +9112,16 @@ namespace Persistence.Migrations
                         .HasFilter("[Slug] IS NOT NULL AND [Deleted] = 0");
 
                     b.ToTable("PetBreeds");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PetBreedCharacteristic", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -8722,6 +9148,7 @@ namespace Persistence.Migrations
                     b.HasIndex("PetBreedId");
 
                     b.ToTable("PetBreedCharacteristics");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PetMicrochipRequest", b =>
@@ -8968,6 +9395,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Picture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -9004,6 +9436,7 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Pictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Post", b =>
@@ -9103,7 +9536,9 @@ namespace Persistence.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("UpdateDate")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
 
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
@@ -9128,10 +9563,16 @@ namespace Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Posts");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PostFile", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -9157,10 +9598,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PostId");
 
                     b.ToTable("PostFiles");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PostPicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -9186,6 +9633,7 @@ namespace Persistence.Migrations
                     b.HasIndex("PostId");
 
                     b.ToTable("PostPictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PrescriptionField.OnlinePrescription", b =>
@@ -9426,7 +9874,9 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<DateTime>("UpdateDate")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
 
                     b.Property<long?>("UserId")
                         .HasColumnType("bigint");
@@ -9467,10 +9917,16 @@ namespace Persistence.Migrations
                     b.HasIndex("VarietyId");
 
                     b.ToTable("Products");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ProductFeatureValue", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -9498,10 +9954,16 @@ namespace Persistence.Migrations
                     b.HasIndex("ProductId");
 
                     b.ToTable("ProductFeatureValues");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ProductFile", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -9541,6 +10003,7 @@ namespace Persistence.Migrations
                     b.HasIndex("ProductId");
 
                     b.ToTable("ProductFiles");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ProductImageSuggestion", b =>
@@ -9590,10 +10053,16 @@ namespace Persistence.Migrations
                     b.HasIndex("StoreId", "ProductId", "Status");
 
                     b.ToTable("ProductImageSuggestions");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ProductItem", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -9672,6 +10141,7 @@ namespace Persistence.Migrations
                     b.HasIndex("VarietyItemId");
 
                     b.ToTable("ProductItems");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ProductLike", b =>
@@ -10002,6 +10472,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ProductPicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -10024,6 +10499,7 @@ namespace Persistence.Migrations
                     b.HasIndex("ProductId");
 
                     b.ToTable("ProductPictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ProductRelate", b =>
@@ -10122,6 +10598,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ProviderField.Provider", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -10157,6 +10638,7 @@ namespace Persistence.Migrations
                         .HasFilter("[Deleted] = 0");
 
                     b.ToTable("Providers");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ProviderField.ProviderOnboardingApplication", b =>
@@ -10349,6 +10831,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ProviderField.ProviderRole", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -10378,6 +10865,7 @@ namespace Persistence.Migrations
                         .HasFilter("[Deleted] = 0");
 
                     b.ToTable("ProviderRoles");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ProviderField.ProviderRoleAssignment", b =>
@@ -10574,6 +11062,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ProviderField.SubscriptionPlan", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -10599,6 +11092,7 @@ namespace Persistence.Migrations
                     b.HasIndex("Level");
 
                     b.ToTable("SubscriptionPlans");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.PushMessage", b =>
@@ -11040,6 +11534,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ReminderCycle", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11065,6 +11564,7 @@ namespace Persistence.Migrations
                     b.ToTable("ReminderCycles", t =>
                         {
                             t.HasCheckConstraint("CK_ReminderCycle_Cycle", "[Cycle] > 0");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
 
                             t.HasCheckConstraint("CK_ReminderCycle_Unit", "[UnitId] IN (1, 2, 3)");
                         });
@@ -11072,6 +11572,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ReminderType", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11087,6 +11592,7 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("ReminderTypes");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.ReservationTimeChange", b =>
@@ -11398,6 +11904,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.SchoolField.School", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11478,6 +11989,7 @@ namespace Persistence.Migrations
                     b.HasIndex("StateId");
 
                     b.ToTable("Schools", t => t.HasCheckConstraint("CK_Schools_Owner", "[ProviderId] IS NOT NULL"));
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolAttendance", b =>
@@ -11558,6 +12070,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolCourse", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11639,6 +12156,7 @@ namespace Persistence.Migrations
                     b.HasIndex("SchoolId");
 
                     b.ToTable("SchoolCourses");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolCourseInstructor", b =>
@@ -11759,6 +12277,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolCourseSession", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11800,6 +12323,7 @@ namespace Persistence.Migrations
                     b.HasIndex("SchoolCourseId");
 
                     b.ToTable("SchoolCourseSessions");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolCourseSkill", b =>
@@ -11833,6 +12357,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolCourseVideo", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11867,6 +12396,7 @@ namespace Persistence.Migrations
                     b.HasIndex("SchoolCourseId");
 
                     b.ToTable("SchoolCourseVideos");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolCourseWaitlist", b =>
@@ -11942,6 +12472,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolPicture", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11967,6 +12502,7 @@ namespace Persistence.Migrations
                     b.HasIndex("SchoolId");
 
                     b.ToTable("SchoolPictures");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolProgress", b =>
@@ -12366,6 +12902,12 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<long?>("ReferredByClinicId").HasColumnType("bigint");
+                    b.Property<long?>("ReferredByCoachId").HasColumnType("bigint");
+                    b.Property<long?>("ReferredByGroomerId").HasColumnType("bigint");
+
+                    b.Property<string>("RegistrationReferralOtherText")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<long?>("ReferredByUserId")
                         .HasColumnType("bigint");
@@ -12400,6 +12942,8 @@ namespace Persistence.Migrations
                     b.HasIndex("ReferredByStoreId");
 
                     b.HasIndex("ReferredByClinicId");
+                    b.HasIndex("ReferredByCoachId");
+                    b.HasIndex("ReferredByGroomerId");
 
                     b.HasIndex("ReferredByUserId");
 
@@ -12446,8 +12990,27 @@ namespace Persistence.Migrations
                     b.ToTable("UserCurrentLocations");
                 });
 
+            modelBuilder.Entity("Entities.Entities.Security.UsedInstallationProof", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("ExpiresUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("ExpiresUtc");
+                    b.ToTable("UsedInstallationProofs");
+                });
+
             modelBuilder.Entity("Entities.Entities.Security.UserToken", b =>
                 {
+                    b.Property<Guid?>("SessionId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("InstallationKeyHash").HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<Guid?>("RefreshOperationId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("RefreshInputHash").HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<DateTime?>("RecoverUntilUtc").HasColumnType("datetime2");
+                    b.Property<string>("EncryptedReplacement").HasColumnType("nvarchar(max)");
+                    b.HasIndex("InstallationKeyHash", "RefreshOperationId").IsUnique().HasFilter("[RefreshOperationId] IS NOT NULL");
+                    b.HasIndex("SessionId").HasFilter("[SessionId] IS NOT NULL");
+                    b.HasIndex("RotatedFromTokenId");
+                    b.HasIndex("RecoverUntilUtc").HasFilter("[EncryptedReplacement] IS NOT NULL");
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -12688,6 +13251,15 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ShippingField.Shipment", b =>
                 {
+                    b.Property<string>("TipaxTraceCode").HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<string>("TipaxCorrelationId").HasMaxLength(128).HasColumnType("nvarchar(128)");
+                    b.Property<string>("TipaxCarrierStatus").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime?>("TipaxStatusAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("TipaxLastCheckedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("TipaxCancelAttemptAtUtc").HasColumnType("datetime2");
+                    b.HasIndex("TipaxTraceCode").IsUnique().HasFilter("[TipaxTraceCode] IS NOT NULL");
+                    b.HasIndex("TipaxCorrelationId").IsUnique().HasFilter("[TipaxCorrelationId] IS NOT NULL");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -13192,6 +13764,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.State", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -13215,10 +13792,16 @@ namespace Persistence.Migrations
                     b.HasIndex("CountryId");
 
                     b.ToTable("States");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.StaticPage", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -13267,10 +13850,16 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("StaticPages");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Store", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -13404,10 +13993,16 @@ namespace Persistence.Migrations
                     b.HasIndex("TypeId");
 
                     b.ToTable("Stores");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.StoryGroup", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -13434,10 +14029,16 @@ namespace Persistence.Migrations
                     b.HasIndex("PictureId");
 
                     b.ToTable("StoryGroups");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.StoryItem", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -13519,6 +14120,7 @@ namespace Persistence.Migrations
                     b.HasIndex("StoryGroupId");
 
                     b.ToTable("StoryItems");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.StoryUserLike", b =>
@@ -13765,6 +14367,13 @@ namespace Persistence.Migrations
                     b.Property<double>("RebatePrice")
                         .HasColumnType("float");
 
+                    b.Property<string>("ReserveCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasDefaultValueSql("N'TRP-' + FORMAT(CAST(SYSDATETIMEOFFSET() AT TIME ZONE N'Iran Standard Time' AS datetime2), N'yyyyMMdd-HHmm', N'fa-IR') + N'-' + CONVERT(nvarchar(4), 1000 + (((NEXT VALUE FOR dbo.BusinessCodeSequence) % 9000) * 3571 + 1877) % 9000)");
+
                     b.Property<bool>("RoundTrip")
                         .HasColumnType("bit");
 
@@ -13851,6 +14460,9 @@ namespace Persistence.Migrations
                     b.HasIndex("PreviousTripId");
 
                     b.HasIndex("RebateId");
+
+                    b.HasIndex("ReserveCode")
+                        .IsUnique();
 
                     b.HasIndex("SchoolReserveId");
 
@@ -14366,6 +14978,11 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Variety", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -14398,10 +15015,16 @@ namespace Persistence.Migrations
                     b.HasIndex("CategoryId");
 
                     b.ToTable("Varieties");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.VarietyItem", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -14425,10 +15048,16 @@ namespace Persistence.Migrations
                     b.HasIndex("VarietyId");
 
                     b.ToTable("VarietyItems");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.WeekDay", b =>
                 {
+                    b.Property<DateTime>("UpdateDate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSDATETIME()");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -14447,6 +15076,7 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("WeekDays");
+                    b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("Entities.Entities.Wallet", b =>
@@ -19463,6 +20093,8 @@ namespace Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Entities.Entities.ClinicField.Clinic", "ReferredByClinic").WithMany().HasForeignKey("ReferredByClinicId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("Entities.Entities.CoachField.Coach", null).WithMany().HasForeignKey("ReferredByCoachId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("Entities.Entities.GroomerField.Groomer", null).WithMany().HasForeignKey("ReferredByGroomerId").OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("ReferredByClinic");
 

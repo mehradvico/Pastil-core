@@ -5,6 +5,8 @@ namespace Entities.Entities.GroomerField
 {
     public class GroomerServicePackage : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long GroomerServiceId { get; set; }
         public double Price { get; set; }
         public double PrePaymentPrice { get; set; }

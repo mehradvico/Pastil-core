@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using Entities.Entities.PansionField;
 using NetTopologySuite.Geometries;
 using System;
@@ -11,6 +11,8 @@ namespace Entities.Entities.LocationField
 {
     public class Park : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long NeighborhoodId { get; set; }
         public bool Suggested { get; set; }
         public long? PictureId { get; set; } 

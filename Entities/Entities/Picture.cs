@@ -1,10 +1,12 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using System;
 
 namespace Entities.Entities
 {
     public class Picture : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public string GuidName { get; set; }
         public string Url { get; set; }
         public string Extension { get; set; }

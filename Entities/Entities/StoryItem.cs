@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using Entities.Entities.PansionField;
 using System;
 using System.Collections.Generic;
@@ -10,6 +10,8 @@ namespace Entities.Entities
 {
     public class StoryItem : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public string Url { get; set; }
 
         public long? ClinicId { get; set; }

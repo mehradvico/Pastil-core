@@ -1,5 +1,6 @@
 using Application.Services.Accounting.UserPetSrv;
 using Entities.Entities.PastilAIField;
+using Application.Common.Helpers;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -56,7 +57,7 @@ namespace Application.Services.MarketingSrv
                     if (remaining <= TimeSpan.FromDays(7))
                         Add(remaining <= TimeSpan.FromDays(1) ? "PushAutomationONB6Variant2" : "PushAutomationONB6", user.Id,
                             key + ":expiry:" + gift.OfferId + (remaining <= TimeSpan.FromDays(1) ? ":last" : ":week"), "/club", marketing: true, priority: 10,
-                            tokens: new[] { gift.CreditRemaining.Value.ToString("N0"), gift.CreditExpiresAt.Value.ToOffset(TimeSpan.FromMinutes(210)).ToString("yyyy/MM/dd HH:mm") });
+                            tokens: new[] { gift.CreditRemaining.Value.ToString("N0"), gift.CreditExpiresAt.Value.ToOffset(TimeSpan.FromMinutes(210)).DateTime.ToJalaliDateTime() });
                 }
             }
 
@@ -68,7 +69,7 @@ namespace Application.Services.MarketingSrv
                 .Select(s => new { s.Id, s.UserId, s.EndDateUtc }).ToListAsync(ct);
             foreach (var sub in subscriptions)
                 Add("PushAutomationPAY4", sub.UserId, "ai-expiry:" + sub.Id + (sub.EndDateUtc <= utc.AddDays(1) ? ":last" : ":three"), "/ai", marketing: true,
-                    tokens: new[] { sub.EndDateUtc.Value.AddMinutes(210).ToString("yyyy/MM/dd HH:mm") });
+                    tokens: new[] { sub.EndDateUtc.Value.AddMinutes(210).ToJalaliDateTime() });
 
             // Inactivity is based on the latest activity of any type, including token refresh/login;
             // a heartbeat/session_start alone must not cause a false win-back.

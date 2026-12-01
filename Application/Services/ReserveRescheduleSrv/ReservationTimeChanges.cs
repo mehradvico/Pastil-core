@@ -1,5 +1,5 @@
 using Application.Common.Enumerable.Code;
-using Application.Services.ReserveRescheduleSrv;
+using Application.Common.Helpers;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
@@ -101,8 +101,9 @@ namespace Application.Services.ReserveRescheduleSrv
             };
             var title = accept ? "کاربر زمان پیشنهادی را تأیید کرد" : "کاربر زمان پیشنهادی را رد کرد";
             var booked = accept ? change.ProposedStart : change.CurrentStart;
-            var body = booked.HasValue ? $"وقت قطعی رزرو {change.ReserveId}، {DisplayTime(booked.Value)} است."
-                : $"وقت رزرو {change.ReserveId} هنوز تعیین نشده است.";
+            var code = await ReservationPublicCode.ForDisplayAsync(_context, change.Kind, change.ReserveId, ct);
+            var body = booked.HasValue ? $"وقت قطعی رزرو {code}، {DisplayTime(booked.Value)} است."
+                : $"وقت رزرو {code} هنوز تعیین نشده است.";
             await QueuePushAsync(change, change.ProposedByUserId.Value, title, body, url, false, now, ct);
         }
 
@@ -190,7 +191,6 @@ namespace Application.Services.ReserveRescheduleSrv
             return deadline < now ? (Expired, deadline) : (Pending, null);
         }
 
-        public static string DisplayTime(DateTime at) =>
-            ReservationScheduleRules.JalaliDate(at) + " ساعت " + ReservationScheduleRules.Time(at);
+        public static string DisplayTime(DateTime at) => at.ToJalaliDateTime();
     }
 }

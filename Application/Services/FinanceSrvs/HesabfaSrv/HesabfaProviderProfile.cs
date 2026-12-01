@@ -18,15 +18,30 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
         public string City { get; set; }
         public string State { get; set; }
         public string Country { get; set; }
+        public string Title { get; set; }
+        public string ManagedNote { get; set; }
+        public bool PreserveExistingManagedNote { get; set; }
         public int ContactType { get; set; }
 
-        public Dictionary<string, string> Fields() => new Dictionary<string, string>
+        public Dictionary<string, string> Fields()
         {
-            ["FirstName"] = FirstName, ["LastName"] = LastName, ["Mobile"] = Mobile,
-            ["Email"] = Email, ["NationalCode"] = NationalCode, ["Company"] = Company,
-            ["Phone"] = Phone, ["Address"] = Address, ["City"] = City,
-            ["State"] = State, ["Country"] = Country
-        }.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key, x => x.Value.Trim());
+            var fields = new Dictionary<string, string>
+            {
+                ["FirstName"] = FirstName, ["LastName"] = LastName, ["Mobile"] = Mobile,
+                ["Email"] = Email, ["NationalCode"] = NationalCode, ["Company"] = Company,
+                ["Phone"] = Phone, ["Address"] = Address, ["City"] = City,
+                ["State"] = State, ["Country"] = Country, ["Title"] = Title
+            };
+            // The live API enforces Address <= 250 UTF-16 units. Keep the full value
+            // in an empty Note rather than silently losing the rest of the address.
+            if (Address?.Length > 250)
+            {
+                var end = char.IsHighSurrogate(Address[248]) ? 248 : 249;
+                fields["Address"] = Address.Substring(0, end).TrimEnd() + "…";
+                fields["Note"] = "آدرس کامل پاستیل: " + Address;
+            }
+            return fields.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => x.Key, x => x.Value.Trim());
+        }
     }
 
     public sealed class HesabfaContactEnrichment
@@ -44,7 +59,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             "Code", "Name", "Company", "FirstName", "LastName", "ContactType", "NationalCode", "EconomicCode",
             "RegistrationNumber", "Title", "Address", "Country", "City", "State", "PostalCode", "Phone", "Fax",
             "Mobile", "Email", "Website", "BirthDate", "WeddingDate", "MembershipDate", "Note", "IsShareHolder",
-            "IsCustomer", "IsVendor", "IsEmployee", "SharePercent", "ContactCredit", "Tag", "TaxType", "Active", "NodeFamily"
+            "IsCustomer", "IsVendor", "IsEmployee", "SharePercent", "ContactCredit", "Tag", "TaxType", "Active", "NodeFamily", "BranchCode"
         };
 
         public static string Value(JsonElement element, string key) => element.TryGetProperty(key, out var value)
@@ -65,7 +80,9 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             var compatibleLocation = string.IsNullOrWhiteSpace(currentCity) || string.Equals(currentCity, source.City?.Trim(), StringComparison.Ordinal);
             foreach (var field in source.Fields())
             {
-                if (!compatibleLocation && (field.Key == "State" || field.Key == "Country")) continue;
+                if (!compatibleLocation && (field.Key == "Address" || field.Key == "Note" || field.Key == "State" || field.Key == "Country")) continue;
+                // Do not let Company silently convert an existing natural person into a legal person.
+                if (field.Key == "Company" && (source.ContactType != 2 || Value(existing, "ContactType") == "1")) continue;
                 if (field.Key == "NationalCode" && source.ContactType != 0
                     && int.TryParse(Value(existing, "ContactType"), out var type) && type != 0 && type != source.ContactType) continue;
                 var current = Value(existing, field.Key);
@@ -78,6 +95,14 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             {
                 result.Contact["contactType"] = source.ContactType;
                 result.ChangedFields.Add("ContactType");
+            }
+            var note = result.Contact.TryGetValue("note", out var currentNote) ? currentNote?.ToString() : "";
+            var mergedNote = source.PreserveExistingManagedNote && (note ?? "").Contains(HesabfaProviderMetadata.Start, StringComparison.Ordinal)
+                ? note : HesabfaProviderMetadata.Merge(note, source.ManagedNote);
+            if (mergedNote != (note ?? ""))
+            {
+                result.Contact["note"] = mergedNote;
+                if (!result.ChangedFields.Contains("Note")) result.ChangedFields.Add("Note");
             }
             return result;
         }

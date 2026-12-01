@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -54,10 +55,9 @@ namespace Application.Services.Order.ShippingSrv
             CancellationToken cancellationToken = default)
         {
             var cart = await _context.Carts
-                .Include(item => item.Address)
-                    .ThenInclude(item => item.City)
-                .Include(item => item.CartStores)
-                    .ThenInclude(item => item.Store)
+                .Include(item => item.Address).ThenInclude(item => item.City).ThenInclude(item => item.State)
+                .Include(item => item.CartStores).ThenInclude(item => item.Store)
+                    .ThenInclude(item => item.City).ThenInclude(item => item.State)
                 .Include(item => item.CartStores)
                     .ThenInclude(item => item.CartItems)
                         .ThenInclude(item => item.ProductItem)
@@ -72,31 +72,31 @@ namespace Application.Services.Order.ShippingSrv
 
             var deliveries = await _context.Deliveries
                 .Include(item => item.DeliveryType)
-                .Where(item => item.StoreId == storeId && item.Active && !item.Deleted)
+                .Include(item => item.DeliveryDistance)
+                .AvailableForStore(cartStore, cart.Address)
                 .OrderBy(item => item.Id)
                 .ToListAsync(cancellationToken);
-            if (!deliveries.Any())
-                return Failed(Resource.Notification.ShippingNoActiveDeliveryMethodForStore);
+            if (deliveries.Count == 0)
+            {
+                var storeHasActiveMethods = await _context.Deliveries.AnyAsync(
+                    item => item.StoreId == storeId && item.Active && !item.Deleted, cancellationToken);
+                return Failed(storeHasActiveMethods
+                    ? Resource.Notification.ShippingQuoteCurrentlyUnavailable
+                    : Resource.Notification.ShippingNoActiveDeliveryMethodForStore);
+            }
 
             var now = DateTime.UtcNow;
             var results = new List<ShippingQuoteVDto>();
-            // MiareOnly: اگر میاره آدرس را پوشش بدهد فقط میاره (با روز و بازه) نمایش داده می‌شود؛ در غیر این صورت
-            // (خارج از محدوده‌ی میاره یا خطای استعلام) روش‌های دیگر فروشگاه (مثلاً پست) بدون زمان‌بندی می‌آیند.
-            var deliveryGroups = _options.MiareOnly
-                ? new[]
+            foreach (var delivery in deliveries)
+            {
+                if (delivery.ShippingProvider == ShippingProviderEnum.Tipax)
                 {
-                    deliveries.Where(item => item.ShippingProvider == ShippingProviderEnum.Miare).ToList(),
-                    deliveries.Where(item => item.ShippingProvider != ShippingProviderEnum.Miare).ToList()
+                    if (delivery.LivePricing && delivery.DeliveryType?.Label == StoreShippingRules.TipaxLabel &&
+                        _providers.TryGetValue(ShippingProviderEnum.Tipax, out var tipax))
+                        await AddTipaxQuotesAsync(cart, cartStore, delivery, tipax, results, cancellationToken);
+                    continue;
                 }
-                : new[] { deliveries };
-            foreach (var deliveryGroup in deliveryGroups)
-            {
-            // بعد از نتیجه‌ی میاره، فقط الوپیک با قیمت فروشگاه (مقصد تهران) هم کنار آن می‌ماند
-            var groupDeliveries = _options.MiareOnly && results.Any()
-                ? deliveryGroup.Where(item => item.DeliveryType?.Label == StoreShippingRules.AloPeykLabel && item.ShippingProvider == ShippingProviderEnum.None).ToList()
-                : deliveryGroup;
-            foreach (var delivery in groupDeliveries)
-            {
+
                 // میاره همیشه با برآورد زنده‌ی خودش قیمت می‌گیرد؛ اگر ردیف ارسال فروشگاه LivePricing=false باشد، قبلاً قیمت ثابت (BasePrice، معمولاً ۰) و «رایگان» می‌شد.
                 if (delivery.ShippingProvider != ShippingProviderEnum.Miare && (!delivery.LivePricing || delivery.ShippingProvider == ShippingProviderEnum.None))
                 {
@@ -146,6 +146,7 @@ namespace Application.Services.Order.ShippingSrv
                 }
 
                 var request = CreateProviderRequest(cart, cartStore, delivery.ShippingProvider);
+                if (request == null) continue;
                 var providerResult = await provider.GetQuoteAsync(request, cancellationToken);
                 if (!providerResult.IsSuccess)
                 {
@@ -174,13 +175,56 @@ namespace Application.Services.Order.ShippingSrv
                         providerResult.ExternalQuoteId, now, cancellationToken, isExpress: true, expressSurcharge: surcharge));
                 }
             }
-            }
 
             await _context.SaveChangesAsync(cancellationToken);
             return results.Any()
                 ? new BaseResultDto<List<ShippingQuoteVDto>>(true, results)
                 : Failed(Resource.Notification.ShippingQuoteCurrentlyUnavailable);
         }
+
+        private async Task AddTipaxQuotesAsync(Cart cart, CartStore cartStore, Delivery delivery,
+            IShippingProvider provider, List<ShippingQuoteVDto> results, CancellationToken cancellationToken)
+        {
+            var store = cartStore.Store;
+            var address = cart.Address;
+            if (!TipaxAddressesValid(store, address))
+                return;
+
+            var request = CreateProviderRequest(cart, cartStore, ShippingProviderEnum.Tipax);
+            if (request == null) return;
+            foreach (var mode in new[] { ShippingPaymentModeEnum.Prepaid, ShippingPaymentModeEnum.ReceiverPays })
+            {
+                if (!TipaxPaymentEnabled(delivery, mode))
+                    continue;
+
+                request.PaymentMode = mode;
+                var rate = await provider.GetQuoteAsync(request, cancellationToken);
+                if (!rate.IsSuccess || !double.IsFinite(rate.Price) || rate.Price <= 0 ||
+                    string.IsNullOrWhiteSpace(rate.ExternalQuoteId) || rate.ExternalQuoteId.Length > 250)
+                {
+                    _logger.LogWarning("Tipax quote unavailable for store {StoreId}, delivery {DeliveryId}, payment {Mode}: {Reason}",
+                        store.Id, delivery.Id, mode, rate.ErrorMessage);
+                    continue;
+                }
+
+                var option = await SaveQuoteAsync(cart, cartStore, delivery, mode, rate.Price,
+                    rate.ExternalQuoteId, DateTime.UtcNow, cancellationToken);
+                option.ServiceTitle = rate.ServiceTitle;
+                results.Add(option);
+            }
+        }
+
+        private static bool TipaxAddressesValid(Store store, Address address) =>
+            store != null && address != null &&
+            TipaxShippingProvider.IsDispatchAddressValid(store.Name, TipaxShippingProvider.SenderMobile(store.Mobile, store.Phone), store.Address, null,
+                store.Location?.Y, store.Location?.X, sender: true) &&
+            TipaxShippingProvider.IsDispatchAddressValid($"{address.FirstName} {address.LastName}", address.Mobile,
+                address.AddressValue, address.PostalCode, address.Location?.Y, address.Location?.X, sender: false);
+
+        private static bool TipaxPaymentEnabled(Delivery delivery, ShippingPaymentModeEnum? mode) =>
+            delivery.ShippingProvider == ShippingProviderEnum.Tipax && delivery.LivePricing &&
+            ((mode == ShippingPaymentModeEnum.Prepaid && delivery.AllowPrepaid) ||
+             (mode == ShippingPaymentModeEnum.ReceiverPays && delivery.AllowReceiverPay));
 
         public async Task<BaseResultDto> SelectQuoteAsync(
             long userId,
@@ -190,6 +234,8 @@ namespace Application.Services.Order.ShippingSrv
             CancellationToken cancellationToken = default)
         {
             var quote = await _context.ShippingQuotes
+                .Include(item => item.Address).ThenInclude(address => address.City)
+                .Include(item => item.CartStore).ThenInclude(item => item.Store)
                 .Include(item => item.CartStore)
                     .ThenInclude(item => item.Cart)
                 .AsTracking()
@@ -199,6 +245,16 @@ namespace Application.Services.Order.ShippingSrv
             if (quote.Status != ShippingQuoteStatusEnum.Active || quote.ExpiresAtUtc <= DateTime.UtcNow)
                 return new BaseResultDto(false, Resource.Notification.ShippingQuoteExpiredRefetch);
             if (quote.CartStore?.Cart?.AddressId != quote.AddressId)
+                return new BaseResultDto(false, Resource.Notification.ShippingCartAddressChangedRefetchQuote);
+
+            var current = await _context.Deliveries.AsNoTracking().AvailableForStore(quote.CartStore, quote.Address)
+                .FirstOrDefaultAsync(item => item.Id == quote.DeliveryId, cancellationToken);
+            if (current == null || current.ShippingProvider != quote.Provider ||
+                (quote.Provider == ShippingProviderEnum.Tipax && (!_options.Tipax.Enabled || !TipaxPaymentEnabled(current, quote.PaymentMode))))
+                return new BaseResultDto(false, Resource.Notification.ShippingSelectedMethodNoLongerActive);
+            if (quote.Provider == ShippingProviderEnum.Tipax &&
+                (!TipaxAddressesValid(quote.CartStore.Store, quote.Address) ||
+                 !TipaxShippingProvider.MatchesQuotedCities(quote.ExternalQuoteId, quote.CartStore.Store.CityId, quote.Address.CityId)))
                 return new BaseResultDto(false, Resource.Notification.ShippingCartAddressChangedRefetchQuote);
 
             // ارسال با میاره بدون روز و بازه‌ی معتبر انتخاب نمی‌شود؛ روش‌های دیگر (پست و ...) زمان‌بندی ندارند
@@ -222,7 +278,7 @@ namespace Application.Services.Order.ShippingSrv
                     return slotValidation;
             }
 
-            var previousQuotes = await _context.ShippingQuotes
+            var previousQuotes = await _context.ShippingQuotes.AsTracking()
                 .Where(item => item.CartStoreId == quote.CartStoreId &&
                     item.Status == ShippingQuoteStatusEnum.Selected)
                 .ToListAsync(cancellationToken);
@@ -250,17 +306,24 @@ namespace Application.Services.Order.ShippingSrv
         public async Task<BaseResultDto> ValidateSelectionAsync(
             CartStore cartStore,
             long userId,
-            long? addressId,
+            Address address,
             CancellationToken cancellationToken = default)
         {
             if (!cartStore.DeliveryId.HasValue)
                 return new BaseResultDto(false, Resource.Notification.ShippingMethodNotSelected);
 
+            var addressId = address?.Id;
             var delivery = await _context.Deliveries.AsNoTracking()
-                .FirstOrDefaultAsync(item => item.Id == cartStore.DeliveryId.Value &&
-                    item.StoreId == cartStore.StoreId && item.Active && !item.Deleted, cancellationToken);
+                .AvailableForStore(cartStore, address)
+                .FirstOrDefaultAsync(item => item.Id == cartStore.DeliveryId.Value, cancellationToken);
             if (delivery == null)
                 return new BaseResultDto(false, Resource.Notification.ShippingSelectedMethodNoLongerActive);
+            if (cartStore.ShippingProvider == ShippingProviderEnum.Tipax || delivery.ShippingProvider == ShippingProviderEnum.Tipax)
+            {
+                if (!_options.Tipax.Enabled || cartStore.ShippingProvider != ShippingProviderEnum.Tipax ||
+                    !TipaxPaymentEnabled(delivery, cartStore.ShippingPaymentMode) || !TipaxAddressesValid(cartStore.Store, address))
+                    return new BaseResultDto(false, Resource.Notification.ShippingLiveQuoteRequiredForMethod);
+            }
             if (delivery.ShippingProvider != ShippingProviderEnum.Miare && (!delivery.LivePricing || delivery.ShippingProvider == ShippingProviderEnum.None))
                 return new BaseResultDto(true);
             if (delivery.ShippingProvider == ShippingProviderEnum.Miare && cartStore.ShippingIsExpress)
@@ -296,7 +359,7 @@ namespace Application.Services.Order.ShippingSrv
                 return new BaseResultDto(false, Resource.Notification.ShippingQuoteInfoInvalid);
             if (!string.Equals(
                     quote.RequestFingerprint,
-                    CreateFingerprint(cartStore, addressId.Value, delivery.Id),
+                    CreateFingerprint(cartStore, address, delivery),
                     StringComparison.Ordinal))
                 return new BaseResultDto(false, Resource.Notification.ShippingCartContentsChangedFetchNewQuote);
 
@@ -355,8 +418,10 @@ namespace Application.Services.Order.ShippingSrv
                 Count = Math.Max(1, item.Count),
                 Product = item.ProductItem.Product
             }).ToList();
-            var weight = products.Sum(item =>
-                (item.Product.ShippingWeightGrams ?? _options.DefaultWeightGrams) * item.Count);
+            var totalGrams = products.Sum(item =>
+                (decimal)(item.Product.ShippingWeightGrams ?? _options.DefaultWeightGrams) * item.Count);
+            if (totalGrams > int.MaxValue || totalGrams < 0) return null;
+            var weight = (int)totalGrams;
 
             return new ShippingProviderQuoteRequest
             {
@@ -364,9 +429,15 @@ namespace Application.Services.Order.ShippingSrv
                 Provider = provider,
                 OriginLatitude = cartStore.Store.Location.Y,
                 OriginLongitude = cartStore.Store.Location.X,
-                DestinationLatitude = cart.Address.Location.Y,
-                DestinationLongitude = cart.Address.Location.X,
-                WeightGrams = Math.Max(weight, _options.DefaultWeightGrams),
+                OriginCityId = cartStore.Store.CityId,
+                OriginCityName = cartStore.Store.City?.Name,
+                OriginStateName = cartStore.Store.City?.State?.Name,
+                DestinationCityId = cart.Address.CityId,
+                DestinationCityName = cart.Address.City?.Name,
+                DestinationStateName = cart.Address.City?.State?.Name,
+                DestinationLatitude = cart.Address.Location?.Y ?? 0,
+                DestinationLongitude = cart.Address.Location?.X ?? 0,
+                WeightGrams = provider == ShippingProviderEnum.Tipax ? weight : Math.Max(weight, _options.DefaultWeightGrams),
                 LengthCm = products.Max(item => item.Product.ShippingLengthCm ?? _options.DefaultLengthCm),
                 WidthCm = products.Max(item => item.Product.ShippingWidthCm ?? _options.DefaultWidthCm),
                 HeightCm = products.Sum(item =>
@@ -402,7 +473,7 @@ namespace Application.Services.Order.ShippingSrv
                 ExpressSurcharge = isExpress ? expressSurcharge : 0,
                 Currency = "IRT",
                 ExternalQuoteId = externalQuoteId,
-                RequestFingerprint = CreateFingerprint(cartStore, cart.AddressId.Value, delivery.Id),
+                RequestFingerprint = CreateFingerprint(cartStore, cart.Address, delivery),
                 CreatedAtUtc = now,
                 ExpiresAtUtc = now.AddMinutes(Math.Clamp(_options.QuoteTtlMinutes, 1, 30))
             };
@@ -427,9 +498,24 @@ namespace Application.Services.Order.ShippingSrv
             };
         }
 
-        private static string CreateFingerprint(CartStore cartStore, long addressId, long deliveryId)
+        private static string CreateFingerprint(CartStore cartStore, Address address, Delivery delivery)
         {
-            var value = $"{cartStore.Id}:{addressId}:{deliveryId}:{cartStore.ItemCount}:{cartStore.Price}";
+            var value = $"{cartStore.Id}:{address.Id}:{delivery.Id}:{cartStore.ItemCount}:{cartStore.Price}";
+            if (delivery.ShippingProvider == ShippingProviderEnum.Tipax)
+            {
+                // شناسه و جمع سبد ممکن است با تعویض یک کالای هم‌قیمت ثابت بماند.
+                value = JsonSerializer.Serialize(new
+                {
+                    cartStore.Id, AddressId = address.Id, DeliveryId = delivery.Id, cartStore.Price,
+                    OriginCityId = cartStore.Store.CityId, DestinationCityId = address.CityId,
+                    Items = cartStore.CartItems.OrderBy(item => item.ProductItemId).Select(item => new
+                    {
+                        item.ProductItemId, item.Count, item.ProductItem.Product.ShippingWeightGrams,
+                        item.ProductItem.Product.ShippingLengthCm, item.ProductItem.Product.ShippingWidthCm,
+                        item.ProductItem.Product.ShippingHeightCm
+                    })
+                });
+            }
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
         }
 

@@ -145,8 +145,6 @@ namespace Application.Services.PastilAISrv
                 : 0;
             var walletPrice = (decimal)PaymentAmountHelper.GetWalletContribution(walletBalance, (double)payableAmount);
             var gatewayAmount = payableAmount - walletPrice;
-            if (gatewayAmount > 0 && (!dto.MerchantId.HasValue || dto.MerchantId.Value <= 0))
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
 
             var typeId = await _context.Codes.AsNoTracking()
                 .Where(x => x.Label == PaymentTypeEnum.PaymentType_PastilAI.ToString() && x.Active)

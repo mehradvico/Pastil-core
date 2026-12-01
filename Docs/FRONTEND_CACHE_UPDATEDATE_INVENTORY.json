@@ -1,0 +1,1993 @@
+{
+  "preparedAt": "2026-11-28",
+  "scope": "content-settings-products-product-items-service-catalog-reference-data",
+  "wireProperty": "updateDate",
+  "timestampConvention": "server-local DateTime / SQL Server SYSDATETIME()",
+  "semantics": "own persisted row content timestamp; not a collection or dependency validator",
+  "migration": "20261128120000_ContentCacheUpdateDates",
+  "runtimeVerification": "not run per project instructions",
+  "entities": [
+    {
+      "name": "Banner",
+      "fullname": "Entities.Entities.Banner",
+      "table": "Banners",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "BannerDto",
+        "BannerVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/BannerSrv/Dto/BannerDto.cs",
+        "Application/Services/Content/BannerSrv/Dto/BannerVDto.cs"
+      ]
+    },
+    {
+      "name": "BaseDetail",
+      "fullname": "Entities.Entities.BaseDetail",
+      "table": "BaseDetails",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "BaseDetailDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Setting/BaseDetailSrv/Dto/BaseDetailDto.cs"
+      ]
+    },
+    {
+      "name": "Detail",
+      "fullname": "Entities.Entities.Detail",
+      "table": "Details",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "DetailDto",
+        "DetailVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/DetailSrv/Dto/DetailDto.cs",
+        "Application/Services/Content/DetailSrv/Dto/DetailVDto.cs"
+      ]
+    },
+    {
+      "name": "StaticPage",
+      "fullname": "Entities.Entities.StaticPage",
+      "table": "StaticPages",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "StaticPageDto",
+        "StaticPageVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/StaticPageSrv/Dto/StaticPageDto.cs",
+        "Application/Services/Content/StaticPageSrv/Dto/StaticPageVDto.cs"
+      ]
+    },
+    {
+      "name": "Gallery",
+      "fullname": "Entities.Entities.Gallery",
+      "table": "Galleries",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "GalleryDto",
+        "GalleryVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/GallerySrv/Dto/GalleryDto.cs",
+        "Application/Services/Content/GallerySrv/Dto/GalleryVDto.cs"
+      ]
+    },
+    {
+      "name": "GalleryItem",
+      "fullname": "Entities.Entities.GalleryItem",
+      "table": "GalleryItems",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "GalleryItemDto",
+        "GalleryItemVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/GalleryItemSrv/Dto/GalleryItemDto.cs",
+        "Application/Services/Content/GalleryItemSrv/Dto/GalleryItemVDto.cs"
+      ]
+    },
+    {
+      "name": "StoryGroup",
+      "fullname": "Entities.Entities.StoryGroup",
+      "table": "StoryGroups",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "StoryGroupDto",
+        "StoryGroupVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/StoryGroupSrv/Dto/StoryGroupDto.cs",
+        "Application/Services/Content/StoryGroupSrv/Dto/StoryGroupVDto.cs"
+      ]
+    },
+    {
+      "name": "StoryItem",
+      "fullname": "Entities.Entities.StoryItem",
+      "table": "StoryItems",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "StoryItemDto",
+        "StoryItemVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/StoryItemSrv/Dto/StoryItemDto.cs",
+        "Application/Services/Content/StoryItemSrv/Dto/StoryItemVDto.cs"
+      ]
+    },
+    {
+      "name": "Category",
+      "fullname": "Entities.Entities.Category",
+      "table": "Categories",
+      "existing": true,
+      "nullable": false,
+      "destinations": [
+        "CategoryChildrenMinVDto",
+        "CategoryChildrenVDto",
+        "CategoryCompleteVDto",
+        "CategoryDto",
+        "CategoryParentVDto",
+        "CategoryVDto",
+        "SearchCategoryDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/CategorySrvs/CategorySrv/Dto/CategoryChildrenMinVDto.cs",
+        "Application/Services/CategorySrvs/CategorySrv/Dto/CategoryChildrenVDto.cs",
+        "Application/Services/CategorySrvs/CategorySrv/Dto/CategoryCompleteVDto.cs",
+        "Application/Services/CategorySrvs/CategorySrv/Dto/CategoryDto.cs",
+        "Application/Services/CategorySrvs/CategorySrv/Dto/CategoryParentVDto.cs",
+        "Application/Services/CategorySrvs/CategorySrv/Dto/CategoryVDto.cs",
+        "Application/Services/CategorySrvs/CategorySrv/Dto/SearchCategoryDto.cs"
+      ]
+    },
+    {
+      "name": "Brand",
+      "fullname": "Entities.Entities.Brand",
+      "table": "Brands",
+      "existing": true,
+      "nullable": false,
+      "destinations": [
+        "BrandDto",
+        "BrandVDto",
+        "SearchBrandDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/BrandSrv/Dto/BrandDto.cs",
+        "Application/Services/ProductSrvs/BrandSrv/Dto/BrandVDto.cs",
+        "Application/Services/ProductSrvs/BrandSrv/Dto/SearchBrandDto.cs"
+      ]
+    },
+    {
+      "name": "Post",
+      "fullname": "Entities.Entities.Post",
+      "table": "Posts",
+      "existing": true,
+      "nullable": false,
+      "destinations": [
+        "PostDto",
+        "PostVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/PostSrv/Dto/PostDto.cs",
+        "Application/Services/Content/PostSrv/Dto/PostVDto.cs"
+      ]
+    },
+    {
+      "name": "PostFile",
+      "fullname": "Entities.Entities.PostFile",
+      "table": "PostFiles",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "PostFileDto",
+        "PostFileVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/PostFileSrv/Dto/PostFileDto.cs",
+        "Application/Services/Content/PostFileSrv/Dto/PostFileVDto.cs"
+      ]
+    },
+    {
+      "name": "PostPicture",
+      "fullname": "Entities.Entities.PostPicture",
+      "table": "PostPictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "PostPictureDto",
+        "PostPictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/PostPictureSrv/Dto/PostPictureDto.cs",
+        "Application/Services/Content/PostPictureSrv/Dto/PostPictureVDto.cs"
+      ]
+    },
+    {
+      "name": "Feature",
+      "fullname": "Entities.Entities.Feature",
+      "table": "Features",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "FeatureDto",
+        "FeatureMinVDto",
+        "FeatureVDto",
+        "ProductFeatureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/FeatureSrv/Dto/FeatureDto.cs",
+        "Application/Services/ProductSrvs/FeatureSrv/Dto/FeatureMinVDto.cs",
+        "Application/Services/ProductSrvs/FeatureSrv/Dto/FeatureVDto.cs",
+        "Application/Services/ProductSrvs/ProductFeatureValueSrv/Dto/ProductFeatureVDto.cs"
+      ]
+    },
+    {
+      "name": "FeatureItem",
+      "fullname": "Entities.Entities.FeatureItem",
+      "table": "FeatureItems",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "FeatureItemDto",
+        "FeatureItemVDto",
+        "SearchFeatureItemDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/FeatureItemSrv/Dto/FeatureItemDto.cs",
+        "Application/Services/ProductSrvs/FeatureItemSrv/Dto/FeatureItemVDto.cs",
+        "Application/Services/ProductSrvs/FeatureItemSrv/Dto/SearchFeatureItemDto.cs"
+      ]
+    },
+    {
+      "name": "Pet",
+      "fullname": "Entities.Entities.Pet",
+      "table": "Pets",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "PetDto",
+        "PetVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Accounting/PetSrv/Dto/PetDto.cs",
+        "Application/Services/Accounting/PetSrv/Dto/PetVDto.cs"
+      ]
+    },
+    {
+      "name": "PetBreed",
+      "fullname": "Entities.Entities.PetBreed",
+      "table": "PetBreeds",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "PetBreedDto",
+        "PetBreedVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Accounting/PetBreedSrv/Dto/PetBreedDto.cs",
+        "Application/Services/Accounting/PetBreedSrv/Dto/PetBreedVDto.cs"
+      ]
+    },
+    {
+      "name": "PetBreedCharacteristic",
+      "fullname": "Entities.Entities.PetBreedCharacteristic",
+      "table": "PetBreedCharacteristics",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "PetBreedCharacteristicDto",
+        "PetBreedCharacteristicVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Accounting/PetBreedCharacteristicSrv/Dto/PetBreedCharacteristicDto.cs",
+        "Application/Services/Accounting/PetBreedCharacteristicSrv/Dto/PetBreedCharacteristicVDto.cs"
+      ]
+    },
+    {
+      "name": "Code",
+      "fullname": "Entities.Entities.Code",
+      "table": "Codes",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CodeDto",
+        "CodeVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Setting/CodeSrv/Dto/CodeDto.cs",
+        "Application/Services/Setting/CodeSrv/Dto/CodeVDto.cs"
+      ]
+    },
+    {
+      "name": "CodeGroup",
+      "fullname": "Entities.Entities.CodeGroup",
+      "table": "CodeGroups",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CodeGroupDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Setting/CodeGroupSrv/Dto/CodeGroupDto.cs"
+      ]
+    },
+    {
+      "name": "WeekDay",
+      "fullname": "Entities.Entities.WeekDay",
+      "table": "WeekDays",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "WeekDayDto",
+        "WeekDayVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ServiceCatalogSrvs/WeekDaySrv/Dto/WeekDayDto.cs",
+        "Application/Services/ServiceCatalogSrvs/WeekDaySrv/Dto/WeekDayVDto.cs"
+      ]
+    },
+    {
+      "name": "Product",
+      "fullname": "Entities.Entities.Product",
+      "table": "Products",
+      "existing": true,
+      "nullable": false,
+      "destinations": [
+        "ProductDto",
+        "ProductGroupVDto",
+        "ProductMinVDto",
+        "ProductVDto",
+        "SearchProductDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/ProductSrv/Dto/ProductDto.cs",
+        "Application/Services/ProductSrvs/ProductSrv/Dto/ProductGroupVDto.cs",
+        "Application/Services/ProductSrvs/ProductSrv/Dto/ProductMinVDto.cs",
+        "Application/Services/ProductSrvs/ProductSrv/Dto/ProductVDto.cs",
+        "Application/Services/ProductSrvs/ProductSrv/Dto/SearchProductDto.cs"
+      ]
+    },
+    {
+      "name": "ProductItem",
+      "fullname": "Entities.Entities.ProductItem",
+      "table": "ProductItems",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ProductItemDto",
+        "ProductItemForProductVDto",
+        "ProductItemFullVDto",
+        "ProductItemShowVDto",
+        "ProductItemVDto",
+        "ProductStoreOfferVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/ProductItemSrv/Dto/ProductItemDto.cs",
+        "Application/Services/ProductSrvs/ProductItemSrv/Dto/ProductItemForProductVDto.cs",
+        "Application/Services/ProductSrvs/ProductItemSrv/Dto/ProductItemFullVDto.cs",
+        "Application/Services/ProductSrvs/ProductItemSrv/Dto/ProductItemShowVDto.cs",
+        "Application/Services/ProductSrvs/ProductItemSrv/Dto/ProductItemVDto.cs",
+        "Application/Services/ProductSrvs/ProductItemSrv/Dto/ProductStoreOfferVDto.cs"
+      ]
+    },
+    {
+      "name": "ProductPicture",
+      "fullname": "Entities.Entities.ProductPicture",
+      "table": "ProductPictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ProductPictureDto",
+        "ProductPictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/ProductPictureSrv/Dto/ProductPictureDto.cs",
+        "Application/Services/ProductSrvs/ProductPictureSrv/Dto/ProductPictureVDto.cs"
+      ]
+    },
+    {
+      "name": "ProductFile",
+      "fullname": "Entities.Entities.ProductFile",
+      "table": "ProductFiles",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ProductFileDto",
+        "ProductFileVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/ProductFileSrv/Dto/ProductFileDto.cs",
+        "Application/Services/ProductSrvs/ProductFileSrv/Dto/ProductFileVDto.cs"
+      ]
+    },
+    {
+      "name": "ProductFeatureValue",
+      "fullname": "Entities.Entities.ProductFeatureValue",
+      "table": "ProductFeatureValues",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ProductFeatureValueDto",
+        "ProductFeatureValueMinVDto",
+        "ProductFeatureValueVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/ProductFeatureValueSrv/Dto/ProductFeatureValueDto.cs",
+        "Application/Services/ProductSrvs/ProductFeatureValueSrv/Dto/ProductFeatureValueMinVDto.cs",
+        "Application/Services/ProductSrvs/ProductFeatureValueSrv/Dto/ProductFeatureValueVDto.cs"
+      ]
+    },
+    {
+      "name": "Variety",
+      "fullname": "Entities.Entities.Variety",
+      "table": "Varieties",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ProductVarietyDto",
+        "VarietyDto",
+        "VarietyShowVDto",
+        "VarietyVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/ProductItemSrv/Dto/ProductVarietyStructureDto.cs",
+        "Application/Services/ProductSrvs/VarietySrv/Dto/VarietyDto.cs",
+        "Application/Services/ProductSrvs/VarietySrv/Dto/VarietyShowVDto.cs",
+        "Application/Services/ProductSrvs/VarietySrv/Dto/VarietyVDto.cs"
+      ]
+    },
+    {
+      "name": "VarietyItem",
+      "fullname": "Entities.Entities.VarietyItem",
+      "table": "VarietyItems",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ProductVarietyValueDto",
+        "VarietyItemDto",
+        "VarietyItemMinVDto",
+        "VarietyItemVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/ProductItemSrv/Dto/ProductVarietyStructureDto.cs",
+        "Application/Services/ProductSrvs/VarietyItemSrv/Dto/VarietyItemDto.cs",
+        "Application/Services/ProductSrvs/VarietyItemSrv/Dto/VarietyItemMinVDto.cs",
+        "Application/Services/ProductSrvs/VarietyItemSrv/Dto/VarietyItemVDto.cs"
+      ]
+    },
+    {
+      "name": "Store",
+      "fullname": "Entities.Entities.Store",
+      "table": "Stores",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "SearchStoreDto",
+        "StoreDto",
+        "StoreFinanceVDto",
+        "StoreMinVDto",
+        "StoreVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProductSrvs/StoreSrv/Dto/SearchStoreDto.cs",
+        "Application/Services/ProductSrvs/StoreSrv/Dto/StoreDto.cs",
+        "Application/Services/ProductSrvs/StoreSrv/Dto/StoreFinanceVDto.cs",
+        "Application/Services/ProductSrvs/StoreSrv/Dto/StoreMinVDto.cs",
+        "Application/Services/ProductSrvs/StoreSrv/Dto/StoreVDto.cs"
+      ]
+    },
+    {
+      "name": "Assistance",
+      "fullname": "Entities.Entities.Assistance",
+      "table": "Assistances",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "AssistanceDto",
+        "AssistanceVDto",
+        "SearchAssistanceDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ServiceCatalogSrvs/AssistanceSrv/Dto/AssistanceDto.cs",
+        "Application/Services/ServiceCatalogSrvs/AssistanceSrv/Dto/AssistanceVDto.cs",
+        "Application/Services/ServiceCatalogSrvs/AssistanceSrv/Dto/SearchAssistanceDto.cs"
+      ]
+    },
+    {
+      "name": "AssistanceGroup",
+      "fullname": "Entities.Entities.AssistanceGroup",
+      "table": "AssistanceGroups",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "AssistanceGroupDto",
+        "AssistanceGroupVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ServiceCatalogSrvs/AssistanceGroupSrv/Dto/AssistanceGroupDto.cs",
+        "Application/Services/ServiceCatalogSrvs/AssistanceGroupSrv/Dto/AssistanceGroupVDto.cs"
+      ]
+    },
+    {
+      "name": "AssistanceQuestionnaire",
+      "fullname": "Entities.Entities.AssistanceQuestionnaire",
+      "table": "AssistanceQuestionnaires",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "AssistanceQuestionnaireDto",
+        "AssistanceQuestionnaireVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ServiceCatalogSrvs/AssistanceQuestionnaireSrv/Dto/AssistanceQuestionnaireDto.cs",
+        "Application/Services/ServiceCatalogSrvs/AssistanceQuestionnaireSrv/Dto/AssistanceQuestionnaireVDto.cs"
+      ]
+    },
+    {
+      "name": "Expertise",
+      "fullname": "Entities.Entities.ServiceCatalogField.Expertise",
+      "table": "Expertises",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ExpertiseDto",
+        "ExpertiseGroupDto",
+        "ExpertiseVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ServiceCatalogSrvs/ExpertiseSrv/Dto/ExpertiseDto.cs",
+        "Application/Services/ServiceCatalogSrvs/ExpertiseSrv/Dto/ExpertiseGroupDto.cs",
+        "Application/Services/ServiceCatalogSrvs/ExpertiseSrv/Dto/ExpertiseVDto.cs"
+      ]
+    },
+    {
+      "name": "Clinic",
+      "fullname": "Entities.Entities.ClinicField.Clinic",
+      "table": "Clinics",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ClinicDto",
+        "ClinicMinVDto",
+        "ClinicVDto",
+        "SearchClinicDto",
+        "StoryTargetVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ClinicSrvs/ClinicSrv/Dto/ClinicDto.cs",
+        "Application/Services/Content/StoryItemSrv/Dto/StoryTargetVDto.cs"
+      ]
+    },
+    {
+      "name": "ClinicType",
+      "fullname": "Entities.Entities.ClinicField.ClinicType",
+      "table": "ClinicTypes",
+      "existing": false,
+      "nullable": false,
+      "destinations": [],
+      "dtoFiles": []
+    },
+    {
+      "name": "ClinicService",
+      "fullname": "Entities.Entities.ClinicField.ClinicService",
+      "table": "ClinicServices",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ClinicServiceVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ClinicSrvs/ClinicCatalogSrv/Dto/ClinicCatalogDto.cs"
+      ]
+    },
+    {
+      "name": "ClinicServicePackage",
+      "fullname": "Entities.Entities.ClinicField.ClinicServicePackage",
+      "table": "ClinicServicePackages",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ClinicServicePackageVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ClinicSrvs/ClinicCatalogSrv/Dto/ClinicCatalogDto.cs"
+      ]
+    },
+    {
+      "name": "ClinicServicePackagePicture",
+      "fullname": "Entities.Entities.ClinicField.ClinicServicePackagePicture",
+      "table": "ClinicServicePackagePictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [],
+      "dtoFiles": []
+    },
+    {
+      "name": "ClinicPicture",
+      "fullname": "Entities.Entities.ClinicField.ClinicPicture",
+      "table": "ClinicPictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ClinicPictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ClinicSrvs/ClinicProfileSrv/Dto/ClinicProfileDto.cs"
+      ]
+    },
+    {
+      "name": "Coach",
+      "fullname": "Entities.Entities.CoachField.Coach",
+      "table": "Coaches",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CoachDto",
+        "CoachMinVDto",
+        "CoachVDto",
+        "SearchCoachDto",
+        "StoryTargetVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/CoachSrvs/CoachSrv/Dto/CoachDto.cs",
+        "Application/Services/Content/StoryItemSrv/Dto/StoryTargetVDto.cs"
+      ]
+    },
+    {
+      "name": "CoachService",
+      "fullname": "Entities.Entities.CoachField.CoachService",
+      "table": "CoachServices",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CoachServiceVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/CoachSrvs/CoachCatalogSrv/Dto/CoachCatalogDto.cs"
+      ]
+    },
+    {
+      "name": "CoachServicePackage",
+      "fullname": "Entities.Entities.CoachField.CoachServicePackage",
+      "table": "CoachServicePackages",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CoachServicePackageVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/CoachSrvs/CoachCatalogSrv/Dto/CoachCatalogDto.cs"
+      ]
+    },
+    {
+      "name": "CoachServicePackagePicture",
+      "fullname": "Entities.Entities.CoachField.CoachServicePackagePicture",
+      "table": "CoachServicePackagePictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [],
+      "dtoFiles": []
+    },
+    {
+      "name": "CoachPicture",
+      "fullname": "Entities.Entities.CoachField.CoachPicture",
+      "table": "CoachPictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CoachPictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/CoachSrvs/CoachProfileSrv/Dto/CoachProfileDto.cs"
+      ]
+    },
+    {
+      "name": "Groomer",
+      "fullname": "Entities.Entities.GroomerField.Groomer",
+      "table": "Groomers",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "GroomerDto",
+        "GroomerMinVDto",
+        "GroomerVDto",
+        "SearchGroomerDto",
+        "StoryTargetVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/StoryItemSrv/Dto/StoryTargetVDto.cs",
+        "Application/Services/GroomerSrvs/GroomerSrv/Dto/GroomerDto.cs"
+      ]
+    },
+    {
+      "name": "GroomerService",
+      "fullname": "Entities.Entities.GroomerField.GroomerService",
+      "table": "GroomerServices",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "GroomerServiceVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/GroomerSrvs/GroomerCatalogSrv/Dto/GroomerCatalogDto.cs"
+      ]
+    },
+    {
+      "name": "GroomerServicePackage",
+      "fullname": "Entities.Entities.GroomerField.GroomerServicePackage",
+      "table": "GroomerServicePackages",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "GroomerServicePackageVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/GroomerSrvs/GroomerCatalogSrv/Dto/GroomerCatalogDto.cs"
+      ]
+    },
+    {
+      "name": "GroomerServicePackagePicture",
+      "fullname": "Entities.Entities.GroomerField.GroomerServicePackagePicture",
+      "table": "GroomerServicePackagePictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [],
+      "dtoFiles": []
+    },
+    {
+      "name": "GroomerPicture",
+      "fullname": "Entities.Entities.GroomerField.GroomerPicture",
+      "table": "GroomerPictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "GroomerPictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/GroomerSrvs/GroomerProfileSrv/Dto/GroomerProfileDto.cs"
+      ]
+    },
+    {
+      "name": "Pansion",
+      "fullname": "Entities.Entities.PansionField.Pansion",
+      "table": "Pansions",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "PansionDto",
+        "PansionFinanceVDto",
+        "PansionMinVDto",
+        "PansionVDto",
+        "SearchPansionDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/PansionSrvs/PansionSrv/Dto/PansionDto.cs",
+        "Application/Services/PansionSrvs/PansionSrv/Dto/PansionFinanceVDto.cs",
+        "Application/Services/PansionSrvs/PansionSrv/Dto/PansionMinVDto.cs",
+        "Application/Services/PansionSrvs/PansionSrv/Dto/PansionVDto.cs",
+        "Application/Services/PansionSrvs/PansionSrv/Dto/SearchPansionDto.cs"
+      ]
+    },
+    {
+      "name": "PansionPicture",
+      "fullname": "Entities.Entities.PansionField.PansionPicture",
+      "table": "PansionPictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "PansionPictureDto",
+        "PansionPictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/PansionSrvs/PansionPictureSrv/Dto/PansionPictureDto.cs",
+        "Application/Services/PansionSrvs/PansionPictureSrv/Dto/PansionPictureVDto.cs"
+      ]
+    },
+    {
+      "name": "School",
+      "fullname": "Entities.Entities.SchoolField.School",
+      "table": "Schools",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "SchoolDto",
+        "SchoolVDto",
+        "SearchSchoolDto",
+        "StoryTargetVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/StoryItemSrv/Dto/StoryTargetVDto.cs",
+        "Application/Services/SchoolSrvs/SchoolSrv/Dto/SchoolDto.cs",
+        "Application/Services/SchoolSrvs/SchoolSrv/Dto/SchoolVDto.cs",
+        "Application/Services/SchoolSrvs/SchoolSrv/Dto/SearchSchoolDto.cs"
+      ]
+    },
+    {
+      "name": "SchoolCourse",
+      "fullname": "Entities.Entities.SchoolField.SchoolCourse",
+      "table": "SchoolCourses",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "SchoolCourseDto",
+        "SchoolCourseVDto",
+        "SearchSchoolCourseDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/SchoolSrvs/SchoolCourseSrv/Dto/SchoolCourseDto.cs",
+        "Application/Services/SchoolSrvs/SchoolCourseSrv/Dto/SchoolCourseVDto.cs",
+        "Application/Services/SchoolSrvs/SchoolCourseSrv/Dto/SearchSchoolCourseDto.cs"
+      ]
+    },
+    {
+      "name": "SchoolCourseSession",
+      "fullname": "Entities.Entities.SchoolField.SchoolCourseSession",
+      "table": "SchoolCourseSessions",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "SchoolCourseSessionDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/SchoolSrvs/SchoolCourseSrv/Dto/SchoolCourseSessionDto.cs"
+      ]
+    },
+    {
+      "name": "SchoolCourseVideo",
+      "fullname": "Entities.Entities.SchoolField.SchoolCourseVideo",
+      "table": "SchoolCourseVideos",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "SchoolCourseVideoDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/SchoolSrvs/SchoolCourseSrv/Dto/SchoolCourseVideoDto.cs"
+      ]
+    },
+    {
+      "name": "SchoolPicture",
+      "fullname": "Entities.Entities.SchoolField.SchoolPicture",
+      "table": "SchoolPictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "SchoolPictureDto",
+        "SchoolPictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/SchoolSrvs/SchoolPictureSrv/Dto/SchoolPictureDto.cs",
+        "Application/Services/SchoolSrvs/SchoolPictureSrv/Dto/SchoolPictureVDto.cs"
+      ]
+    },
+    {
+      "name": "ConsultationPackage",
+      "fullname": "Entities.Entities.ConsultationPackage",
+      "table": "ConsultationPackages",
+      "existing": true,
+      "nullable": true,
+      "destinations": [
+        "ConsultationPackageItemDto",
+        "ConsultationPackagePublicVDto",
+        "SearchConsultationPackageDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ConsultationSrvs/ConsultationPackageSrv/Dto/ConsultationPackageDto.cs",
+        "Application/Services/ConsultationSrvs/ConsultationPackageSrv/Dto/SearchConsultationPackageDto.cs"
+      ]
+    },
+    {
+      "name": "SubscriptionPlan",
+      "fullname": "Entities.Entities.ProviderField.SubscriptionPlan",
+      "table": "SubscriptionPlans",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "SubscriptionPlanDto",
+        "SubscriptionPlanVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProviderSrvs/SubscriptionPlanSrv/Dto/SubscriptionPlanDto.cs",
+        "Application/Services/ProviderSrvs/SubscriptionPlanSrv/Dto/SubscriptionPlanVDto.cs"
+      ]
+    },
+    {
+      "name": "ClinicServicePackageType",
+      "fullname": "Entities.Entities.ClinicField.ClinicServicePackageType",
+      "table": "ClinicServicePackageTypes",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ClinicPackageTypeVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ClinicSrvs/ClinicCatalogSrv/Dto/ClinicCatalogDto.cs"
+      ]
+    },
+    {
+      "name": "CoachServicePackageType",
+      "fullname": "Entities.Entities.CoachField.CoachServicePackageType",
+      "table": "CoachServicePackageTypes",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CoachPackageTypeVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/CoachSrvs/CoachCatalogSrv/Dto/CoachCatalogDto.cs"
+      ]
+    },
+    {
+      "name": "Provider",
+      "fullname": "Entities.Entities.ProviderField.Provider",
+      "table": "Providers",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ProviderDto",
+        "ProviderMinVDto",
+        "ProviderVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProviderSrvs/ProviderSrv/Dto/ProviderDto.cs",
+        "Application/Services/ProviderSrvs/ProviderSrv/Dto/ProviderMinVDto.cs",
+        "Application/Services/ProviderSrvs/ProviderSrv/Dto/ProviderVDto.cs"
+      ]
+    },
+    {
+      "name": "ProviderRole",
+      "fullname": "Entities.Entities.ProviderField.ProviderRole",
+      "table": "ProviderRoles",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ProviderRoleDto",
+        "ProviderRoleVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ProviderSrvs/ProviderRoleSrv/Dto/ProviderRoleDto.cs",
+        "Application/Services/ProviderSrvs/ProviderRoleSrv/Dto/ProviderRoleVDto.cs"
+      ]
+    },
+    {
+      "name": "ClinicTime",
+      "fullname": "Entities.Entities.ClinicField.ClinicTime",
+      "table": "ClinicTimes",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ClinicTimeVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ClinicSrvs/ClinicProfileSrv/Dto/ClinicProfileDto.cs"
+      ]
+    },
+    {
+      "name": "CoachTime",
+      "fullname": "Entities.Entities.CoachField.CoachTime",
+      "table": "CoachTimes",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CoachTimeVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/CoachSrvs/CoachProfileSrv/Dto/CoachProfileDto.cs"
+      ]
+    },
+    {
+      "name": "GroomerTime",
+      "fullname": "Entities.Entities.GroomerField.GroomerTime",
+      "table": "GroomerTimes",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "GroomerTimeVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/GroomerSrvs/GroomerProfileSrv/Dto/GroomerProfileDto.cs"
+      ]
+    },
+    {
+      "name": "ClinicZone",
+      "fullname": "Entities.Entities.ClinicField.ClinicZone",
+      "table": "ClinicZones",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ClinicZoneVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ClinicSrvs/ClinicProfileSrv/Dto/ClinicProfileDto.cs"
+      ]
+    },
+    {
+      "name": "CoachZone",
+      "fullname": "Entities.Entities.CoachField.CoachZone",
+      "table": "CoachZones",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CoachZoneVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/CoachSrvs/CoachProfileSrv/Dto/CoachProfileDto.cs"
+      ]
+    },
+    {
+      "name": "GroomerZone",
+      "fullname": "Entities.Entities.GroomerField.GroomerZone",
+      "table": "GroomerZones",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "GroomerZoneVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/GroomerSrvs/GroomerProfileSrv/Dto/GroomerProfileDto.cs"
+      ]
+    },
+    {
+      "name": "Picture",
+      "fullname": "Entities.Entities.Picture",
+      "table": "Pictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "PictureDto",
+        "PictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Filing/PictureSrv/Dto/PictureDto.cs",
+        "Application/Services/Filing/PictureSrv/Dto/PictureVDto.cs"
+      ]
+    },
+    {
+      "name": "File",
+      "fullname": "Entities.Entities.File",
+      "table": "Files",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "FileDto",
+        "FileVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Filing/FileSrv/Dto/FileDto.cs",
+        "Application/Services/Filing/FileSrv/Dto/FileVDto.cs"
+      ]
+    },
+    {
+      "name": "ContactUsGroup",
+      "fullname": "Entities.Entities.ContactUsGroup",
+      "table": "ContactUsGroups",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ContactUsGroupDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/Content/ContactUsGroupSrv/Dto/ContactUsGroupDto.cs"
+      ]
+    },
+    {
+      "name": "Country",
+      "fullname": "Entities.Entities.Country",
+      "table": "Countries",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CountryDto",
+        "CountryVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/LocationFields/CountrySrv/Dto/CountryDto.cs",
+        "Application/Services/LocationFields/CountrySrv/Dto/CountryVDto.cs"
+      ]
+    },
+    {
+      "name": "State",
+      "fullname": "Entities.Entities.State",
+      "table": "States",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "LocationBoundaryVDto",
+        "StateDto",
+        "StateVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/LocationFields/LocationSrv/Dto/LocationBoundaryVDto.cs",
+        "Application/Services/LocationFields/StateSrv/Dto/StateDto.cs",
+        "Application/Services/LocationFields/StateSrv/Dto/StateVDto.cs"
+      ]
+    },
+    {
+      "name": "City",
+      "fullname": "Entities.Entities.LocationField.City",
+      "table": "Cities",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "CityDto",
+        "CityStateVDto",
+        "CityVDto",
+        "LocationBoundaryVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/LocationFields/CitySrv/Dto/CityDto.cs",
+        "Application/Services/LocationFields/CitySrv/Dto/CityStateVDto.cs",
+        "Application/Services/LocationFields/CitySrv/Dto/CityVDto.cs",
+        "Application/Services/LocationFields/LocationSrv/Dto/LocationBoundaryVDto.cs"
+      ]
+    },
+    {
+      "name": "Neighborhood",
+      "fullname": "Entities.Entities.Neighborhood",
+      "table": "Neighborhoods",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "LocationBoundaryVDto",
+        "NeighborhoodDto",
+        "NeighborhoodVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/LocationFields/LocationSrv/Dto/LocationBoundaryVDto.cs",
+        "Application/Services/LocationFields/NeighborhoodSrv/Dto/NeighborhoodDto.cs",
+        "Application/Services/LocationFields/NeighborhoodSrv/Dto/NeighborhoodVDto.cs"
+      ]
+    },
+    {
+      "name": "Park",
+      "fullname": "Entities.Entities.LocationField.Park",
+      "table": "Parks",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ParkDto",
+        "ParkVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/LocationFields/ParkSrv/Dto/ParkDto.cs",
+        "Application/Services/LocationFields/ParkSrv/Dto/ParkVDto.cs"
+      ]
+    },
+    {
+      "name": "ParkPicture",
+      "fullname": "Entities.Entities.LocationField.ParkPicture",
+      "table": "ParkPictures",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ParkPictureDto",
+        "ParkPictureVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/LocationFields/ParkPictureSrv/Dto/ParkPictureDto.cs",
+        "Application/Services/LocationFields/ParkPictureSrv/Dto/ParkPictureVDto.cs"
+      ]
+    },
+    {
+      "name": "ReminderCycle",
+      "fullname": "Entities.Entities.ReminderCycle",
+      "table": "ReminderCycles",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ReminderCycleDto",
+        "ReminderCycleVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ReminderSrvs/ReminderCycleSrv/Dto/ReminderCycleDto.cs",
+        "Application/Services/ReminderSrvs/ReminderCycleSrv/Dto/ReminderCycleVDto.cs"
+      ]
+    },
+    {
+      "name": "ReminderType",
+      "fullname": "Entities.Entities.ReminderType",
+      "table": "ReminderTypes",
+      "existing": false,
+      "nullable": false,
+      "destinations": [
+        "ReminderTypeDto",
+        "ReminderTypeVDto"
+      ],
+      "dtoFiles": [
+        "Application/Services/ReminderSrvs/ReminderTypeSrv/Dto/ReminderTypeDto.cs",
+        "Application/Services/ReminderSrvs/ReminderTypeSrv/Dto/ReminderTypeVDto.cs"
+      ]
+    }
+  ],
+  "reviewedGetRoutes": [
+    {
+      "method": "GET",
+      "path": "/api/Assistance",
+      "parameters": "[FromQuery] AssistanceInputDto dto",
+      "declaredResponse": "AssistanceSearchDto",
+      "controller": "Api/Controllers/AssistanceController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Assistance/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<AssistanceVDto>",
+      "controller": "Api/Controllers/AssistanceController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/AssistanceGroup",
+      "parameters": "[FromQuery] AssistanceGroupInputDto dto",
+      "declaredResponse": "AssistanceGroupSearchDto",
+      "controller": "Api/Controllers/AssistanceGroupController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Banner",
+      "parameters": "[FromQuery] BannerInputDto dto",
+      "declaredResponse": "BannerSearchDto",
+      "controller": "Api/Controllers/BannerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/BaseDetail/{label}",
+      "parameters": "string label",
+      "declaredResponse": "BaseResultDto<BaseDetailDto>",
+      "controller": "Api/Controllers/BaseDetailController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Brand",
+      "parameters": "[FromQuery] BrandInputDto dto",
+      "declaredResponse": "BrandSearchDto",
+      "controller": "Api/Controllers/BrandController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Brand/category/{categoryLabel}",
+      "parameters": "[FromQuery] string categoryLabel",
+      "declaredResponse": "BaseResultDto<BrandVDto>",
+      "controller": "Api/Controllers/BrandController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Brand/Id",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<BrandVDto>",
+      "controller": "Api/Controllers/BrandController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Category",
+      "parameters": "[FromQuery] CategoryInputDto dto",
+      "declaredResponse": "CategorySearchDto",
+      "controller": "Api/Controllers/CategoryController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Category/label/{label}",
+      "parameters": "string label",
+      "declaredResponse": "BaseResultDto<CategoryChildrenVDto>",
+      "controller": "Api/Controllers/CategoryController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Category/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<CategoryChildrenVDto>",
+      "controller": "Api/Controllers/CategoryController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/CategoryMenu/{id}",
+      "parameters": "long id, string lang = \"\"",
+      "declaredResponse": "BaseResultDto<CategoryChildrenMinVDto>",
+      "controller": "Api/Controllers/CategoryMenuController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/CategoryParent/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<SearchCategoryDto>>",
+      "controller": "Api/Controllers/CategoryParentController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/CategorySiteMap/{label}",
+      "parameters": "string label",
+      "declaredResponse": "BaseResultDto<CategorySiteMapDto>",
+      "controller": "Api/Controllers/CategorySiteMapController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/CategoryStore/id/{storeId}",
+      "parameters": "long storeId",
+      "declaredResponse": "BaseResultDto<long>",
+      "controller": "Api/Controllers/CategoryStoreController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Clinic",
+      "parameters": "[FromQuery] ClinicInputDto dto",
+      "declaredResponse": "ClinicSearchDto",
+      "controller": "Api/Controllers/ClinicController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Clinic/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<ClinicVDto>",
+      "controller": "Api/Controllers/ClinicController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Clinic/{id:long}/ConsultationPackages",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<ConsultationPackagePublicVDto>>",
+      "controller": "Api/Controllers/ClinicConsultationPackagesController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Clinic/{id:long}/Pictures",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<ClinicPictureVDto>>",
+      "controller": "Api/Controllers/ClinicController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Clinic/{id:long}/Services",
+      "parameters": "long id, string petSize = null",
+      "declaredResponse": "BaseResultDto<List<ClinicServiceVDto>>",
+      "controller": "Api/Controllers/ClinicController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Clinic/{id:long}/Times",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<ClinicTimeVDto>>",
+      "controller": "Api/Controllers/ClinicController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Clinic/{id:long}/Zones",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<ClinicZoneVDto>>",
+      "controller": "Api/Controllers/ClinicController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Coach",
+      "parameters": "[FromQuery] CoachInputDto dto",
+      "declaredResponse": "CoachSearchDto",
+      "controller": "Api/Controllers/CoachController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Coach/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<CoachVDto>",
+      "controller": "Api/Controllers/CoachController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Coach/{id:long}/ConsultationPackages",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<ConsultationPackagePublicVDto>>",
+      "controller": "Api/Controllers/CoachConsultationPackagesController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Coach/{id:long}/Pictures",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<CoachPictureVDto>>",
+      "controller": "Api/Controllers/CoachController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Coach/{id:long}/Services",
+      "parameters": "long id, string petSize = null",
+      "declaredResponse": "BaseResultDto<List<CoachServiceVDto>>",
+      "controller": "Api/Controllers/CoachController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Coach/{id:long}/Times",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<CoachTimeVDto>>",
+      "controller": "Api/Controllers/CoachController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Coach/{id:long}/Zones",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<CoachZoneVDto>>",
+      "controller": "Api/Controllers/CoachController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/City",
+      "parameters": "[FromQuery] CityInputDto dto",
+      "declaredResponse": "BaseResultDto<CityVDto>",
+      "controller": "Api/Areas/Common/Controllers/CityController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/City/Boundary/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": "LocationBoundaryVDto",
+      "controller": "Api/Areas/Common/Controllers/CityController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/City/GetAll",
+      "parameters": "",
+      "declaredResponse": "BaseResultDto<CityVDto>",
+      "controller": "Api/Areas/Common/Controllers/CityController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/Country",
+      "parameters": "[FromQuery] BaseInputDto dto",
+      "declaredResponse": "BaseResultDto<CountryVDto>",
+      "controller": "Api/Areas/Common/Controllers/CountryController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/File/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<FileVDto>",
+      "controller": "Api/Areas/Common/Controllers/FileController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/Park",
+      "parameters": "[FromQuery] ParkInputDto dto",
+      "declaredResponse": "BaseResultDto<ParkVDto>",
+      "controller": "Api/Areas/Common/Controllers/ParkController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/Picture/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<PictureVDto>",
+      "controller": "Api/Areas/Common/Controllers/PictureController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/State",
+      "parameters": "[FromQuery] StateInputDto dto",
+      "declaredResponse": "BaseResultDto<StateVDto>",
+      "controller": "Api/Areas/Common/Controllers/StateController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Common/State/Boundary/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": "LocationBoundaryVDto",
+      "controller": "Api/Areas/Common/Controllers/StateController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ContactUsGroup",
+      "parameters": "[FromQuery] BaseInputDto dto",
+      "declaredResponse": "BaseSearchDto<ContactUsGroupDto>",
+      "controller": "Api/Controllers/ContactUsGroupController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Detail",
+      "parameters": "[FromQuery] DetailInputDto dto",
+      "declaredResponse": "DetailSearchDto",
+      "controller": "Api/Controllers/DetailController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Detail/label/{label}",
+      "parameters": "string label",
+      "declaredResponse": "BaseResultDto<DetailVDto>",
+      "controller": "Api/Controllers/DetailController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/EndUser/Assistance",
+      "parameters": "[FromQuery] AssistanceInputDto dto",
+      "declaredResponse": "AssistanceSearchDto",
+      "controller": "Api/Areas/EndUser/Controllers/AssistanceController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/EndUser/AssistanceQuestionnaire",
+      "parameters": "[FromQuery] AssistanceQuestionnaireInputDto dto",
+      "declaredResponse": "AssistanceQuestionnaireSearchDto",
+      "controller": "Api/Areas/EndUser/Controllers/AssistanceQuestionnaireController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/EndUser/Code",
+      "parameters": "[FromQuery] CodeInputDto dto",
+      "declaredResponse": "CodeSearchDto",
+      "controller": "Api/Areas/EndUser/Controllers/CodeController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/EndUser/ConsultationPackage",
+      "parameters": "[FromQuery] long? providerId, [FromQuery] long? clinicId, [FromQuery] long? coachId",
+      "declaredResponse": "BaseResultDto<List<ConsultationPackagePublicVDto>>",
+      "controller": "Api/Areas/EndUser/Controllers/ConsultationPackageController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/EndUser/Store",
+      "parameters": "[FromQuery] StoreInputDto dto",
+      "declaredResponse": "StoreSearchDto",
+      "controller": "Api/Areas/EndUser/Controllers/StoreController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/EndUser/Store/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<StoreVDto>",
+      "controller": "Api/Areas/EndUser/Controllers/StoreController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Expertise",
+      "parameters": "[FromQuery] ExpertiseInputDto dto",
+      "declaredResponse": "ExpertiseSearchDto",
+      "controller": "Api/Controllers/ExpertiseController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Expertise/groups",
+      "parameters": "",
+      "declaredResponse": "System.Collections.Generic.List<Application.Services.ServiceCatalogSrvs.ExpertiseSrv.Dto.ExpertiseGroupDto>",
+      "controller": "Api/Controllers/ExpertiseController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Feature",
+      "parameters": "[FromQuery] FeatureInputDto dto",
+      "declaredResponse": "FeatureSearchDto",
+      "controller": "Api/Controllers/FeatureController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Gallery",
+      "parameters": "[FromQuery] GalleryInputDto dto",
+      "declaredResponse": "GallerySearchDto",
+      "controller": "Api/Controllers/GalleryController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Gallery/label/{label}",
+      "parameters": "string label",
+      "declaredResponse": "BaseResultDto<GalleryVDto>",
+      "controller": "Api/Controllers/GalleryController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/GalleryItem",
+      "parameters": "[FromQuery] GalleryItemInputDto dto",
+      "declaredResponse": "BaseSearchDto<GalleryItemDto>",
+      "controller": "Api/Controllers/GalleryItemController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Groomer",
+      "parameters": "[FromQuery] GroomerInputDto dto",
+      "declaredResponse": "GroomerSearchDto",
+      "controller": "Api/Controllers/GroomerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Groomer/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<GroomerVDto>",
+      "controller": "Api/Controllers/GroomerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Groomer/{id:long}/Pictures",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<GroomerPictureVDto>>",
+      "controller": "Api/Controllers/GroomerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Groomer/{id:long}/Services",
+      "parameters": "long id, string petSize = null",
+      "declaredResponse": "BaseResultDto<List<GroomerServiceVDto>>",
+      "controller": "Api/Controllers/GroomerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Groomer/{id:long}/Times",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<GroomerTimeVDto>>",
+      "controller": "Api/Controllers/GroomerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Groomer/{id:long}/Zones",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<List<GroomerZoneVDto>>",
+      "controller": "Api/Controllers/GroomerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Neighborhood",
+      "parameters": "[FromQuery] NeighborhoodInputDto dto",
+      "declaredResponse": "NeighborhoodInputDto",
+      "controller": "Api/Controllers/NeighborhoodController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Neighborhood/Boundary/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": "LocationBoundaryVDto",
+      "controller": "Api/Controllers/NeighborhoodController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Pansion",
+      "parameters": "[FromQuery] PansionInputDto dto",
+      "declaredResponse": "PansionSearchDto",
+      "controller": "Api/Controllers/PansionController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Pansion/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<PansionDto>",
+      "controller": "Api/Controllers/PansionController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/PansionSiteMap",
+      "parameters": "",
+      "declaredResponse": "BaseResultDto<PansionSiteMapDto>",
+      "controller": "Api/Controllers/PansionSiteMapController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ParkPicture",
+      "parameters": "[FromQuery] ParkPictureInputDto dto",
+      "declaredResponse": "ParkPictureSearchDto",
+      "controller": "Api/Controllers/ParkPictureController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ParkPicture/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<ParkPictureVDto>",
+      "controller": "Api/Controllers/ParkPictureController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Pet",
+      "parameters": "[FromQuery] PetInputDto dto",
+      "declaredResponse": "PetSearchDto",
+      "controller": "Api/Controllers/PetController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/PetBreed",
+      "parameters": "[FromQuery] PetBreedInputDto dto",
+      "declaredResponse": "BaseResultDto<PetBreedDto>",
+      "controller": "Api/Controllers/PetBreedController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Post",
+      "parameters": "[FromQuery] PostInputDto dto",
+      "declaredResponse": "PostSearchDto",
+      "controller": "Api/Controllers/PostController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Post/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<PostVDto>",
+      "controller": "Api/Controllers/PostController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/PostProduct/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<PostProductDto>",
+      "controller": "Api/Controllers/PostProductController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/PostSiteMap",
+      "parameters": "",
+      "declaredResponse": "BaseResultDto<PostSiteMapDto>",
+      "controller": "Api/Controllers/PostSiteMapController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Product",
+      "parameters": "[FromQuery] ProductInputDto dto",
+      "declaredResponse": "ProductSearchDto",
+      "controller": "Api/Controllers/ProductController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Product/BoughtTogether",
+      "parameters": "[FromQuery] long productId, [FromQuery] int take = 8",
+      "declaredResponse": "ProductSimilarVDto",
+      "controller": "Api/Controllers/ProductController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Product/Similar",
+      "parameters": "[FromQuery] long productId, [FromQuery] int take = 12",
+      "declaredResponse": "ProductSimilarVDto",
+      "controller": "Api/Controllers/ProductController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Product/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<ProductVDto>",
+      "controller": "Api/Controllers/ProductController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ProductFeatureValue",
+      "parameters": "[FromQuery] ProductFeatureValueInputDto dto",
+      "declaredResponse": "ProductFeatureValueSearchDto",
+      "controller": "Api/Controllers/ProductFeatureValueController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ProductFile",
+      "parameters": "[FromQuery] ProductFileInputDto dto",
+      "declaredResponse": "ProductFileSearchDto",
+      "controller": "Api/Controllers/ProductFileController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ProductItem/{id}",
+      "parameters": "long id, [FromQuery] long? storeId = null",
+      "declaredResponse": "BaseResultDto<ProductItemForProductDto>",
+      "controller": "Api/Controllers/ProductItemController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ProductItem2/{id}",
+      "parameters": "long id, long? varietyItem1Id, long? varietyItem2Id, [FromQuery] long? storeId = null",
+      "declaredResponse": "BaseResultDto<ProductItemVarietyVDto>",
+      "controller": "Api/Controllers/ProductItem2Controller.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ProductPicture",
+      "parameters": "[FromQuery] ProductPictureInputDto dto",
+      "declaredResponse": "ProductPictureSearchDto",
+      "controller": "Api/Controllers/ProductPictureController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ProductRelate",
+      "parameters": "[FromQuery] ProductRelateDto dto",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/ProductRelateController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ProductSiteMap",
+      "parameters": "",
+      "declaredResponse": "BaseResultDto<ProductSiteMapDto>",
+      "controller": "Api/Controllers/ProductSiteMapController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ReminderCycle",
+      "parameters": "[FromQuery] ReminderCycleInputDto dto",
+      "declaredResponse": "ReminderCycleSearchDto",
+      "controller": "Api/Controllers/ReminderCycleController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ReminderCycle/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<ReminderCycleDto>",
+      "controller": "Api/Controllers/ReminderCycleController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ReminderType",
+      "parameters": "[FromQuery] ReminderTypeInputDto dto",
+      "declaredResponse": "ReminderTypeSearchDto",
+      "controller": "Api/Controllers/ReminderTypeController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/School",
+      "parameters": "[FromQuery] SchoolInputDto dto",
+      "declaredResponse": "SchoolSearchDto",
+      "controller": "Api/Controllers/SchoolController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/School/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<SchoolVDto>",
+      "controller": "Api/Controllers/SchoolController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/SchoolCourse",
+      "parameters": "[FromQuery] SchoolCourseInputDto dto",
+      "declaredResponse": "SchoolCourseSearchDto",
+      "controller": "Api/Controllers/SchoolCourseController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/SchoolCourse/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<SchoolCourseVDto>",
+      "controller": "Api/Controllers/SchoolCourseController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Assistance",
+      "parameters": "[FromQuery] AssistanceInputDto dto",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SiteAssistanceController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Assistance/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SiteAssistanceController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Banner",
+      "parameters": "[FromQuery] BannerInputDto dto",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SiteBannerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Banner/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SiteBannerController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Gallery",
+      "parameters": "[FromQuery] GalleryInputDto dto",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SiteGalleryController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Gallery/label/{label}",
+      "parameters": "string label",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SiteGalleryController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Pansion",
+      "parameters": "[FromQuery] PansionInputDto dto",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SitePansionController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Pansion/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SitePansionController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Post",
+      "parameters": "[FromQuery] PostInputDto dto",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SitePostController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Post/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SitePostController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Store",
+      "parameters": "[FromQuery] StoreInputDto dto",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SiteStoreController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Site/Store/{id:long}",
+      "parameters": "long id",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/Site/SiteStoreController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/StaticPage",
+      "parameters": "string label",
+      "declaredResponse": "Application.Common.Dto.Result.BaseResultDto<StaticPageVDto>",
+      "controller": "Api/Controllers/StaticPageController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Store",
+      "parameters": "[FromQuery] StoreInputDto dto",
+      "declaredResponse": "StoreSearchDto",
+      "controller": "Api/Controllers/StoreController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/Store/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<StoreDto>",
+      "controller": "Api/Controllers/StoreController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/StoryGroup",
+      "parameters": "[FromQuery] StoryGroupInputDto dto",
+      "declaredResponse": "StoryGroupSearchDto",
+      "controller": "Api/Controllers/StoryGroupController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/StoryGroup/Home",
+      "parameters": "",
+      "declaredResponse": "BaseResultDto<List<StoryGroupHomeVDto>>",
+      "controller": "Api/Controllers/StoryGroupController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/StoryItem",
+      "parameters": "[FromQuery] StoryItemInputDto dto",
+      "declaredResponse": "StoryItemSearchDto",
+      "controller": "Api/Controllers/StoryItemController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/StoryItem/{id}",
+      "parameters": "long id",
+      "declaredResponse": "BaseResultDto<StoryItemVDto>",
+      "controller": "Api/Controllers/StoryItemController.cs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/WeekDay",
+      "parameters": "",
+      "declaredResponse": null,
+      "controller": "Api/Controllers/WeekDayController.cs"
+    }
+  ],
+  "deployment": {
+    "status": "AppliedAndVerified",
+    "appliedAtUtc": "2026-11-28T10:41:56.6262456Z",
+    "verifiedDateColumns": 79,
+    "enabledTriggers": 79,
+    "migrationRecorded": true,
+    "migrationCount": 1,
+    "receipt": "backups/content-cache-update-dates/20261128-104154-2868406/receipt.json"
+  }
+}

@@ -12,6 +12,7 @@ using System.Data;
 using Persistence.Security;
 using System;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace Api.Areas.Admin.Controllers
@@ -117,6 +118,30 @@ namespace Api.Areas.Admin.Controllers
                 user.LastName = item.LastName;
                 await _db.SaveChangesAsync();
                 item.ProviderId = provider.Id;
+                // New requests collect all service roles together; legacy requests have no serviceRoles.
+                using var details = JsonDocument.Parse(item.DetailsJson ?? "{}");
+                if (details.RootElement.ValueKind == JsonValueKind.Object
+                    && details.RootElement.TryGetProperty("serviceRoles", out var services)
+                    && services.ValueKind == JsonValueKind.Array)
+                {
+                    var labels = services.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String)
+                        .Select(x => x.GetString()).Distinct().ToArray();
+                    var allowed = new[] { "Store", "Clinic", "Groomer", "Coach", "School", "Pansion" };
+                    if (labels.Length == 0 || labels.Any(x => !allowed.Contains(x)))
+                        return Conflict(new { isSuccess = false, message = "خدمات درخواست معتبر نیست." });
+                    var roles = await _db.ProviderRoles.AsNoTracking()
+                        .Where(x => labels.Contains(x.Label) && x.Active && !x.Deleted).ToListAsync();
+                    if (roles.Count != labels.Length)
+                        return Conflict(new { isSuccess = false, message = "یکی از نقش‌های فعالیت فعال نیست." });
+                    foreach (var role in roles)
+                    {
+                        var assignment = await _db.ProviderRoleAssignments.AsTracking()
+                            .FirstOrDefaultAsync(x => x.ProviderId == provider.Id && x.ProviderRoleId == role.Id && !x.Deleted);
+                        if (assignment == null) _db.ProviderRoleAssignments.Add(new ProviderRoleAssignment
+                            { ProviderId = provider.Id, ProviderRoleId = role.Id, Approved = true });
+                        else assignment.Approved = true;
+                    }
+                }
             }
             if (input.Status == "Approved" && item.Kind == "Agency")
             {

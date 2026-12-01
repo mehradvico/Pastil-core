@@ -5,6 +5,8 @@ namespace Entities.Entities.CoachField
 {
     public class CoachZone : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long CoachId { get; set; }
         public long StateId { get; set; }
         public long CityId { get; set; }

@@ -175,7 +175,7 @@ namespace Application.Services.PrescriptionSrv
                     UpdateDate = s.UpdateDate,
                     Pictures = s.Pictures.OrderBy(p => p.SortOrder).Select(p => new PictureVDto
                     {
-                        Id = p.Picture.Id,
+                        UpdateDate = p.Picture.UpdateDate, Id = p.Picture.Id,
                         Url = p.Picture.Url,
                         OrginalName = p.Picture.OrginalName,
                         GuidName = p.Picture.GuidName,

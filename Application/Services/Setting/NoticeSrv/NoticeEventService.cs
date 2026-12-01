@@ -1,5 +1,6 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.PostCommit;
+using Application.Common.Helpers;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
@@ -31,9 +32,11 @@ namespace Application.Services.Setting.NoticeSrv
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IPanelNoticePushService _panelPush;
         private readonly IPostCommitQueue _postCommit;
+        private readonly ITelegramNoticeService _telegram;
 
-        public NoticeEventService(IDataBaseContext context, IMapper mapper, INoticeRealtimePublisher realtimePublisher, IPushNotificationService pushNotificationService, ILogger<NoticeEventService> logger, IHttpContextAccessor httpContextAccessor, IPanelNoticePushService panelPush = null, IPostCommitQueue postCommit = null)
+        public NoticeEventService(IDataBaseContext context, IMapper mapper, INoticeRealtimePublisher realtimePublisher, IPushNotificationService pushNotificationService, ILogger<NoticeEventService> logger, IHttpContextAccessor httpContextAccessor, IPanelNoticePushService panelPush = null, IPostCommitQueue postCommit = null, ITelegramNoticeService telegram = null)
         {
+            _telegram = telegram;
             _panelPush = panelPush;
             _postCommit = postCommit;
             _context = context;
@@ -62,6 +65,19 @@ namespace Application.Services.Setting.NoticeSrv
             var duplicate = await NoticeQuery().FirstOrDefaultAsync(x => x.DeduplicationKey == deduplicationKey);
             if (duplicate != null)
                 return new BaseResultDto<NoticeDto>(true, _mapper.Map<NoticeDto>(duplicate));
+            var display = metadata;
+            var noticeText = noticeType.Title + " " + noticeType.Name;
+            if (dto.ReferenceId is long id && (noticeText.Contains("{referenceId}", StringComparison.OrdinalIgnoreCase) ||
+                noticeText.Contains("{reserveId}", StringComparison.OrdinalIgnoreCase) ||
+                noticeText.Contains("{reserveCode}", StringComparison.OrdinalIgnoreCase)))
+            {
+                var code = await ReservationPublicCode.ForDisplayAsync(_context, dto.ReferenceType, id);
+                if (code != null)
+                    display = new Dictionary<string, string>(metadata, StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["referenceId"] = code, ["reserveId"] = code, ["reserveCode"] = code
+                    };
+            }
             var now = DateTime.UtcNow;
             var notice = new Notice
             {
@@ -69,8 +85,8 @@ namespace Application.Services.Setting.NoticeSrv
                 ActorUserId = dto.ActorUserId,
                 ReferenceType = string.IsNullOrWhiteSpace(dto.ReferenceType) ? dto.Label : dto.ReferenceType.Trim(),
                 ReferenceId = dto.ReferenceId,
-                Title = Render(noticeType.Title, metadata),
-                Message = Render(noticeType.Name, metadata),
+                Title = Render(noticeType.Title, display),
+                Message = Render(noticeType.Name, display),
                 NavigationUrl = NoticeNavigationResolver.Resolve(
                     Render(noticeType.NavigationTemplate, metadata),
                     noticeType.Label,
@@ -101,6 +117,27 @@ namespace Application.Services.Setting.NoticeSrv
 
         private async Task DispatchAsync(Notice notice)
         {
+            // Telegram mirrors every level, independently of the system-push preference.
+            try
+            {
+                var id = notice.Id;
+                var title = notice.Title;
+                var message = notice.Message;
+                var navigationUrl = notice.NavigationUrl;
+                var importance = notice.NoticeType.Importance;
+                if (_postCommit?.IsActive == true && _context.CurrentTransaction != null)
+                    _postCommit.Add($"telegram-notice:{id}", services =>
+                    {
+                        services.GetRequiredService<ITelegramNoticeService>().QueueNotice(id, title, message, navigationUrl, importance);
+                        return Task.CompletedTask;
+                    });
+                else
+                    _telegram?.QueueNotice(id, title, message, navigationUrl, importance);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Queueing Telegram notice {NoticeId} failed ({ExceptionType})", notice.Id, ex.GetType().Name);
+            }
             // اعلان «عادی» فقط درون پنل نمایش داده می‌شود (toast + صدا)، بدون پوش سیستمی.
             if (!notice.NoticeType.SendPush)
                 return;

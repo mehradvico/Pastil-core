@@ -82,7 +82,9 @@ namespace Application.Services.UserSrv
             this._audit = audit;
             this._loginThrottle = loginThrottle;
         }
-        public override async Task<BaseResultDto<UserDto>> InsertAsyncDto(UserDto dto)
+        public override Task<BaseResultDto<UserDto>> InsertAsyncDto(UserDto dto) => InsertUserAsync(dto, null);
+
+        private async Task<BaseResultDto<UserDto>> InsertUserAsync(UserDto dto, RegistrationReferralResolution referral)
         {
             try
             {
@@ -136,6 +138,9 @@ namespace Application.Services.UserSrv
                     item.CreateDate = DateTime.Now;
                     item.ReferralCode = await ReferralCodeGenerator.CreateUserCodeAsync(_context);
                     item.RegistrationReferralSource = dto.RegistrationReferralSource;
+                    item.RegistrationReferralOtherText = referral?.OtherText;
+                    item.ReferredByGroomerId = referral?.GroomerId;
+                    item.ReferredByCoachId = referral?.CoachId;
                     item.UsedReferralCode = dto.UsedReferralCode;
                     item.ReferredByUserId = dto.ReferredByUserId;
                     item.ReferredByClinicId = dto.ReferredByClinicId;
@@ -294,6 +299,27 @@ namespace Application.Services.UserSrv
         }
 
 
+        public async Task<BaseResultDto> ResetOtpTryCountAsync(long userId, CurrentUserDto actor)
+        {
+            if (actor == null || actor.UserId <= 0)
+                return new BaseResultDto(false, Resource.Notification.AccessDenied);
+
+            var target = _context.Users.Where(user => user.Id == userId && !user.Deleted);
+            var mobile = await target.Select(user => user.Mobile).SingleOrDefaultAsync();
+            if (string.IsNullOrWhiteSpace(mobile))
+                return new BaseResultDto(false, Resource.Notification.UserNotFound);
+            if (SuperAdminIdentity.IsSuperAdminMobile(mobile, configuration) && (!actor.IsSuperAdmin || actor.UserId != userId))
+                return new BaseResultDto(false, Resource.Notification.AccessDenied);
+
+            var otpMobile = mobile.ToEnglishDigits();
+            await _context.OtpVerifies
+                .Where(otp => otp.Mobile == otpMobile && target.Any(user => user.Mobile == mobile))
+                .ExecuteUpdateAsync(set => set.SetProperty(otp => otp.TryCount, 0));
+
+            _audit.Success("ResetOtpTryCount", actor.UserId, detail: $"targetUserId={userId}");
+            return new BaseResultDto(true);
+        }
+
         public UserVDto GetVDto(long userId)
         {
             var user = _context.Users
@@ -438,7 +464,7 @@ namespace Application.Services.UserSrv
             return (new BaseResultDto(isSuccess: true), false);
         }
 
-        public async Task<BaseResultDto> SignIn(SignInDto user)
+        public async Task<BaseResultDto> SignIn(SignInDto user, string installationKeyHash = null)
         {
             if (string.IsNullOrEmpty(user.Mobile))
             {
@@ -550,7 +576,9 @@ namespace Application.Services.UserSrv
                 isPanelLogin,
                 isPanelLogin ? user.RememberMe : true,
                 deviceId: user.DeviceId,
-                revokeOnlySameClientKind: true);
+                revokeOnlySameClientKind: true,
+                installationKeyHash: installationKeyHash);
+            if (!tokenResult.IsSuccess) return tokenResult;
             _audit.Success("SignIn", item.Id, user.Mobile, isPanelLogin ? "panel" : "client");
             await ChangUserCartAsync(item.Id, user.CartCode);
             return tokenResult;
@@ -615,7 +643,7 @@ namespace Application.Services.UserSrv
         }
         private UserTokenDto CreateToken(long userId)
         {
-            var user = _context.Users.Include(s => s.Role).FirstOrDefault(s => s.Id == userId);
+            var user = _context.Users.Include(s => s.Role).FirstOrDefault(s => s.Id == userId && !s.Deleted && !s.Locked);
             return userTokenSevice.CreateToken(user, rememberMe: true);
         }
 
@@ -632,7 +660,7 @@ namespace Application.Services.UserSrv
             var referral = await ResolveRegistrationReferralAsync(user);
             if (!referral.IsSuccess)
             {
-                return new BaseResultDto<SignUpDto>(false, referral.Messages, user);
+                return new BaseResultDto<SignUpDto>(false, referral.Messages, null);
             }
 
             var userDto = mapper.Map<UserDto>(user);
@@ -644,7 +672,7 @@ namespace Application.Services.UserSrv
             userDto.ReferredByClinicId = referral.ClinicId;
             userDto.ReferredByStoreId = referral.StoreId;
 
-            var insertResult = await InsertAsyncDto(userDto);
+            var insertResult = await InsertUserAsync(userDto, referral);
             if (insertResult.IsSuccess)
             {
                 if (referral.RewardRecipientUserId.HasValue)
@@ -652,7 +680,7 @@ namespace Application.Services.UserSrv
                     await _clubPointIntegrationService.RegistrationReferralCompletedAsync(
                         insertResult.Data.Id,
                         referral.RewardRecipientUserId.Value,
-                        referral.ClinicId.HasValue || referral.StoreId.HasValue);
+                        !referral.UserId.HasValue);
                 }
 
                 var token = CreateToken(insertResult.Data.Id);
@@ -665,7 +693,7 @@ namespace Application.Services.UserSrv
             }
             else
             {
-                return new BaseResultDto<SignUpDto>(false, insertResult.Messages, user);
+                return new BaseResultDto<SignUpDto>(false, insertResult.Messages, null);
             }
         }
 
@@ -673,27 +701,39 @@ namespace Application.Services.UserSrv
         {
             var result = new RegistrationReferralResolution();
 
-            if (!Enum.IsDefined(typeof(RegistrationReferralSource), dto.ReferralSource))
+            var option = ReferralSourceOptionDto.Find(dto.ReferralSource);
+            if (option == null && dto.ReferralSource != RegistrationReferralSource.Unspecified)
             {
                 result.AddError(Resource.Notification.InvalidData, nameof(dto.ReferralSource));
                 return result;
             }
 
-            var requiresReferralCode = dto.ReferralSource == RegistrationReferralSource.Clinic ||
-                                       dto.ReferralSource == RegistrationReferralSource.PetShop ||
-                                       dto.ReferralSource == RegistrationReferralSource.Acquaintances;
+            if (dto.ReferralSource == RegistrationReferralSource.Other && !string.IsNullOrWhiteSpace(dto.ReferralOtherText))
+            {
+                result.OtherText = dto.ReferralOtherText.Trim();
+                if (result.OtherText.Length > option.OtherTextMaxLength)
+                {
+                    result.AddError(Resource.Notification.InvalidData, nameof(dto.ReferralOtherText));
+                    return result;
+                }
+            }
 
-            if (!requiresReferralCode)
+            if (option == null || option.CodeLength == 0 || string.IsNullOrWhiteSpace(dto.ReferralCode))
             {
                 result.IsSuccess = true;
                 return result;
             }
 
-            var referralCode = string.IsNullOrWhiteSpace(dto.ReferralCode)
-                ? null
-                : (await dto.ReferralCode.Trim().ToEnglishDigitsAsync());
+            var referralCode = dto.ReferralCode.Trim();
+            if (referralCode.Length != option.CodeLength)
+            {
+                result.AddError(Resource.Notification.TheReferralCodeIsWrong, nameof(dto.ReferralCode));
+                return result;
+            }
 
-            if (string.IsNullOrWhiteSpace(referralCode) || referralCode.Any(character => !char.IsDigit(character)))
+            referralCode = string.Concat(referralCode.ToEnglishDigits().Select(c =>
+                c is >= '٠' and <= '٩' ? (char)('0' + c - '٠') : c));
+            if (referralCode.Any(c => c is < '0' or > '9'))
             {
                 result.AddError(Resource.Notification.TheReferralCodeIsWrong, nameof(dto.ReferralCode));
                 return result;
@@ -702,47 +742,42 @@ namespace Application.Services.UserSrv
             switch (dto.ReferralSource)
             {
                 case RegistrationReferralSource.Clinic:
+                case RegistrationReferralSource.Groomer:
+                case RegistrationReferralSource.Coach:
                 {
-                    if (referralCode.Length != 10)
+                    var venues = dto.ReferralSource switch
+                    {
+                        RegistrationReferralSource.Clinic => _context.Clinics
+                            .Where(v => !v.Deleted && v.Active && v.Approved && v.ReferralCode == referralCode)
+                            .Select(v => new { v.Id, v.OwnerId, v.Owner.Mobile, v.Owner.Email }),
+                        RegistrationReferralSource.Groomer => _context.Groomers
+                            .Where(v => !v.Deleted && v.Active && v.Approved && v.ReferralCode == referralCode)
+                            .Select(v => new { v.Id, v.OwnerId, v.Owner.Mobile, v.Owner.Email }),
+                        _ => _context.Coaches
+                            .Where(v => !v.Deleted && v.Active && v.Approved && v.ReferralCode == referralCode)
+                            .Select(v => new { v.Id, v.OwnerId, v.Owner.Mobile, v.Owner.Email })
+                    };
+                    var venue = await venues.FirstOrDefaultAsync();
+                    if (venue == null)
                     {
                         result.AddError(Resource.Notification.TheReferralCodeIsWrong, nameof(dto.ReferralCode));
                         return result;
                     }
 
-                    var clinic = await _context.Clinics
-                        .AsNoTracking()
-                        .Include(item => item.Owner)
-                        .FirstOrDefaultAsync(item =>
-                            !item.Deleted && item.Active && item.Approved &&
-                            item.ReferralCode == referralCode);
-
-                    if (clinic == null)
-                    {
-                        result.AddError(Resource.Notification.TheReferralCodeIsWrong, nameof(dto.ReferralCode));
-                        return result;
-                    }
-
-                    if (HasSameRegistrationIdentity(
-                            dto,
-                            clinic.Owner?.Mobile,
-                            clinic.Owner?.Email))
+                    if (HasSameRegistrationIdentity(dto, venue.Mobile, venue.Email))
                     {
                         result.AddError(Resource.Notification.ReferralCodeCanNotBeYours, nameof(dto.ReferralCode));
                         return result;
                     }
 
-                    result.ClinicId = clinic.Id;
-                    result.RewardRecipientUserId = clinic.OwnerId;
+                    if (dto.ReferralSource == RegistrationReferralSource.Clinic) result.ClinicId = venue.Id;
+                    else if (dto.ReferralSource == RegistrationReferralSource.Groomer) result.GroomerId = venue.Id;
+                    else result.CoachId = venue.Id;
+                    result.RewardRecipientUserId = venue.OwnerId;
                     break;
                 }
                 case RegistrationReferralSource.PetShop:
                 {
-                    if (referralCode.Length != 10)
-                    {
-                        result.AddError(Resource.Notification.TheReferralCodeIsWrong, nameof(dto.ReferralCode));
-                        return result;
-                    }
-
                     var store = await _context.Stores
                         .AsNoTracking()
                         .Include(item => item.Users)
@@ -778,12 +813,6 @@ namespace Application.Services.UserSrv
                 }
                 case RegistrationReferralSource.Acquaintances:
                 {
-                    if (referralCode.Length != 7)
-                    {
-                        result.AddError(Resource.Notification.TheReferralCodeIsWrong, nameof(dto.ReferralCode));
-                        return result;
-                    }
-
                     var referrer = await _context.Users
                         .AsNoTracking()
                         .FirstOrDefaultAsync(item =>
@@ -838,8 +867,11 @@ namespace Application.Services.UserSrv
         {
             public bool IsSuccess { get; set; }
             public string ReferralCode { get; set; }
+            public string OtherText { get; set; }
             public long? UserId { get; set; }
             public long? ClinicId { get; set; }
+            public long? GroomerId { get; set; }
+            public long? CoachId { get; set; }
             public long? StoreId { get; set; }
             public long? RewardRecipientUserId { get; set; }
             public List<Tuple<string, string>> Messages { get; } = new List<Tuple<string, string>>();
@@ -1111,7 +1143,7 @@ namespace Application.Services.UserSrv
                 }
             }
         }
-        public async Task<BaseResultDto> UserRole(string mobile)
+        public async Task<BaseResultDto> UserRole(string mobile, bool forTarantula = false)
         {
             mobile = await mobile.ToEnglishDigitsAsync();
 
@@ -1126,7 +1158,8 @@ namespace Application.Services.UserSrv
                 return new BaseResultDto(isSuccess: false, val: Resource.Notification.TheUserAccountIsBlocked, code: 4);
             }
             if (!SuperAdminIdentity.Matches(item, configuration) &&
-                !item.Role.Permissions.Any(permission => !permission.Deleted && permission.Area == "Admin"))
+                !item.Role.Permissions.Any(p => !p.Deleted && (p.Area == "Admin" ||
+                    (forTarantula && TarantulaDirectLogin.Matches(p.Area, p.Controller, p.Action)))))
             {
                 return new BaseResultDto(isSuccess: false, val: Resource.Notification.AccessDenied, code: 1);
             }

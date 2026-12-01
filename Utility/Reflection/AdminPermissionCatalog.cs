@@ -274,6 +274,7 @@ namespace Utility.Reflection
                 S("VenueReservePackage"),
                 S("StaySchoolReserve"),
                 S("ReservationReview"),
+                S("ReservationAutomation"),
                 S("PansionReserve",
                     "PansionReserveApprove", "PansionReserveReject", "PansionReserveChangeStatus", "PansionReserveCancel"),
                 S("SchoolReserve", "SchoolReserveChangeStatus", "SchoolReserveCancel"),

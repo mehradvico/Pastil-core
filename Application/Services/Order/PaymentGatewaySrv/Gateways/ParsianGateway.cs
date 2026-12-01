@@ -39,6 +39,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
         public static long ToOrderId(long paymentId) => OrderIdBase + paymentId;
 
         // طبق مستند، خطای ارتباطی در تأیید/برگشت باید دست‌کم یک‌بار تکرار شود؛ بعد از آن جواب قطعی نداریم (IsPending)
+        private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
         private const int MaxAttempts = 2;
 
@@ -57,9 +58,9 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             try
             {
                 client = new SaleServiceSoapClient(SaleServiceSoapClient.EndpointConfiguration.SaleServiceSoap);
-                client.Endpoint.Binding.OpenTimeout = AttemptTimeout;
-                client.Endpoint.Binding.SendTimeout = AttemptTimeout;
-                client.InnerChannel.OperationTimeout = AttemptTimeout;
+                client.Endpoint.Binding.OpenTimeout = StartTimeout;
+                client.Endpoint.Binding.SendTimeout = StartTimeout;
+                client.InnerChannel.OperationTimeout = StartTimeout;
                 var request = new IPGServices.ClientSaleRequestData
                 {
                     LoginAccount = merchant.Username,
@@ -68,18 +69,20 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                     CallBackUrl = dto.CallbackUrl
                 };
 
-                var response = await client.SalePaymentRequestAsync(request);
+                // Bound the whole start call, including opening the SOAP channel.
+                // finally aborts the channel before starting the fallback provider.
+                var response = await client.SalePaymentRequestAsync(request).WaitAsync(StartTimeout);
 
                 var result = response.Body?.SalePaymentRequestResult;
 
                 if (result == null)
-                    return Fail(Resource.Notification.EmptyResponseFromParsian);
+                    return Fail(Resource.Notification.EmptyResponseFromParsian, unavailable: true);
 
                 if (result.Status != 0)
                     return Fail($"Parsian Error - Status:{result.Status} Message:{result.Message}");
 
                 if (result.Token <= 0)
-                    return Fail(Resource.Notification.InvalidTokenFromParsian);
+                    return Fail(Resource.Notification.InvalidTokenFromParsian, unavailable: true);
 
                 return new GatewayStartResultDto
                 {
@@ -94,7 +97,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             {
                 // جزئیات فقط در لاگ؛ متن exception (با stack trace) به کاربر برنمی‌گردد
                 _logger.LogError(ex, "Parsian start failed for payment {PaymentId}.", dto.PaymentId);
-                return Fail(Resource.Notification.ErrorOnStartPayment);
+                return Fail(Resource.Notification.ErrorOnStartPayment, unavailable: true);
             }
             finally
             {
@@ -102,11 +105,12 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             }
         }
 
-        private static GatewayStartResultDto Fail(string message)
+        private static GatewayStartResultDto Fail(string message, bool unavailable = false)
         {
             return new GatewayStartResultDto
             {
                 IsSuccess = false,
+                IsUnavailable = unavailable,
                 ErrorMessage = message
             };
         }

@@ -128,6 +128,7 @@ namespace Application.Services.GroomerSrvs.GroomerSrv
 
                 var item = _mapper.Map<Groomer>(dto);
                 item.Id = 0;
+                item.ReferralCode = await ReferralCodeGenerator.CreateGroomerCodeAsync(_context);
                 item.ProviderId = provider.Id;
                 item.OwnerId = provider.UserId;
                 item.CreateDate = DateTime.Now;
@@ -184,6 +185,7 @@ namespace Application.Services.GroomerSrvs.GroomerSrv
                 return new BaseResultDto<GroomerVDto>(false, Resource.Notification.NothingFound, null);
             var view = found.Data;
             Sanitize(view);
+            view.ReferralCode = null;
             view.Owner = null;
             view.Provider = null;
             view.ActivationValue = null;

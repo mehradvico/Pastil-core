@@ -177,7 +177,7 @@ public class ConsultationPurchaseRulesTests
         try
         {
             System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("fa-IR");
-            Assert.Equal("CNS-20260921-1200-0042", ConsultationPurchaseRules.NewPurchaseCode(Now, 42));
+            Assert.Equal("CNS-14050630-1200-5492", ConsultationPurchaseRules.NewPurchaseCode(Now, 42));
         }
         finally
         {
@@ -188,8 +188,8 @@ public class ConsultationPurchaseRulesTests
     [Fact]
     public void Purchase_code_and_refund_ledger_name_are_stable_formats()
     {
-        Assert.Equal("CNS-20260921-1200-0042", ConsultationPurchaseRules.NewPurchaseCode(Now, 42));
-        Assert.Equal("CNS-20260921-1200-0042", ConsultationPurchaseRules.NewPurchaseCode(Now, 10042));
+        Assert.Equal("CNS-14050630-1200-5492", ConsultationPurchaseRules.NewPurchaseCode(Now, 42));
+        Assert.NotEqual(ConsultationPurchaseRules.NewPurchaseCode(Now, 42), ConsultationPurchaseRules.NewPurchaseCode(Now, 43));
         Assert.Equal("ConsultationRefund:77", ConsultationPurchaseRules.RefundLedgerName(77));
     }
 

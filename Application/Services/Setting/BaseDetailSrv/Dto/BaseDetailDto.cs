@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Common.Dto.LocationPoint;
 using System.ComponentModel.DataAnnotations;
 
@@ -6,6 +6,9 @@ namespace Application.Services.Setting.BaseDetailSrv.Dto
 {
     public class BaseDetailDto : FullName_FieldDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public string AddressValue { get; set; }
         public PointDto Location { get; set; }
         public string Phone { get; set; }

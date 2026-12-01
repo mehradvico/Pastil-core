@@ -50,7 +50,14 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 model = model.Where(s => s.StoreId.Equals(dto.StoreId));
             }
             model = model.OrderByDescending(s => s.ProductId).ThenByDescending(s => s.Quantity);
-            return new ProductItemSearchDto(dto, model, mapper);
+            var result = new ProductItemSearchDto(dto, model, mapper);
+            if (dto.StoreId.HasValue)
+            {
+                var availability = ProductAvailabilityReader.Read(_context, dto.StoreId.Value, result.List.Select(i => i.ProductId));
+                foreach (var row in result.List)
+                    if (availability.TryGetValue(row.ProductId, out var value)) row.Availability = value;
+            }
+            return result;
 
         }
         public void InsertOrUpdate(ProductItemDto productItem)
@@ -279,6 +286,8 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                     }
                 }
             }
+            var availability = ProductAvailabilityReader.Read(_context, productItemListUpdate.StoreId, new[] { productItemListUpdate.ProductId });
+            productItemListUpdate.Availability = availability.GetValueOrDefault(productItemListUpdate.ProductId);
             return new BaseResultDto<ProductItemListUpdateDto>(true, productItemListUpdate);
         }
 
@@ -319,16 +328,16 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                     return null;
                 var variety = await _context.Varieties.AsNoTracking()
                     .Where(v => v.Id == varietyId.Value && !v.Deleted)
-                    .Select(v => new { v.Id, v.Name, v.Label })
+                    .Select(v => new { v.UpdateDate, v.Id, v.Name, v.Label })
                     .FirstOrDefaultAsync();
                 if (variety == null)
                     return null;
                 var values = await _context.VarietyItems.AsNoTracking()
                     .Where(v => v.VarietyId == variety.Id && !v.Deleted)
                     .OrderBy(v => v.Id)
-                    .Select(v => new ProductVarietyValueDto { Id = v.Id, Name = v.Name, Label = v.Label })
+                    .Select(v => new ProductVarietyValueDto { UpdateDate = v.UpdateDate, Id = v.Id, Name = v.Name, Label = v.Label })
                     .ToListAsync();
-                return new ProductVarietyDto { Id = variety.Id, Name = variety.Name, Label = variety.Label, Values = values };
+                return new ProductVarietyDto { UpdateDate = variety.UpdateDate, Id = variety.Id, Name = variety.Name, Label = variety.Label, Values = values };
             }
 
             return new BaseResultDto<ProductVarietyStructureDto>(true, new ProductVarietyStructureDto
@@ -445,6 +454,7 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 .OrderBy(i => i.Price).ThenBy(i => i.StoreId)
                 .Select(i => new ProductStoreOfferVDto
                 {
+                    UpdateDate = i.UpdateDate,
                     StoreId = i.StoreId,
                     Store = mapper.Map<Application.Services.ProductSrvs.StoreSrv.Dto.StoreMinVDto>(i.Store),
                     ProductItemId = i.Id,

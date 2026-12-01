@@ -9,6 +9,8 @@ namespace Entities.Entities.ProviderField
     /// </summary>
     public class ProviderRole : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public string Name { get; set; }
         public string Label { get; set; }
         public bool Active { get; set; }

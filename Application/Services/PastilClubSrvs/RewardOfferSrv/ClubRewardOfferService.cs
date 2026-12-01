@@ -403,7 +403,7 @@ namespace Application.Services.PastilClubSrvs.RewardOfferSrv
                 RejectReason = item.RejectReason,
                 Picture = item.RewardTemplate.Picture == null ? null : new PictureVDto
                 {
-                    Id = item.RewardTemplate.Picture.Id,
+                    UpdateDate = item.RewardTemplate.Picture.UpdateDate, Id = item.RewardTemplate.Picture.Id,
                     Url = item.RewardTemplate.Picture.Url + "/" + item.RewardTemplate.Picture.Name,
                     BaseUrl = item.RewardTemplate.Picture.Url,
                     GuidName = item.RewardTemplate.Picture.GuidName,

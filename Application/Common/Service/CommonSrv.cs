@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Helpers;
 using Application.Common.Interface;
 using AutoMapper;
@@ -62,9 +62,9 @@ namespace Application.Common.Service
                         pi.SetValue(item, DateTime.Now);
                     }
                     PropertyInfo up = item.GetType().GetProperty("UpdateDate");
-                    if (pi != null)
+                    if (up != null)
                     {
-                        pi.SetValue(item, DateTime.Now);
+                        up.SetValue(item, DateTime.Now);
                     }
                     await entity.AddAsync(item);
                     await _context.SaveChangesAsync();

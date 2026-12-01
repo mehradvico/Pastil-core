@@ -1733,6 +1733,15 @@
         <member name="M:Api.Areas.Admin.Controllers.HesabfaController.Get">
             <summary>وضعیت عملیاتی اتصال، بدون افشای کلید یا توکن.</summary>
         </member>
+        <member name="M:Api.Areas.Admin.Controllers.HesabfaController.ProvidersPreview(System.Threading.CancellationToken)">
+            <summary>تعداد و نمونهٔ همهٔ ارائه‌دهندگان حذف‌نشده؛ بدون تغییر در حسابفا.</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.HesabfaController.SyncProviders">
+            <summary>انتقال یکجای ارائه‌دهندگان به اشخاص حسابفا؛ مستقل از ثبت اسناد مالی.</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.HesabfaController.ProviderStatus(System.String)">
+            <summary>وضعیت همان اجرای انتقال، شامل خطای اتصال پیش از شروع انتقال.</summary>
+        </member>
         <member name="M:Api.Areas.Admin.Controllers.HesabfaController.Connection(System.Threading.CancellationToken)">
             <summary>دریافت فقط‌خواندنی سال مالی، واحد پول و اعتبار نگاشت حساب‌ها.</summary>
         </member>
@@ -1741,6 +1750,12 @@
         </member>
         <member name="M:Api.Areas.Admin.Controllers.HesabfaController.OpeningPreview(System.Threading.CancellationToken)">
             <summary>مانده‌های قابل استخراج از تاریخچهٔ پاستیل، پیش از شروع سال مالی.</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.HesabfaController.HistoryPreview(System.Threading.CancellationToken)">
+            <summary>بررسی پوشش تمام سوابق با سال‌های مالی متناظر، بدون ثبت سند.</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.HesabfaController.SyncHistory(System.Threading.CancellationToken)">
+            <summary>صف انتقال تمام سوابق به سال مالی متناظر هر روز.</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.HesabfaController.Sync(Application.Services.FinanceSrvs.HesabfaSrv.HesabfaSyncRequest,System.Threading.CancellationToken)">
             <summary>صف همگام‌سازی/ارسال مجدد حداکثر ۳۱ روز؛ شناسهٔ job برای پیگیری برمی‌گردد.</summary>
@@ -1991,7 +2006,7 @@
         </member>
         <member name="M:Api.Areas.Admin.Controllers.OrderShipmentController.ExtendSellerDeadline(Application.Services.Order.ShippingSrv.Dto.AdminExtendShipmentDeadlineDto,System.Threading.CancellationToken)">
             <summary>
-            تمدید مهلت فروشنده (۱۵ تا ۴۸۰ دقیقه)؛ مرسوله‌ی ناموفق‌شده به‌خاطر پایان مهلت هم احیا می‌شود
+            تمدید مهلت فروشنده (۱۵ تا ۱۴۴۰ دقیقه)؛ مرسوله‌ی ناموفق‌شده به‌خاطر پایان مهلت هم احیا می‌شود
             </summary>
         </member>
         <member name="T:Api.Areas.Admin.Controllers.PansionActiveController">
@@ -3861,7 +3876,7 @@
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ProviderTeamController.Invite(System.Int64,Application.Services.ProviderSrvs.ProviderUserSrv.Dto.ProviderUserInviteDto)">
             <summary>
-            دعوت همکار با موبایل و نقش
+            افزودن مستقیم همکار با موبایل و نقش
             </summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ProviderTeamController.ChangeRole(System.Int64,Application.Services.ProviderSrvs.ProviderUserSrv.Dto.ProviderUserRoleChangeDto)">
@@ -5159,6 +5174,9 @@
             <summary>
             ویرایش آیتم
             </summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.UserController.ResetOtpTryCount(System.Int64)">
+            <summary>صفر کردن شمارندهٔ درخواست کد پیامکی با مجوز ویرایش کاربر</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.UserController.Delete(System.Int64)">
             <summary>
@@ -9661,7 +9679,7 @@
             بررسی کاربر  SignUp=1,OneFactor = 2,TwoFactor = 3, Locked=4
             </summary>
         </member>
-        <member name="M:Api.Controllers.AccountController.Get(System.String)">
+        <member name="M:Api.Controllers.AccountController.Get(System.String,System.Boolean)">
             <summary>
             نقش
             </summary>
@@ -9670,6 +9688,9 @@
             <summary>
             ورود به حساب کاربری
             </summary>
+        </member>
+        <member name="M:Api.Controllers.AccountController.GetReferralSources">
+            <summary>گزینه‌های منبع آشنایی و مشخصات فیلد وابسته در فرم ثبت‌نام.</summary>
         </member>
         <member name="M:Api.Controllers.AccountController.Post(Application.Services.Dto.SignUpDto)">
             <summary>
@@ -10908,6 +10929,9 @@
             به‌جای اصلاح دستی صدها DTO، خروجی این endpointها قبل از سریال‌شدن پاک‌سازی می‌شود، پس endpoint عمومیِ جدید هم پوشش دارد.
             </summary>
         </member>
+        <member name="T:Api.Filters.VenueHistoryActionFilter">
+            <summary>Records successful panel operations that bypass tracked saves. Does not inspect/retain request bodies.</summary>
+        </member>
         <member name="T:Api.Filter.IdempotentRequestAttribute">
             <summary>
             جلوگیری از ثبت تکراری فرم‌های ایجاد (آدرس، پت، رزرو، تیکت، ...): در حساب تست دو آدرس کاملاً یکسان با دابل‌کلیک ثبت شده بود.
@@ -11073,6 +11097,18 @@
         </member>
         <member name="T:Api.Services.TarantulaSso.TarantulaSsoTickets">
             <summary>Bounded, ephemeral authorization codes. Restart invalidates pending codes; there is no persisted credential.</summary>
+        </member>
+        <member name="T:Api.Services.VenueHistory.VenueHistorySaveInterceptor">
+            <summary>Captures real database before-values, then inserts audit rows in the domain save's transaction.</summary>
+        </member>
+        <member name="M:Api.Services.VenueHistory.VenueHistorySaveInterceptor.#ctor(Microsoft.AspNetCore.Http.IHttpContextAccessor)">
+            <summary>Captures real database before-values, then inserts audit rows in the domain save's transaction.</summary>
+        </member>
+        <member name="T:Api.Services.VenueHistory.VenueHistoryBulkInterceptor">
+            <summary>Only observes bulk-command metadata and affected rows; SQL and parameters are never retained.</summary>
+        </member>
+        <member name="M:Api.Services.VenueHistory.VenueHistoryBulkInterceptor.#ctor(Microsoft.AspNetCore.Http.IHttpContextAccessor)">
+            <summary>Only observes bulk-command metadata and affected rows; SQL and parameters are never retained.</summary>
         </member>
         <member name="T:System.Text.RegularExpressions.Generated.ContainerNameRegex_0">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the ContainerNameRegex method.</summary>

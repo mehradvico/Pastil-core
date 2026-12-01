@@ -74,9 +74,9 @@ namespace Application.Services.ProviderSrvs.ProviderPanelAccessSrv
             // عضویت در مرکزی که خودِ کاربر مالکش است (مثلاً ردیف ClinicUser مالک برای مشاوره‌ی آنلاین) «پرسنل بودن» نیست؛
             // وگرنه اپ برای مالک پیام «شما پرسنل یک مرکز هستید» نشان می‌دهد (Operator/Workplace هم مرکز مالک را IsOwner می‌دهد).
             var isStaff =
-                await _context.ClinicUsers.AsNoTracking().AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && u.Clinic.OwnerId != userId) ||
-                await _context.CoachUsers.AsNoTracking().AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && u.Coach.OwnerId != userId) ||
-                await _context.GroomerUsers.AsNoTracking().AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && u.Groomer.OwnerId != userId);
+                await _context.ClinicUsers.AsNoTracking().AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && !u.Clinic.Deleted && u.Clinic.OwnerId != userId) ||
+                await _context.CoachUsers.AsNoTracking().AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && !u.Coach.Deleted && u.Coach.OwnerId != userId) ||
+                await _context.GroomerUsers.AsNoTracking().AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && !u.Groomer.Deleted && u.Groomer.OwnerId != userId);
 
             var isProviderUser = await _context.ProviderUsers.AsNoTracking().AnyAsync(u =>
                 u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && !u.ProviderUserRole.Deleted &&

@@ -32,6 +32,27 @@ public sealed class HesabfaController : ControllerBase
     [HttpGet]
     public IActionResult Get() => Ok(new BaseResultDto<object>(true, _service.Status()));
 
+    [HttpGet("NativeIncome/Preview")]
+    public async Task<IActionResult> NativeIncomePreview(CancellationToken ct)
+    {
+        try { return Ok(new BaseResultDto<object>(true, await _service.PreviewNativeIncomeAsync(ct))); }
+        catch (HesabfaException ex) { return Failure(ex); }
+    }
+
+    [HttpPost("NativeIncome/Sync")]
+    public IActionResult NativeIncomeSync()
+    {
+        try
+        {
+            _options.ValidateNativeIncome();
+            if (!_options.NativeIncomeAutoSync) throw new HesabfaException("ثبت خودکار رسید درآمد در تنظیمات فعال نشده است.");
+            var jobId = _jobs.Enqueue<HesabfaSyncJob>(job => job.RunAsync(CancellationToken.None));
+            return Ok(new BaseResultDto<HesabfaSyncResultDto>(true, new HesabfaSyncResultDto
+                { JobId = jobId, Message = "تطبیق رسیدهای درآمد و اسناد مالی در صف قرار گرفت؛ نتیجه از وضعیت اتصال قابل پیگیری است." }));
+        }
+        catch (HesabfaException ex) { return Failure(ex); }
+    }
+
     /// <summary>تعداد و نمونهٔ همهٔ ارائه‌دهندگان حذف‌نشده؛ بدون تغییر در حسابفا.</summary>
     [HttpGet("Providers/Preview")]
     public async Task<IActionResult> ProvidersPreview(CancellationToken ct)
@@ -77,6 +98,38 @@ public sealed class HesabfaController : ControllerBase
         catch (HesabfaException ex) { return Failure(ex); }
     }
 
+    [HttpGet("Catalog/Preview")]
+    public async Task<IActionResult> CatalogPreview(CancellationToken ct)
+    {
+        try { return Ok(new BaseResultDto<object>(true, await _service.PreviewCatalogAsync(ct))); }
+        catch (HesabfaException ex) { return Failure(ex); }
+    }
+
+    [HttpPost("Catalog/Sync")]
+    public IActionResult SyncCatalog()
+    {
+        try
+        {
+            var runId = _service.QueueCatalogSync();
+            var jobId = _jobs.Enqueue<HesabfaSyncJob>(job => job.RunCatalogAsync(runId, CancellationToken.None));
+            _service.LinkCatalogJob(runId, jobId);
+            return Ok(new BaseResultDto<HesabfaSyncResultDto>(true, new HesabfaSyncResultDto
+            { JobId = jobId, RunId = runId, Message = "انتقال کالا و خدمات فعال در صف قرار گرفت؛ موجودی یا سند مالی تغییر نمی‌کند." }));
+        }
+        catch (HesabfaException ex) { return Failure(ex); }
+    }
+
+    [HttpGet("Catalog/Status/{runId}")]
+    public IActionResult CatalogStatus(string runId)
+    {
+        try
+        {
+            var progress = _service.CatalogRunStatus(runId);
+            return Ok(new BaseResultDto<HesabfaCatalogProgress>(progress != null, progress!));
+        }
+        catch (HesabfaException ex) { return Failure(ex); }
+    }
+
     /// <summary>پیش‌نمایش سند یک روز به تومان؛ در حسابفا چیزی نمی‌نویسد.</summary>
     [HttpGet("Preview")]
     public async Task<IActionResult> Preview([FromQuery] DateTime date, CancellationToken ct)
@@ -86,7 +139,7 @@ public sealed class HesabfaController : ControllerBase
             var remote = await _client.ReadConnectionAsync(ct);
             if (date.Date < remote.StartDate || date.Date > remote.EndDate || date.Date > HesabfaSyncService.TehranToday())
                 throw new HesabfaException("تاریخ باید داخل سال مالی مقصد و حداکثر تا امروز باشد.");
-            return Ok(new BaseResultDto<HesabfaDayPreviewDto>(true, await _reader.ReadDayAsync(date, ct)));
+            return Ok(new BaseResultDto<HesabfaDayPreviewDto>(true, await _service.PreviewAccountingAsync(date, remote, ct)));
         }
         catch (HesabfaException ex) { return Failure(ex); }
     }
@@ -99,7 +152,45 @@ public sealed class HesabfaController : ControllerBase
         {
             if (!_options.IncludeOpeningBalances) throw new HesabfaException("محاسبهٔ افتتاحیه در تنظیمات اتصال فعال نیست.");
             var remote = await _client.ReadConnectionAsync(ct);
-            return Ok(new BaseResultDto<HesabfaDayPreviewDto>(true, await _reader.ReadOpeningAsync(remote.StartDate, ct)));
+            return Ok(new BaseResultDto<HesabfaDayPreviewDto>(true, await _service.PreviewAccountingAsync(remote.StartDate, remote, ct, opening: true)));
+        }
+        catch (HesabfaException ex) { return Failure(ex); }
+    }
+
+    /// <summary>بررسی پوشش تمام سوابق با سال‌های مالی متناظر، بدون ثبت سند.</summary>
+    [HttpGet("History/Preview")]
+    public async Task<IActionResult> HistoryPreview(CancellationToken ct)
+    {
+        try { return Ok(new BaseResultDto<HesabfaHistoryPreviewDto>(true, await _service.PreviewHistoryAsync(ct))); }
+        catch (HesabfaException ex) { return Failure(ex); }
+    }
+
+    /// <summary>صف انتقال تمام سوابق به سال مالی متناظر هر روز.</summary>
+    [HttpPost("History/Sync")]
+    public async Task<IActionResult> SyncHistory(CancellationToken ct)
+    {
+        try
+        {
+            var preview = await _service.PreviewHistoryAsync(ct);
+            var runId = _service.QueueHistorySync(preview);
+            var jobId = _jobs.Enqueue<HesabfaSyncJob>(job => job.RunHistoryAsync(runId, CancellationToken.None));
+            _service.LinkHistoryJob(runId, jobId);
+            return Ok(new BaseResultDto<HesabfaSyncResultDto>(true, new HesabfaSyncResultDto
+            {
+                JobId = jobId, RunId = runId,
+                Message = "انتقال تمام سوابق با حفظ سال مالی هر درآمد در صف قرار گرفت؛ نتیجه از وضعیت همین اجرا قابل پیگیری است."
+            }));
+        }
+        catch (HesabfaException ex) { return Failure(ex); }
+    }
+
+    [HttpGet("History/Status/{runId}")]
+    public IActionResult HistoryStatus(string runId)
+    {
+        try
+        {
+            var progress = _service.HistoryRunStatus(runId);
+            return Ok(new BaseResultDto<HesabfaHistoryProgressDto>(progress != null, progress!));
         }
         catch (HesabfaException ex) { return Failure(ex); }
     }

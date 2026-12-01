@@ -42,12 +42,7 @@ namespace Application.Services.ReserveRescheduleSrv
         public static DateTime DepartureFor(DateTime startAt, int? leadMinutes) => startAt.AddMinutes(-(leadMinutes ?? 60));
 
         // تاریخ شمسی «۱۴۰۵/۰۷/۲۰» با ارقام لاتین (کاوه‌نگار توکن را با ارقام لاتین بی‌مشکل می‌پذیرد)
-        public static string JalaliDate(DateTime date)
-        {
-            var calendar = new PersianCalendar();
-            return string.Create(CultureInfo.InvariantCulture,
-                $"{calendar.GetYear(date)}/{calendar.GetMonth(date):D2}/{calendar.GetDayOfMonth(date):D2}");
-        }
+        public static string JalaliDate(DateTime date) => date.ToJalaliDate();
 
         public static string Time(DateTime date) => date.ToString("HH:mm", CultureInfo.InvariantCulture);
 

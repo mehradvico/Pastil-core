@@ -14,5 +14,6 @@ namespace Application.Services.Dto
         public string CartCode { get; set; }
         public Entities.Entities.Security.RegistrationReferralSource ReferralSource { get; set; }
         public string ReferralCode { get; set; }
+        public string ReferralOtherText { get; set; }
     }
 }

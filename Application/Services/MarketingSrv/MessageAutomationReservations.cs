@@ -1,4 +1,5 @@
 using Application.Common.Enumerable.Code;
+using Application.Common.Helpers;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -10,7 +11,7 @@ namespace Application.Services.MarketingSrv
 {
     public partial class MessageAutomationService
     {
-        private sealed record Reserve(string Kind, long Id, long UserId, long OwnerId, long? Assignee,
+        private sealed record Reserve(string Kind, long Id, string ReserveCode, long UserId, long OwnerId, long? Assignee,
             string Venue, string Pet, DateTime Start, DateTime End, DateTime Created, DateTime? Paid,
             DateTime? Done, DateTime? Cancelled, DateTime? Deadline, bool IsReserved, bool IsCancel,
             bool CancelledByUser, int Decision, int Status, bool Online, double FinalAmount,
@@ -23,21 +24,21 @@ namespace Application.Services.MarketingSrv
             var rows = new List<Reserve>();
             rows.AddRange(await _context.ClinicReserves.AsNoTracking()
                 .Where(r => (r.IsReserved && !r.IsCancel && (r.OwnerDecision == 1 || (r.DoDate >= from && r.DoDate < until))) || r.DoneDate >= from || r.CancelDate >= from)
-                .Select(r => new Reserve("clinic", r.Id, r.BookerId, r.Clinic.OwnerId, r.AssigneeUserId,
+                .Select(r => new Reserve("clinic", r.Id, r.ReserveCode, r.BookerId, r.Clinic.OwnerId, r.AssigneeUserId,
                     r.Clinic.Name, r.UserPet.Name, r.DoDate, r.EndDate, r.CreateDate, r.PaidDate, r.DoneDate,
                     r.CancelDate, r.OwnerApprovalDeadline, r.IsReserved, r.IsCancel, r.CancelledByBooker,
                     r.OwnerDecision, r.Status, r.Mode == 37, r.FinalAmount ?? r.Price,
                     _context.ClinicComments.Any(c => c.ClinicReserveId == r.Id && c.UserId == r.BookerId), r.LastRescheduleDate)).ToListAsync(ct));
             rows.AddRange(await _context.CoachReserves.AsNoTracking()
                 .Where(r => (r.IsReserved && !r.IsCancel && (r.OwnerDecision == 1 || (r.DoDate >= from && r.DoDate < until))) || r.DoneDate >= from || r.CancelDate >= from)
-                .Select(r => new Reserve("coach", r.Id, r.BookerId, r.Coach.OwnerId, r.AssigneeUserId,
+                .Select(r => new Reserve("coach", r.Id, r.ReserveCode, r.BookerId, r.Coach.OwnerId, r.AssigneeUserId,
                     r.Coach.Name, r.UserPet.Name, r.DoDate, r.EndDate, r.CreateDate, r.PaidDate, r.DoneDate,
                     r.CancelDate, r.OwnerApprovalDeadline, r.IsReserved, r.IsCancel, r.CancelledByBooker,
                     r.OwnerDecision, r.Status, r.Mode == 37, r.FinalAmount ?? r.Price,
                     _context.CoachComments.Any(c => c.CoachReserveId == r.Id && c.UserId == r.BookerId), r.LastRescheduleDate)).ToListAsync(ct));
             rows.AddRange(await _context.GroomerReserves.AsNoTracking()
                 .Where(r => (r.IsReserved && !r.IsCancel && (r.OwnerDecision == 1 || (r.DoDate >= from && r.DoDate < until))) || r.DoneDate >= from || r.CancelDate >= from)
-                .Select(r => new Reserve("groomer", r.Id, r.BookerId, r.Groomer.OwnerId, r.AssigneeUserId,
+                .Select(r => new Reserve("groomer", r.Id, r.ReserveCode, r.BookerId, r.Groomer.OwnerId, r.AssigneeUserId,
                     r.Groomer.Name, r.UserPet.Name, r.DoDate, r.EndDate, r.CreateDate, r.PaidDate, r.DoneDate,
                     r.CancelDate, r.OwnerApprovalDeadline, r.IsReserved, r.IsCancel, r.CancelledByBooker,
                     r.OwnerDecision, r.Status, false, r.FinalAmount ?? r.Price,
@@ -46,6 +47,7 @@ namespace Application.Services.MarketingSrv
             foreach (var r in rows)
             {
                 var key = $"{r.Kind}:{r.Id}";
+                var workflowOwns = await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.OwnsAsync(_context, r.Kind, r.Id, ct);
                 var revision = (r.Rescheduled ?? r.Start).Ticks;
                 var paidActive = r.IsReserved && !r.IsCancel && r.Status == 1;
                 var courseInProgress = r.Kind == "coach" && await _context.CoachReserves.AnyAsync(x => x.Id == r.Id && x.SessionCount > 1 &&
@@ -54,10 +56,10 @@ namespace Application.Services.MarketingSrv
                 if (paidActive && r.Decision == 2)
                 {
                     var tehran = MarketingQuietHours.TehranNow();
-                    if (r.Start.Date == tehran.Date.AddDays(1) && tehran.Hour >= 18)
+                    if (!workflowOwns && r.Start.Date == tehran.Date.AddDays(1) && tehran.Hour >= 18)
                         Add("PushAutomationRES4DayBefore", r.UserId, $"{key}:tomorrow:{revision}", "/reserve", valid: active,
                             tokens: new[] { r.Pet, r.Venue, r.Start.ToString("HH:mm") });
-                    if (!r.Online && MessageAutomationRules.InWindow(now, r.Start.AddHours(-2), TimeSpan.FromHours(2)))
+                    if (!workflowOwns && !r.Online && MessageAutomationRules.InWindow(now, r.Start.AddHours(-2), TimeSpan.FromHours(2)))
                         Add("PushAutomationRES4", r.UserId, $"{key}:before:{revision}", "/reserve", valid: active, tokens: new[] { r.Pet, r.Venue, r.Start.ToString("HH:mm") });
                     if (r.Online)
                     {
@@ -71,7 +73,7 @@ namespace Application.Services.MarketingSrv
                                 Add("PushAutomationAFT4AtTime", r.UserId, $"{key}:online-start:{revision}", "/reserve", priority: 0, valid: active, tokens: new[] { r.Pet, r.Venue });
                         }
                     }
-                    if (!courseInProgress && MessageAutomationRules.InWindow(now, r.End.AddHours(2), TimeSpan.FromDays(1)))
+                    if (!workflowOwns && !courseInProgress && MessageAutomationRules.InWindow(now, r.End.AddHours(2), TimeSpan.FromDays(1)))
                         foreach (var provider in new[] { r.OwnerId, r.Assignee ?? r.OwnerId }.Distinct())
                             Add("PushAutomationPRV4", provider, key + ":complete-reminder", "/operator", valid: active, tokens: new[] { r.Pet, r.Start.ToString("HH:mm") });
                 }
@@ -79,23 +81,23 @@ namespace Application.Services.MarketingSrv
                 {
                     var paidAt = r.Paid ?? r.Created;
                     Func<Task<bool>> pending = () => ReservePendingAsync(r, ct);
-                    if (now >= r.Deadline.Value.AddHours(-2))
+                    if (!workflowOwns && now >= r.Deadline.Value.AddHours(-2))
                         Add("PushAutomationPRV1", r.OwnerId, key + ":decision-last", "/operator", priority: 1, valid: pending,
-                            tokens: new[] { r.Pet, r.Start.ToString("yyyy/MM/dd HH:mm"), r.Deadline.Value.ToString("HH:mm") });
-                    else if (now >= paidAt.AddHours(3))
+                            tokens: new[] { r.Pet, r.Start.ToJalaliDateTime(), r.Deadline.Value.ToString("HH:mm") });
+                    else if (!workflowOwns && now >= paidAt.AddHours(3))
                         Add("PushAutomationPRV1", r.OwnerId, key + ":decision-first", "/operator", priority: 1, valid: pending,
-                            tokens: new[] { r.Pet, r.Start.ToString("yyyy/MM/dd HH:mm"), r.Deadline.Value.ToString("HH:mm") });
-                    if (now >= r.Deadline.Value.AddHours(-1))
-                        await EscalateAsync(key + ":decision-admin", r.Venue, key, "کمتر از یک ساعت تا لغو خودکار رزرو بی‌پاسخ", ct);
+                            tokens: new[] { r.Pet, r.Start.ToJalaliDateTime(), r.Deadline.Value.ToString("HH:mm") });
+                    if (!workflowOwns && now >= r.Deadline.Value.AddHours(-1))
+                        await EscalateAsync(key + ":decision-admin", r.Venue, r.ReserveCode, "کمتر از یک ساعت تا لغو خودکار رزرو بی‌پاسخ", ct);
                     if (now >= paidAt.AddHours(6))
                         Add("PushAutomationAFT3", r.UserId, key + ":waiting", "/reserve", valid: pending,
                             tokens: new[] { r.Venue, r.Deadline.Value.ToString("HH:mm") });
                 }
-                if (paidActive && r.Decision == 2 && !courseInProgress && now >= r.End.AddDays(3))
-                    await EscalateAsync(key + ":completion-admin", r.Venue, key, "وضعیت نهایی خدمت پس از سه روز ثبت نشده است", ct);
+                if (!workflowOwns && paidActive && r.Decision == 2 && !courseInProgress && now >= r.End.AddDays(3))
+                    await EscalateAsync(key + ":completion-admin", r.Venue, r.ReserveCode, "وضعیت نهایی خدمت پس از سه روز ثبت نشده است", ct);
                 if (r.Done is { } done && !r.IsCancel && r.Status == 2)
                 {
-                    if (MessageAutomationRules.InWindow(now, done, TimeSpan.FromDays(1)))
+                    if (r.Kind != "coach" && MessageAutomationRules.InWindow(now, done, TimeSpan.FromDays(1)))
                         Add("PushAutomationAFT1", r.UserId, key + ":completed", "/reserve",
                             tokens: new[] { r.Pet, r.Venue, MessageAutomationRules.Amount(r.FinalAmount) });
                     if (!r.Reviewed && MessageAutomationRules.InWindow(now, done.AddHours(3), TimeSpan.FromDays(4)))
@@ -146,27 +148,28 @@ namespace Application.Services.MarketingSrv
             var rows = await _context.PansionReserves.AsNoTracking()
                 .Where(r => r.IsReserved && !r.IsCancel && r.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Paid &&
                     (r.OwnerDecision == 1 || (r.FromDate >= from && r.FromDate < until) || (r.ToDate >= from && r.ToDate < until)))
-                .Select(r => new { r.Id, r.BookerId, r.UserPet.Name, Venue = r.Pansion.Name, r.FromDate, r.ToDate, r.CreateDate,
+                .Select(r => new { r.Id, r.ReserveCode, r.BookerId, r.UserPet.Name, Venue = r.Pansion.Name, r.FromDate, r.ToDate, r.CreateDate,
                     r.OwnerDecision, r.OwnerApprovalDeadline, OwnerId = r.Pansion.Provider.UserId }).ToListAsync(ct);
             foreach (var r in rows)
             {
                 var key = "pansion:" + r.Id;
+                var workflowOwns = await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.OwnsAsync(_context, "pansion", r.Id, ct);
                 Func<Task<bool>> valid = () => _context.PansionReserves.AnyAsync(x => x.Id == r.Id && x.IsReserved && !x.IsCancel && x.OwnerDecision == r.OwnerDecision && x.FromDate == r.FromDate && x.ToDate == r.ToDate, ct);
-                if (r.OwnerDecision == 1 && r.OwnerApprovalDeadline > now)
+                if (!workflowOwns && r.OwnerDecision == 1 && r.OwnerApprovalDeadline > now)
                 {
                     var firstDue = r.OwnerApprovalDeadline.Value.AddHours(-9);
                     if (now >= r.OwnerApprovalDeadline.Value.AddHours(-2))
                         Add("PushAutomationPRV1", r.OwnerId, key + ":decision-last", "/operator", priority: 1, valid: valid,
-                            tokens: new[] { r.Name, r.FromDate?.ToString("yyyy/MM/dd") ?? "اقامت", r.OwnerApprovalDeadline.Value.ToString("HH:mm") });
+                            tokens: new[] { r.Name, r.FromDate?.ToJalaliDate() ?? "اقامت", r.OwnerApprovalDeadline.Value.ToString("HH:mm") });
                     else if (now >= firstDue)
                         Add("PushAutomationPRV1", r.OwnerId, key + ":decision-first", "/operator", priority: 1, valid: valid,
-                            tokens: new[] { r.Name, r.FromDate?.ToString("yyyy/MM/dd") ?? "اقامت", r.OwnerApprovalDeadline.Value.ToString("HH:mm") });
+                            tokens: new[] { r.Name, r.FromDate?.ToJalaliDate() ?? "اقامت", r.OwnerApprovalDeadline.Value.ToString("HH:mm") });
                     if (now >= r.OwnerApprovalDeadline.Value.AddHours(-1))
-                        await EscalateAsync(key + ":decision-admin", r.Venue, key, "کمتر از یک ساعت تا لغو خودکار رزرو پانسیون", ct);
+                        await EscalateAsync(key + ":decision-admin", r.Venue, r.ReserveCode, "کمتر از یک ساعت تا لغو خودکار رزرو پانسیون", ct);
                 }
                 if (r.OwnerDecision != 2) continue;
                 var tehran = MarketingQuietHours.TehranNow();
-                if (r.FromDate?.Date == tehran.Date.AddDays(1) && tehran.Hour >= 18)
+                if (!workflowOwns && r.FromDate?.Date == tehran.Date.AddDays(1) && tehran.Hour >= 18)
                     Add("PushAutomationPansionArrivalReminder", r.BookerId, key + ":arrival:" + r.FromDate.Value.Ticks, "/reserve", valid: valid,
                         tokens: new[] { r.Name, r.Venue });
                 if (r.ToDate?.Date == tehran.Date.AddDays(1) && tehran.Hour >= 18)

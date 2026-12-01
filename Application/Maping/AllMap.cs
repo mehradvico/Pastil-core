@@ -193,7 +193,9 @@ namespace Application.Maping
             CreateMap<UserBankCard, UserBankCardDto>();
             CreateMap<UserBankCardDto, UserBankCard>().ForMember(x => x.CreateDate, y => y.Ignore()).ForMember(x => x.LastUpdateDate, y => y.Ignore()).ForMember(x => x.Approved, y => y.Ignore()).ForMember(x => x.AdminDetail, y => y.Ignore());
             CreateMap<UserBankCard, UserBankCardApproveDto>().ReverseMap();
-            CreateMap<UserBankCard, UserBankCardVDto>();
+            CreateMap<UserBankCard, UserBankCardVDto>()
+                .ForMember(d => d.CanEdit, o => o.MapFrom(c => c.CreateDate == c.LastUpdateDate ||
+                    (c.User != null && c.User.Provider != null && !c.User.Provider.Deleted)));
             //Bank End ----------------------------------------------
 
 
@@ -698,6 +700,7 @@ namespace Application.Maping
                 .ForMember(x => x.UserReceivedAuto, y => y.Ignore())
                 .ForMember(x => x.SentDate, y => y.Ignore());
             CreateMap<ProductOrder, ProductOrderVDto>()
+                .ForMember(x => x.HasCancelRequestDate, o => o.MapFrom(s => s.CancelRequestDate))
                 .ForMember(x => x.CanConfirmDelivery, o => o.MapFrom(s =>
                     s.IsPaid && !s.Deleted && s.UserReceived != true &&
                     s.ProductOrderStatus != null &&
@@ -841,7 +844,8 @@ namespace Application.Maping
 
             //Trip
             CreateMap<Trip, TripDto>().ForMember(x => x.UserPetIds, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPetId).ToList() : new List<long>()));
-            CreateMap<TripDto, Trip>().ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.PaymentPrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore()).ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.IsPaid, y => y.Ignore()).ForMember(x => x.ManualPayDate, y => y.Ignore()).ForMember(x => x.DriverStatus, y => y.Ignore()).ForMember(x => x.TripStatus, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.Driver, y => y.Ignore()).ForMember(x => x.FromCity, y => y.Ignore()).ForMember(x => x.TripStop, y => y.Ignore()).ForMember(x => x.TripOptions, y => y.Ignore()).ForMember(x => x.TripPets, y => y.Ignore()).ForMember(x => x.PansionReserve, y => y.Ignore()).ForMember(x => x.CancelReasonCode, y => y.Ignore()).ForMember(x => x.PreviousTrip, y => y.Ignore()).ForMember(x => x.VehicleType, y => y.Ignore());
+            CreateMap<TripDto, Trip>().ForMember(x => x.ReserveCode, y => y.Ignore())
+                .ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.PaymentPrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore()).ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.IsPaid, y => y.Ignore()).ForMember(x => x.ManualPayDate, y => y.Ignore()).ForMember(x => x.DriverStatus, y => y.Ignore()).ForMember(x => x.TripStatus, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.Driver, y => y.Ignore()).ForMember(x => x.FromCity, y => y.Ignore()).ForMember(x => x.TripStop, y => y.Ignore()).ForMember(x => x.TripOptions, y => y.Ignore()).ForMember(x => x.TripPets, y => y.Ignore()).ForMember(x => x.PansionReserve, y => y.Ignore()).ForMember(x => x.CancelReasonCode, y => y.Ignore()).ForMember(x => x.PreviousTrip, y => y.Ignore()).ForMember(x => x.VehicleType, y => y.Ignore());
 
             CreateMap<Trip, TripVDto>().ForMember(x => x.UserPets, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPet).ToList() : new List<UserPet>()));
             CreateMap<Trip, TripShareDto>().ReverseMap();
@@ -874,6 +878,9 @@ namespace Application.Maping
                 .ForMember(x => x.Picture, opt => opt.Ignore())
                 .ForMember(x => x.ReferralCode, opt => opt.Ignore())
                 .ForMember(x => x.RegistrationReferralSource, opt => opt.Ignore())
+                .ForMember(x => x.RegistrationReferralOtherText, opt => opt.Ignore())
+                .ForMember(x => x.ReferredByCoachId, opt => opt.Ignore())
+                .ForMember(x => x.ReferredByGroomerId, opt => opt.Ignore())
                 .ForMember(x => x.UsedReferralCode, opt => opt.Ignore())
                 .ForMember(x => x.ReferredByUserId, opt => opt.Ignore())
                 .ForMember(x => x.ReferredByClinicId, opt => opt.Ignore())

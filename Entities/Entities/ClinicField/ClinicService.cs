@@ -5,6 +5,8 @@ namespace Entities.Entities.ClinicField
 {
     public class ClinicService : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long ClinicId { get; set; }
         public long AssistanceId { get; set; }
         public bool Active { get; set; }

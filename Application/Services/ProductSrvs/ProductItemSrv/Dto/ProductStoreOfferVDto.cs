@@ -1,4 +1,4 @@
-﻿using Application.Services.ProductSrvs.StoreSrv.Dto;
+using Application.Services.ProductSrvs.StoreSrv.Dto;
 
 namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
 {
@@ -8,6 +8,9 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
     /// </summary>
     public class ProductStoreOfferVDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long StoreId { get; set; }
         public StoreMinVDto Store { get; set; }
         /// <summary>آیتمِ ارزان‌ترین پیشنهاد این فروشگاه (برای افزودن به سبد).</summary>

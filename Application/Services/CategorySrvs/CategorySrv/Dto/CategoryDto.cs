@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Filing.PictureSrv.Dto;
 using System.ComponentModel.DataAnnotations;
 
@@ -6,6 +6,9 @@ namespace Application.Services.CategorySrv.Dto
 {
     public class CategoryDto : Seo_Full_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
 
         public long? ParentId { get; set; }
         [Display(Name = nameof(Resource.Field.Label), ResourceType = typeof(Resource.Field))]

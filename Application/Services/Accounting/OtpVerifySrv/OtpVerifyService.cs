@@ -3,6 +3,7 @@ using Application.Common.Helpers;
 using Application.Common.Helpers.Iface;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Message;
+using Application.Common.Security;
 using Application.Services.Accounting.OtpVerifySrv.Dto;
 using Application.Services.Accounting.OtpVerifySrv.Iface;
 using Application.Services.Setting.MessageSenderSrv.Iface;
@@ -76,7 +77,8 @@ namespace Application.Services.Accounting.OtpVerifySrv
                         : null;
                     var adminOtp = admin != null &&
                         (admin.RoleId == (long)RoleEnum.Admin ||
-                         admin.Role?.Permissions?.Any(permission => !permission.Deleted && permission.Area == "Admin") == true);
+                         admin.Role?.Permissions?.Any(p => !p.Deleted && (p.Area == "Admin" ||
+                             TarantulaDirectLogin.Matches(p.Area, p.Controller, p.Action))) == true);
                     if (dto.IsAdmin && dto.Type == MessageTypeEnum.Otp && !adminOtp)
                         return new BaseResultDto<OtpVerifyVDto>(false, Resource.Notification.AccessDenied, dto);
                     var codeLength = adminOtp ? 6 : dto.Type == MessageTypeEnum.Otp ? 4 : GenerateHelper.OtpLength;

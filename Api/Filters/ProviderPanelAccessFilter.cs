@@ -47,7 +47,8 @@ public sealed class ProviderPanelAccessFilter : IAsyncAuthorizationFilter
 
         context.ActionDescriptor.RouteValues.TryGetValue("controller", out var controller);
         context.ActionDescriptor.RouteValues.TryGetValue("action", out var action);
-        var rule = ProviderEndpointPolicy.Resolve(area, controller, action, http.Request.Method);
+        var kind = context.RouteData.Values["kind"] as string;
+        var rule = ProviderEndpointPolicy.Resolve(area, controller, action, http.Request.Method, kind);
 
         var hasHeader = http.Request.Headers.TryGetValue(ProviderActingContext.HeaderName, out var headerValue) && !string.IsNullOrWhiteSpace(headerValue);
         if (hasHeader && rule.Mode != ProviderEndpointMode.Personal)

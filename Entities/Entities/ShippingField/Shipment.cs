@@ -21,6 +21,13 @@ namespace Entities.Entities.ShippingField
         public DateTime? RequestedAtUtc { get; set; }
         public DateTime? DeliveredAtUtc { get; set; }
 
+        public string TipaxTraceCode { get; set; }
+        public string TipaxCorrelationId { get; set; }
+        public string TipaxCarrierStatus { get; set; }
+        public DateTime? TipaxStatusAtUtc { get; set; }
+        public DateTime? TipaxLastCheckedAtUtc { get; set; }
+        public DateTime? TipaxCancelAttemptAtUtc { get; set; }
+
         // بازه‌ی تحویل انتخاب‌شده‌ی مشتری (snapshot به UTC؛ ویرایش بعدی بازه‌ها روی مرسوله‌ی ثبت‌شده اثر ندارد)
         public DateTime? SlotStartUtc { get; set; }
         public DateTime? SlotEndUtc { get; set; }

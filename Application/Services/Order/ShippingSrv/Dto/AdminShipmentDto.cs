@@ -16,6 +16,9 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public bool IsExpress { get; set; }
         public string FailureReason { get; set; }
         public string TrackingCode { get; set; }
+        public string CorrelationId { get; set; }
+        public string TraceCode { get; set; }
+        public string CarrierStatus { get; set; }
         public string ExternalShipmentId { get; set; }
         public DateTime CreatedAtUtc { get; set; }
         public DateTime? SellerConfirmDeadlineUtc { get; set; }

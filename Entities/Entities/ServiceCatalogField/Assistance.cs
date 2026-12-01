@@ -4,6 +4,8 @@ namespace Entities.Entities
 {
     public class Assistance : FullName_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public bool IsPersonal { get; set; }
         public long? AssistanceGroupId { get; set; }
         public long? PictureId { get; set; }

@@ -19,6 +19,9 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv.Dto
 
     public class SchoolCourseSessionDto : Id_FieldDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long SchoolCourseId { get; set; }
         public DateTime SessionDate { get; set; }
         public string StartTime { get; set; }

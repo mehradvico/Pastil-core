@@ -17,6 +17,8 @@ namespace Entities.Entities.CoachField
     /// <summary>قیمت و پیش‌پرداخت یک بسته برای یک نحوه‌ی ارائه. بسته‌ی بدون هیچ ردیف، همه‌ی حالت‌ها را با قیمت پایه ارائه می‌دهد.</summary>
     public class CoachServicePackageType : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long CoachServicePackageId { get; set; }
         /// <summary>CoachServiceModeEnum</summary>
         public int Mode { get; set; }

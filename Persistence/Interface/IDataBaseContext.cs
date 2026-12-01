@@ -24,6 +24,12 @@ namespace Persistence.Interface
 {
     public interface IDataBaseContext : IDbContextTransactionManager
     {
+        DbSet<ReservationAutomationSetting> ReservationAutomationSettings { get; set; }
+        DbSet<ReservationAutomationRule> ReservationAutomationRules { get; set; }
+        DbSet<ReservationAutomationFact> ReservationAutomationFacts { get; set; }
+        DbSet<ReservationAutomationCase> ReservationAutomationCases { get; set; }
+        DbSet<ReservationAutomationDelivery> ReservationAutomationDeliveries { get; set; }
+        DbSet<VenueChangeLog> VenueChangeLogs { get; set; }
         DbSet<ReservationRefundRequest> ReservationRefundRequests { get; set; }
         DbSet<ReservationTimeChange> ReservationTimeChanges { get; set; }
         DbSet<Entities.Entities.NotificationWorkflowField.CoachTrainingSession> CoachTrainingSessions { get; set; }
@@ -318,6 +324,7 @@ namespace Persistence.Interface
         public DbSet<UserProduct> UserProducts { get; set; }
         public DbSet<UserRebate> UserRebates { get; set; }
         public DbSet<UserToken> UserTokens { get; set; }
+        public DbSet<UsedInstallationProof> UsedInstallationProofs { get; set; }
         public DbSet<Variety> Varieties { get; set; }
         public DbSet<VarietyItem> VarietyItems { get; set; }
         public DbSet<Wallet> Wallets { get; set; }

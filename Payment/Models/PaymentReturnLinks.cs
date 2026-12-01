@@ -5,7 +5,16 @@ namespace Payment.Models
     // دکمه‌های صفحه‌ی نتیجه‌ی پرداخت: کاربر مستقیم به همان رزرو/سفارش برمی‌گردد (موفق: جزئیات؛ ناموفق/لغو: جایی که بتواند دوباره پرداخت کند)
     public sealed record PaymentReturnLinks(string PrimaryUrl, string PrimaryLabel, string SecondaryUrl, string SecondaryLabel)
     {
-        public static PaymentReturnLinks For(PaymentDto payment, bool isSuccess, string baseUrl)
+        public static PaymentReturnLinks For(PaymentDto payment,bool isSuccess,string baseUrl)
+        {
+            var links=ForTarget(payment,isSuccess,baseUrl);
+            // This locator is not proof of success. The app rechecks authenticated ownership and APPLIED status.
+            if(!isSuccess||payment is null||payment.Id<=0||!payment.AppliedDate.HasValue||payment.IsSuccess!=true
+                ||payment.CallBackTypeLabel is not ("ProductOrder" or "ClinicReserve" or "GroomerReserve" or "CoachReserve" or "SchoolReserve" or "PansionReserve"))return links;
+            var separator=links.PrimaryUrl.Contains('?')?"&":"?";
+            return links with {PrimaryUrl=links.PrimaryUrl+separator+"paymentReceipt="+payment.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)};
+        }
+        private static PaymentReturnLinks ForTarget(PaymentDto payment, bool isSuccess, string baseUrl)
         {
             var site = (baseUrl ?? string.Empty).TrimEnd('/');
             string Url(string path) => site + path;
@@ -43,3 +52,4 @@ namespace Payment.Models
         }
     }
 }
+

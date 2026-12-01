@@ -1207,6 +1207,12 @@ namespace Resource {
             }
         }
 
+        public static string PastilCourierTehranOnly {
+            get {
+                return ResourceManager.GetString("PastilCourierTehranOnly", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to AloPeyk is only available inside Tehran.
         /// </summary>

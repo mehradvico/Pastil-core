@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using Entities.Entities.Security;
 using System;
 using System.Collections.Generic;
@@ -11,6 +11,8 @@ namespace Entities.Entities.ProviderField
     /// </summary>
     public class Provider : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long UserId { get; set; }
         public bool Active { get; set; }
         public bool Approved { get; set; }

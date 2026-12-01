@@ -1,6 +1,7 @@
 using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
+using Application.Common.Helpers;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Iface;
 using Entities.Entities;
@@ -49,7 +50,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             // رزرو ساعت‌دار: پوش «برای ساعت X رزرو شد» (نه «بیا ارتباط را برقرار کن»)
             if (purchase.ScheduledStart.HasValue)
             {
-                var when = FormatScheduled(purchase.ScheduledStart.Value);
+                var when = purchase.ScheduledStart.Value.ToJalaliDateTime();
                 foreach (var agentId in await AgentUserIdsAsync(purchase))
                 {
                     await SendOnceAsync(PushTypeEnum.PushConsultationBookedAgent, agentId, purchase.Id,
@@ -298,14 +299,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                 return;
 
             await _push.SendPushAsync(type, userId, token1, token2, token3, token4);
-        }
-
-        // «۱۴۰۵/۰۷/۱۱ ساعت ۱۶:۰۰» (تاریخ شمسی)
-        private static string FormatScheduled(DateTime when)
-        {
-            var calendar = new PersianCalendar();
-            return string.Create(CultureInfo.InvariantCulture,
-                $"{calendar.GetYear(when)}/{calendar.GetMonth(when):D2}/{calendar.GetDayOfMonth(when):D2} ساعت {when:HH:mm}");
         }
 
         private static string FullName(Entities.Entities.Security.User user) =>

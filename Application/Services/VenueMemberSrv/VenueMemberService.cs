@@ -122,7 +122,7 @@ namespace Application.Services.VenueMemberSrv
                     u.Id, u.FirstName, u.LastName,
                     Picture = u.Picture == null ? null : new PictureVDto
                     {
-                        Id = u.Picture.Id, Url = u.Picture.Url,
+                        UpdateDate = u.Picture.UpdateDate, Id = u.Picture.Id, Url = u.Picture.Url,
                         GuidName = u.Picture.GuidName, Extension = u.Picture.Extension, OrginalName = u.Picture.OrginalName,
                     },
                 })

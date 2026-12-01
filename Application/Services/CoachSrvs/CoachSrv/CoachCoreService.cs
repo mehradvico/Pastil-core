@@ -128,6 +128,7 @@ namespace Application.Services.CoachSrvs.CoachSrv
 
                 var item = _mapper.Map<Coach>(dto);
                 item.Id = 0;
+                item.ReferralCode = await ReferralCodeGenerator.CreateCoachCodeAsync(_context);
                 item.ProviderId = provider.Id;
                 item.OwnerId = provider.UserId;
                 item.CreateDate = DateTime.Now;
@@ -186,6 +187,7 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 return new BaseResultDto<CoachVDto>(false, Resource.Notification.NothingFound, null);
             var view = found.Data;
             Sanitize(view);
+            view.ReferralCode = null;
             view.ServiceOnline = view.ServiceOnline && OnlineBookableIds(new List<long> { view.Id }).Contains(view.Id);
             view.Owner = null;
             view.Provider = null;

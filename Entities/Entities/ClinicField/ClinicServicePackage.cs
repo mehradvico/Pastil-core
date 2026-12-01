@@ -5,6 +5,8 @@ namespace Entities.Entities.ClinicField
 {
     public class ClinicServicePackage : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long ClinicServiceId { get; set; }
         public double Price { get; set; }
         public double PrePaymentPrice { get; set; }

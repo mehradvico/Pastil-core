@@ -13,6 +13,8 @@ namespace Entities.Entities.GroomerField
     /// </summary>
     public class Groomer : Seo_Full_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long? ProviderId { get; set; }
         /// <summary>کاربر مالک (همان کاربر ارائه‌دهنده).</summary>
         public long OwnerId { get; set; }

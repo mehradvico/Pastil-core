@@ -342,19 +342,19 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
         {
             var rows = await query.OrderBy(s => s.Id).Select(s => new
             {
-                s.Id, s.GroomerId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
+                s.UpdateDate, s.Id, s.GroomerId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
                 s.Active, s.Approved, s.ActivationValue, s.CommissionPercent, VenuePercent = s.Groomer.CommissionPercent, s.DurationMinutes, s.Description,
                 Packages = s.Packages
                     .Where(p => !p.Deleted && (!onlyActivePackages || p.Active))
                     .OrderBy(p => p.Price)
-                    .Select(p => new { p.Id, p.GroomerServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize })
+                    .Select(p => new { p.UpdateDate, p.Id, p.GroomerServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize })
                     .ToList(),
                 UserIds = s.ServiceUsers.Where(u => !u.Deleted && u.Active).Select(u => u.UserId).ToList(),
             }).AsSplitQuery().ToListAsync();
 
             return rows.Select(r => new GroomerServiceVDto
             {
-                Id = r.Id,
+                UpdateDate = r.UpdateDate, Id = r.Id,
                 GroomerId = r.GroomerId,
                 AssistanceId = r.AssistanceId,
                 AssistanceName = r.AssistanceName,
@@ -370,7 +370,7 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                 Packages = r.Packages.Where(p => string.IsNullOrWhiteSpace(petSize) || VenuePetSizes.Matches(p.PetSize, petSize))
                     .Select(p => new GroomerServicePackageVDto
                 {
-                    Id = p.Id,
+                    UpdateDate = p.UpdateDate, Id = p.Id,
                     GroomerServiceId = p.GroomerServiceId,
                     Name = p.Name,
                     Price = p.Price,

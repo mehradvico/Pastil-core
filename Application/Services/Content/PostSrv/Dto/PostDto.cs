@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Content.PostFileSrv.Dto;
 using Application.Services.Content.PostPictureSrv.Dto;
 using Application.Services.Filing.PictureSrv.Dto;
@@ -11,6 +11,9 @@ namespace Application.Services.Content.PostSrv.Dto
 {
     public class PostDto : Seo_Full_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         [Display(Name = nameof(Resource.Field.Label), ResourceType = typeof(Resource.Field))]
         [Required(ErrorMessageResourceType = typeof(Resource.Pattern),
           ErrorMessageResourceName = nameof(Resource.Pattern.PleaseInsertT1))]

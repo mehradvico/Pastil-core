@@ -5,6 +5,8 @@ namespace Entities.Entities.GroomerField
 {
     public class GroomerZone : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long GroomerId { get; set; }
         public long StateId { get; set; }
         public long CityId { get; set; }

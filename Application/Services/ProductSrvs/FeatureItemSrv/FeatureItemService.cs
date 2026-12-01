@@ -1,4 +1,4 @@
-﻿using Application.Common.Service;
+using Application.Common.Service;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 using Application.Services.ProductSrvs.FeatureItemSrv.Dto;
 using Application.Services.ProductSrvs.FeatureSrv.Dto;
@@ -81,7 +81,7 @@ namespace Application.Services.ProductSrvs.FeatureItemSrv
                 .Where(s => s.Feature.IsGroup && s.Deleted == false && s.Feature.Deleted == false && s.Feature.Active)
                 .Where(predicate)
                 .Take(SearchQueryHelper.CandidateCount(request.FeatureCount))
-                .Select(s => new SearchFeatureItemDto { Id = s.Id, Name = s.Name, FeatureId = s.FeatureId, FeatureName = s.Feature.Name });
+                .Select(s => new SearchFeatureItemDto { UpdateDate = s.UpdateDate, Id = s.Id, Name = s.Name, FeatureId = s.FeatureId, FeatureName = s.Feature.Name });
             return await model.ToListAsync();
         }
     }

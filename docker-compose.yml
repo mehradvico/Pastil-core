@@ -29,5 +29,7 @@ services:
       dockerfile: Payment/Dockerfile
     environment:
       TZ: Asia/Tehran
+      PASTIL_NOTICE_TELEGRAM_RELAY_URL: ${PASTIL_NOTICE_TELEGRAM_RELAY_URL:-}
+      PASTIL_NOTICE_TELEGRAM_RELAY_SECRET: ${PASTIL_NOTICE_TELEGRAM_RELAY_SECRET:-}
     ports:
       - "5002:8082"

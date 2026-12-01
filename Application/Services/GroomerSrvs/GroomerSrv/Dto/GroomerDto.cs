@@ -16,6 +16,9 @@ namespace Application.Services.GroomerSrvs.GroomerSrv.Dto
     /// <summary>ورودی ساخت/ویرایش آرایشگاه (فیلدهای مدیریتی مثل تأیید و کمیسیون در DTOهای جدا هستند).</summary>
     public class GroomerDto : Name_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long? ProviderId { get; set; }
         /// <summary>اگر خالی باشد مالک = کاربر ارائه‌دهنده.</summary>
         public long? OwnerId { get; set; }
@@ -96,6 +99,9 @@ namespace Application.Services.GroomerSrvs.GroomerSrv.Dto
     /// <summary>خلاصه‌ی آرایشگاه برای لیست‌ها.</summary>
     public class GroomerMinVDto : Name_FieldDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long? ProviderId { get; set; }
         public long OwnerId { get; set; }
         public bool Active { get; set; }
@@ -122,6 +128,7 @@ namespace Application.Services.GroomerSrvs.GroomerSrv.Dto
 
     public class GroomerVDto : GroomerMinVDto
     {
+        public string ReferralCode { get; set; }
         public string ActivationValue { get; set; }
         public bool IsPersonal { get; set; }
         public long? StateId { get; set; }
@@ -214,6 +221,9 @@ namespace Application.Services.GroomerSrvs.GroomerSrv.Dto
     /// <summary>نتیجه‌ی جستجوی سراسری (Global Search).</summary>
     public class SearchGroomerDto : Name_FieldDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public string Summary { get; set; }
         public string AddressValue { get; set; }
         public double RateAvg { get; set; }

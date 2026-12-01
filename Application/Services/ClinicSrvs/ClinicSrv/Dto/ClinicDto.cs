@@ -16,6 +16,9 @@ namespace Application.Services.ClinicSrvs.ClinicSrv.Dto
     /// <summary>ورودی ساخت/ویرایش کلینیک (فیلدهای مدیریتی مثل تأیید و کمیسیون در DTOهای جدا هستند).</summary>
     public class ClinicDto : Name_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long? ProviderId { get; set; }
         /// <summary>اگر خالی باشد مالک = کاربر ارائه‌دهنده.</summary>
         public long? OwnerId { get; set; }
@@ -99,6 +102,9 @@ namespace Application.Services.ClinicSrvs.ClinicSrv.Dto
     /// <summary>خلاصه‌ی کلینیک برای لیست‌ها.</summary>
     public class ClinicMinVDto : Name_FieldDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long? ProviderId { get; set; }
         public long OwnerId { get; set; }
         public bool Active { get; set; }
@@ -124,6 +130,7 @@ namespace Application.Services.ClinicSrvs.ClinicSrv.Dto
 
     public class ClinicVDto : ClinicMinVDto
     {
+        public string ReferralCode { get; set; }
         public string ActivationValue { get; set; }
         public long? StateId { get; set; }
         public long? NeighborhoodId { get; set; }
@@ -216,6 +223,9 @@ namespace Application.Services.ClinicSrvs.ClinicSrv.Dto
     /// <summary>نتیجه‌ی جستجوی سراسری (Global Search).</summary>
     public class SearchClinicDto : Name_FieldDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public string Summary { get; set; }
         public string AddressValue { get; set; }
         public double RateAvg { get; set; }

@@ -1,4 +1,5 @@
 using Application.Common.Enumerable.Code;
+using Application.Common.Helpers;
 using Application.Common.Enumerable.Message;
 using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
@@ -146,7 +147,7 @@ namespace Application.Services.ClinicSrvs
                 if (r == null)
                     return;
                 await _push.SendPushAsync(PushTypeEnum.PushClinicReserveCancelledByBooker, r.OwnerId,
-                    token1: r.PetName, token2: r.DoDate.ToString("yyyy/MM/dd HH:mm"), token3: r.Id.ToString());
+                    token1: r.PetName, token2: r.DoDate.ToJalaliDateTime(), token3: r.Id.ToString());
             });
         }
 
@@ -193,13 +194,13 @@ namespace Application.Services.ClinicSrvs
                     .FirstOrDefaultAsync(t => t.Id == tripId && t.ClinicReserveId == reserveId);
                 if (trip?.Driver == null || !trip.ScheduledDepartureAt.HasValue)
                     return;
-                var clinicName = await _context.ClinicReserves.AsNoTracking().Where(r => r.Id == reserveId).Select(r => r.Clinic.Name).FirstOrDefaultAsync();
+                var reserveCode = await _context.ClinicReserves.Where(r => r.Id == reserveId).Select(r => r.ReserveCode).FirstOrDefaultAsync();
                 var departure = trip.ScheduledDepartureAt.Value;
                 var date = Rules.JalaliDate(departure);
                 await _sms.SendMessageAsync(MessageTypeEnum.ServiceReserveRescheduledDriver, trip.Driver.Phone, null,
-                    token1: date, token2: Rules.SmsTime(departure), token3: Rules.SmsText(clinicName));
+                    token1: date, token2: Rules.SmsTime(departure), token3: reserveCode ?? ReservationPublicCode.Missing);
                 await _push.SendPushAsync(PushTypeEnum.PushServiceReserveRescheduledDriver, trip.Driver.OwnerId,
-                    token1: date, token2: Rules.Time(departure), token3: clinicName, token5: reserveId.ToString());
+                    token1: date, token2: Rules.Time(departure), token3: reserveCode ?? ReservationPublicCode.Missing, token5: reserveId.ToString());
             });
         }
 

@@ -348,7 +348,7 @@ namespace Application.Services.Accounting.PetMicrochipSrv
 
         private static PictureVDto ToPicture(Picture picture) => picture == null ? null : new PictureVDto
         {
-            Id = picture.Id,
+            UpdateDate = picture.UpdateDate, Id = picture.Id,
             BaseUrl = picture.Url,
             Url = picture.Url + "/" + picture.Name,
             OrginalName = picture.OrginalName,

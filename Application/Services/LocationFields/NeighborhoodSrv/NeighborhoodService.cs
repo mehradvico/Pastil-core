@@ -1,4 +1,4 @@
-﻿using Application.Common.Service;
+using Application.Common.Service;
 using Application.Services.LocationFields.LocationSrv.Dto;
 using Application.Services.LocationFields.NeighborhoodSrv.Dto;
 using Application.Services.LocationFields.NeighborhoodSrv.Iface;
@@ -48,7 +48,7 @@ namespace Application.Services.LocationFields.NeighborhoodSrv
 
         public async Task<LocationBoundaryVDto> FindBoundaryAsync(long id)
         {
-            return await _context.Neighborhoods.AsNoTracking().Where(x => x.Id == id).Select(x => new LocationBoundaryVDto { Id = x.Id, Name = x.Name, Boundary = x.Boundary }).FirstOrDefaultAsync();
+            return await _context.Neighborhoods.AsNoTracking().Where(x => x.Id == id).Select(x => new LocationBoundaryVDto { UpdateDate = x.UpdateDate, Id = x.Id, Name = x.Name, Boundary = x.Boundary }).FirstOrDefaultAsync();
         }
     }
 }

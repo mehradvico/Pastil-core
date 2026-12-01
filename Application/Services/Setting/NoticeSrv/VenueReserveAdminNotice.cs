@@ -1,3 +1,4 @@
+using Application.Common.Helpers;
 using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Microsoft.Extensions.Logging;
@@ -30,7 +31,7 @@ namespace Application.Services.Setting.NoticeSrv
                     {
                         { "userName", bookerName ?? string.Empty },
                         { "venueName", venueName ?? string.Empty },
-                        { "reserveDate", doDate?.ToString("yyyy/MM/dd HH:mm") ?? string.Empty }
+                        { "reserveDate", doDate?.ToJalaliDateTime() ?? string.Empty }
                     }
                 });
                 if (!result.IsSuccess)

@@ -1,4 +1,4 @@
-using Entities.Entities;
+﻿using Entities.Entities;
 using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.GroomerField;
 using Entities.Entities.ClinicField;
@@ -32,6 +32,12 @@ namespace Persistence.Context
 {
     public class DataBaseContext : DbContext, IDataBaseContext
     {
+        public DbSet<ReservationAutomationSetting> ReservationAutomationSettings { get; set; }
+        public DbSet<ReservationAutomationRule> ReservationAutomationRules { get; set; }
+        public DbSet<ReservationAutomationFact> ReservationAutomationFacts { get; set; }
+        public DbSet<ReservationAutomationCase> ReservationAutomationCases { get; set; }
+        public DbSet<ReservationAutomationDelivery> ReservationAutomationDeliveries { get; set; }
+        public DbSet<VenueChangeLog> VenueChangeLogs { get; set; }
         public DbSet<ReservationRefundRequest> ReservationRefundRequests { get; set; }
         public DbSet<ReservationTimeChange> ReservationTimeChanges { get; set; }
         public DbSet<Entities.Entities.NotificationWorkflowField.CoachTrainingSession> CoachTrainingSessions { get; set; }
@@ -494,6 +500,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<UserProduct> UserProducts { get; set; }
         public DbSet<UserRebate> UserRebates { get; set; }
         public DbSet<UserToken> UserTokens { get; set; }
+        public DbSet<UsedInstallationProof> UsedInstallationProofs { get; set; }
         public DbSet<Variety> Varieties { get; set; }
         public DbSet<VarietyItem> VarietyItems { get; set; }
         public DbSet<Wallet> Wallets { get; set; }
@@ -536,6 +543,60 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            modelBuilder.Entity<ReservationAutomationSetting>(entity =>
+            {
+                entity.ToTable("ReservationAutomationSettings");
+                entity.Property(x => x.Enabled).HasDefaultValue(false);
+            });
+            modelBuilder.Entity<ReservationAutomationRule>(entity =>
+            {
+                entity.ToTable("ReservationAutomationRules");
+                entity.Property(x => x.Service).HasMaxLength(20).IsRequired();
+                entity.Property(x => x.Scenario).HasMaxLength(40).IsRequired();
+                entity.HasIndex(x => new { x.Service, x.Scenario }).IsUnique();
+            });
+            modelBuilder.Entity<ReservationAutomationFact>(entity =>
+            {
+                entity.ToTable("ReservationAutomationFacts");
+                entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+                entity.Property(x => x.Revision).HasMaxLength(200).IsRequired();
+                entity.HasIndex(x => new { x.Kind, x.ReserveId, x.Revision }).IsUnique();
+                entity.HasIndex(x => x.UpdatedAt);
+            });
+            modelBuilder.Entity<ReservationAutomationCase>(entity =>
+            {
+                entity.ToTable("ReservationAutomationCases");
+                entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+                entity.Property(x => x.Revision).HasMaxLength(200).IsRequired();
+                entity.Property(x => x.Scenario).HasMaxLength(40).IsRequired();
+                entity.HasIndex(x => new { x.Kind, x.ReserveId, x.Revision, x.Scenario }).IsUnique();
+                entity.HasIndex(x => new { x.ClosedAt, x.LastSeenAt });
+                entity.HasIndex(x => new { x.PrimaryAdminId, x.ClosedAt });
+            });
+            modelBuilder.Entity<ReservationAutomationDelivery>(entity =>
+            {
+                entity.ToTable("ReservationAutomationDeliveries");
+                entity.Property(x => x.Channel).HasMaxLength(8).IsRequired();
+                entity.Property(x => x.Label).HasMaxLength(160).IsRequired();
+                entity.Property(x => x.Error).HasMaxLength(2000);
+                entity.HasIndex(x => new { x.CaseId, x.Stage, x.UserId, x.Channel }).IsUnique();
+                entity.HasIndex(x => x.SmsId).IsUnique().HasFilter("[SmsId] IS NOT NULL");
+                entity.HasIndex(x => x.PushNotificationId).IsUnique().HasFilter("[PushNotificationId] IS NOT NULL");
+                entity.HasIndex(x => new { x.CompletedAt, x.AttemptedAt, x.CreatedAt });
+                entity.HasOne<ReservationAutomationCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+            });
+            modelBuilder.Entity<VenueChangeLog>(entity =>
+            {
+                entity.ToTable("VenueChangeLogs");
+                entity.Property(x => x.ActorName).HasMaxLength(200);
+                entity.Property(x => x.ScopeKind).IsRequired().HasMaxLength(16);
+                entity.Property(x => x.Action).IsRequired().HasMaxLength(32);
+                entity.Property(x => x.EntityType).IsRequired().HasMaxLength(160);
+                entity.Property(x => x.EntityId).HasMaxLength(200);
+                entity.Property(x => x.ChangesJson).IsRequired();
+                entity.Property(x => x.Source).IsRequired().HasMaxLength(40);
+                entity.HasIndex(x => new { x.ScopeKind, x.ScopeId, x.OccurredAtUtc, x.Id });
+            });
             modelBuilder.Entity<ReservationTimeChange>(entity =>
             {
                 entity.Property(x => x.Kind).IsRequired().HasMaxLength(16);
@@ -903,6 +964,8 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     .HasMaxLength(10);
                 entity.Property(item => item.UsedReferralCode)
                     .HasMaxLength(10);
+                entity.Property(item => item.RegistrationReferralOtherText)
+                    .HasMaxLength(User.ReferralOtherTextMaxLength);
                 entity.HasIndex(item => item.ReferralCode)
                     .IsUnique()
                     .HasFilter("[ReferralCode] IS NOT NULL");
@@ -920,6 +983,10 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasOne(item => item.ReferredByClinic)
                     .WithMany()
                     .HasForeignKey(item => item.ReferredByClinicId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne<Groomer>().WithMany().HasForeignKey(item => item.ReferredByGroomerId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne<Coach>().WithMany().HasForeignKey(item => item.ReferredByCoachId)
                     .OnDelete(DeleteBehavior.Restrict);
 
                 entity.HasOne<Store>()
@@ -1266,6 +1333,24 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     .HasConstraintName("FK_PaymentLinkAttributions_Payments").OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(row => new { row.VendorKind, row.VendorId, row.LinkId });
             });
+            modelBuilder.Entity<PaymentAnalyticsContext>(entity =>
+            {
+                entity.ToTable("PaymentAnalyticsContexts", table =>
+                {
+                    table.HasCheckConstraint("CK_PaymentAnalyticsContexts_Consent", "[Consent] IN (2,3)");
+                    table.HasCheckConstraint("CK_PaymentAnalyticsContexts_Ids", "DATALENGTH([AnonymousId])=34 AND LEFT([AnonymousId],2)='a_' AND SUBSTRING([AnonymousId],3,32) NOT LIKE '%[^0-9a-f]%' AND SUBSTRING([AnonymousId],3,32)<>REPLICATE('0',32) AND DATALENGTH([SessionId])=34 AND LEFT([SessionId],2)='s_' AND SUBSTRING([SessionId],3,32) NOT LIKE '%[^0-9a-f]%' AND SUBSTRING([SessionId],3,32)<>REPLICATE('0',32)");
+                    table.HasCheckConstraint("CK_PaymentAnalyticsContexts_Time", "[ObservedAtUtc]>=DATEADD(minute,-30,[CapturedAtUtc]) AND [ObservedAtUtc]<=DATEADD(second,60,[CapturedAtUtc])");
+                });
+                entity.HasKey(row => row.PaymentId);
+                entity.Property(row => row.PaymentId).ValueGeneratedNever();
+                entity.Property(row => row.AnonymousId).HasMaxLength(34).IsUnicode(false).UseCollation("Latin1_General_100_BIN2").IsRequired();
+                entity.Property(row => row.SessionId).HasMaxLength(34).IsUnicode(false).UseCollation("Latin1_General_100_BIN2").IsRequired();
+                entity.Property(row => row.ObservedAtUtc).HasColumnType("datetime2");
+                entity.Property(row => row.CapturedAtUtc).HasColumnType("datetime2");
+                entity.HasOne(row => row.Payment).WithMany().HasForeignKey(row => row.PaymentId)
+                    .HasConstraintName("FK_PaymentAnalyticsContexts_Payments").OnDelete(DeleteBehavior.Restrict);
+                entity.HasIndex(row => row.SessionId);
+            });
             modelBuilder.Entity<Payment>(entity =>
             {
                 entity.Property(item => item.PaymentCode).HasMaxLength(40);
@@ -1587,6 +1672,10 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.Entity<Product>()
                 .HasMany<Category>(s => s.Categories)
                 .WithMany(c => c.Products);
+            // A database default also assigns a code to trips created by older API/Payment versions.
+            modelBuilder.Entity<Trip>().Property(t => t.ReserveCode).IsRequired().HasMaxLength(40)
+                .HasDefaultValueSql("N'TRP-' + FORMAT(CAST(SYSDATETIMEOFFSET() AT TIME ZONE N'Iran Standard Time' AS datetime2), N'yyyyMMdd-HHmm', N'fa-IR') + N'-' + CONVERT(nvarchar(4), 1000 + (((NEXT VALUE FOR dbo.BusinessCodeSequence) % 9000) * 3571 + 1877) % 9000)");
+            modelBuilder.Entity<Trip>().HasIndex(t => t.ReserveCode).IsUnique();
             modelBuilder.Entity<Trip>()
                 .HasMany<TripOption>(s => s.TripOptions)
                 .WithMany(c => c.Trips);
@@ -1995,6 +2084,8 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
 
             });
+            modelBuilder.Entity<ProductImageSuggestion>().ToTable(t => t.UseSqlOutputClause(false));
+            modelBuilder.Entity<MissingProduct>().ToTable(t => t.UseSqlOutputClause(false));
             modelBuilder.Entity<ProductItem>(e =>
             {
                 e.Property(p => p.ConditionDescription).HasMaxLength(500);
@@ -2092,6 +2183,11 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             });
             modelBuilder.Entity<Shipment>(entity =>
             {
+                entity.Property(item => item.TipaxTraceCode).HasMaxLength(64);
+                entity.Property(item => item.TipaxCorrelationId).HasMaxLength(128);
+                entity.Property(item => item.TipaxCarrierStatus).HasMaxLength(200);
+                entity.HasIndex(item => item.TipaxTraceCode).IsUnique().HasFilter("[TipaxTraceCode] IS NOT NULL");
+                entity.HasIndex(item => item.TipaxCorrelationId).IsUnique().HasFilter("[TipaxCorrelationId] IS NOT NULL");
                 entity.Property(item => item.ExternalShipmentId).HasMaxLength(250);
                 entity.Property(item => item.TrackingCode).HasMaxLength(250);
                 entity.Property(item => item.FailureReason).HasMaxLength(1000);
@@ -2248,6 +2344,22 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 .HasForeignKey(x => x.NoticeId)
                 .OnDelete(DeleteBehavior.SetNull);
 
+            modelBuilder.Entity<UsedInstallationProof>(b =>
+            {
+                b.Property(x => x.Id).ValueGeneratedNever();
+                b.HasIndex(x => x.ExpiresUtc);
+            });
+            modelBuilder.Entity<UserToken>(b =>
+            {
+                b.Property(x => x.InstallationKeyHash).HasMaxLength(64);
+                b.Property(x => x.RefreshInputHash).HasMaxLength(64);
+                b.HasIndex(x => new { x.InstallationKeyHash, x.RefreshOperationId }).IsUnique()
+                    .HasFilter("[RefreshOperationId] IS NOT NULL");
+                b.HasIndex(x => x.SessionId).HasFilter("[SessionId] IS NOT NULL");
+                b.HasIndex(x => x.RotatedFromTokenId);
+                b.HasIndex(x => x.RecoverUntilUtc).HasFilter("[EncryptedReplacement] IS NOT NULL");
+            });
+            CacheUpdateDateConfiguration.Configure(modelBuilder);
             base.OnModelCreating(modelBuilder);
 
             foreach (var entityType in modelBuilder.Model.GetEntityTypes()

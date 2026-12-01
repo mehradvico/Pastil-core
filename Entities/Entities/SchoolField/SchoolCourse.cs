@@ -9,6 +9,8 @@ namespace Entities.Entities.SchoolField
     //   Live  = کلاس زنده با جلسات از پیش زمان‌بندی‌شده (SchoolCourseSession) و لینک اتصال (Adobe Connect).
     public class SchoolCourse : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long SchoolId { get; set; }
         public string Discription { get; set; }
         public int CourseTypeId { get; set; }

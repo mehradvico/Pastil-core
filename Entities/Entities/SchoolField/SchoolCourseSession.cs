@@ -8,6 +8,8 @@ namespace Entities.Entities.SchoolField
     // StartingPushSentDate که جلوی ارسال تکراری آن را می‌گیرد).
     public class SchoolCourseSession : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long SchoolCourseId { get; set; }
         public DateTime SessionDate { get; set; }
         public string StartTime { get; set; }

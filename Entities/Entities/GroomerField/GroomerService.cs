@@ -5,6 +5,8 @@ namespace Entities.Entities.GroomerField
 {
     public class GroomerService : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long GroomerId { get; set; }
         public long AssistanceId { get; set; }
         public bool Active { get; set; }

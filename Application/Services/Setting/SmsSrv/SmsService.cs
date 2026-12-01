@@ -1,8 +1,10 @@
 ﻿using Application.Common.Enumerable.Message;
 using Application.Common.Enumerable.Sms;
+using Application.Common.PostCommit;
 using Application.Services.Setting.SmsSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
 using Persistence.Interface;
 using RestSharp;
@@ -15,9 +17,11 @@ namespace Application.Services.Setting.SmsSrv
     public class SmsService : ISmsService, IAdminRegistrationSmsDispatcher
     {
         private readonly IDataBaseContext _context;
-        public SmsService(IDataBaseContext _context)
+        private readonly IPostCommitQueue _postCommit;
+        public SmsService(IDataBaseContext _context, IPostCommitQueue postCommit = null)
         {
             this._context = _context;
+            _postCommit = postCommit;
         }
 
         public Task SendSmsGroupAsync(int pageSize = 100) => SendGroupAsync(pageSize, false);
@@ -29,33 +33,29 @@ namespace Application.Services.Setting.SmsSrv
             var justNow = DateTime.Now;
 
             var labels = AdminRegistrationSms.Labels;
-            var items = _context.Smses.Include(s => s.SmsType)
+            // Close the batch reader before claiming individual deliveries in their own transactions.
+            var items = await _context.Smses
                 .Where(s => labels.Contains(s.SmsType.Label) == adminOnly)
                 .Where(s => s.IsSend == false && s.Status == null && (s.SendDate == null || (s.SendDate.HasValue && s.SendDate.Value < justNow)))
-                .OrderBy(s => s.Id).Take(pageSize).AsTracking();
-            if (items.Any())
+                .OrderBy(s => s.Id).Take(pageSize).AsTracking().ToListAsync();
+            foreach (var group in items.GroupBy(s => s.SmsTypeId))
             {
-                var groupType = items.GroupBy(s => s.SmsType);
-                foreach (var type in groupType)
+                var smsSetting = await _context.SmsSettings.Include(s => s.SmsType)
+                    .Include(s => s.SmsNumber).ThenInclude(s => s.SmsProvider)
+                    .FirstOrDefaultAsync(s => s.SmsTypeId == group.Key);
+                if (smsSetting != null)
                 {
-                    var smsSetting = await _context.SmsSettings.Include(s => s.SmsType).Include(s => s.SmsNumber).ThenInclude(s => s.SmsProvider).FirstOrDefaultAsync(s => s.SmsType.Label == type.Key.Label.ToString());
-                    if (smsSetting != null)
+                    foreach (var sms in group)
+                        await SendSmsAsync(smsSetting, sms);
+                }
+                else
+                {
+                    foreach (var sms in group)
                     {
-                        foreach (var sms in type)
-                        {
-                            await SendSmsAsync(smsSetting, sms);
-                        }
+                        sms.Status = false;
+                        sms.StatusText = Resource.Notification.SettingsAreNotComplete;
                     }
-                    else
-                    {
-                        foreach (var sms in type)
-                        {
-                            sms.Status = false;
-                            sms.StatusText = Resource.Notification.SettingsAreNotComplete;
-                            _context.Smses.Update(sms);
-                            await _context.SaveChangesAsync();
-                        }
-                    }
+                    await _context.SaveChangesAsync();
                 }
             }
         }
@@ -70,15 +70,43 @@ namespace Application.Services.Setting.SmsSrv
                     var sms = new Sms() { SendDate = sendDate, CreateDate = DateTime.Now, Receptor = resp, SmsTypeId = smsSetting.SmsTypeId, Body = body, Token1 = token1, Token2 = token2, Token3 = token3, Token4 = token4, Token5 = token5 };
                     await _context.Smses.AddAsync(sms);
                     await _context.SaveChangesAsync();
-                    if (sendDate == null)
+                    if (sendDate != null) continue;
+                    if (_postCommit?.IsActive == true && _context.CurrentTransaction != null)
                     {
-                        await SendSmsAsync(smsSetting, sms);
+                        // Persist the SMS with the payment. After commit, dispatch it from a fresh scope.
+                        var id = sms.Id;
+                        _postCommit.Add($"payment-sms:{id}", services => services.GetRequiredService<SmsService>().DispatchQueuedAsync(id));
                     }
+                    else await SendSmsAsync(smsSetting, sms);
                 }
             }
         }
+        private async Task DispatchQueuedAsync(long id)
+        {
+            var sms = await _context.Smses.AsTracking().FirstOrDefaultAsync(s => s.Id == id && !s.IsSend && s.Status == null);
+            if (sms == null) return;
+            var setting = await _context.SmsSettings.Include(s => s.SmsType).Include(s => s.SmsNumber).ThenInclude(n => n.SmsProvider)
+                .FirstOrDefaultAsync(s => s.SmsTypeId == sms.SmsTypeId);
+            if (setting != null) await SendSmsAsync(setting, sms);
+        }
+
         private async Task SendSmsAsync(SmsSetting smsSetting, Sms sms)
         {
+            if (await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.DeferAsync(_context, smsId: sms.Id))
+            {
+                sms.SendDate = DateTime.Now.AddMinutes(15);
+                await _context.SaveChangesAsync();
+                return;
+            }
+            if (!await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.AllowAsync(_context, smsId: sms.Id))
+            {
+                sms.IsSend = true;
+                sms.Status = false;
+                sms.StatusText = "RESERVATION_AUTOMATION_NO_LONGER_CURRENT";
+                await _context.SaveChangesAsync();
+                return;
+            }
+            if (!await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.TryClaimAsync(_context, smsId: sms.Id)) return;
             sms.IsSend = true;
             _context.Smses.Update(sms);
             await _context.SaveChangesAsync();

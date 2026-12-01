@@ -31,7 +31,7 @@ namespace Api.Controllers
         /// <returns></returns> 
 
         [HttpGet]
-        [ProducesResponseType(typeof(BaseResultDto<GalleryItemDto>), 200)]
+        [ProducesResponseType(typeof(BaseSearchDto<GalleryItemDto>), 200)]
         public IActionResult Get([FromQuery] GalleryItemInputDto dto)
         {
             dto.Available = true;

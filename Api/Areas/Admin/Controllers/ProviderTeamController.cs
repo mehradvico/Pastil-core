@@ -87,14 +87,13 @@ namespace Api.Areas.Admin.Controllers
         }
 
         /// <summary>
-        /// دعوت همکار با موبایل و نقش
+        /// افزودن مستقیم همکار با موبایل و نقش
         /// </summary>
         [HttpPost("{providerId}/Users")]
         [ProducesResponseType(typeof(BaseResultDto<ProviderUserVDto>), 200)]
         public async Task<IActionResult> Invite(long providerId, ProviderUserInviteDto dto)
         {
-            var (owner, notFound) = await OwnerAsync(providerId);
-            return notFound ?? Ok(await _service.InviteAsync(owner.Value, dto));
+            return Ok(await _service.AddByAdminAsync(providerId, dto));
         }
 
         /// <summary>

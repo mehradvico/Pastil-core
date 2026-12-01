@@ -10,6 +10,9 @@ namespace Application.Services.Order.ShippingSrv.Iface
 {
     public interface IShipmentService
     {
+        Task StagePaidTipaxShipmentsAsync(ProductOrder order, CancellationToken cancellationToken = default);
+
+        Task<BaseResultDto> CancelTipaxBeforeRefundAsync(string orderId, bool seller, CancellationToken cancellationToken);
         Task CreateForPaidOrderAsync(
             ProductOrder productOrder,
             CancellationToken cancellationToken = default);

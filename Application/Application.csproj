@@ -64,6 +64,9 @@
     <ProjectReference Include="..\Resource\Resource.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\scripts\hesabfa\sellable_catalog.sql" LogicalName="Application.HesabfaSellableCatalog.sql" />
+  </ItemGroup>
+  <ItemGroup>
     <Folder Include="Common\Context\" />
     <Folder Include="Common\SignalR\ClubReward\" />
     <Folder Include="Services\Accounting\UserSrv\UserSrv\" />

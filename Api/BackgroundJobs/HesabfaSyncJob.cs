@@ -18,5 +18,13 @@ public sealed class HesabfaSyncJob
 
     [DisableConcurrentExecution(600)]
     [AutomaticRetry(Attempts = 0)]
+    public Task RunHistoryAsync(string runId, CancellationToken ct) => _service.SyncHistoryAsync(runId, ct);
+
+    [DisableConcurrentExecution(600)]
+    [AutomaticRetry(Attempts = 0)]
     public Task RunProvidersAsync(string runId, CancellationToken ct) => _service.SyncProvidersAsync(runId, ct);
+
+    [DisableConcurrentExecution(600)]
+    [AutomaticRetry(Attempts = 0)]
+    public Task RunCatalogAsync(string runId, CancellationToken ct) => _service.SyncCatalogAsync(runId, ct);
 }

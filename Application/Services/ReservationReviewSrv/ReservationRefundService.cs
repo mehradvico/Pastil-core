@@ -69,6 +69,11 @@ namespace Application.Services.ReservationReviewSrv
             if (!double.IsFinite(request.Amount) || request.Amount <= 0)
                 return new BaseResultDto(false, "مبلغ بازپرداخت معتبر نیست.");
             await _context.AcquireTransactionLockAsync("reserve-refund:" + request.SourceKey, cancellationToken: ct);
+            // A deadline extension can withdraw this obligation while this decision
+            // waits for the source lock. Never credit a stale pending request.
+            await _context.Entry(request).ReloadAsync(ct);
+            if (request.Status != "pending")
+                return new BaseResultDto(false, "این درخواست دیگر در انتظار بررسی نیست؛ اطلاعات را به‌روزرسانی کنید.");
             var now = DateTime.Now;
             if (approve)
             {

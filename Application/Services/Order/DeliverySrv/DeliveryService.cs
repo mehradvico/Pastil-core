@@ -9,6 +9,7 @@ using Application.Services.Order.DeliverySrv.iface;
 using Application.Services.Setting.BaseDetailSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
+using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
 using Persistence.Interface;
@@ -205,9 +206,17 @@ namespace Application.Services.Content.DeliverySrv
             if (!dto.AllowPrepaid && !dto.AllowReceiverPay && !dto.AfterRent)
                 return Resource.Notification.DeliveryAtLeastOnePaymentModeRequired;
             var typeLabel = await _context.Codes.Where(c => c.Id == dto.DeliveryTypeId).Select(c => c.Label).FirstOrDefaultAsync();
-            if (StoreShippingRules.IsStorePriced(typeLabel))
+            if (dto.ShippingProvider == ShippingProviderEnum.Tipax)
             {
-                // پست/تیپاکس/ماهکس/الوپیک: قیمت و پس‌کرایه‌بودن را خود فروشگاه می‌گذارد، نه ارائه‌دهنده‌ی لحظه‌ای
+                if (typeLabel != StoreShippingRules.TipaxLabel || !dto.LivePricing)
+                    return Resource.Notification.DeliveryShippingProviderInvalid;
+                if (!dto.AllowPrepaid && !dto.AllowReceiverPay)
+                    return Resource.Notification.DeliveryAtLeastOnePaymentModeRequired;
+                dto.AfterRent = false;
+                dto.BasePrice = 0;
+            }
+            else if (StoreShippingRules.IsStorePriced(typeLabel))
+            {
                 if (dto.LivePricing || dto.ShippingProvider != Entities.Entities.ShippingField.ShippingProviderEnum.None)
                     return Resource.Notification.DeliveryStorePricedNoLive;
                 if (!dto.AfterRent && dto.BasePrice <= 0)
@@ -245,15 +254,8 @@ namespace Application.Services.Content.DeliverySrv
         public BaseResultDto GetDeliveries(Cart cart, long? storeId)
         {
             var result = new List<DeliveryResultVDto>();
-            var deliveries = _context.Deliveries.Include(s => s.DeliveryDistance).Include(s => s.DeliveryType).Where(s => s.StoreId == storeId && s.Deleted == false && s.Active).AsQueryable();
-            if (cart.AddressId.HasValue)
-            {
-                deliveries = deliveries.Where(s => s.CityId == cart.Address.CityId || (s.CityId == null && s.StateId == cart.Address.City.StateId) || (s.CityId == null && s.StateId == null));
-            }
-            else
-            {
-                deliveries = deliveries.Where(s => s.DeliveryType.Label == DeliveryTypeEnum.DeliveryType_InStore.ToString());
-            }
+            var deliveries = _context.Deliveries.Include(s => s.DeliveryDistance).Include(s => s.DeliveryType)
+                .AvailableForStore(cart.CartStores.FirstOrDefault(s => s.StoreId == storeId), cart.Address);
             foreach (var item in deliveries)
             {
                 var newItem = GetDelivery(cart, item, storeId);
@@ -267,7 +269,8 @@ namespace Application.Services.Content.DeliverySrv
         }
         public DeliveryResultVDto GetDelivery(Cart cart, long deliveryId, long? storeId)
         {
-            var delivery = _context.Deliveries.Include(s => s.DeliveryDistance).Include(s => s.DeliveryType).FirstOrDefault(s => s.Id == deliveryId && s.StoreId == storeId);
+            var delivery = _context.Deliveries.Include(s => s.DeliveryDistance).Include(s => s.DeliveryType)
+                .AvailableForStore(cart.CartStores.FirstOrDefault(s => s.StoreId == storeId), cart.Address).FirstOrDefault(s => s.Id == deliveryId);
             if (delivery != null)
             {
                 return GetDelivery(cart, delivery, storeId);
@@ -278,29 +281,13 @@ namespace Application.Services.Content.DeliverySrv
             }
         }
 
-        // الوپیک فقط مقصد تهران؛ پست/تیپاکس/ماهکس برای بیرون از تهران، و داخل تهران فقط وقتی فروشگاه الوپیک فعال ندارد
-        private bool AppliesToAddress(Cart cart, Delivery delivery, long? storeId)
-        {
-            var label = delivery.DeliveryType?.Label
-                ?? _context.Codes.Where(c => c.Id == delivery.DeliveryTypeId).Select(c => c.Label).FirstOrDefault();
-            if (!StoreShippingRules.IsStorePriced(label) || cart.Address == null)
-                return true;
-            var tehran = StoreShippingRules.IsTehran(cart.Address.City?.Name);
-            if (label == StoreShippingRules.AloPeykLabel)
-                return StoreShippingRules.AloPeykApplies(tehran);
-            var hasAloPeyk = tehran && _context.Deliveries.Any(d => d.StoreId == storeId && d.Active && !d.Deleted && d.DeliveryType.Label == StoreShippingRules.AloPeykLabel);
-            return StoreShippingRules.NationalCarrierApplies(tehran, hasAloPeyk);
-        }
-
         public DeliveryResultVDto GetDelivery(Cart cart, Delivery delivery, long? storeId)
         {
             var cartStore = cart.CartStores.FirstOrDefault(s => s.StoreId == storeId);
-            if (cartStore == null)
+            if (cartStore == null || delivery.ShippingProvider == ShippingProviderEnum.Tipax)
             {
                 return null;
             }
-            if (!AppliesToAddress(cart, delivery, storeId))
-                return null;
             var newItem = mapper.Map<DeliveryResultVDto>(delivery);
             newItem.DeliveryPrice = delivery.BasePrice;
             bool isFree = false;
@@ -309,7 +296,7 @@ namespace Application.Services.Content.DeliverySrv
                 newItem.DeliveryPrice = 0;
                 isFree = true;
             }
-            if (isFree == false && delivery.DeliveryDistance != null && delivery.DeliveryDistance.Any() && cart.Address.Location != null)
+            if (isFree == false && delivery.DeliveryDistance != null && delivery.DeliveryDistance.Any() && cart.Address?.Location != null)
             {
                 var storeLocation = mapper.Map<Point>(_baseDetailService.GetBaseDetails().Location);
                 var distance = storeLocation.Distance(cart.Address.Location);

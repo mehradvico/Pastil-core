@@ -52,7 +52,12 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 ["isVendor"] = true, ["isCustomer"] = false, ["active"] = true, ["nodeFamily"] = ContactFamily
             };
             if (profile != null)
+            {
                 foreach (var field in profile.Fields()) contact[HesabfaProviderProfileRules.Camel(field.Key)] = field.Value;
+                var note = contact.TryGetValue("note", out var value) ? value?.ToString() : "";
+                var merged = HesabfaProviderMetadata.Merge(note, profile.ManagedNote);
+                if (!string.IsNullOrWhiteSpace(merged)) contact["note"] = merged;
+            }
             return contact;
         }
     }

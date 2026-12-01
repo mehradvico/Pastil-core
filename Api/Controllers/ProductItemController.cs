@@ -29,7 +29,7 @@ namespace Api.Controllers
         /// <returns></returns>
         /// 
         [HttpGet("{id}")]
-        [ProducesResponseType(typeof(BaseResultDto<List<ProductItemForProductVDto>>), 200)]
+        [ProducesResponseType(typeof(BaseResultDto<ProductItemForProductDto>), 200)]
         public async Task<IActionResult> Get(long id, [FromQuery] long? storeId = null)
         {
             // storeId = فروشگاهی که کاربر از صفحه‌ی آن آمده؛ همان پیش‌فرض انتخاب می‌شود (PreferredStoreId)

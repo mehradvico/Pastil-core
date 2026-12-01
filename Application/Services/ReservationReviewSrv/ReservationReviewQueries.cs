@@ -1,5 +1,6 @@
 using Application.Common.Dto.Result;
 using Application.Services.ReserveRescheduleSrv;
+using Application.Common.Helpers;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -41,6 +42,10 @@ namespace Application.Services.ReservationReviewSrv
                 Property(reserve, "OwnerDecisionDate"));
             var changes = await _context.ReservationTimeChanges.AsNoTracking()
                 .Where(c => c.Kind == kind && c.ReserveId == id).OrderBy(c => c.RequestedAt).ThenBy(c => c.Id).ToListAsync(ct);
+            foreach (var extension in changes.Where(c => c.Status == DeadlineExtended))
+                Event($"deadline-{extension.Id}", "deadline", "مهلت پاسخ ارائه‌دهنده تمدید شد",
+                    $"مهلت جدید: {extension.ProposedStart.ToJalaliDateTime()}؛ ادمین #{extension.ProposedByUserId}؛ {extension.Reason}", extension.RequestedAt);
+            changes = changes.Where(c => c.Status != DeadlineExtended).ToList();
             var previousChange = Property(reserve, "LastRescheduleDate") as DateTime?;
             var firstOffer = changes.FirstOrDefault();
             var originalStart = Property(reserve, "OriginalDoDate") as DateTime?;
@@ -82,7 +87,7 @@ namespace Application.Services.ReservationReviewSrv
             {
                 Event($"refund-{request.Id}", "refund-pending", "بازپرداخت منتظر تأیید ادمین", request.Reason, request.CreatedAt, request.Amount);
                 Event($"refund-decision-{request.Id}", "refund-" + request.Status,
-                    request.Status == "approved" ? "بازپرداخت تأیید و به کیف پول واریز شد" : "بازپرداخت رد شد",
+                    request.Status == "approved" ? "بازپرداخت تأیید و به کیف پول واریز شد" : request.Status == "withdrawn" ? "درخواست بازپرداخت با بازگردانی رزرو برداشته شد" : "بازپرداخت رد شد",
                     request.DecisionNote, request.DecidedAt, request.Amount);
             }
             var label = char.ToUpperInvariant(kind[0]) + kind[1..] + "Reserve";
@@ -106,7 +111,7 @@ namespace Application.Services.ReservationReviewSrv
                 var sessions = await _context.CoachTrainingSessions.AsNoTracking().Where(s => s.CoachReserveId == id).ToListAsync(ct);
                 foreach (var s in sessions) Event("training-" + s.Id, "session",
                     s.Cancelled ? "جلسه مربی لغو شد" : s.CompletedAtUtc.HasValue ? "جلسه مربی انجام شد" : "جلسه مربی برنامه‌ریزی شد",
-                    $"جلسه {s.SessionNumber}؛ زمان: {s.ScheduledAt:yyyy/MM/dd HH:mm}",
+                    $"جلسه {s.SessionNumber}؛ زمان: {s.ScheduledAt.ToJalaliDateTime()}",
                     s.Cancelled ? s.UpdatedAtUtc : s.CompletedAtUtc ?? s.UpdatedAtUtc);
             }
             if (kind == "pansion")
@@ -122,7 +127,7 @@ namespace Application.Services.ReservationReviewSrv
                     .Select(a => new { a.Id, a.Present, a.Note, a.CreateDate, a.UpdateDate, a.SchoolCourseSession.SessionDate }).ToListAsync(ct);
                 foreach (var a in attendance) Event("attendance-" + a.Id, "attendance",
                     a.Present ? "حضور در جلسه مدرسه ثبت شد" : "غیبت از جلسه مدرسه ثبت شد",
-                    $"جلسه {a.SessionDate:yyyy/MM/dd}؛ {a.Note}", a.UpdateDate ?? a.CreateDate);
+                    $"جلسه {a.SessionDate.ToJalaliDate()}؛ {a.Note}", a.UpdateDate ?? a.CreateDate);
             }
             if (kind == "clinic")
             {

@@ -256,6 +256,20 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
 
         private async Task SendSingleAsync(PushPattern pattern, PushNotification notif)
         {
+            if (await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.DeferAsync(_context, pushId: notif.Id))
+            {
+                notif.NextAttemptDate = DateTime.Now.AddMinutes(15);
+                await _context.SaveChangesAsync();
+                return;
+            }
+            if (!await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.AllowAsync(_context, pushId: notif.Id))
+            {
+                notif.IsSend = true;
+                notif.Status = false;
+                notif.StatusText = "RESERVATION_AUTOMATION_NO_LONGER_CURRENT";
+                await _context.SaveChangesAsync();
+                return;
+            }
             var logicalType = LogicalPushType(pattern.PushType?.Label);
             if (logicalType == PushTypeEnum.PushReserveTimeChange && notif.Token5 == "offer" &&
                 !await new Application.Services.ReserveRescheduleSrv.ReservationTimeChanges(_context).IsOfferCurrentAsync(notif))
@@ -277,13 +291,15 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 await _context.SaveChangesAsync();
                 return;
             }
-            if (Application.Services.MarketingSrv.MarketingPushPolicy.Applies((long?)logicalType ?? 0L, pattern.Tag) &&
+            if (!await _context.ReservationAutomationDeliveries.AnyAsync(x => x.PushNotificationId == notif.Id) &&
+                Application.Services.MarketingSrv.MarketingPushPolicy.Applies((long?)logicalType ?? 0L, pattern.Tag) &&
                 !Application.Services.MarketingSrv.MarketingQuietHours.IsPushAllowed(Application.Services.MarketingSrv.MarketingQuietHours.TehranNow()))
             {
                 notif.NextAttemptDate = DateTime.Now.AddMinutes(30);
                 await _context.SaveChangesAsync();
                 return;
             }
+            if (!await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.TryClaimAsync(_context, pushId: notif.Id, pushAttempt: notif.AttemptCount)) return;
             notif.IsSend = true;
             notif.AttemptCount++;
             notif.NextAttemptDate = null;
@@ -305,7 +321,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 notif.Icon = isAdmin
                     ? AdminPushBranding.IconUrl
                     : string.IsNullOrWhiteSpace(pattern.Icon) ? DefaultPushIcon : pattern.Icon;
-                notif.Tag = pattern.Tag;
+                notif.Tag = pattern.Tag?.Replace("{0}", notif.Token1 ?? string.Empty);
 
                 var payloadDto = new PushPayloadDto
                 {

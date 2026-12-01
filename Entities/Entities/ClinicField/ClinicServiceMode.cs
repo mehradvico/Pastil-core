@@ -12,6 +12,8 @@ namespace Entities.Entities.ClinicField
     /// <summary>قیمت و پیش‌پرداخت یک بسته برای یک نحوه‌ی ارائه. بسته‌ی بدون هیچ ردیف، همه‌ی حالت‌ها را با قیمت پایه ارائه می‌دهد.</summary>
     public class ClinicServicePackageType : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long ClinicServicePackageId { get; set; }
         /// <summary>ClinicServiceModeEnum</summary>
         public int Mode { get; set; }

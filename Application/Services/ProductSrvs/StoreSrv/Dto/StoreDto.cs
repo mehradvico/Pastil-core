@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Common.Dto.LocationPoint;
 using Application.Services.Dto;
 using Application.Services.Filing.PictureSrv.Dto;
@@ -8,6 +8,9 @@ namespace Application.Services.ProductSrvs.StoreSrv.Dto
 {
     public class StoreDto : Seo_Full_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public string ReferralCode { get; set; }
         /// <summary>ارائه‌دهنده‌ی صاحب فروشگاه. هنگام ساخت توسط ادمین الزامی است و فقط همان‌جا خوانده می‌شود؛ ویرایش بعدی از «اتصال به ارائه‌دهنده» انجام می‌شود (فروشنده با ویرایش فروشگاه نمی‌تواند آن را عوض کند).</summary>
         public long? ProviderId { get; set; }

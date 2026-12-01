@@ -124,11 +124,6 @@ namespace Application.Services.Order.PaymentSrv
                     Application.Services.ProductSrvs.WalletSrv.WalletChargeRules.MaxAmount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)));
             }
 
-            if (dto.MerchantId == null)
-            {
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
-            }
-
             var paymentTypeWallet = await _codeService.GetByLabelAsync(
                 PaymentTypeEnum.PaymentType_Wallet.ToString());
 
@@ -162,6 +157,7 @@ namespace Application.Services.Order.PaymentSrv
                 dto.TestFailureUrl = null;
                 dto.CallbackUrl = null;
                 dto.GatewayToken = null;
+                dto.Merchant = null;
 
                 dto.GrossAmount = dto.GrossAmount > 0
                     ? dto.GrossAmount
@@ -169,6 +165,9 @@ namespace Application.Services.Order.PaymentSrv
                 var isInternalSettlement = dto.Amount <= 0 &&
                     (dto.WalletAmount > 0 || dto.RebateAmount > 0) &&
                     Math.Abs(dto.GrossAmount - dto.RebateAmount - dto.WalletAmount) <= 0.01;
+
+                if (!isInternalSettlement)
+                    dto.MerchantId = await ResolveCheckoutMerchantAsync(dto.MerchantId);
 
                 var minimumAmount = PaymentAmountHelper.MinimumGatewayAmount;
                 if (!isInternalSettlement && dto.MerchantId > 0 &&
@@ -191,8 +190,8 @@ namespace Application.Services.Order.PaymentSrv
                 if (!isInternalSettlement && (!dto.MerchantId.HasValue || dto.MerchantId.Value <= 0))
                     return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
 
-                // همان قاعده‌ی لیست درگاه‌ها: همه زرین‌پال و پارسیان، مدیر اصلی علاوه بر آن درگاه تستی (merchantId قدیمیِ ذخیره‌شده در سبد یا
-                // دست‌ساز پذیرفته نمی‌شود و کاربر باید از لیست دوباره انتخاب کند)
+                // Public gateways follow the automatic policy; test/other IDs still
+                // pass the same authorization rules as the public merchant list.
                 if (!isInternalSettlement)
                 {
                     var payer = _currentUserHelper.CurrentUser;
@@ -213,7 +212,7 @@ namespace Application.Services.Order.PaymentSrv
                     if (existingPayment != null)
                     {
                         await createTransaction.RollbackAsync();
-                        if (!IsSameCheckout(existingPayment, dto))
+                        if (!await IsSameCheckoutAsync(existingPayment, dto))
                             return new BaseResultDto(false, Resource.Notification.PaymentIdempotencyKeyAlreadyUsedForDifferentCheckout);
 
                         return CreateIdempotentReplayResult(existingPayment);
@@ -291,6 +290,16 @@ namespace Application.Services.Order.PaymentSrv
                         _httpContextAccessor.HttpContext?.Request.Headers[Application.Common.Analytics.AttributionRules.HeaderName].ToString());
                     if (attribution != null) _context.Set<PaymentLinkAttribution>().Add(attribution);
                 }
+                // Independent opt-in; existing deployments do not query or write the optional table.
+                // Capture context only at creation, never on replay, gateway callback or settlement.
+                if (_configuration.GetValue<bool>("AnalyticsAttribution:CaptureSession"))
+                {
+                    var context = await Application.Common.Analytics.PaymentAnalyticsContextCapture.CreateAsync(_context, item,
+                        _httpContextAccessor.HttpContext?.Request.Headers[Application.Common.Analytics.PaymentAnalyticsContextRules.HeaderName].ToString(),
+                        _httpContextAccessor.HttpContext?.User?.Identity?.IsAuthenticated == true,
+                        _currentUserHelper.CurrentUser?.UserId ?? 0, DateTimeOffset.UtcNow);
+                    if (context != null) _context.Set<PaymentAnalyticsContext>().Add(context);
+                }
                 await _context.SaveChangesAsync();
                 await createTransaction.CommitAsync();
 
@@ -320,6 +329,8 @@ namespace Application.Services.Order.PaymentSrv
                 dto.CallbackUrl = $"{paymentBaseUrl}/callback/{item.Id}/{item.CallbackToken}";
                 var startResult = await _merchantService.StartAsync(dto);
 
+                // Callback and reconciliation must use the provider that actually issued the token.
+                item.MerchantId = dto.MerchantId;
                 item.PaymentUrl = dto.PaymentUrl;
                 item.PaymentIsLink = dto.PaymentIsLink;
                 item.Token = dto.GatewayToken;
@@ -1008,6 +1019,7 @@ namespace Application.Services.Order.PaymentSrv
         private async Task<PaymentDto> MapPaymentForDisplayAsync(Entities.Entities.Payment payment)
         {
             var dto = mapper.Map<PaymentDto>(payment);
+            long.TryParse(payment.CallBackId, out var tripReferenceId);
             dto.ReferenceCode = payment.CallBackTypeLabel switch
             {
                 nameof(PaymentCallbackTypeEnum.ProductOrder) =>
@@ -1016,6 +1028,11 @@ namespace Application.Services.Order.PaymentSrv
                         .Select(item => item.OrderCode)
                         .FirstOrDefaultAsync(),
 
+                nameof(PaymentCallbackTypeEnum.Trip) =>
+                    await _context.Trips.AsNoTracking()
+                        .Where(item => item.Id == (payment.TripId ?? tripReferenceId))
+                        .Select(item => item.ReserveCode)
+                        .FirstOrDefaultAsync(),
                 nameof(PaymentCallbackTypeEnum.PansionReserve) when long.TryParse(payment.CallBackId, out var pansionReserveId) =>
                     await _context.PansionReserves.AsNoTracking()
                         .Where(item => item.Id == pansionReserveId)
@@ -1176,11 +1193,6 @@ namespace Application.Services.Order.PaymentSrv
             {
                 return new BaseResultDto(false, Resource.Notification.AmountNotCorrect);
             }
-            else if (dto.Amount > 0 && dto.MerchantId == null && !reservedetail.FromWallet)
-            {
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
-
-            }
             if (reservedetail.FromWallet)
             {
                 var walletAmount = await _walletService.GetSpendableAmountValueAsync(
@@ -1270,10 +1282,6 @@ namespace Application.Services.Order.PaymentSrv
             {
                 return new BaseResultDto(false, Resource.Notification.AmountNotCorrect);
             }
-            else if (dto.Amount > 0 && dto.MerchantId == null && !reservedetail.FromWallet)
-            {
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
-            }
             var groomerTypeId = await _codeService.GetIdByLabelAsync(PaymentTypeEnum.PaymentType_GroomerReserve.ToString());
             if (reservedetail.FromWallet)
             {
@@ -1351,10 +1359,6 @@ namespace Application.Services.Order.PaymentSrv
             {
                 return new BaseResultDto(false, Resource.Notification.AmountNotCorrect);
             }
-            else if (dto.Amount > 0 && dto.MerchantId == null && !reservedetail.FromWallet)
-            {
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
-            }
             var clinicTypeId = await _codeService.GetIdByLabelAsync(PaymentTypeEnum.PaymentType_ClinicReserve.ToString());
             if (reservedetail.FromWallet)
             {
@@ -1431,10 +1435,6 @@ namespace Application.Services.Order.PaymentSrv
             {
                 return new BaseResultDto(false, Resource.Notification.AmountNotCorrect);
             }
-            else if (dto.Amount > 0 && dto.MerchantId == null && !reservedetail.FromWallet)
-            {
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
-            }
             var coachTypeId = await _codeService.GetIdByLabelAsync(PaymentTypeEnum.PaymentType_CoachReserve.ToString());
             if (reservedetail.FromWallet)
             {
@@ -1506,10 +1506,6 @@ namespace Application.Services.Order.PaymentSrv
             if (dto.Amount < 0)
             {
                 return new BaseResultDto(false, Resource.Notification.AmountNotCorrect);
-            }
-            else if (dto.Amount > 0 && dto.MerchantId == null && !reservedetail.FromWallet)
-            {
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
             }
             if (reservedetail.FromWallet)
             {
@@ -1584,11 +1580,6 @@ namespace Application.Services.Order.PaymentSrv
             {
                 return new BaseResultDto(false, Resource.Notification.AmountNotCorrect);
             }
-            else if (dto.Amount > 0 && dto.MerchantId == null && !tripdetail.FromWallet)
-            {
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
-
-            }
             if (tripdetail.FromWallet)
             {
                 var walletAmount = await _walletService.GetAmountValueAsync(tripdetail.UserId);
@@ -1653,11 +1644,6 @@ namespace Application.Services.Order.PaymentSrv
             if (dto.Amount < 0)
             {
                 return new BaseResultDto(false, Resource.Notification.AmountNotCorrect);
-            }
-            else if (dto.Amount > 0 && dto.MerchantId == null && !cargodetail.FromWallet)
-            {
-                return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
-
             }
             if (cargodetail.FromWallet)
             {
@@ -2319,13 +2305,43 @@ namespace Application.Services.Order.PaymentSrv
             return true;
         }
 
-        private static bool IsSameCheckout(Payment payment, PaymentStartDto dto)
+        private async Task<long?> ResolveCheckoutMerchantAsync(long? requestedId)
+        {
+            if (requestedId.HasValue && requestedId.Value != 0)
+            {
+                var requestedBank = await _context.Merchants.AsNoTracking()
+                    .Where(s => s.Id == requestedId.Value).Select(s => (long?)s.BankId).FirstOrDefaultAsync();
+                // Keep invalid and test IDs for the existing authorization check.
+                if (!requestedBank.HasValue ||
+                    !Application.Services.Order.MerchantSrv.MerchantGatewayRules.IsPublicBank(requestedBank.Value))
+                    return requestedId;
+            }
+
+            return await _context.Merchants.AsNoTracking()
+                .Where(s => s.Active && (s.BankId == (long)Common.Enumerable.MerchantEnum.parsian ||
+                                        s.BankId == (long)Common.Enumerable.MerchantEnum.zarinpal))
+                .OrderBy(s => s.BankId == (long)Common.Enumerable.MerchantEnum.parsian ? 0 : 1)
+                .ThenBy(s => s.Id).Select(s => (long?)s.Id).FirstOrDefaultAsync();
+        }
+
+        private async Task<bool> IsSameCheckoutAsync(Payment payment, PaymentStartDto dto)
         {
             const double tolerance = 0.01;
+            var sameMerchant = payment.MerchantId == dto.MerchantId;
+            if (!sameMerchant && payment.MerchantId.HasValue && dto.MerchantId.HasValue)
+            {
+                // Public gateways are one automatic routing policy. A fallback must not
+                // turn a replay into a different checkout. Test/other merchants stay distinct.
+                var banks = await _context.Merchants.AsNoTracking()
+                    .Where(s => s.Id == payment.MerchantId.Value || s.Id == dto.MerchantId.Value)
+                    .Select(s => s.BankId).ToListAsync();
+                sameMerchant = banks.Count == 2 && banks.All(
+                    Application.Services.Order.MerchantSrv.MerchantGatewayRules.IsPublicBank);
+            }
             return payment.UserId == dto.UserId &&
                    string.Equals(payment.CallBackTypeLabel, dto.CallBackTypeLabel, StringComparison.Ordinal) &&
                    string.Equals(payment.CallBackId, dto.CallBackId, StringComparison.Ordinal) &&
-                   payment.MerchantId == dto.MerchantId &&
+                   sameMerchant &&
                    Math.Abs(payment.Amount - dto.Amount) <= tolerance &&
                    Math.Abs(payment.GrossAmount - dto.GrossAmount) <= tolerance &&
                    Math.Abs(payment.RebateAmount - dto.RebateAmount) <= tolerance &&

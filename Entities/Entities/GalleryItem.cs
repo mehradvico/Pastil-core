@@ -1,10 +1,12 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using System.Collections.Generic;
 
 namespace Entities.Entities
 {
     public class GalleryItem : FullName_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public string Link { get; set; }
         public long? PictureId { get; set; }
         public int Priority { get; set; }

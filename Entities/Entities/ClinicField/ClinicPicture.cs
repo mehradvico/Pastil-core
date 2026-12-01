@@ -5,6 +5,8 @@ namespace Entities.Entities.ClinicField
     /// <summary>گالری معمولی کلینیک (محیط، تجهیزات)؛ جدا از نمونه‌کار (ClinicPortfolioPost).</summary>
     public class ClinicPicture : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long ClinicId { get; set; }
         public long PictureId { get; set; }
         public string Label { get; set; }

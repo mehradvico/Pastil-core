@@ -8,7 +8,15 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
     {
         public bool Enabled { get; set; }
         public bool AutoSync { get; set; }
+        public bool NativeIncomeAutoSync { get; set; }
+        public DateTime? NativeIncomeStartDate { get; set; }
+        public string NativeGrossIncomeAccount { get; set; }
+        public string NativeIncomeClearingAccount { get; set; }
+        public string NativeCustomerAdvanceAccount { get; set; }
+        public int NativeIncomeBatchSize { get; set; } = 25;
+        public int NativeIncomeMaxSources { get; set; } = 10000;
         public bool IncludeOpeningBalances { get; set; }
+        public bool IncludeProviderSettlementDetails { get; set; }
         public string ApiKey { get; set; }
         public string LoginToken { get; set; }
         public int YearId { get; set; }
@@ -22,6 +30,14 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
         public string AdjustmentAccount { get; set; } = "دارایی ها : دارایی های جاری : سایر حساب های دریافتنی : سایر حساب های دریافتنی";
         public string OpeningEquityAccount { get; set; } = "حقوق صاحبان سهام : حقوق صاحبان سهام : سود یا زیان انباشته (سنواتی)";
         public string PromotionAccount { get; set; } = "هزینه ها : هزینه های بازاریابی و توزیع و فروش : هزینه آگهی و تبلیغات";
+
+        public HesabfaOptions ForYear(int yearId)
+        {
+            var copy = (HesabfaOptions)MemberwiseClone();
+            copy.YearId = yearId;
+            copy.Validate();
+            return copy;
+        }
 
         public static HesabfaOptions Read(IConfiguration configuration)
         {
@@ -52,6 +68,25 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             yield return (AdjustmentAccount, 6);
             yield return (PromotionAccount, 6);
             if (IncludeOpeningBalances) yield return (OpeningEquityAccount, 0);
+        }
+
+        public void ValidateNativeIncome()
+        {
+            Validate();
+            if (!NativeIncomeStartDate.HasValue || NativeIncomeStartDate.Value.Year < 2000)
+                throw new HesabfaException("تاریخ شروع رسیدهای درآمد باید صریحاً تنظیم شود؛ سوابق قبلی نیاز به مهاجرت جداگانه دارند.");
+            var paths = new[] { NativeGrossIncomeAccount, NativeIncomeClearingAccount, NativeCustomerAdvanceAccount };
+            if (Array.Exists(paths, string.IsNullOrWhiteSpace) || new HashSet<string>(paths, StringComparer.Ordinal).Count != 3)
+                throw new HesabfaException("سه حساب مستقل درآمد ناخالص، واسط رسید و پیش‌دریافت مشتری برای رسید درآمد لازم است.");
+            if (Array.Exists(paths, path => path == RevenueAccount || path == CustomerAccount || path == ProviderAccount
+                || path == FundsAccount || path == DeliveryAccount || path == AdjustmentAccount))
+                throw new HesabfaException("حساب‌های اختصاصی رسید درآمد نباید با حساب‌های دفتر فعلی یکی باشند.");
+            if (!NativeGrossIncomeAccount.StartsWith("درآمد : ", StringComparison.Ordinal)
+                || !NativeIncomeClearingAccount.StartsWith("دارایی ها : ", StringComparison.Ordinal)
+                || !NativeCustomerAdvanceAccount.StartsWith("بدهی ها : ", StringComparison.Ordinal))
+                throw new HesabfaException("حساب درآمد ناخالص باید درآمدی و حساب پیش‌دریافت باید بدهی باشد.");
+            if (NativeIncomeBatchSize < 1 || NativeIncomeBatchSize > 100 || NativeIncomeMaxSources < NativeIncomeBatchSize || NativeIncomeMaxSources > 100000)
+                throw new HesabfaException("سقف پردازش رسید درآمد معتبر نیست.");
         }
     }
 

@@ -28,6 +28,8 @@ namespace Application.Services.ProductSrvs.WalletSrv
             {
                 row.LedgerName = row.Name;
                 row.Name = WalletDescriptionRules.Describe(input, codes);
+                if (WalletDescriptionRules.ReservationTarget(input, codes) is { } reservation)
+                    row.ReferenceCode = reservation.Code;
             }
         }
 
@@ -104,6 +106,12 @@ namespace Application.Services.ProductSrvs.WalletSrv
             if (consultationIds.Count > 0)
                 foreach (var row in _context.ConsultationPurchases.AsNoTracking().Where(s => consultationIds.Contains(s.Id)).Select(s => new { s.Id, s.PurchaseCode }).ToList())
                     codes.Consultations[row.Id] = row.PurchaseCode;
+
+            var tripIds = Ids(inputs.Select(i => i.TripId)
+                .Concat(inputs.Select(i => WalletDescriptionRules.TryGetLedgerId(i.Name, WalletDescriptionRules.TripCancelRefundPrefix))));
+            if (tripIds.Count > 0)
+                foreach (var row in _context.Trips.AsNoTracking().Where(t => tripIds.Contains(t.Id)).Select(t => new { t.Id, t.ReserveCode }).ToList())
+                    codes.Trips[row.Id] = row.ReserveCode;
 
             return codes;
         }

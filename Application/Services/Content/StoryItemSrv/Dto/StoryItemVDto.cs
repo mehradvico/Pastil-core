@@ -17,6 +17,9 @@ namespace Application.Services.Content.StoryItemSrv.Dto
 {
     public class StoryItemVDto : Id_FieldDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public string Url { get; set; }
 
         public long? ClinicId { get; set; }

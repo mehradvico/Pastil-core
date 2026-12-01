@@ -9,6 +9,7 @@ using Persistence.Interface;
 using Persistence.Security;
 using System;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -23,7 +24,7 @@ namespace Api.Areas.EndUser.Controllers
     public class ProviderOnboardingController : ControllerBase
     {
         private static readonly string[] Roles = { "Store", "Clinic", "Groomer", "Coach", "School", "Pansion" };
-        private static readonly string[] DocumentKinds = { "NationalFront", "NationalBack", "CompanyProof", "BusinessLicense", "VenuePhoto", "Qualification" };
+        private static readonly string[] DocumentKinds = { "NationalFront", "NationalBack", "CompanyProof", "BusinessLicense", "VenuePhoto", "Qualification", "BusinessLogo" };
         private static readonly System.Collections.Generic.Dictionary<string, string[]> RequiredRoleFields = new()
         {
             ["Store"] = new[] { "salesChannels", "productCategories", "delivery" },
@@ -98,8 +99,6 @@ namespace Api.Areas.EndUser.Controllers
             if (item == null) return NotFound();
             if (item.Status != "Draft" && item.Status != "NeedsEdit") return Conflict(new { isSuccess = false, message = "این درخواست در حال بررسی است." });
             if (input == null || input.Kind != item.Kind || (item.Kind == "Agency" && input.RoleLabel != item.RoleLabel)) return BadRequest();
-            if (item.Kind == "Provider" && !SensitiveDataProtector.IsConfigured)
-                return StatusCode(503, new { isSuccess = false, message = "ذخیرهٔ امن اطلاعات هویتی آماده نیست." });
             if (input.DetailsJson?.Length > 10000) return BadRequest(new { isSuccess = false, message = "اطلاعات فرم بیش از حد طولانی است." });
             if (new[] { input.FirstName, input.LastName, input.City }.Any(x => x?.Length > 100)
                 || input.BusinessName?.Length > 200 || input.BusinessAddress?.Length > 500
@@ -150,7 +149,7 @@ namespace Api.Areas.EndUser.Controllers
             var jpeg = bytes.Length > 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff;
             var png = bytes.Length > 8 && bytes.Take(8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
             var pdf = bytes.Length > 4 && bytes[0] == 37 && bytes[1] == 80 && bytes[2] == 68 && bytes[3] == 70;
-            if (!jpeg && !png && !pdf) return BadRequest(new { isSuccess = false, message = "فقط تصویر JPG/PNG یا PDF پذیرفته می‌شود." });
+            if ((!jpeg && !png && !pdf) || (kind == "BusinessLogo" && !jpeg && !png)) return BadRequest(new { isSuccess = false, message = "فقط تصویر JPG/PNG یا PDF پذیرفته می‌شود." });
             var contentType = jpeg ? "image/jpeg" : png ? "image/png" : "application/pdf";
             var document = await _db.ProviderOnboardingDocuments.AsTracking()
                 .FirstOrDefaultAsync(x => x.ApplicationId == id && x.Kind == kind);
@@ -179,16 +178,27 @@ namespace Api.Areas.EndUser.Controllers
             if (item.Kind == "Provider")
             {
                 if (string.IsNullOrWhiteSpace(item.FirstName) || string.IsNullOrWhiteSpace(item.LastName)
-                    || !ValidNationalCode(item.NationalCode) || string.IsNullOrWhiteSpace(item.BirthDate)
-                    || !Regex.IsMatch(item.BirthDate, @"^\d{4}/\d{2}/\d{2}$")
-                    || (item.ApplicantType != "Natural" && item.ApplicantType != "Legal")
-                    || !item.Documents.Any(x => x.Kind == "NationalFront") || !item.Documents.Any(x => x.Kind == "NationalBack"))
-                    return BadRequest(new { isSuccess = false, message = "اطلاعات هویتی و دو تصویر کارت ملی را تکمیل کنید." });
-                if (!ValidCardNumber(item.CardNumber) || !ValidIban(item.Iban))
-                    return BadRequest(new { isSuccess = false, message = Resource.Notification.ProviderOnboardingBankRequired });
-                if (item.ApplicantType == "Legal" && (string.IsNullOrWhiteSpace(item.CompanyName)
-                    || string.IsNullOrWhiteSpace(item.CompanyNationalId) || !item.Documents.Any(x => x.Kind == "CompanyProof")))
-                    return BadRequest(new { isSuccess = false, message = "اطلاعات و مدرک شرکت را تکمیل کنید." });
+                    || string.IsNullOrWhiteSpace(item.BusinessName) || string.IsNullOrWhiteSpace(item.BusinessPhone)
+                    || !Regex.IsMatch(item.BusinessPhone, @"^\+?[0-9 ()-]{5,30}$"))
+                    return BadRequest(new { isSuccess = false, message = "نام، نام خانوادگی، نام مجموعه و شماره تماس معتبر را وارد کنید." });
+                if (string.IsNullOrWhiteSpace(item.BusinessAddress))
+                    return BadRequest(new { isSuccess = false, message = "آدرس دقیق مجموعه را وارد کنید." });
+                try
+                {
+                    using var json = JsonDocument.Parse(item.DetailsJson ?? "{}");
+                    if (json.RootElement.ValueKind != JsonValueKind.Object
+                        || !json.RootElement.TryGetProperty("serviceRoles", out var services)
+                        || services.ValueKind != JsonValueKind.Array || services.GetArrayLength() == 0
+                        || services.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.String || !Roles.Contains(x.GetString())))
+                        return BadRequest(new { isSuccess = false, message = "حداقل یک خدمت معتبر برای مجموعه انتخاب کنید." });
+                    if (!ValidCoordinate(json.RootElement, "latitude", -90, 90)
+                        || !ValidCoordinate(json.RootElement, "longitude", -180, 180))
+                        return BadRequest(new { isSuccess = false, message = "موقعیت مجموعه را روی نقشه انتخاب کنید." });
+                    if (json.RootElement.TryGetProperty("instagram", out var instagram)
+                        && (instagram.ValueKind != JsonValueKind.String || instagram.GetString().Length > 200))
+                        return BadRequest(new { isSuccess = false, message = "پیج اینستاگرام معتبر نیست." });
+                }
+                catch (JsonException) { return BadRequest(new { isSuccess = false, message = "جزئیات فرم معتبر نیست." }); }
             }
             else
             {
@@ -233,6 +243,14 @@ namespace Api.Areas.EndUser.Controllers
             // Delivery runs only after the application and durable submission event have committed.
             await _adminNotices.TryNotifyAsync(submission.Id);
             return Ok(new { isSuccess = true, data = View(item) });
+        }
+
+        // Coordinates live in the existing DetailsJson alongside the selected service roles.
+        private static bool ValidCoordinate(JsonElement details, string key, double min, double max)
+        {
+            return details.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
+                && double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var coordinate)
+                && double.IsFinite(coordinate) && coordinate >= min && coordinate <= max;
         }
 
         private static bool ValidNationalCode(string code)

@@ -1,10 +1,12 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using System;
 
 namespace Entities.Entities
 {
     public class ProductItem : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long BasePrice { get; set; }
         public long Price { get; set; }
         public int DiscountPercent { get; set; }

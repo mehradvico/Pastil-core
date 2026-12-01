@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Interface;
@@ -176,7 +176,7 @@ namespace Application.Services.Order.CartSrv
         {
             var currentUser = _currentUser?.CurrentUser;
             cartUpdate.UserId = currentUser?.UserId;
-            var cart = await _context.Carts.Include(s => s.CartStores).ThenInclude(s => s.Store).Include(s => s.CartStores).ThenInclude(s => s.CartItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.VarietyItem).ThenInclude(s => s.Variety).Include(s => s.CartStores).ThenInclude(s => s.CartItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.VarietyItem2).ThenInclude(s => s.Variety).Include(s => s.CartStores).ThenInclude(s => s.CartItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.Product).ThenInclude(s => s.Category).Include(s => s.CartStores).ThenInclude(s => s.CartItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.Store).Include(s => s.Delivery).Include(s => s.Rebate).Include(s => s.User).Include(s => s.Address).AsTracking().FirstOrDefaultAsync(s => (cartUpdate.UserId.HasValue ? s.UserId == cartUpdate.UserId : s.UniqueId == cartUpdate.UniqueId));
+            var cart = await _context.Carts.Include(s => s.CartStores).ThenInclude(s => s.Store).Include(s => s.CartStores).ThenInclude(s => s.CartItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.VarietyItem).ThenInclude(s => s.Variety).Include(s => s.CartStores).ThenInclude(s => s.CartItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.VarietyItem2).ThenInclude(s => s.Variety).Include(s => s.CartStores).ThenInclude(s => s.CartItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.Product).ThenInclude(s => s.Category).Include(s => s.CartStores).ThenInclude(s => s.CartItems).ThenInclude(s => s.ProductItem).ThenInclude(s => s.Store).Include(s => s.Delivery).Include(s => s.Rebate).Include(s => s.User).Include(s => s.Address).ThenInclude(s => s.City).AsTracking().FirstOrDefaultAsync(s => (cartUpdate.UserId.HasValue ? s.UserId == cartUpdate.UserId : s.UniqueId == cartUpdate.UniqueId));
             if (cart == null)
             {
                 DateTime justNow = DateTime.Now;
@@ -588,7 +588,7 @@ namespace Application.Services.Order.CartSrv
                     var shippingValidation = await _shippingQuoteService.ValidateSelectionAsync(
                         cartStore,
                         cart.UserId.Value,
-                        cart.AddressId);
+                        cart.Address);
                     if (!shippingValidation.IsSuccess)
                         return shippingValidation;
                 }
@@ -624,17 +624,8 @@ namespace Application.Services.Order.CartSrv
                         {
                             return new BaseResultDto(isSuccess: false, val: Resource.Notification.InsufficientWalletBalanceForThisStore);
                         }
-                        if (walletAmount < productOrderDto.PaymentPrice && cart.MerchantId == null)
-                        {
-                            return new BaseResultDto(isSuccess: false, val: Resource.Notification.PleaseSelectTheMerchant);
-
-                        }
                         productOrderDto.WalletPrice = Application.Services.Order.PaymentSrv.PaymentAmountHelper.GetWalletContribution(walletAmount, productOrderDto.PaymentPrice);
                         productOrderDto.PaymentTypeId = orderPaymentTypeWallet.Id;
-                    }
-                    else if (productOrderDto.PaymentPrice > 0 && cart.MerchantId == null)
-                    {
-                        return new BaseResultDto(isSuccess: false, val: Resource.Notification.PleaseSelectTheMerchant);
                     }
                 }
 

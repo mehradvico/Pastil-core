@@ -5,6 +5,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto
     // یک پکیج مشاوره‌ی نام‌دار. Id=0 در ورودی یعنی «ایجاد»؛ Id>0 یعنی «ویرایش».
     public class ConsultationPackageItemDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime? UpdateDate { get; set; }
+
         public long Id { get; set; }
         // مقدار OnlineSessionChannelEnum (۱ چت، ۲ تماس درون‌برنامه، ۳ تماس تصویری، ۴ تماس تلفنی)
         public int ChannelId { get; set; }
@@ -30,6 +33,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto
     // نمای عمومی برای کاربر: فقط پکیج‌های فعال با قیمت مثبت
     public class ConsultationPackagePublicVDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime? UpdateDate { get; set; }
+
         public long Id { get; set; }
         // مالک پکیج: دقیقاً یکی پر است (نمایندگی قدیمی / کلینیک / مربی)
         public long? ProviderId { get; set; }

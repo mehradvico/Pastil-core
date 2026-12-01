@@ -12,6 +12,8 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public long StoreId { get; set; }
         public string StoreName { get; set; }
         public string Provider { get; set; }
+        public string TrackingCode { get; set; }
+        public string CarrierStatus { get; set; }
         /// <summary>ShipmentStatusEnum: 8/9 آماده‌سازی، 2 پیک درخواست شد، 3 پیک تعیین شد، 4 در راه، 5 تحویل شد، 6 لغو، 7 ناموفق.</summary>
         public int Status { get; set; }
         public string StatusKey { get; set; }

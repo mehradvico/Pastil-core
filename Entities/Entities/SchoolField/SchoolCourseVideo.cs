@@ -6,6 +6,8 @@ namespace Entities.Entities.SchoolField
     // و فقط FileId اینجا نگه داشته می‌شود، دقیقاً مثل الگوی PostFile.
     public class SchoolCourseVideo : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long SchoolCourseId { get; set; }
         public long FileId { get; set; }
         public int SortOrder { get; set; }

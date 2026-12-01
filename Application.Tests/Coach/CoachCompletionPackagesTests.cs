@@ -12,6 +12,43 @@ public class CoachCompletionPackagesTests : IClassFixture<CoachLocalDbFixture>
     private readonly CoachLocalDbFixture _fixture;
     public CoachCompletionPackagesTests(CoachLocalDbFixture fixture) => _fixture = fixture;
 
+    [Fact]
+    public async Task CompletionQueuesBookerReceiptAndConfirmationOnceWithoutReminderSettings()
+    {
+        var world = await BuildWorldAsync(_fixture);
+        var created = (await NewReserveService(_fixture).CreateAsync(Input(world, Tomorrow(10)), world.BookerId)).Data;
+        await PayAsync(_fixture, created.Id);
+        Assert.True((await NewApprovalService(_fixture).ApproveAsync(created.Id, world.Seed.OwnerUserId)).IsSuccess);
+        using var db = _fixture.NewContext();
+        db.SmsSettings.Add(new Entities.Entities.SmsSetting
+        {
+            SmsNumberId = 1, SmsType = new Entities.Entities.MessageType { Name = "receipt", Label = "CoachReserveFinalAmount" }
+        });
+        db.PushPatterns.Add(new Entities.Entities.PushPattern
+        {
+            PushType = new Entities.Entities.PushType { Name = "receipt", Label = "PushCoachReserveFinalAmount" },
+            Title = "receipt", Body = "{0} {1}", Url = "{4}", IsActive = true
+        });
+        await db.SaveChangesAsync();
+        await db.CoachReserves.Where(r => r.Id == created.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.DoDate, DateTime.Now.AddHours(-2)));
+        var service = NewReserveService(_fixture);
+        var dto = new ReserveCompleteDto { FinalAmount = 10500000 };
+        Assert.True((await service.CompleteAsync(created.Id, world.Seed.OwnerUserId, dto)).IsSuccess);
+        Assert.False((await service.CompleteAsync(created.Id, world.Seed.OwnerUserId, dto)).IsSuccess);
+
+        var sms = await db.Smses.SingleAsync(s => s.Token1 == created.ReserveCode);
+        var push = await db.PushNotifications.SingleAsync(p => p.Token1 == created.ReserveCode);
+        var bookerMobile = await db.Users.Where(u => u.Id == world.BookerId).Select(u => u.Mobile).SingleAsync();
+        Assert.Equal(bookerMobile, sms.Receptor);
+        Assert.Equal(world.BookerId, push.UserId);
+        Assert.Equal("10,500,000", sms.Token2);
+        Assert.Equal(sms.Token2, push.Token2);
+        Assert.Equal($"/coach/reserve-center-{created.Id}", push.Token5);
+        Assert.Equal("https://app.pastil.pet" + push.Token5, sms.Token5);
+        Assert.True(await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.AllowAsync(db, smsId: sms.Id));
+        Assert.True(await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.AllowAsync(db, pushId: push.Id));
+    }
+
     [Theory]
     [InlineData(750000, true, false)]
     [InlineData(750000, true, true)]
@@ -46,6 +83,7 @@ public class CoachCompletionPackagesTests : IClassFixture<CoachLocalDbFixture>
             FakeProxy<Application.Services.Accounting.ScoreTransactionSrv.Iface.IScoreTransactionService>.Create().Instance,
             FakeProxy<Application.Services.PastilClubSrvs.PointEventSrv.Iface.IClubPointIntegrationService>.Create().Instance,
             NullLogger<Application.Services.CoachSrvs.CoachReserveSrv.CoachReserveService>.Instance,
+            NewAutomation(context),
             completionPackages: completionPackages);
         var result = await service.CompleteAsync(created.Id, world.Seed.OwnerUserId, new ReserveCompleteDto
         {

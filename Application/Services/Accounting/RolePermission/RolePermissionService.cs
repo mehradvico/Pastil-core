@@ -44,12 +44,9 @@ namespace Application.Services.Accounting.RolePermission
                     var role = await _context.Roles.AsTracking().Include(s => s.Permissions).FirstOrDefaultAsync(s => s.Id.Equals(dto.RoleDto.Id));
                     if (role != null)
                     {
-                        foreach (var permission in role.Permissions)
+                        foreach (var permission in role.Permissions.Where(p => !dto.PermissionsDto.Any(s => s.Id == p.Id)).ToList())
                         {
-                            if (!dto.PermissionsDto.Any(s => s.Id == permission.Id))
-                            {
-                                role.Permissions.Remove(permission);
-                            }
+                            role.Permissions.Remove(permission);
                         }
                         foreach (var permissionsDto in dto.PermissionsDto)
                         {

@@ -4,6 +4,8 @@ namespace Entities.Entities.GroomerField
 {
     public class GroomerTime : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long GroomerId { get; set; }
         public long WeekDayId { get; set; }
         public WeekDay WeekDay { get; set; }

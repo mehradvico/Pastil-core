@@ -142,7 +142,7 @@ public class ProviderStaffAccessTests
     private const long ProviderId = 3;
 
     private static async Task<(IActionResult? Result, HttpContext Http)> RunAsync(string area, string controller, string action, string method,
-        string? header, ProviderActingAccess? membership, ProviderPanelEntry entry = ProviderPanelEntry.None)
+        string? header, ProviderActingAccess? membership, ProviderPanelEntry entry = ProviderPanelEntry.None, string? kind = null)
     {
         var services = new ServiceCollection();
         var real = new CurrentUserDto { UserId = StaffUserId, RoleId = 4, RoleEnum = "Customer", RoleName = "c" };
@@ -168,7 +168,9 @@ public class ProviderStaffAccessTests
         descriptor.RouteValues["area"] = area;
         descriptor.RouteValues["controller"] = controller;
         descriptor.RouteValues["action"] = action;
-        var context = new AuthorizationFilterContext(new ActionContext(http, new RouteData(), descriptor), new List<IFilterMetadata>());
+        var routeData = new RouteData();
+        if (kind != null) routeData.Values["kind"] = kind;
+        var context = new AuthorizationFilterContext(new ActionContext(http, routeData, descriptor), new List<IFilterMetadata>());
         await new ProviderPanelAccessFilter().OnAuthorizationAsync(context);
         return (context.Result, http);
     }
@@ -180,6 +182,29 @@ public class ProviderStaffAccessTests
     };
 
     private static void AssertDenied(IActionResult? result) => Assert.Equal(403, Assert.IsType<ObjectResult>(result).StatusCode);
+
+    [Theory]
+    [InlineData("coach", "Coach.Reserve.View", true)]
+    [InlineData("coach", "Coach.Reserve.Manage", true)]
+    [InlineData("coach", "Groomer.Reserve.Manage", false)]
+    [InlineData("groomer", "Groomer.Reserve.View", true)]
+    [InlineData("groomer", "Coach.Reserve.View", false)]
+    [InlineData("school", "School.Reserve.View", false)]
+    public async Task Reading_packages_uses_the_reserve_permission_for_the_requested_venue(string kind, string permission, bool allowed)
+    {
+        var (result, _) = await RunAsync("Provider", "VenueReservePackage", "Get", "GET", "3", Member(permission), kind: kind);
+        if (allowed) Assert.Null(result);
+        else AssertDenied(result);
+    }
+
+    [Theory]
+    [InlineData("Add", "POST")]
+    [InlineData("Remove", "PUT")]
+    public async Task Reading_packages_does_not_grant_standalone_package_edits(string action, string method)
+    {
+        var (result, _) = await RunAsync("Provider", "VenueReservePackage", action, method, "3", Member("Coach.Reserve.Manage"), kind: "coach");
+        AssertDenied(result);
+    }
 
     [Fact]
     public async Task Staff_with_the_endpoint_permission_acts_as_the_owner_but_keeps_their_own_role_and_identity_trail()
@@ -286,6 +311,36 @@ public class ProviderUserServiceTests : IClassFixture<CoachLocalDbFixture>
         ctx.Clinics.Add(clinic);
         ctx.SaveChanges();
         return clinic.Id;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Admin_add_exposes_only_the_assigned_agency_and_role_workplaces(bool alreadyInvited)
+    {
+        if (!_fixture.Available) return;
+        var seed = _fixture.Seed();
+        var clinicId = AddClinic(seed.OwnerUserId, seed.ProviderId, seed.StateId, seed.CityId);
+        AddStore(seed.ProviderId, seed.CityId);
+        var role = await NewService().SaveRoleAsync(seed.OwnerUserId, new ProviderUserRoleInputDto
+        {
+            Name = "پذیرش کلینیک", PermissionKeys = new() { "Clinic.Reserve.View" }
+        });
+        var input = new ProviderUserInviteDto { Mobile = seed.OtherMobile, ProviderUserRoleId = role.Data.Id };
+        var invitation = alreadyInvited ? await NewService().InviteAsync(seed.OwnerUserId, input) : null;
+
+        var added = await NewService().AddByAdminAsync(seed.ProviderId, input);
+        Assert.True(added.IsSuccess);
+        Assert.True(added.Data.UserAccept);
+        if (alreadyInvited) Assert.Equal(invitation!.Data.Id, added.Data.Id);
+        Assert.Empty(await NewService().ListInvitesAsync(seed.OtherUserId));
+        Assert.False((await NewService().RespondInviteAsync(added.Data.Id, seed.OtherUserId, false)).IsSuccess);
+        var membership = Assert.Single(await NewService().ListMembershipsAsync(seed.OtherUserId));
+        Assert.Equal(seed.ProviderId, membership.ProviderId);
+        var center = Assert.Single(membership.Centers);
+        Assert.Equal(ProviderRoleLabels.Clinic, center.Scope);
+        Assert.Equal(clinicId, center.Id);
+        Assert.Equal("C", center.Name);
     }
 
     [Fact]

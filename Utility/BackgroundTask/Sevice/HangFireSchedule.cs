@@ -20,7 +20,6 @@ namespace Api.HangFire
         private readonly IDiscountService _discountService;
         private readonly IReminderService _reminderService;
         private readonly ITripService _tripService;
-        private static bool SyncSmsIsSyncing = false;
         private static bool SyncCloseTicketSyncing = false;
         private static bool SyncExpiredDiscountSyncing = false;
         private static bool SyncReminderSyncing = false;
@@ -113,22 +112,8 @@ namespace Api.HangFire
                 SyncExpiredDiscountSyncing = false;
             }
         }
-        public async Task SyncSmsAsync()
-        {
-            try
-            {
-                if (!SyncSmsIsSyncing)
-                {
-                    SyncSmsIsSyncing = true;
-                    await smsService.SendSmsGroupAsync();
-                    SyncSmsIsSyncing = false;
-                }
-            }
-            catch
-            {
-                SyncSmsIsSyncing = false;
-            }
-        }
+        [DisableConcurrentExecution(120)]
+        public Task SyncSmsAsync() => smsService.SendSmsGroupAsync();
 
 
 

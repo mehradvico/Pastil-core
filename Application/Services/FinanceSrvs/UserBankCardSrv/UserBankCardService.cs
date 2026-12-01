@@ -37,9 +37,12 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
             this._noticeService = noticeService;
         }
 
+        private IQueryable<UserBankCard> CardsWithOwner => _context.UserBankCards.AsNoTracking()
+            .Include(c => c.User).ThenInclude(u => u.Provider).Include(c => c.BankCard).Where(c => !c.Deleted);
+
         public async Task<BaseResultDto<UserBankCardVDto>> FindAsyncVDto(long id)
         {
-            var item = await _context.UserBankCards.Include(s => s.User).Include(s => s.BankCard).Where(s => !s.Deleted).FirstOrDefaultAsync(s => s.Id == id && !s.Deleted);
+            var item = await CardsWithOwner.FirstOrDefaultAsync(s => s.Id == id);
             if (item != null)
                 return new BaseResultDto<UserBankCardVDto>(true, mapper.Map<UserBankCardVDto>(item));
             return new BaseResultDto<UserBankCardVDto>(false, mapper.Map<UserBankCardVDto>(item));
@@ -47,7 +50,7 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
 
         public UserBankCardSearchDto Search(UserBankCardInputDto baseSearchDto)
         {
-            var model = _context.UserBankCards.Include(s => s.User).Include(s => s.BankCard).AsQueryable().Where(s => !s.Deleted);
+            var model = CardsWithOwner;
             if (baseSearchDto.UserId.HasValue)
             {
                 model = model.Where(s => s.UserId == baseSearchDto.UserId);
@@ -133,7 +136,7 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                 item.BankCardId = bankCard.Id;
 
                 item.CreateDate = DateTime.Now;
-                item.LastUpdateDate = DateTime.Now;
+                item.LastUpdateDate = item.CreateDate;
                 item.Approved = false;
                 item.AdminDetail = null;
 
@@ -158,7 +161,7 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                     return modelCheker;
 
                 var isAdmin = _currentUser.CurrentUser.RoleEnum == RoleEnum.Admin.ToString();
-                var item = _context.UserBankCards.FirstOrDefault(x => x.Id == dto.Id && !x.Deleted);
+                var item = _context.UserBankCards.AsNoTracking().FirstOrDefault(x => x.Id == dto.Id && !x.Deleted);
 
                 if (item == null)
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.NothingFound);
@@ -168,9 +171,13 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                     if (item.UserId != _currentUser.CurrentUser.UserId)
                         return new BaseResultDto(isSuccess: false, val: Resource.Notification.AccessDenied);
 
-                    if (item.LastUpdateDate != item.CreateDate)
+                    if (item.LastUpdateDate != item.CreateDate &&
+                        !_context.Providers.Any(p => p.UserId == item.UserId && !p.Deleted))
                         return new BaseResultDto(isSuccess: false, val: Resource.Notification.EditIsNotAvailable);
                 }
+
+                if (string.IsNullOrWhiteSpace(dto.CardHolderName))
+                    return new BaseResultDto(false, Resource.Notification.PleaseEnterCardHolderName);
 
                 string shebaToStore = null;
 
@@ -217,24 +224,22 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                     }
                 }
 
-                var createDate = item.CreateDate;
-                var userId = item.UserId;
-                var deleted = item.Deleted;
-
-                mapper.Map(dto, item);
-
-                item.UserId = userId;
-                item.CreateDate = createDate;
-                item.LastUpdateDate = DateTime.Now;
-                item.ShebaNumber = shebaToStore;
-                item.CardNumber = finalCardNumber;
-                item.BankCardId = finalBankCardId;
-                item.CardNumberHash = SensitiveDataProtector.BlindIndex(finalCardNumber);
-                item.Approved = false;
-                item.Deleted = deleted;
-
-                _context.UserBankCards.Update(item);
-                _context.SaveChanges();
+                var now = DateTime.Now;
+                var updatedAt = now > item.LastUpdateDate ? now : item.LastUpdateDate.AddTicks(1);
+                var hash = SensitiveDataProtector.BlindIndex(finalCardNumber);
+                var holder = dto.CardHolderName.Trim();
+                var updated = _context.UserBankCards.Where(c => c.Id == item.Id && c.UserId == item.UserId &&
+                        !c.Deleted && c.LastUpdateDate == item.LastUpdateDate)
+                    .ExecuteUpdate(set => set.SetProperty(c => c.CardHolderName, holder)
+                        .SetProperty(c => c.CardNumber, finalCardNumber)
+                        .SetProperty(c => c.CardNumberHash, hash)
+                        .SetProperty(c => c.BankCardId, finalBankCardId)
+                        .SetProperty(c => c.ShebaNumber, shebaToStore)
+                        .SetProperty(c => c.LastUpdateDate, updatedAt)
+                        .SetProperty(c => c.Approved, false)
+                        .SetProperty(c => c.AdminDetail, (string)null));
+                if (updated == 0)
+                    return new BaseResultDto(false, "اطلاعات کارت تغییر کرده است. کارت را دوباره باز کنید.");
                 return new BaseResultDto(isSuccess: true);
             }
             catch (Exception ex)
@@ -259,19 +264,20 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                 if (!modelCheker.IsSuccess)
                     return modelCheker;
 
-                var item = await _context.UserBankCards.FirstOrDefaultAsync(x => x.Id == dto.Id && !x.Deleted);
-
-                if (item == null)
-                    return new BaseResultDto(isSuccess: false, val: Resource.Notification.NothingFound);
-
                 if (!dto.Approved && string.IsNullOrWhiteSpace(dto.AdminDetail))
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.PleaseEnterTheAdminDetail);
 
-                item.Approved = dto.Approved;
-                item.AdminDetail = dto.Approved ? null : dto.AdminDetail.Trim();
+                var cards = _context.UserBankCards.Where(x => x.Id == dto.Id && !x.Deleted);
+                var version = dto.LastUpdateDate ?? await cards.Select(x => (DateTime?)x.LastUpdateDate).FirstOrDefaultAsync();
+                if (!version.HasValue)
+                    return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-                _context.UserBankCards.Update(item);
-                await _context.SaveChangesAsync();
+                var detail = dto.Approved ? null : dto.AdminDetail.Trim();
+                var updated = await cards.Where(x => x.LastUpdateDate == version.Value)
+                    .ExecuteUpdateAsync(set => set.SetProperty(x => x.Approved, dto.Approved)
+                        .SetProperty(x => x.AdminDetail, detail));
+                if (updated == 0)
+                    return new BaseResultDto(false, "مشخصات کارت تغییر کرده است. فهرست کارت‌ها را به‌روز کنید و مشخصات جدید را بررسی کنید.");
 
                 return new BaseResultDto(isSuccess: true);
             }

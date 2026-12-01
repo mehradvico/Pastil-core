@@ -6,6 +6,9 @@ namespace Application.Services.ServiceCatalogSrvs.AssistanceSrv.Dto
 {
     public class AssistanceDto : FullName_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public bool IsPersonal { get; set; }
         public long? AssistanceGroupId { get; set; }
         public long? PictureId { get; set; }

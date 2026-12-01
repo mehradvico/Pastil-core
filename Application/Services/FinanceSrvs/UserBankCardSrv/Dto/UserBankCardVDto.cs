@@ -21,6 +21,7 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv.Dto
         public DateTime CreateDate { get; set; }
         public DateTime LastUpdateDate { get; set; }
         public bool Approved { get; set; }
+        public bool CanEdit { get; set; }
         public string AdminDetail { get; set; }
 
         public BankCardVDto BankCard { get; set; }

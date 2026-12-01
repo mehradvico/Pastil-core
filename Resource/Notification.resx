@@ -717,6 +717,9 @@
   <data name="DeliveryStorePricedPriceRequired" xml:space="preserve">
     <value>Store priced delivery needs a price or after-rent</value>
   </data>
+  <data name="PastilCourierTehranOnly" xml:space="preserve">
+    <value>Pastil courier requires a pickup and delivery address in the city of Tehran.</value>
+  </data>
   <data name="DeliveryAloPeykTehranOnly" xml:space="preserve">
     <value>AloPeyk is only available inside Tehran</value>
   </data>

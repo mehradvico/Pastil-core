@@ -5,6 +5,8 @@ namespace Entities.Entities.CoachField
 {
     public class CoachServicePackage : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long CoachServiceId { get; set; }
         public double Price { get; set; }
         public double PrePaymentPrice { get; set; }

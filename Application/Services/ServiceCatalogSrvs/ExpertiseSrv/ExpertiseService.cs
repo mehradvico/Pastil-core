@@ -85,7 +85,7 @@ namespace Application.Services.ServiceCatalogSrvs.ExpertiseSrv
                  x.Label == ProviderRoleLabels.Coach || x.Label == ProviderRoleLabels.Pansion ||
                  x.Label == ProviderRoleLabels.School))
             .OrderBy(x => x.Id)
-            .Select(x => new ExpertiseGroupDto { Id = x.Id, Name = x.Name, Label = x.Label })
+            .Select(x => new ExpertiseGroupDto { UpdateDate = x.UpdateDate, Id = x.Id, Name = x.Name, Label = x.Label })
             .ToListAsync();
 
         public async Task<BaseResultDto<ExpertiseDto>> InsertValidatedAsync(ExpertiseDto dto)

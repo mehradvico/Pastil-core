@@ -3,6 +3,7 @@ using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Order.CartSrv;
+using Application.Services.Order.PaymentSrv;
 using Application.Services.Setting.SmsSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -58,7 +59,7 @@ namespace Application.Services.MarketingSrv
             var attempts = await _context.Payments.AsNoTracking()
                 .Where(p => p.IsOnline && p.CreateDate >= from && p.IsSuccess != true &&
                             (p.GatewayStatus == null || (!p.GatewayStatus.StartsWith("TEST_") && p.GatewayStatus != "SUPERSEDED")))
-                .Select(p => new { p.UserId, p.CreateDate, p.IsSuccess, p.CallBackTypeLabel, p.CallBackId })
+                .Select(p => new { p.UserId, p.CreateDate, p.IsSuccess, p.GatewayStatus, p.CallBackTypeLabel, p.CallBackId })
                 .ToListAsync(cancellationToken);
             if (attempts.Count == 0)
                 return 0;
@@ -77,6 +78,8 @@ namespace Application.Services.MarketingSrv
             var count = 0;
             foreach (var attempt in latest)
             {
+                if (attempt.IsSuccess == null && attempt.GatewayStatus == PaymentAttemptRules.VerifyingGatewayStatus)
+                    continue;
                 if (!users.TryGetValue(attempt.UserId, out var user))
                     continue;
                 if (paidAfter.Any(p => p.UserId == attempt.UserId && p.CreateDate >= attempt.CreateDate))
@@ -135,6 +138,11 @@ namespace Application.Services.MarketingSrv
             var smsSentNow = new HashSet<long>();
             foreach (var item in items.OrderBy(i => i.CreateDate))
             {
+                if (await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.OwnsAsync(_context, item.Kind, item.Id, cancellationToken))
+                    continue;
+                var reminderStart = await PaymentReminderRules.UnpaidReminderStartAsync(_context, item.Kind, item.Id, item.CreateDate, cancellationToken);
+                if (!reminderStart.HasValue || now < reminderStart.Value)
+                    continue;
                 if (!users.TryGetValue(item.UserId, out var user))
                     continue;
                 // کاربر بعد از ثبت این رزرو پیام «پرداخت ناموفق» گرفته: همان کافی است

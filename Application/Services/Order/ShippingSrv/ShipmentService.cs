@@ -4,6 +4,7 @@ using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
 using Application.Services.Setting.MessageSenderSrv.Iface;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
+using Application.Services.Order.DeliverySrv;
 using Application.Services.Order.ShippingSrv.Dto;
 using Application.Services.Order.ShippingSrv.Iface;
 using Application.Services.Order.ShippingSrv.Provider;
@@ -46,6 +47,7 @@ namespace Application.Services.Order.ShippingSrv
         private readonly IPushNotificationService _pushService;
         private readonly ShippingOptions _options;
         private readonly IMessageSenderService _messageSender;
+        private readonly TipaxShipmentService _tipax;
 
         public ShipmentService(
             IDataBaseContext context,
@@ -53,7 +55,8 @@ namespace Application.Services.Order.ShippingSrv
             ILogger<ShipmentService> logger,
             IPushNotificationService pushService,
             IOptions<ShippingOptions> options,
-            IMessageSenderService messageSender)
+            IMessageSenderService messageSender,
+            TipaxShipmentService tipax)
         {
             _context = context;
             _providers = providers.ToDictionary(item => item.Provider);
@@ -61,6 +64,34 @@ namespace Application.Services.Order.ShippingSrv
             _pushService = pushService;
             _options = options.Value;
             _messageSender = messageSender;
+            _tipax = tipax;
+        }
+
+        // These rows and IsPaid are saved by the same payment transaction.
+        public async Task StagePaidTipaxShipmentsAsync(ProductOrder order, CancellationToken cancellationToken = default)
+        {
+            foreach (var store in order.ProductOrderStores.Where(s => !s.Deleted && s.ShippingProvider == ShippingProviderEnum.Tipax))
+            {
+                var quote = await _context.ShippingQuotes.AsTracking()
+                    .SingleOrDefaultAsync(q => q.Id == store.ShippingQuoteId && q.Provider == ShippingProviderEnum.Tipax, cancellationToken);
+                var now = DateTime.UtcNow;
+                if (quote != null)
+                {
+                    quote.Status = ShippingQuoteStatusEnum.Used;
+                    quote.UsedAtUtc = now;
+                }
+                _context.Shipments.Add(new Shipment
+                {
+                    ProductOrderStoreId = store.Id,
+                    ShippingQuoteId = quote?.Id,
+                    Provider = ShippingProviderEnum.Tipax,
+                    PaymentMode = store.ShippingPaymentMode ?? ShippingPaymentModeEnum.Prepaid,
+                    Status = ShipmentStatusEnum.Preparing,
+                    QuotedPrice = store.ShippingQuotedPrice,
+                    ChargedPrice = store.DeliveryPrice,
+                    CreatedAtUtc = now
+                });
+            }
         }
 
         public async Task CreateForPaidOrderAsync(
@@ -70,7 +101,7 @@ namespace Application.Services.Order.ShippingSrv
             foreach (var orderStore in productOrder.ProductOrderStores ?? Enumerable.Empty<ProductOrderStore>())
             {
                 if (!orderStore.ShippingProvider.HasValue ||
-                    orderStore.ShippingProvider == ShippingProviderEnum.None ||
+                    orderStore.ShippingProvider == ShippingProviderEnum.None || orderStore.ShippingProvider == ShippingProviderEnum.Tipax ||
                     !_providers.TryGetValue(orderStore.ShippingProvider.Value, out var provider))
                     continue;
                 if (await _context.Shipments.AnyAsync(
@@ -83,13 +114,16 @@ namespace Application.Services.Order.ShippingSrv
                         item => item.Id == orderStore.ShippingQuoteId.Value,
                         cancellationToken)
                     : null;
-                if (orderStore.ShippingProvider == ShippingProviderEnum.Miare && orderStore.ShippingIsExpress)
+                var store = orderStore.Store ?? await _context.Stores.AsNoTracking()
+                    .FirstOrDefaultAsync(item => item.Id == orderStore.StoreId, cancellationToken);
+                var isPastilCourier = orderStore.ShippingProvider == ShippingProviderEnum.Miare;
+                var coveredByCourier = isPastilCourier && StoreShippingRules.PastilCourierCovers(store, productOrder.Address);
+                if (coveredByCourier && orderStore.ShippingIsExpress)
                 {
                     await CreateAwaitingExpressShipmentAsync(productOrder, orderStore, quote, cancellationToken);
                     continue;
                 }
-                if (orderStore.ShippingProvider == ShippingProviderEnum.Miare
-                    && orderStore.ShippingSlotId.HasValue && orderStore.ShippingSlotDate.HasValue)
+                if (coveredByCourier && orderStore.ShippingSlotId.HasValue && orderStore.ShippingSlotDate.HasValue)
                 {
                     await CreateAwaitingSellerShipmentAsync(productOrder, orderStore, quote, cancellationToken);
                     continue;
@@ -108,29 +142,27 @@ namespace Application.Services.Order.ShippingSrv
                 };
                 await _context.Shipments.AddAsync(shipment, cancellationToken);
 
-                var store = await _context.Stores.AsNoTracking().FirstOrDefaultAsync(
-                    item => item.Id == orderStore.StoreId,
-                    cancellationToken);
-
                 try
                 {
-                    var result = await provider.CreateShipmentAsync(new ShippingProviderShipmentRequest
-                    {
-                        OrderId = productOrder.Id,
-                        StoreId = orderStore.StoreId,
-                        Provider = shipment.Provider,
-                        PaymentMode = shipment.PaymentMode,
-                        ExternalQuoteId = quote?.ExternalQuoteId,
-                        RecipientName = $"{productOrder.Address?.FirstName} {productOrder.Address?.LastName}".Trim(),
-                        RecipientMobile = productOrder.Address?.Mobile,
-                        RecipientAddress = ComposeRecipientAddress(productOrder.Address),
-                        PickupName = store?.Name,
-                        PickupPhone = string.IsNullOrWhiteSpace(store?.Phone) ? store?.Mobile : store.Phone,
-                        OriginLatitude = store?.Location?.Y,
-                        OriginLongitude = store?.Location?.X,
-                        DestinationLatitude = productOrder.Address?.Location?.Y,
-                        DestinationLongitude = productOrder.Address?.Location?.X
-                    }, cancellationToken);
+                    var result = isPastilCourier && !coveredByCourier
+                        ? new ShippingProviderShipmentResult { ErrorMessage = Resource.Notification.PastilCourierTehranOnly }
+                        : await provider.CreateShipmentAsync(new ShippingProviderShipmentRequest
+                        {
+                            OrderId = productOrder.Id,
+                            StoreId = orderStore.StoreId,
+                            Provider = shipment.Provider,
+                            PaymentMode = shipment.PaymentMode,
+                            ExternalQuoteId = quote?.ExternalQuoteId,
+                            RecipientName = $"{productOrder.Address?.FirstName} {productOrder.Address?.LastName}".Trim(),
+                            RecipientMobile = productOrder.Address?.Mobile,
+                            RecipientAddress = ComposeRecipientAddress(productOrder.Address),
+                            PickupName = store?.Name,
+                            PickupPhone = string.IsNullOrWhiteSpace(store?.Phone) ? store?.Mobile : store.Phone,
+                            OriginLatitude = store?.Location?.Y,
+                            OriginLongitude = store?.Location?.X,
+                            DestinationLatitude = productOrder.Address?.Location?.Y,
+                            DestinationLongitude = productOrder.Address?.Location?.X
+                        }, cancellationToken);
                     shipment.Status = result.IsSuccess ? ShipmentStatusEnum.Requested : ShipmentStatusEnum.Failed;
                     shipment.ExternalShipmentId = result.ExternalShipmentId;
                     shipment.TrackingCode = result.TrackingCode;
@@ -351,6 +383,8 @@ namespace Application.Services.Order.ShippingSrv
             var nowUtc = DateTime.UtcNow;
             var rows = await _context.Shipments.AsNoTracking()
                 .Where(item => (item.Status == ShipmentStatusEnum.AwaitingSellerConfirm || item.Status == ShipmentStatusEnum.Preparing)
+                               && (item.Provider != ShippingProviderEnum.Tipax || (!item.ProductOrderStore.Deleted &&
+                                   !item.ProductOrderStore.ProductOrder.Deleted && item.ProductOrderStore.ProductOrder.CancelledDate == null))
                                && item.ProductOrderStore.StoreId == storeId)
                 .OrderBy(item => item.Status == ShipmentStatusEnum.AwaitingSellerConfirm ? item.SellerConfirmDeadlineUtc : item.ReadyDeadlineUtc)
                 .Select(item => new
@@ -358,6 +392,7 @@ namespace Application.Services.Order.ShippingSrv
                     item.ProductOrderStoreId,
                     item.ProductOrderStore.ProductOrderId,
                     item.ProductOrderStore.ProductOrder.OrderCode,
+                    item.Provider,
                     item.IsExpress,
                     item.Status,
                     item.SlotStartUtc,
@@ -373,6 +408,7 @@ namespace Application.Services.Order.ShippingSrv
                 ProductOrderStoreId = row.ProductOrderStoreId,
                 ProductOrderId = row.ProductOrderId,
                 OrderCode = row.OrderCode,
+                Provider = row.Provider.ToString(),
                 Status = row.Status,
                 IsExpress = row.IsExpress,
                 Step = row.Status == ShipmentStatusEnum.AwaitingSellerConfirm ? 1 : 2,
@@ -380,7 +416,7 @@ namespace Application.Services.Order.ShippingSrv
                 SlotEndUtc = row.SlotEndUtc,
                 SellerConfirmDeadlineUtc = row.Status == ShipmentStatusEnum.AwaitingSellerConfirm ? row.SellerConfirmDeadlineUtc : null,
                 ReadyDeadlineUtc = row.ReadyDeadlineUtc ?? (row.SlotEndUtc.HasValue ? ShippingSlotRules.ReadyDeadline(row.SlotEndUtc.Value, _options.MinDeliveryMinutes) : null),
-                PlannedPickupUtc = row.IsExpress
+                PlannedPickupUtc = row.Provider == ShippingProviderEnum.Tipax ? null : row.IsExpress
                     ? ShippingSlotRules.ExpressPickup(nowUtc, _options.Express.PickupLeadMinutes)
                     : ShippingSlotRules.NextOpenAtOrAfter(
                         ShippingSlotRules.DefaultPickup(row.SlotStartUtc ?? nowUtc, nowUtc, _options.PickupLeadMinutes), storeHours)
@@ -398,6 +434,8 @@ namespace Application.Services.Order.ShippingSrv
                 .AsTracking()
                 .FirstOrDefaultAsync(item => item.ProductOrderStoreId == productOrderStoreId
                                              && item.ProductOrderStore.StoreId == storeId, cancellationToken);
+            if (shipment?.Provider == ShippingProviderEnum.Tipax)
+                return await _tipax.RequestAsync(storeId, productOrderStoreId, cancellationToken);
             if (shipment?.Status == ShipmentStatusEnum.Requested)
                 return new BaseResultDto(true, Resource.Notification.ShipmentConfirmedSuccessfully);
             if (shipment == null || (shipment.Status != ShipmentStatusEnum.AwaitingSellerConfirm && shipment.Status != ShipmentStatusEnum.Preparing))
@@ -417,12 +455,14 @@ namespace Application.Services.Order.ShippingSrv
             CancellationToken cancellationToken = default)
         {
             var shipment = await _context.Shipments
-                .Include(item => item.ProductOrderStore).ThenInclude(item => item.ProductOrder).ThenInclude(item => item.Address)
+                .Include(item => item.ProductOrderStore).ThenInclude(item => item.ProductOrder).ThenInclude(item => item.Address).ThenInclude(item => item.City)
                 .Include(item => item.ShippingQuote)
                 .AsTracking()
                 .FirstOrDefaultAsync(item => item.ProductOrderStoreId == productOrderStoreId
                                              && item.ProductOrderStore.StoreId == storeId, cancellationToken);
             var isExpress = shipment != null && shipment.IsExpress;
+            if (shipment?.Provider == ShippingProviderEnum.Tipax)
+                return await _tipax.RequestAsync(storeId, productOrderStoreId, cancellationToken);
             if (shipment?.Status == ShipmentStatusEnum.Requested)
                 return new BaseResultDto(true, Resource.Notification.ShipmentConfirmedSuccessfully);
             if (shipment == null || !(shipment.Status == ShipmentStatusEnum.Preparing
@@ -460,6 +500,9 @@ namespace Application.Services.Order.ShippingSrv
             var productOrder = orderStore.ProductOrder;
             var store = await _context.Stores.AsNoTracking().Include(item => item.Icon).Include(item => item.Picture)
                 .FirstOrDefaultAsync(item => item.Id == orderStore.StoreId, cancellationToken);
+
+            if (shipment.Provider == ShippingProviderEnum.Miare && !StoreShippingRules.PastilCourierCovers(store, productOrder.Address))
+                return new BaseResultDto(false, Resource.Notification.PastilCourierTehranOnly);
 
             // اکسپرس: سطح boost همین لحظه از میاره (GET /boost-levels/) گرفته می‌شود؛ بدون سطح/Boost غیرفعال = سفر بدون boost
             (int Level, double Amount)? boost = null;
@@ -598,6 +641,9 @@ namespace Application.Services.Order.ShippingSrv
                 IsExpress = row.Shipment.IsExpress,
                 FailureReason = row.Shipment.FailureReason,
                 TrackingCode = row.Shipment.TrackingCode,
+                CorrelationId = row.Shipment.TipaxCorrelationId,
+                TraceCode = row.Shipment.TipaxTraceCode,
+                CarrierStatus = row.Shipment.TipaxCarrierStatus,
                 ExternalShipmentId = row.Shipment.ExternalShipmentId,
                 CreatedAtUtc = DateTime.SpecifyKind(row.Shipment.CreatedAtUtc, DateTimeKind.Utc),
                 SellerConfirmDeadlineUtc = Utc(row.Shipment.SellerConfirmDeadlineUtc),
@@ -610,7 +656,7 @@ namespace Application.Services.Order.ShippingSrv
                 DisputeReportedAtUtc = Utc(row.Shipment.DisputeReportedAtUtc),
                 SlotStartUtc = Utc(row.Shipment.SlotStartUtc),
                 SlotEndUtc = Utc(row.Shipment.SlotEndUtc),
-                CanExtendSellerDeadline = ShipmentDeadlineRules.CanExtend(row.Shipment.Status, row.Shipment.FailureReason)
+                CanExtendSellerDeadline = row.Shipment.Provider != ShippingProviderEnum.Tipax && ShipmentDeadlineRules.CanExtend(row.Shipment.Status, row.Shipment.FailureReason)
             }).ToList();
             return new BaseResultDto<List<AdminShipmentVDto>>(true, list);
         }
@@ -628,19 +674,24 @@ namespace Application.Services.Order.ShippingSrv
                 return new BaseResultDto(false, string.Format(Resource.Pattern.ShipmentExtendMinutesInvalid,
                     ShipmentDeadlineRules.MinExtendMinutes, ShipmentDeadlineRules.MaxExtendMinutes));
 
+            await using var extensionTransaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
             var shipment = await _context.Shipments
                 .Include(item => item.ProductOrderStore).ThenInclude(item => item.ProductOrder)
                 .AsTracking()
                 .FirstOrDefaultAsync(item => item.Id == shipmentId, cancellationToken);
             if (shipment == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
-            if (!ShipmentDeadlineRules.CanExtend(shipment.Status, shipment.FailureReason))
+            if (shipment.Provider == ShippingProviderEnum.Tipax || !ShipmentDeadlineRules.CanExtend(shipment.Status, shipment.FailureReason))
                 return new BaseResultDto(false, Resource.Notification.ShipmentExtendNotAllowed);
 
             var nowUtc = DateTime.UtcNow;
             var orderStore = shipment.ProductOrderStore;
             var productOrder = orderStore.ProductOrder;
             var previousStatus = shipment.Status;
+            var statusIds = await GetStatusIdsAsync(cancellationToken);
+            if (adminUserId <= 0 || !productOrder.IsPaid || productOrder.Deleted || productOrder.CancelledDate != null ||
+                productOrder.ProductOrderStateId == statusIds.Canceled || productOrder.UserReceivedDate != null)
+                return new BaseResultDto(false, "سفارش پرداخت‌نشده، لغوشده یا تحویل‌شده قابل تمدید نیست.");
             DateTime newDeadline;
 
             if (shipment.Status == ShipmentStatusEnum.Preparing)
@@ -670,6 +721,7 @@ namespace Application.Services.Order.ShippingSrv
             }
 
             await _context.SaveChangesAsync(cancellationToken);
+            await extensionTransaction.CommitAsync(cancellationToken);
             _logger.LogInformation(
                 "Admin {AdminUserId} extended the seller deadline of shipment {ShipmentId} (order {OrderCode}) by {Minutes} min; status {Previous} -> {Current}; new deadline {Deadline:O}.",
                 adminUserId, shipment.Id, productOrder.OrderCode, minutes, previousStatus, shipment.Status, newDeadline);
@@ -720,6 +772,12 @@ namespace Application.Services.Order.ShippingSrv
                 {
                     if (nowUtc >= deadline)
                     {
+                        await using var expiryTransaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+                        await _context.Entry(shipment).ReloadAsync(cancellationToken);
+                        await _context.Entry(productOrder).ReloadAsync(cancellationToken);
+                        if (shipment.Status != ShipmentStatusEnum.AwaitingSellerConfirm ||
+                            !shipment.SellerConfirmDeadlineUtc.HasValue || shipment.SellerConfirmDeadlineUtc.Value > nowUtc)
+                            continue;
                         shipment.Status = ShipmentStatusEnum.Failed;
                         shipment.FailureReason = "SellerConfirmExpired";
                         if (productOrder.CancelRequestDate == null)
@@ -729,6 +787,7 @@ namespace Application.Services.Order.ShippingSrv
                                 productOrder.AdminDescription = Resource.Notification.ShipmentSellerConfirmExpiredNote;
                         }
                         await _context.SaveChangesAsync(cancellationToken);
+                        await expiryTransaction.CommitAsync(cancellationToken);
                         await _pushService.SendPushAsync(PushTypeEnum.PushShipmentSellerExpiredUser, productOrder.UserId,
                             token1: productOrder.OrderCode);
                         expired++;
@@ -796,10 +855,17 @@ namespace Application.Services.Order.ShippingSrv
                 {
                     if (nowUtc >= deadline)
                     {
+                        await using var expiryTransaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+                        await _context.Entry(shipment).ReloadAsync(cancellationToken);
+                        await _context.Entry(order).ReloadAsync(cancellationToken);
+                        if (shipment.Status != ShipmentStatusEnum.Preparing ||
+                            !shipment.ReadyDeadlineUtc.HasValue || shipment.ReadyDeadlineUtc.Value > nowUtc)
+                            continue;
                         shipment.Status = ShipmentStatusEnum.Failed;
                         shipment.FailureReason = "SellerNotReady";
                         await _context.SaveChangesAsync(cancellationToken);
                         await RequestOrderCancelReviewAsync(order, Resource.Notification.ShipmentNotReadyExpiredNote, cancellationToken);
+                        await expiryTransaction.CommitAsync(cancellationToken);
                         await PushToUserAsync(PushTypeEnum.PushShipmentDelayedUser, order.UserId, order.OrderCode);
                         expired++;
                     }
@@ -947,6 +1013,9 @@ namespace Application.Services.Order.ShippingSrv
                 await _context.SaveChangesAsync(cancellationToken);
         }
 
+        public Task<BaseResultDto> CancelTipaxBeforeRefundAsync(string orderId, bool seller, CancellationToken cancellationToken) =>
+            _tipax.CancelBeforeRefundAsync(orderId, seller, cancellationToken);
+
         public async Task CancelForOrderAsync(
             string productOrderId,
             CancellationToken cancellationToken = default)
@@ -967,6 +1036,11 @@ namespace Application.Services.Order.ShippingSrv
 
             foreach (var shipment in shipments)
             {
+                if (shipment.Provider == ShippingProviderEnum.Tipax)
+                {
+                    await _tipax.CancelAsync(shipment.Id, cancellationToken);
+                    continue;
+                }
                 if (!_providers.TryGetValue(shipment.Provider, out var provider) ||
                     string.IsNullOrWhiteSpace(shipment.ExternalShipmentId))
                 {
@@ -1271,6 +1345,8 @@ namespace Application.Services.Order.ShippingSrv
             // فقط از «ثبت‌شده/در حال پردازش»؛ سفارش «تحویل شده» به عقب برنمی‌گردد
             await _context.ProductOrders
                 .Where(order => order.Id == orderId
+                                && !order.ProductOrderStores.Any(os => !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Tipax &&
+                                    (os.Shipment == null || (os.Shipment.Status != ShipmentStatusEnum.PickedUp && os.Shipment.Status != ShipmentStatusEnum.Delivered)))
                                 && (order.ProductOrderStatusId == ids.Insert || order.ProductOrderStatusId == ids.Process))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(order => order.ProductOrderStatusId, ids.Send)

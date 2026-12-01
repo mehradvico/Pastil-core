@@ -113,6 +113,8 @@ namespace Application.Services.Order.MerchantSrv
                 query = query.Where(s => s.Active == baseSearchDto.Available);
             }
 
+            query = query.OrderBy(s => s.BankId == (long)MerchantEnum.parsian ? 0 :
+                s.BankId == (long)MerchantEnum.zarinpal ? 1 : 2).ThenBy(s => s.Id);
             return new BaseSearchDto<Merchant, MerchantVDto>(baseSearchDto, query, _mapper);
         }
 
@@ -154,6 +156,34 @@ namespace Application.Services.Order.MerchantSrv
             var gatewayResult = await gateway.StartAsync(dto, gatewayMerchant);
             _logger.LogInformation("Payment gateway {Provider} start for payment {PaymentId} took {ElapsedMs} ms (success: {Success}).",
                 gateway.Provider, dto.PaymentId, gatewayWatch.ElapsedMilliseconds, gatewayResult.IsSuccess);
+
+            // A start timeout happens before redirecting the user. Never switch providers
+            // during callback/verify, where money may already have been collected.
+            if (MerchantGatewayRules.ShouldFallbackToZarinpal(merchant.BankId, dto.Amount, gatewayResult))
+            {
+                var fallback = await _context.Merchants.AsTracking().Include(s => s.Bank)
+                    .Where(s => s.Active && s.BankId == (long)MerchantEnum.zarinpal)
+                    .OrderBy(s => s.Id).FirstOrDefaultAsync();
+                if (fallback != null)
+                {
+                    await ProtectLegacySecretsAsync(fallback);
+                    var fallbackMerchant = TryCreateGatewayMerchant(fallback);
+                    if (fallbackMerchant != null)
+                    {
+                        _logger.LogWarning("Parsian unavailable for payment {PaymentId}; starting ZarinPal merchant {MerchantId}.",
+                            dto.PaymentId, fallback.Id);
+                        merchant = fallback;
+                        gateway = _gatewayResolver.Resolve(MerchantEnum.zarinpal);
+                        gatewayWatch.Restart();
+                        gatewayResult = await gateway.StartAsync(dto, fallbackMerchant);
+                        _logger.LogInformation("Payment gateway {Provider} fallback start for payment {PaymentId} took {ElapsedMs} ms (success: {Success}).",
+                            gateway.Provider, dto.PaymentId, gatewayWatch.ElapsedMilliseconds, gatewayResult.IsSuccess);
+                    }
+                }
+            }
+
+            dto.MerchantId = merchant.Id;
+            dto.Merchant = _mapper.Map<MerchantVDto>(merchant);
 
             if (!gatewayResult.IsSuccess)
             {

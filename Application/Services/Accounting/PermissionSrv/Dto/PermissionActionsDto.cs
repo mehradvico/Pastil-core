@@ -5,6 +5,7 @@ namespace Application.Services.Accounting.PermissionSrv.Dto
     public class PermissionActionsDto
     {
         public bool IsFullAccess { get; set; }
+        public bool CanLoginToTarantula { get; set; }
         public List<PermissionActionItemDto> Items { get; set; }
     }
 

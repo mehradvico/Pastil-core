@@ -1,9 +1,11 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 
 namespace Entities.Entities
 {
     public class Banner : FullName_Field, ISlugEntity
     {
+        public System.DateTime UpdateDate { get; set; }
+
 
         public string Url { get; set; }
         public string Label { get; set; }

@@ -8,6 +8,7 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public Guid QuoteToken { get; set; }
         public long DeliveryId { get; set; }
         public string DeliveryName { get; set; }
+        public string ServiceTitle { get; set; }
         public ShippingProviderEnum Provider { get; set; }
         public ShippingPaymentModeEnum PaymentMode { get; set; }
         public double QuotedPrice { get; set; }

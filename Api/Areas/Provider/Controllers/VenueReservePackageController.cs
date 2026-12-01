@@ -20,8 +20,11 @@ namespace Api.Areas.Provider.Controllers
         }
 
         [HttpGet("{kind}/{reserveId:long}")]
-        public async Task<IActionResult> Get(string kind, long reserveId) =>
-            Ok(await _service.GetAsync(kind, reserveId, _user.CurrentUser?.UserId ?? 0, false));
+        public async Task<IActionResult> Get([FromRoute] string kind, long reserveId)
+        {
+            var user = _user.CurrentUser;
+            return Ok(await _service.GetAsync(kind, reserveId, user?.UserId ?? 0, false, user?.ActingProviderId));
+        }
 
         [HttpPost("{kind}/{reserveId:long}")]
         public async Task<IActionResult> Add(string kind, long reserveId, VenueReservePackageChangeDto dto) =>

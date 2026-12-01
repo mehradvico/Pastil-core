@@ -32,7 +32,7 @@ namespace Api.Controllers
 
         [HttpGet]
         [CustomOutputCache(CacheTypeEnum.PetSearch)]
-        [ProducesResponseType(typeof(PetInputDto), 200)]
+        [ProducesResponseType(typeof(PetSearchDto), 200)]
         public IActionResult Get([FromQuery] PetInputDto dto)
         {
             dto.Available = true;

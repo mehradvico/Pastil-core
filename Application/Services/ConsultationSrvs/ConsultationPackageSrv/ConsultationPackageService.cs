@@ -174,7 +174,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     .OrderBy(s => s.ChannelId).ThenBy(s => s.SortOrder).ThenBy(s => s.DurationMinutes).ThenBy(s => s.Id)
                     .Select(s => new ConsultationPackagePublicVDto
                     {
-                        Id = s.Id,
+                        UpdateDate = s.UpdateDate, Id = s.Id,
                         ProviderId = s.ProviderId,
                         ClinicId = s.ClinicId,
                         CoachId = s.CoachId,
@@ -187,7 +187,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                         SortOrder = s.SortOrder,
                         Picture = s.Picture == null ? null : new PictureVDto
                         {
-                            Id = s.Picture.Id,
+                            UpdateDate = s.Picture.UpdateDate, Id = s.Picture.Id,
                             Url = s.Picture.Url,
                             OrginalName = s.Picture.OrginalName,
                             GuidName = s.Picture.GuidName,
@@ -221,7 +221,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                 .Take(SearchQueryHelper.CandidateCount(request.ConsultationPackageCount))
                 .Select(s => new SearchConsultationPackageDto
                 {
-                    Id = s.Id,
+                    UpdateDate = s.UpdateDate, Id = s.Id,
                     Name = s.Name,
                     ProviderId = s.ProviderId,
                     ClinicId = s.ClinicId,
@@ -231,7 +231,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     DurationMinutes = s.DurationMinutes,
                     Price = s.Price,
                     Description = s.Description,
-                    Picture = s.Picture == null ? null : new Application.Services.Filing.PictureSrv.Dto.PictureVDto { Id = s.Picture.Id, Url = s.Picture.Url, OrginalName = s.Picture.OrginalName, GuidName = s.Picture.GuidName, Extension = s.Picture.Extension }
+                    Picture = s.Picture == null ? null : new Application.Services.Filing.PictureSrv.Dto.PictureVDto { UpdateDate = s.Picture.UpdateDate, Id = s.Picture.Id, Url = s.Picture.Url, OrginalName = s.Picture.OrginalName, GuidName = s.Picture.GuidName, Extension = s.Picture.Extension }
                 })
                 .ToListAsync();
         }
@@ -282,7 +282,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
         private IQueryable<ConsultationPackageItemDto> ProjectItems(IQueryable<ConsultationPackage> query) =>
             query.Select(s => new ConsultationPackageItemDto
             {
-                Id = s.Id,
+                UpdateDate = s.UpdateDate, Id = s.Id,
                 ChannelId = s.ChannelId,
                 DurationMinutes = s.DurationMinutes,
                 Price = s.Price,
@@ -295,7 +295,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                 SortOrder = s.SortOrder,
                 Picture = s.Picture == null ? null : new PictureVDto
                 {
-                    Id = s.Picture.Id,
+                    UpdateDate = s.Picture.UpdateDate, Id = s.Picture.Id,
                     Url = s.Picture.Url,
                     OrginalName = s.Picture.OrginalName,
                     GuidName = s.Picture.GuidName,

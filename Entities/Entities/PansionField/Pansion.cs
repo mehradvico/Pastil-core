@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.LocationField;
 using NetTopologySuite.Geometries;
@@ -13,6 +13,8 @@ namespace Entities.Entities.PansionField
 {
     public class Pansion : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         // نام قبلی: IsSchool - برای جلوگیری از تداخل با موجودیت جدید «مدرسه‌ی تربیت» تغییر نام یافت.
         // true = حالت «مهد پت» (نگهداری ساعتی/روزانه)، false/null = حالت پانسیون شبانه.
         public bool? IsDaycare { get; set; }

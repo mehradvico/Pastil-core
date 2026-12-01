@@ -17,6 +17,13 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
     {
         private readonly IDataBaseContext _db;
         private readonly HesabfaOptions _options;
+        private HashSet<string> _nativeIncomeSources = new(StringComparer.Ordinal);
+        private DateTime? _nativeScopeFrom;
+        private DateTime? _nativeScopeTo;
+        public void SetNativeIncomeSources(IEnumerable<string> keys) => _nativeIncomeSources = new HashSet<string>(keys, StringComparer.Ordinal);
+        public void SetNativeIncomeScope(DateTime? from, DateTime? to) { _nativeScopeFrom = from; _nativeScopeTo = to; }
+        private bool InNativeScope(DateTime? paidAt) => paidAt.HasValue && _nativeScopeFrom.HasValue
+            && _nativeScopeTo.HasValue && paidAt.Value >= _nativeScopeFrom.Value && paidAt.Value.Date <= _nativeScopeTo.Value.Date;
         public HesabfaLedgerReader(IDataBaseContext db, HesabfaOptions options) { _db = db; _options = options; }
 
         private sealed class Sale
@@ -33,10 +40,20 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             public double Debt { get; set; }
             public decimal Commission { get; set; }
             public bool FinalCommission { get; set; }
+            public DateTime PaidAt { get; set; }
+            public bool DebtPaidByWallet { get; set; }
         }
 
         public Task<HesabfaDayPreviewDto> ReadDayAsync(DateTime date, CancellationToken ct) =>
             ReadPeriodAsync(date.Date, date.Date.AddDays(1), ct);
+
+        public async Task<bool> HasActivityAsync(DateTime from, DateTime toExclusive, CancellationToken ct)
+        {
+            if (from >= toExclusive) return false;
+            try { return (await ReadPeriodAsync(from.Date, toExclusive.Date, ct)).SourceCount > 0; }
+            // A full period exceeding the journal limit necessarily contains activity.
+            catch (HesabfaLedgerLimitException) { return true; }
+        }
 
         public async Task<HesabfaDayPreviewDto> ReadOpeningAsync(DateTime firstDay, CancellationToken ct)
         {
@@ -157,33 +174,38 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 .Where(x => x.IsReserved && !x.IsCancel && x.Status == 2 && !testClinics.Contains(x.Id.ToString()))
                 .Select(x => new Sale { Id = x.Id, Date = x.DoneDate ?? x.CreateDate, UserId = x.BookerId,
                     VenueId = x.ClinicId, ProviderId = x.Clinic.ProviderId, Site = x.SiteShare, Partner = x.ProviderShare,
-                    Paid = x.PaymentPrice, Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
+                    Paid = x.PaymentPrice, PaidAt = x.PaidDate ?? x.CreateDate, DebtPaidByWallet = x.DebtPaidByWallet,
+                    Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
                     Commission = x.CommissionPercent, FinalCommission = x.FinalCommissionApplied }), day, to, ct);
             await VenueAsync(result, "GroomerReserve", "groomer", _db.GroomerReserves.AsNoTracking()
                 .Where(x => x.IsReserved && !x.IsCancel && x.Status == 2 && !testGroomers.Contains(x.Id.ToString()))
                 .Select(x => new Sale { Id = x.Id, Date = x.DoneDate ?? x.CreateDate, UserId = x.BookerId,
                     VenueId = x.GroomerId, ProviderId = x.Groomer.ProviderId, Site = x.SiteShare, Partner = x.ProviderShare,
-                    Paid = x.PaymentPrice, Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
+                    Paid = x.PaymentPrice, PaidAt = x.PaidDate ?? x.CreateDate, DebtPaidByWallet = x.DebtPaidByWallet,
+                    Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
                     Commission = x.CommissionPercent, FinalCommission = x.FinalCommissionApplied }), day, to, ct);
             await VenueAsync(result, "CoachReserve", "coach", _db.CoachReserves.AsNoTracking()
                 .Where(x => x.IsReserved && !x.IsCancel && x.Status == 2 && !testCoaches.Contains(x.Id.ToString()))
                 .Select(x => new Sale { Id = x.Id, Date = x.DoneDate ?? x.CreateDate, UserId = x.BookerId,
                     VenueId = x.CoachId, ProviderId = x.Coach.ProviderId, Site = x.SiteShare, Partner = x.ProviderShare,
-                    Paid = x.PaymentPrice, Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
+                    Paid = x.PaymentPrice, PaidAt = x.PaidDate ?? x.CreateDate, DebtPaidByWallet = x.DebtPaidByWallet,
+                    Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
                     Commission = x.CommissionPercent, FinalCommission = x.FinalCommissionApplied }), day, to, ct);
             await VenueAsync(result, "PansionReserve", "pansion", _db.PansionReserves.AsNoTracking()
                 .Where(x => x.IsReserved && !x.IsCancel && x.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete
                     && !testPansions.Contains(x.Id.ToString()))
                 .Select(x => new Sale { Id = x.Id, Date = x.DoneDate ?? x.CreateDate, UserId = x.BookerId,
                     VenueId = x.PansionId, ProviderId = x.Pansion.ProviderId, Site = x.SiteShare, Partner = x.ProviderShare,
-                    Paid = x.PaymentPrice, Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
+                    Paid = x.PaymentPrice, PaidAt = x.CreateDate, DebtPaidByWallet = x.DebtPaidByWallet,
+                    Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
                     Commission = x.CommissionPercent, FinalCommission = x.FinalCommissionApplied }), day, to, ct);
             await VenueAsync(result, "SchoolReserve", "school", _db.SchoolReserves.AsNoTracking()
                 .Where(x => x.IsReserved && !x.IsCancel && x.StatusId == (int)SchoolReserveStatusEnum.Complete
                     && !testSchools.Contains(x.Id.ToString()))
                 .Select(x => new Sale { Id = x.Id, Date = x.DoneDate ?? x.CreateDate, UserId = x.BookerId,
                     VenueId = x.SchoolCourse.SchoolId, ProviderId = x.SchoolCourse.School.ProviderId, Site = x.SiteShare, Partner = x.ProviderShare,
-                    Paid = x.PaymentPrice, Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
+                    Paid = x.PaymentPrice, PaidAt = x.CreateDate, DebtPaidByWallet = x.DebtPaidByWallet,
+                    Debt = x.DebtAmount, DebtPaidAt = x.DebtPaidDate,
                     Commission = x.CommissionPercent, FinalCommission = x.FinalCommissionApplied }), day, to, ct);
 
             var consultations = await _db.ConsultationPurchases.AsNoTracking()
@@ -266,17 +288,24 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             CheckCount(rows.Count);
             foreach (var sale in rows)
             {
+                var nativeKind = source is "ClinicReserve" or "CoachReserve" or "GroomerReserve";
+                var baseKey = source + ":" + sale.Id;
+                var debtKey = source + "Debt:" + sale.Id;
+                var nativeBase = _nativeIncomeSources.Contains(baseKey) || nativeKind && InNativeScope(sale.PaidAt);
+                var nativeDebt = _nativeIncomeSources.Contains(debtKey) || nativeKind && InNativeScope(sale.DebtPaidAt);
+                // Exclude the entire native cutoff scope, including sources committed AFTER the native snapshot.
+                if (nativeBase && (nativeDebt || !sale.DebtPaidByWallet || !sale.DebtPaidAt.HasValue)) continue;
                 var key = sale.ProviderId.HasValue ? Provider(sale.ProviderId.Value) : legacyKind + ":" + sale.VenueId;
-                var paidDebt = sale.DebtPaidAt.HasValue ? Money(sale.Debt) : 0m;
+                var paidDebt = sale.DebtPaidAt.HasValue && sale.DebtPaidByWallet ? Money(sale.Debt) : 0m;
                 var includedDebt = Money(sale.Site) + Money(sale.Partner) - Money(sale.Paid);
                 if (Math.Abs(includedDebt) > .01m && Math.Abs(includedDebt - paidDebt) > .01m)
                     throw new HesabfaException("جمع سهم‌های رزرو با وجه ثبت‌شده سازگار نیست: " + source + ":" + sale.Id);
                 var debtSite = includedDebt > .01m && !sale.FinalCommission
                     ? Money((double)((decimal)sale.Debt * sale.Commission / 100m)) : 0m;
-                if (sale.Date >= day && sale.Date < to)
+                if (!nativeBase && sale.Date >= day && sale.Date < to)
                     SaleLines(result, source + ":" + sale.Id, source, sale.UserId, key,
                         sale.Paid, sale.Site - (double)debtSite, sale.Partner - (double)(includedDebt - debtSite));
-                if (paidDebt > 0 && sale.DebtPaidAt >= day && sale.DebtPaidAt < to)
+                if (!nativeDebt && paidDebt > 0 && sale.DebtPaidAt >= day && sale.DebtPaidAt < to)
                     SaleLines(result, source + "Debt:" + sale.Id, source, sale.UserId, key,
                         (double)paidDebt, (double)debtSite, (double)(paidDebt - debtSite));
             }
@@ -292,10 +321,16 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                     && x.ProductOrderStateId != (long)ProductOrderStateEnum.ProductOrderState_Canceled
                     && (x.UserReceivedDate ?? x.CreateDate) >= day && (x.UserReceivedDate ?? x.CreateDate) < to)
                 .OrderBy(x => x.Id).Take(_options.MaxRowsPerDay + 1)
-                .Select(x => new { x.Id, x.UserId, x.PaymentPrice, x.SiteShare, x.StoreShare }).ToListAsync(ct);
+                .Select(x => new { x.Id, x.UserId, x.PaymentPrice, x.SiteShare, x.StoreShare,
+                    PaidAt = _db.Payments.Where(p => p.CallBackTypeLabel == "ProductOrder" && p.CallBackId == x.Id
+                        && p.UserId == x.UserId && (p.IsSuccess == true || p.GatewayStatus == "REFUNDED_TO_WALLET"
+                            || p.GatewayStatus == "REFUND_PENDING_ADMIN" || p.GatewayStatus == "REFUND_REJECTED_ADMIN")
+                        && (p.GatewayStatus == null || !p.GatewayStatus.StartsWith("TEST_")))
+                        .Max(p => (DateTime?)(p.AppliedDate ?? p.CreateDate)) ?? x.CreateDate }).ToListAsync(ct);
             CheckCount(orders.Count);
             foreach (var order in orders)
             {
+                if (_nativeIncomeSources.Contains("ProductOrder:" + order.Id) || InNativeScope(order.PaidAt)) continue;
                 var stores = await _db.ProductOrderStores.AsNoTracking().Where(x => !x.Deleted && x.ProductOrderId == order.Id)
                     .Select(x => new { x.StoreId, x.Store.ProviderId, x.DeliveryPrice }).ToListAsync(ct);
                 var partners = stores.Select(x => x.ProviderId.HasValue ? Provider(x.ProviderId.Value) : "store:" + x.StoreId).Distinct().ToList();
@@ -311,6 +346,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
         private void SaleLines(HesabfaDayPreviewDto result, string source, string service, long userId, string partner,
             double paid, double site, double provider, decimal delivery = 0)
         {
+            if (_nativeIncomeSources.Contains(source)) return;
             var customer = Money(paid);
             var siteAmount = Money(site);
             var partnerAmount = Money(provider);

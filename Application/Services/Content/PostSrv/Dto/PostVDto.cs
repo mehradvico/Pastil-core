@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.CategorySrv.Dto;
 using Application.Services.Content.HashtagSrv.Dto;
 using Application.Services.Content.PostFileSrv.Dto;
@@ -12,6 +12,9 @@ namespace Application.Services.Content.PostSrv.Dto
 {
     public class PostVDto : Seo_Full_FieldDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public string Label { get; set; }
         public string Slug { get; set; }
         public string Subject { get; set; }

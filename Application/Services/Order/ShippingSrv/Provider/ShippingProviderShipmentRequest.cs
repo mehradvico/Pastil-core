@@ -9,6 +9,11 @@ namespace Application.Services.Order.ShippingSrv.Provider
         public ShippingProviderEnum Provider { get; set; }
         public ShippingPaymentModeEnum PaymentMode { get; set; }
         public string ExternalQuoteId { get; set; }
+        public string TraceCode { get; set; }
+        public long? OriginCityId { get; set; }
+        public long? DestinationCityId { get; set; }
+        public string RecipientPostalCode { get; set; }
+        public string PickupPostalCode { get; set; }
         public string RecipientName { get; set; }
         public string RecipientMobile { get; set; }
         public string RecipientAddress { get; set; }

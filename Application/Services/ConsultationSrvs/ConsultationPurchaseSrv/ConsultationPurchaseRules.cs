@@ -1,7 +1,6 @@
 using Application.Common.Enumerable;
 using Application.Services.Order.PaymentSrv;
 using System;
-using System.Globalization;
 
 namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
 {
@@ -85,8 +84,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
         public static double RefundAmount(double paymentPrice) => Math.Max(0, paymentPrice);
 
         // کد خرید خوانا و یکتا (یکتایی نهایی با ایندکس یکتای دیتابیس)
-        public static string NewPurchaseCode(DateTime now, int random) =>
-            string.Create(CultureInfo.InvariantCulture, $"CNS-{now:yyyyMMdd}-{now:HHmm}-{Math.Abs(random) % 10000:D4}");
+        public static string NewPurchaseCode(DateTime createdAt, long sequenceNumber) =>
+            PaymentCodeGenerator.Create(PaymentCallbackTypeEnum.ConsultationPurchase, createdAt, sequenceNumber);
 
         // نام ثبت بازپرداخت در دفتر کیف پول؛ برای جلوگیری از بازپرداخت دوباره (idempotency)
         public static string RefundLedgerName(long purchaseId) => $"ConsultationRefund:{purchaseId}";

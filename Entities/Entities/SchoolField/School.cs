@@ -9,6 +9,8 @@ namespace Entities.Entities.SchoolField
     // (SchoolCourse) روی همین رکورد تعریف می‌شوند، نه یک قیمت تخت مثل Pansion.
     public class School : Name_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long? ProviderId { get; set; }
         public bool Active { get; set; }
         public bool ShowToSite { get; set; }

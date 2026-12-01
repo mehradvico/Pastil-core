@@ -3,6 +3,7 @@ using Application.Services.ClinicSrvs.ClinicProfileSrv;
 using Application.Services.ClinicSrvs.ClinicProfileSrv.Dto;
 using Application.Services.ClinicSrvs.ClinicSrv;
 using Application.Services.ClinicSrvs.ClinicSrv.Dto;
+using Application.Services.VenueOperatorSrv;
 using Entities.Entities;
 using Entities.Entities.LocationField;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,29 @@ public class ClinicProfileServiceTests : IClassFixture<ClinicLocalDbFixture>
             StateId = seed.StateId, CityId = seed.CityId, Location = new PointDto(51, 35),
         }, true, 1);
         return (clinic.Data.Id, seed, weekDay.Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Admin_add_makes_clinic_visible_without_an_invite(bool alreadyInvited)
+    {
+        if (!_fixture.Available) return;
+        var (clinicId, seed, _) = await SetupAsync();
+        var input = new ClinicStaffAddDto { ClinicId = clinicId, Mobile = seed.OtherMobile };
+        var invitation = alreadyInvited ? await NewService().AddStaffAsync(input, seed.OwnerUserId) : null;
+
+        var added = await NewService().AddStaffAsync(input, ownerUserId: null);
+        Assert.True(added.IsSuccess);
+        Assert.True(added.Data.UserAccept);
+        if (alreadyInvited) Assert.Equal(invitation!.Data.Id, added.Data.Id);
+        Assert.Empty(await NewService().ListInvitesAsync(seed.OtherUserId));
+        Assert.False((await NewService().RespondInviteAsync(added.Data.Id, seed.OtherUserId, false)).IsSuccess);
+        using var context = _fixture.NewContext();
+        var workplace = Assert.Single(await new VenueOperatorService(context).GetWorkplacesAsync(seed.OtherUserId));
+        Assert.Equal(clinicId, workplace.VenueId);
+        Assert.False(workplace.IsOwner);
+        Assert.Equal(1, (await context.Clinics.AsNoTracking().FirstAsync(c => c.Id == clinicId)).StaffCount);
     }
 
     [Fact]

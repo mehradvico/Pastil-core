@@ -392,6 +392,7 @@ public static class ConfigureServices
         services.AddSingleton<Application.Services.FinanceSrvs.HesabfaSrv.HesabfaClient>();
         services.AddScoped<Application.Services.FinanceSrvs.HesabfaSrv.HesabfaLedgerReader>();
         services.AddScoped<Application.Services.FinanceSrvs.HesabfaSrv.HesabfaProviderProfileReader>();
+        services.AddScoped<Application.Services.FinanceSrvs.HesabfaSrv.HesabfaCatalogReader>();
         services.AddSingleton<Application.Common.Security.ISecurityAlertService, Application.Common.Security.SecurityAlertService>();
 
         services.Configure<RequestLocalizationOptions>(options =>
@@ -471,6 +472,9 @@ public static class ConfigureServices
         services.AddScoped<Application.Services.Accounting.UserPetSrv.IPetProfileClubGift, Application.Services.Accounting.UserPetSrv.PetProfileClubGift>();
         services.AddScoped<Application.Services.MarketingSrv.IPaymentReminderService, Application.Services.MarketingSrv.PaymentReminderService>();
         services.AddScoped<Application.Services.MarketingSrv.IMessageAutomationService, Application.Services.MarketingSrv.MessageAutomationService>();
+        services.AddScoped<Application.Services.ReservationAutomationSrv.ReservationAutomationSource>();
+        services.AddScoped<Application.Services.ReservationAutomationSrv.ReservationAutomationActions>();
+        services.AddScoped<Application.Services.ReservationAutomationSrv.ReservationAutomationService>();
         services.AddScoped<Application.Services.MarketingSrv.Workflows.INotificationWorkflowService, Application.Services.MarketingSrv.Workflows.NotificationWorkflowService>();
         services.AddScoped<Application.Services.MarketingSrv.Workflows.IUpcomingCapacityProbe, Application.Services.MarketingSrv.Workflows.UpcomingCapacityProbe>();
         services.AddScoped<IClubRewardTemplateService, ClubRewardTemplateService>();
@@ -502,8 +506,17 @@ public static class ConfigureServices
         services.AddScoped<IDeliveryService, DeliveryService>();
         services.AddScoped<IShippingQuoteService, ShippingQuoteService>();
         services.AddScoped<IShipmentService, ShipmentService>();
+        services.AddScoped<TipaxShipmentService>();
         services.AddScoped<IShipmentTrackingService, ShipmentTrackingService>();
         services.AddScoped<IShippingProvider, AloPeykShippingProvider>();
+        services.AddHttpClient(TipaxApiClient.ClientName, client =>
+            {
+                client.Timeout = System.TimeSpan.FromSeconds(20);
+                client.MaxResponseContentBufferSize = 8 * 1024 * 1024;
+            })
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton<TipaxApiClient>();
         services.AddScoped<IShippingProvider, TipaxShippingProvider>();
         services.AddScoped<IShippingProvider, SnappBoxShippingProvider>();
         services.AddScoped<IShippingProvider, MiareShippingProvider>();
@@ -537,6 +550,10 @@ public static class ConfigureServices
         services.AddScoped<INoticeEventService, NoticeEventService>();
         services.AddScoped<ProviderOnboardingAdminNotice>();
         services.AddScoped<IPanelNoticePushService, PanelNoticePushService>();
+        services.AddSingleton<ITelegramNoticeService, TelegramNoticeService>();
+        services.AddHttpClient(TelegramNoticeService.HttpClientName)
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<INoticeService, NoticeService>();
         services.AddScoped<IVenueReviewNotifier, VenueReviewNotifier>();
         services.AddScoped<Application.Services.Setting.MessageSenderSrv.IVenueRegistrationSms, Application.Services.Setting.MessageSenderSrv.VenueRegistrationSms>();
@@ -697,7 +714,8 @@ public static class ConfigureServices
         services.AddScoped<ISettlementReservationService, SettlementReservationService>();
         services.AddScoped<ISettlementService, SettlementService>();
         services.AddScoped<ISettlementStoreService, SettlementStoreService>();
-        services.AddScoped<ISmsService, SmsService>();
+        services.AddScoped<SmsService>();
+        services.AddScoped<ISmsService>(sp => sp.GetRequiredService<SmsService>());
         services.AddScoped<Application.Services.Setting.SmsSrv.IAdminRegistrationSmsDispatcher, SmsService>();
         services.AddScoped<IStateService, StateService>();
         services.AddScoped<IStaticPageService, StaticPageService>();
@@ -743,6 +761,8 @@ public static class ConfigureServices
         services.AddScoped<IUserPetService, UserPetService>();
         services.AddScoped<IUserProductService, UserProductService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddSingleton<Application.Services.Accounting.UserTokenSrv.RefreshRecoveryProtection>();
+        services.AddScoped<Application.Services.Accounting.UserTokenSrv.InstallationProofService>();
         services.AddScoped<IUserTokenService, UserTokenService>();
         services.AddScoped<IVarietyItemService, VarietyItemService>();
         services.AddScoped<IVarietyService, VarietyService>();

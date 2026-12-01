@@ -6,6 +6,7 @@ using Application.Services.Accounting.ScoreTransactionSrv.Iface;
 using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
 using Application.Services.ReserveDebtSrv;
 using Application.Services.ReserveCompleteSrv;
+using Application.Services.ReservationAutomationSrv;
 using Application.Services.ReserveRescheduleSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
@@ -37,6 +38,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         private readonly ILogger<CoachReserveService> _logger;
         private readonly IReserveDebtService _debtService;
         private readonly ReserveCompletionPackages _completionPackages;
+        private readonly ReservationAutomationService _reservationAutomation;
         private readonly VenueRescheduleWorkflow<CoachReserveVDto> _reschedule;
 
         public CoachReserveService(
@@ -47,6 +49,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             IScoreTransactionService scoreService,
             IClubPointIntegrationService clubPoints,
             ILogger<CoachReserveService> logger,
+            ReservationAutomationService reservationAutomation,
             IReserveDebtService debtService = null, ReserveCompletionPackages completionPackages = null)
         {
             _context = context;
@@ -58,6 +61,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             _logger = logger;
             _debtService = debtService;
             _completionPackages = completionPackages;
+            _reservationAutomation = reservationAutomation;
             _reschedule = new(context, "coach", CoachReserveRules.MinLead,
                 new(Resource.Notification.CoachReserveRescheduleNotAllowed, Resource.Notification.CoachReserveRescheduleSameTime,
                     Resource.Notification.CoachReserveTimeInPast), LoadRescheduleBookingAsync, FindAsync, logger);
@@ -814,6 +818,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         {
             await using var completionTransaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
             await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{id}");
+            await _context.AcquireTransactionLockAsync($"reservation-automation:coach:{id}");
             var reserve = await _context.CoachReserves.AsNoTracking()
                 .Where(r => r.Id == id)
                 .Select(r => new { r.Status, r.IsReserved, r.IsCancel, r.OwnerDecision, r.DoDate, r.Price, r.OnlineAmount, r.PaymentPrice, r.SiteShare, r.CommissionPercent, r.BookerId, r.AssigneeUserId, r.Coach.OwnerId })
@@ -875,6 +880,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             if (updated == 0)
                 return Fail(Resource.Notification.CoachReserveAlreadyCompleted);
 
+            await _reservationAutomation.QueueCoachCompletionAsync(id);
             await completionTransaction.CommitAsync();
             await completionTransaction.DisposeAsync(); // post-commit debt/notification work must not join this transaction
 

@@ -1,4 +1,4 @@
-﻿using Application.Services.Filing.PictureSrv.Dto;
+using Application.Services.Filing.PictureSrv.Dto;
 using Application.Common.Helpers;
 using System.Collections.Generic;
 
@@ -44,6 +44,9 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv.Dto
 
     public class ClinicPackageTypeVDto : ClinicPackageTypeDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public string ModeName { get; set; }
     }
@@ -67,6 +70,9 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv.Dto
 
     public class ClinicServicePackageVDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public long ClinicServiceId { get; set; }
         public string Name { get; set; }
@@ -85,6 +91,9 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv.Dto
 
     public class ClinicServiceVDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public long ClinicId { get; set; }
         public long AssistanceId { get; set; }

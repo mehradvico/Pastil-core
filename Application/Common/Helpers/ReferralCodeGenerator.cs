@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
 using System;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 
@@ -25,6 +26,16 @@ namespace Application.Common.Helpers
             return CreateAsync(context, prefix: "2", randomDigitCount: 9);
         }
 
+        public static Task<string> CreateGroomerCodeAsync(IDataBaseContext context)
+        {
+            return CreateAsync(context, prefix: "3", randomDigitCount: 9);
+        }
+
+        public static Task<string> CreateCoachCodeAsync(IDataBaseContext context)
+        {
+            return CreateAsync(context, prefix: "4", randomDigitCount: 9);
+        }
+
         private static async Task<string> CreateAsync(
             IDataBaseContext context,
             string prefix,
@@ -32,6 +43,14 @@ namespace Application.Common.Helpers
         {
             var minimum = randomDigitCount == 7 ? 1_000_000 : 0;
             var maximum = randomDigitCount == 7 ? 10_000_000 : 1_000_000_000;
+            var codes = context.Users.Select(item => item.ReferralCode);
+            if (prefix != null)
+            {
+                codes = codes.Concat(context.Clinics.Select(item => item.ReferralCode))
+                    .Concat(context.Stores.Select(item => item.ReferralCode))
+                    .Concat(context.Groomers.Select(item => item.ReferralCode))
+                    .Concat(context.Coaches.Select(item => item.ReferralCode));
+            }
 
             for (var attempt = 0; attempt < MaximumAttemptCount; attempt++)
             {
@@ -39,11 +58,7 @@ namespace Application.Common.Helpers
                     .ToString($"D{randomDigitCount}");
                 var code = string.Concat(prefix, randomPart);
 
-                var exists = await context.Users.AnyAsync(item => item.ReferralCode == code) ||
-                             await context.Clinics.AnyAsync(item => item.ReferralCode == code) ||
-                             await context.Stores.AnyAsync(item => item.ReferralCode == code);
-
-                if (!exists)
+                if (!await codes.AnyAsync(existing => existing == code))
                 {
                     return code;
                 }

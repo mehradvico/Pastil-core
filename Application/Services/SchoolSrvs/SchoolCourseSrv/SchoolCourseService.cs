@@ -470,13 +470,13 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
                 .Take(SearchQueryHelper.CandidateCount(request.SchoolCourseCount))
                 .Select(c => new SearchSchoolCourseDto
                 {
-                    Id = c.Id,
+                    UpdateDate = c.UpdateDate, Id = c.Id,
                     Name = c.Name,
                     SchoolId = c.SchoolId,
                     SchoolName = c.School.Name,
                     Price = c.Price,
                     Description = c.Discription,
-                    Picture = c.School.Picture == null ? null : new PictureVDto { Id = c.School.Picture.Id, Url = c.School.Picture.Url, OrginalName = c.School.Picture.OrginalName, GuidName = c.School.Picture.GuidName, Extension = c.School.Picture.Extension }
+                    Picture = c.School.Picture == null ? null : new PictureVDto { UpdateDate = c.School.Picture.UpdateDate, Id = c.School.Picture.Id, Url = c.School.Picture.Url, OrginalName = c.School.Picture.OrginalName, GuidName = c.School.Picture.GuidName, Extension = c.School.Picture.Extension }
                 })
                 .ToListAsync();
         }

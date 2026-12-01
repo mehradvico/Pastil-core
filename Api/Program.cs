@@ -369,6 +369,7 @@ builder.Services
         // endpoint بدون احراز هویت هیچ‌وقت اطلاعات شخصی کاربران دیگر را برنمی‌گرداند (ScrubAnonymousUserPiiFilter)
         options.Filters.Add<ScrubAnonymousUserPiiFilter>();
         options.Filters.Add<Api.Filters.ProviderPanelAccessFilter>();
+        options.Filters.Add<Api.Filters.VenueHistoryActionFilter>();
     })
     .AddJsonOptions(options =>
     {
@@ -401,9 +402,14 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddDbContext<IDataBaseContext, DataBaseContext>(p => p.UseSqlServer(
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<Api.Services.VenueHistory.VenueHistorySaveInterceptor>();
+builder.Services.AddScoped<Api.Services.VenueHistory.VenueHistoryBulkInterceptor>();
+builder.Services.AddDbContext<IDataBaseContext, DataBaseContext>((services, p) => p.UseSqlServer(
     builder.Configuration["connection"],
-    x => x.UseNetTopologySuite().MigrationsAssembly(typeof(DataBaseContext).Assembly.FullName)));
+    x => x.UseNetTopologySuite().MigrationsAssembly(typeof(DataBaseContext).Assembly.FullName))
+    .AddInterceptors(services.GetRequiredService<Api.Services.VenueHistory.VenueHistorySaveInterceptor>(),
+        services.GetRequiredService<Api.Services.VenueHistory.VenueHistoryBulkInterceptor>()));
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
 builder.Services.AddApplicationServices();
@@ -580,6 +586,8 @@ recurringJobManager.AddOrUpdate<Api.BackgroundJobs.ProviderOnboardingNoticeJob>(
     "ProviderOnboardingAdminNotice", job => job.RunAsync(), Cron.Minutely);
 recurringJobManager.AddOrUpdate<Api.BackgroundJobs.MessageAutomationJob>(
     "MessageAutomationRemainingPushes", service => service.RunAsync(CancellationToken.None), "*/5 * * * *");
+recurringJobManager.AddOrUpdate<Api.BackgroundJobs.ReservationAutomationJob>(
+    "ReservationSmsAutomation", service => service.RunAsync(CancellationToken.None), "* * * * *");
 recurringJobManager.AddOrUpdate<Application.Services.PastilClubSrvs.LoyaltySrv.ClubPendingPointJob>(
     "PastilClubActivatePendingPoints", x => x.RunAsync(), Cron.Hourly);
 recurringJobManager.AddOrUpdate<INoticeService>("ArchiveNotices", x => x.ArchiveExpiredAsync(), Cron.Hourly);
@@ -608,6 +616,9 @@ recurringJobManager.AddOrUpdate<Application.Services.Order.ProductOrderSrv.Iface
     "ProductOrderAutoDelivery", x => x.AutoConfirmDeliveriesAsync(), Cron.Hourly);
 var tehranTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
     OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
+recurringJobManager.AddOrUpdate<Api.BackgroundJobs.DailyTelegramFeedJob>(
+    "PastilFeedDailyReport", job => job.RunAsync(tehranTimeZone.Id, null!, CancellationToken.None), "0 0 * * *",
+    new RecurringJobOptions { TimeZone = tehranTimeZone });
 // یادآوری سبد خرید رها شده: پوش روزی ساعت ۱۸ و پیامک روزی ساعت ۲۴ (به وقت تهران)؛ حداکثر ۲ بار از هر کانال برای هر سبد،
 // و فقط اگر کاربر الان واقعاً کالایی در سبد دارد. طراحی: backend/Docs/ABANDONED_CART_REMINDER_FA.md
 // ارسال با میاره: مرسوله‌ی منتظر تأیید فروشنده - یادآوری ۱۵ دقیقه مانده به مهلت و شکست بعد از مهلت. طراحی: backend/Docs/MIARE_SHIPPING_SLOTS_FA.md
@@ -619,6 +630,8 @@ recurringJobManager.AddOrUpdate<Application.Services.Order.ShippingSrv.Iface.ISh
     "MiareTripReconcile",
     service => service.ReconcileMiareTripsAsync(CancellationToken.None),
     "*/5 * * * *");
+recurringJobManager.AddOrUpdate<Application.Services.Order.ShippingSrv.TipaxShipmentService>(
+    "TipaxShipmentReconcile", service => service.ReconcileAsync(CancellationToken.None), "*/5 * * * *");
 recurringJobManager.AddOrUpdate<Application.Services.Order.CartSrv.Iface.IAbandonedCartReminderService>(
     "AbandonedCartPush",
     service => service.SendPushRemindersAsync(CancellationToken.None),
@@ -651,7 +664,7 @@ recurringJobManager.AddOrUpdate<IReminderService>(
 recurringJobManager.AddOrUpdate<Application.Services.CommonSrv.PushNotificationSrv.Iface.IPushNotificationService>(
     "PushNotificationDispatch",
     service => service.SendPushGroupAsync(100),
-    "*/5 * * * *");
+    Cron.Minutely);
 recurringJobManager.AddOrUpdate<Api.BackgroundJobs.AdminRegistrationSmsJob>(
     "AdminRegistrationSmsDispatch", service => service.RunAsync(), Cron.Minutely);
 // رزرو پانسیون/مهد: مرکز در مهلت (پیش‌فرض ۱۲ ساعت) تأیید/رد نکند → لغو خودکار و برگشت کل مبلغ به کیف پول. طراحی: backend/Docs/PANSION_RESERVE_OWNER_APPROVAL_FA.md
@@ -701,6 +714,8 @@ recurringJobManager.AddOrUpdate<Application.Services.Accounting.UserTokenSrv.Ifa
     service => service.PurgeExpiredAsync(),
     "30 3 * * *",
     new RecurringJobOptions { TimeZone = tehranTimeZone });
+recurringJobManager.AddOrUpdate<IUserTokenService>(
+    "PurgeRefreshRecoveryData", service => service.PurgeRecoveryDataAsync(), "* * * * *");
 // رمزنگاری رکوردهای قدیمی کارت بانکی (idempotent؛ بدون کلید کاری نمی‌کند). یک بار هم بلافاصله بعد از استارتاپ اجرا می‌شود.
 recurringJobManager.AddOrUpdate<Application.Services.FinanceSrvs.UserBankCardSrv.Iface.IUserBankCardProtectionService>(
     "ProtectBankCardData",

@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Services.ProductSrvs.VarietyItemSrv.Dto;
 using System;
@@ -7,6 +7,9 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
 {
     public class ProductItemFullVDto : Id_FieldDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long BasePrice { get; set; }
         public long Price { get; set; }
         public int DiscountPercent { get; set; }

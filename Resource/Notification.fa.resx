@@ -717,6 +717,9 @@
   <data name="DeliveryStorePricedPriceRequired" xml:space="preserve">
     <value>برای این روش ارسال یا مبلغ کرایه را وارد کنید یا آن را «پس‌کرایه» (کرایه با گیرنده) بگذارید.</value>
   </data>
+  <data name="PastilCourierTehranOnly" xml:space="preserve">
+    <value>مبدأ و مقصد پیک پاستیل باید داخل شهر تهران باشند.</value>
+  </data>
   <data name="DeliveryAloPeykTehranOnly" xml:space="preserve">
     <value>الوپیک فقط برای تهران قابل تعریف است؛ شهر/استان این روش باید تهران باشد.</value>
   </data>

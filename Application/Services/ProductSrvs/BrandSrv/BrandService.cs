@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Service;
 using Application.Services.CategorySrv.Iface;
 using Application.Services.CommonSrv.SearchSrv.Dto;
@@ -108,7 +108,7 @@ namespace Application.Services.ProductSrvs.BrandSrv
                 .Where(s => s.Deleted == false && s.Active)
                 .Where(predicate)
                 .Take(SearchQueryHelper.CandidateCount(request.BrandCount))
-                .Select(s => new SearchBrandDto { Id = s.Id, Name = s.Name, SecondName = s.SecondName, Icon = mapper.Map<PictureVDto>(s.Icon) });
+                .Select(s => new SearchBrandDto { UpdateDate = s.UpdateDate, Id = s.Id, Name = s.Name, SecondName = s.SecondName, Icon = mapper.Map<PictureVDto>(s.Icon) });
             return await model.ToListAsync();
         }
     }

@@ -20,6 +20,12 @@ namespace Application.Services.ProductSrv.Dto
         public long[] BrandIds { get; set; }
         public long[] FeatureItemIds { get; set; }
         public long? StoreId { get; set; }
+        // Opt-in admin store catalog: filters and counts use this store's non-deleted offers.
+        public bool IncludeStoreFilterCounts { get; set; }
+        public bool? HasPicture { get; set; }
+        public bool? StoreAvailable { get; set; }
+        public bool? StoreHasPrice { get; set; }
+        public bool? StoreHasStock { get; set; }
         /// <summary>فقط endpoint عمومی (صفحه‌ی فروشگاه) true می‌کند: قیمت/مرتب‌سازی از آیتم‌های همان فروشگاه. پنل فروشنده/ادمین false می‌مانند.</summary>
         public bool ApplyStorePrice { get; set; }
         public long? CreateStoreId { get; set; }

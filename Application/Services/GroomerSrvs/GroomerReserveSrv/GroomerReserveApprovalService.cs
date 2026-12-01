@@ -175,6 +175,10 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             }
 
             var now = DateTime.Now;
+            // An expiry job may have selected this reservation before an admin extended it.
+            if (decision == GroomerReserveOwnerDecisionEnum.Expired &&
+                (!reserve.OwnerApprovalDeadline.HasValue || reserve.OwnerApprovalDeadline.Value > now))
+                return new BaseResultDto(false, "مهلت پاسخ این رزرو هنوز تمام نشده است.");
             reserve.OwnerDecision = (int)decision;
             reserve.OwnerDecisionDate = now;
             reserve.OwnerDecisionReason = reason;

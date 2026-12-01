@@ -82,33 +82,38 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
                 if (user.Id == ownerId)
                     return new BaseResultDto<ClinicStaffVDto>(false, Resource.Notification.ClinicUserAlreadyExists, null);
 
-                // دعوت: پرسنل تا پذیرفتنِ خودِ کاربر کار نمی‌کند. دعوتِ ردشده را می‌شود دوباره فرستاد؛ دعوت منتظر یا عضو فعلی تکراری است.
+                var addedByAdmin = !ownerUserId.HasValue;
+                await using var transaction = _context.CurrentTransaction == null
+                    ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead) : null;
+                await _context.AcquireTransactionLockAsync($"clinic-staff:{dto.ClinicId}");
                 var now = DateTime.Now;
                 var existing = await _context.ClinicUsers.AsTracking()
                     .FirstOrDefaultAsync(u => u.ClinicId == dto.ClinicId && u.UserId == user.Id && !u.Deleted);
-                if (existing != null && existing.UserAccept != false)
+                if (existing != null && (existing.UserAccept == true || (!addedByAdmin && existing.UserAccept == null)))
                     return new BaseResultDto<ClinicStaffVDto>(false, Resource.Notification.ClinicUserAlreadyExists, null);
 
-                var staff = existing ?? new ClinicUser { ClinicId = dto.ClinicId, UserId = user.Id };
-                staff.Active = true;
-                staff.UserAccept = null;
-                staff.InviteDate = now;
-                if (existing == null)
-                    await _context.ClinicUsers.AddAsync(staff);
                 var addExpertises = await Application.Services.ServiceCatalogSrvs.ExpertiseSrv.StaffExpertiseRules.ResolveAsync(_context, dto.ExpertiseIds);
                 if (addExpertises == null)
                     return new BaseResultDto<ClinicStaffVDto>(false, Resource.Notification.StaffExpertiseInvalid, null);
+                var staff = existing ?? new ClinicUser { ClinicId = dto.ClinicId, UserId = user.Id };
+                staff.Active = true;
+                staff.UserAccept = addedByAdmin ? true : null;
+                staff.InviteDate = now;
+                if (existing == null)
+                    await _context.ClinicUsers.AddAsync(staff);
                 await _context.SaveChangesAsync();
                 if (addExpertises.Count > 0)
                     await ReplaceStaffExpertisesAsync(staff.Id, addExpertises);
                 await RefreshStaffCountAsync(dto.ClinicId);
-                if (_notifier != null)
+                if (transaction != null)
+                    await transaction.CommitAsync();
+                if (!addedByAdmin && _notifier != null)
                     await _notifier.StaffInvitedAsync(dto.ClinicId, user.Id);
                 return new BaseResultDto<ClinicStaffVDto>(true, new ClinicStaffVDto
                 {
                     Id = staff.Id, ClinicId = staff.ClinicId, UserId = user.Id,
                     FirstName = user.FirstName, LastName = user.LastName, Mobile = user.Mobile, Active = true,
-                    UserAccept = null, InviteDate = now,
+                    UserAccept = staff.UserAccept, InviteDate = now,
                 });
             }
             catch (Exception ex)
@@ -199,17 +204,19 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
 
         public async Task<BaseResultDto> RespondInviteAsync(long staffId, long userId, bool accept)
         {
-            var staff = await _context.ClinicUsers.AsTracking()
+            var staff = await _context.ClinicUsers.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == staffId && u.UserId == userId && !u.Deleted);
             if (staff == null)
                 return new BaseResultDto(false, Resource.Notification.ClinicStaffInviteNotFound);
             if (staff.UserAccept != null)
                 return new BaseResultDto(false, Resource.Notification.ClinicStaffInviteAnswered);
 
-            staff.UserAccept = accept;
-            if (!accept)
-                staff.Active = false;
-            await _context.SaveChangesAsync();
+            var changed = await _context.ClinicUsers
+                .Where(u => u.Id == staffId && u.UserId == userId && !u.Deleted && u.UserAccept == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.UserAccept, (bool?)accept)
+                    .SetProperty(u => u.Active, u => accept && u.Active));
+            if (changed == 0)
+                return new BaseResultDto(false, Resource.Notification.ClinicStaffInviteAnswered);
             await RefreshStaffCountAsync(staff.ClinicId);
             return new BaseResultDto(true);
         }
@@ -386,8 +393,9 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
 
         private async Task RefreshStaffCountAsync(long clinicId)
         {
-            var count = await _context.ClinicUsers.CountAsync(u => u.ClinicId == clinicId && !u.Deleted && u.Active && u.UserAccept == true);
-            await _context.Clinics.Where(g => g.Id == clinicId).ExecuteUpdateAsync(s => s.SetProperty(g => g.StaffCount, count));
+            await _context.Clinics.Where(g => g.Id == clinicId).ExecuteUpdateAsync(s =>
+                s.SetProperty(g => g.StaffCount, g => _context.ClinicUsers.Count(u =>
+                    u.ClinicId == g.Id && !u.Deleted && u.Active && u.UserAccept == true)));
         }
 
         private static bool TryParseTime(string value, out TimeSpan time) =>
@@ -398,7 +406,7 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
                 .Where(t => t.ClinicId == clinicId && !t.Deleted)
                 .Select(t => new ClinicTimeVDto
                 {
-                    Id = t.Id, WeekDayId = t.WeekDayId, WeekDayName = t.WeekDay.Name,
+                    UpdateDate = t.UpdateDate, Id = t.Id, WeekDayId = t.WeekDayId, WeekDayName = t.WeekDay.Name,
                     StartTime = t.StartTime, EndTime = t.EndTime, Capacity = t.Capacity, Active = t.Active,
                 }).ToListAsync())
             .OrderBy(t => t.WeekDayId).ThenBy(t => t.StartTime, StringComparer.Ordinal).ToList();
@@ -409,12 +417,13 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
                 .OrderBy(z => z.Id)
                 .Select(z => new ClinicZoneVDto
                 {
-                    Id = z.Id, StateId = z.StateId, CityId = z.CityId, NeighborhoodId = z.NeighborhoodId,
+                    UpdateDate = z.UpdateDate, Id = z.Id, StateId = z.StateId, CityId = z.CityId, NeighborhoodId = z.NeighborhoodId,
                     StateName = z.State.Name, CityName = z.City.Name, NeighborhoodName = z.Neighborhood.Name,
                 }).ToListAsync();
 
         private ClinicPictureVDto ToView(ClinicPicture row) => new()
         {
+            UpdateDate = row.UpdateDate,
             Id = row.Id,
             ClinicId = row.ClinicId,
             PictureId = row.PictureId,

@@ -22,7 +22,7 @@ namespace Application.Services.Setting.SmsSrv
         };
 
         public static async Task QueueAsync(IDataBaseContext context, ILogger logger, MessageTypeEnum type,
-            string code, string customerName, string venueName)
+            string code, string customerName, string venueName, string legacyCode = null)
         {
             try
             {
@@ -54,9 +54,9 @@ namespace Application.Services.Setting.SmsSrv
                 var token = KavenegarLookupToken.Normalize(code);
                 await using var transaction = context.CurrentTransaction == null
                     ? await context.BeginTransactionAsync(IsolationLevel.ReadCommitted) : null;
-                await context.AcquireTransactionLockAsync($"admin-registration-sms:{type}:{token}");
+                await context.AcquireTransactionLockAsync($"admin-registration-sms:{type}:{legacyCode ?? token}");
                 var queuedRecipients = await context.Smses.AsNoTracking()
-                    .Where(s => s.SmsTypeId == setting.SmsTypeId && s.Token1 == token)
+                    .Where(s => s.SmsTypeId == setting.SmsTypeId && (s.Token1 == token || (legacyCode != null && s.Token1 == legacyCode)))
                     .Select(s => s.Receptor)
                     .ToListAsync();
                 var now = DateTime.Now;
@@ -101,7 +101,7 @@ namespace Application.Services.Setting.SmsSrv
                     _ => null
                 };
                 if (info != null)
-                    await QueueAsync(context, logger, type, string.IsNullOrWhiteSpace(info.Code) ? id.ToString() : info.Code, info.Customer, info.Venue);
+                    await QueueAsync(context, logger, type, info.Code, info.Customer, info.Venue);
             }
             catch (Exception ex)
             {
@@ -115,7 +115,7 @@ namespace Application.Services.Setting.SmsSrv
             {
                 var info = await context.Trips.AsNoTracking().Where(t => t.Id == id && (!t.PaidWithReserve || t.IsPaid))
                     .Select(t => new {
-                        Name = t.User.FirstName + " " + t.User.LastName,
+                        t.ReserveCode, Name = t.User.FirstName + " " + t.User.LastName,
                         Venue = t.ClinicReserveId != null ? t.ClinicReserve.Clinic.Name :
                             t.CoachReserveId != null ? t.CoachReserve.Coach.Name :
                             t.GroomerReserveId != null ? t.GroomerReserve.Groomer.Name :
@@ -124,7 +124,7 @@ namespace Application.Services.Setting.SmsSrv
                             "پت‌رسان پاستیل"
                     }).FirstOrDefaultAsync();
                 if (info != null)
-                    await QueueAsync(context, logger, MessageTypeEnum.AdminNewPetResanTrip, id.ToString(), info.Name, info.Venue);
+                    await QueueAsync(context, logger, MessageTypeEnum.AdminNewPetResanTrip, info.ReserveCode, info.Name, info.Venue, id.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
             catch (Exception ex)
             {

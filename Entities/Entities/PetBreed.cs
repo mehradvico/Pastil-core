@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
 using System;
 using System.Collections.Generic;
@@ -10,6 +10,8 @@ namespace Entities.Entities
 {
     public class PetBreed : Name_Field, ISlugEntity
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long PetId { get; set; }
         public string Label { get; set; }
         public string Slug { get; set; }

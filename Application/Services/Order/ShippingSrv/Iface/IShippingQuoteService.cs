@@ -23,7 +23,7 @@ namespace Application.Services.Order.ShippingSrv.Iface
         Task<BaseResultDto> ValidateSelectionAsync(
             CartStore cartStore,
             long userId,
-            long? addressId,
+            Address address,
             CancellationToken cancellationToken = default);
     }
 }

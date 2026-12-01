@@ -232,7 +232,7 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                 await _context.SaveChangesAsync();
                 var created = _mapper.Map<CoachServicePackageVDto>(package);
                 created.PetSizes = VenuePetSizes.Split(package.PetSize);
-                created.Types = types.Select(x => new CoachPackageTypeVDto { Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, StayDays = x.StayDays, SessionCount = x.SessionCount, DailyPrice = x.DailyPrice, ModeName = ModeName(x.Mode) }).ToList();
+                created.Types = package.Types.Select(x => new CoachPackageTypeVDto { UpdateDate = x.UpdateDate, Id = x.Id, Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, StayDays = x.StayDays, SessionCount = x.SessionCount, DailyPrice = x.DailyPrice, ModeName = ModeName(x.Mode) }).ToList();
                 return new BaseResultDto<CoachServicePackageVDto>(true, created);
             }
             catch (Exception ex)
@@ -432,19 +432,19 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
         {
             var rows = await query.OrderBy(s => s.Id).Select(s => new
             {
-                s.Id, s.CoachId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
+                s.UpdateDate, s.Id, s.CoachId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
                 s.Active, s.Approved, s.ActivationValue, s.CommissionPercent, VenuePercent = s.Coach.CommissionPercent, s.DurationMinutes, s.Description,
                 Packages = s.Packages
                     .Where(p => !p.Deleted && (!onlyActivePackages || p.Active))
                     .OrderBy(p => p.Price)
-                    .Select(p => new { p.Id, p.CoachServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize, Types = p.Types.Where(x => !x.Deleted).OrderBy(x => x.Mode).Select(x => new { x.Id, x.Mode, x.Price, x.PrePaymentPrice, x.StayDays, x.SessionCount, x.DailyPrice }).ToList() })
+                    .Select(p => new { p.UpdateDate, p.Id, p.CoachServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize, Types = p.Types.Where(x => !x.Deleted).OrderBy(x => x.Mode).Select(x => new { x.UpdateDate, x.Id, x.Mode, x.Price, x.PrePaymentPrice, x.StayDays, x.SessionCount, x.DailyPrice }).ToList() })
                     .ToList(),
                 UserIds = s.ServiceUsers.Where(u => !u.Deleted && u.Active).Select(u => u.UserId).ToList(),
             }).AsSplitQuery().ToListAsync();
 
             return rows.Select(r => new CoachServiceVDto
             {
-                Id = r.Id,
+                UpdateDate = r.UpdateDate, Id = r.Id,
                 CoachId = r.CoachId,
                 AssistanceId = r.AssistanceId,
                 AssistanceName = r.AssistanceName,
@@ -460,7 +460,7 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                 Packages = r.Packages.Where(p => string.IsNullOrWhiteSpace(petSize) || VenuePetSizes.Matches(p.PetSize, petSize))
                     .Select(p => new CoachServicePackageVDto
                 {
-                    Id = p.Id,
+                    UpdateDate = p.UpdateDate, Id = p.Id,
                     CoachServiceId = p.CoachServiceId,
                     Name = p.Name,
                     Price = p.Price,
@@ -472,7 +472,7 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                     Discription = p.Discription,
                     PetSize = VenuePetSizes.ForRead(p.PetSize),
                     PetSizes = VenuePetSizes.Split(p.PetSize),
-                    Types = p.Types.Select(x => new CoachPackageTypeVDto { Id = x.Id, Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, StayDays = x.StayDays, SessionCount = x.SessionCount, DailyPrice = x.DailyPrice, ModeName = ModeName(x.Mode) }).ToList(),
+                    Types = p.Types.Select(x => new CoachPackageTypeVDto { UpdateDate = x.UpdateDate, Id = x.Id, Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, StayDays = x.StayDays, SessionCount = x.SessionCount, DailyPrice = x.DailyPrice, ModeName = ModeName(x.Mode) }).ToList(),
                 }).ToList(),
             }).ToList();
         }

@@ -317,7 +317,7 @@ namespace Application.Services.MemorySrvs.MemorySrv
                     ? null
                     : new PictureVDto
                     {
-                        Id = item.Memory.Picture.Id,
+                        UpdateDate = item.Memory.Picture.UpdateDate, Id = item.Memory.Picture.Id,
                         Url = item.Memory.Picture.Url + "/" + item.Memory.Picture.Name,
                         BaseUrl = item.Memory.Picture.Url,
                         GuidName = item.Memory.Picture.GuidName,
@@ -330,7 +330,7 @@ namespace Application.Services.MemorySrvs.MemorySrv
                     ? null
                     : new PictureVDto
                     {
-                        Id = item.UserPet.Picture.Id,
+                        UpdateDate = item.UserPet.Picture.UpdateDate, Id = item.UserPet.Picture.Id,
                         Url = item.UserPet.Picture.Url + "/" + item.UserPet.Picture.Name,
                         BaseUrl = item.UserPet.Picture.Url,
                         GuidName = item.UserPet.Picture.GuidName,

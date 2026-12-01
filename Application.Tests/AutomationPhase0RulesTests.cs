@@ -78,12 +78,13 @@ public class AutomationPhase0RulesTests
     // ---------------- پرداخت ناموفق و رزرو پرداخت‌نشده
 
     [Fact]
-    public void Failed_payment_push_after_5_minutes_abandoned_after_20()
+    public void Failed_payment_push_after_5_minutes_abandoned_after_gateway_expires()
     {
         Assert.False(PaymentReminderRules.IsFailedPushDue(false, Now.AddMinutes(-4), Now));
         Assert.True(PaymentReminderRules.IsFailedPushDue(false, Now.AddMinutes(-5), Now));
         Assert.False(PaymentReminderRules.IsFailedPushDue(null, Now.AddMinutes(-10), Now));
-        Assert.True(PaymentReminderRules.IsFailedPushDue(null, Now.AddMinutes(-20), Now));
+        Assert.False(PaymentReminderRules.IsFailedPushDue(null, Now.AddMinutes(-29), Now));
+        Assert.True(PaymentReminderRules.IsFailedPushDue(null, Now.AddMinutes(-30), Now));
         Assert.False(PaymentReminderRules.IsFailedPushDue(true, Now.AddMinutes(-30), Now));
         Assert.False(PaymentReminderRules.IsFailedPushDue(false, Now.AddHours(-25), Now));
     }

@@ -1,4 +1,5 @@
 using Application.Common.Enumerable.Code;
+using Application.Common.Helpers;
 using Application.Common.Enumerable.Message;
 using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
@@ -144,7 +145,7 @@ namespace Application.Services.GroomerSrvs
                 if (r == null)
                     return;
                 await _push.SendPushAsync(PushTypeEnum.PushGroomerReserveCancelledByBooker, r.OwnerId,
-                    token1: r.PetName, token2: r.DoDate.ToString("yyyy/MM/dd HH:mm"), token3: r.Id.ToString());
+                    token1: r.PetName, token2: r.DoDate.ToJalaliDateTime(), token3: r.Id.ToString());
                 await _sms.SendMessageAsync(MessageTypeEnum.GroomerReserveCancelledForGroomer, r.OwnerMobile, null,
                     token1: Rules.SmsText(r.PetName), token2: Rules.JalaliDate(r.DoDate), token3: Rules.SmsTime(r.DoDate));
             });

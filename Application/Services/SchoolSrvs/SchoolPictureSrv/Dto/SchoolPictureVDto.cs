@@ -5,6 +5,9 @@ namespace Application.Services.SchoolSrvs.SchoolPictureSrv.Dto
 {
     public class SchoolPictureVDto : Id_FieldDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long SchoolId { get; set; }
         public long PictureId { get; set; }
         public string Label { get; set; }

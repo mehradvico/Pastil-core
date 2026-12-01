@@ -3,6 +3,7 @@ using Application.Common.Dto.Input;
 using Application.Services.PastilAISrv.Dto;
 using Application.Services.PastilAISrv.Iface;
 using Application.Services.PastilAISrv.Provider;
+using Application.Services.ProductSrvs.ProductSrv;
 using Entities.Entities.PastilAIField;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -153,7 +154,9 @@ namespace Application.Services.PastilAISrv
                     .Select(x => new PastilAiProviderChatMessage { Role = x.Role, Content = x.Content })
                     .ToListAsync(cancellationToken);
 
-                var context = await BuildPastilContextAsync(userId, text, dto.ProductId, dto.UserPetId, cancellationToken);
+                var productQuestion = PastilAiProductSearch.ResolveQuestion(text,
+                    history.Where(m => m.Role == PastilAiMessageRole.User).Select(m => m.Content));
+                var context = await BuildPastilContextAsync(userId, text, productQuestion, dto.ProductId, dto.UserPetId, cancellationToken);
                 var providerRequest = new PastilAiProviderRequest
                 {
                     SystemPrompt = BuildSystemPrompt(context.Text),
@@ -234,12 +237,7 @@ namespace Application.Services.PastilAISrv
                     assistant.DurationMilliseconds = successful == null
                         ? 0
                         : (long)(successful.EndDateUtc - successful.StartDateUtc).TotalMilliseconds;
-                    assistant.MetadataJson = JsonSerializer.Serialize(
-                        await ResolveRecommendationsAsync(
-                            context,
-                            routed.Response,
-                            text,
-                            cancellationToken));
+                    assistant.MetadataJson = JsonSerializer.Serialize(ResolveRecommendations(context, routed.Response, text));
                 }
 
                 _context.PastilAiMessages.Update(assistant);
@@ -470,9 +468,29 @@ namespace Application.Services.PastilAISrv
             };
         }
 
-        private async Task<PastilAiContext> BuildPastilContextAsync(long userId, string question, long? productId, long? userPetId, CancellationToken cancellationToken)
+        private async Task<PastilAiContext> BuildPastilContextAsync(long userId, string question, string productQuestion, long? productId, long? userPetId, CancellationToken cancellationToken)
         {
             var sb = new StringBuilder();
+            var venueKinds = GetVenueIntents(question);
+            var context = new PastilAiContext { VenueKinds = venueKinds, ProductQuestion = productQuestion };
+            if (userPetId.HasValue)
+            {
+                var pet = await _context.UserPets.AsNoTracking()
+                    .Where(x => x.Id == userPetId && x.UserId == userId && !x.Deleted)
+                    .Select(x => new { x.Name, Species = x.Pet.Name, Breed = x.PetBreed.Name, OtherBreed = x.PetBreed2.Name })
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (pet != null)
+                {
+                    context.PetSpecies = pet.Species;
+                    sb.AppendLine($"حیوان کاربر: نام={pet.Name}، گونه={pet.Species}، نژاد={pet.Breed} {pet.OtherBreed}");
+                }
+            }
+            var search = new PastilAiProductSearch(productQuestion, context.PetSpecies);
+            var term = search.Term;
+            var seed = term?.Split(' ').Last();
+            var isProductRequest = IsSpecificProductRequest(productQuestion);
+            context.OfferProductRequest = !productId.HasValue && isProductRequest &&
+                (term != null || (venueKinds.Count == 0 && productQuestion.Contains("محصول")));
             // «موجود» یعنی محصول فقط در کاتالوگ ثبت نشده باشد؛ دست‌کم یک آیتم فعال با
             // موجودیِ قابل فروش در فروشگاه داشته باشد.
             var activeProducts = _context.Products.AsNoTracking().Where(x =>
@@ -481,68 +499,56 @@ namespace Application.Services.PastilAISrv
                     !i.Deleted && i.Active && i.SystemActive && i.Store.Active && i.Quantity > 0));
             // بعضی رکوردهای قدیمی Name خالی دارند. Contains("") در SQL همیشه true است؛
             // بنابراین حتماً پیش از تطبیق نام، خالی نبودن آن را کنترل می‌کنیم.
-            var namedProductQuery = activeProducts.Where(x =>
-                (x.Name != null && x.Name != "" && question.Contains(x.Name)) ||
-                (x.ProductLabel != null && x.ProductLabel != "" && question.Contains(x.ProductLabel)) ||
-                (x.SecondName != null && x.SecondName != "" && question.Contains(x.SecondName)));
-            var productSearchTerm = GetProductSearchTerm(question);
-            // «برای سگم آرایش و اصلاح میخوام» درخواست خدمت است، نه کالا: واژه‌ی «میخوام» نباید آن را
-            // به جست‌وجوی کاتالوگ و کارت «محصول پیدا نشد» بکشاند. فقط وقتی کاربر نام یک کالای مشخص
-            // (شامپو، برس، ...) را هم آورده باشد، مسیر محصول در کنار خدمت فعال می‌ماند.
-            var venueKinds = GetVenueIntents(question);
-            var isProductLookup = productId.HasValue ||
-                                  (IsSpecificProductRequest(question) &&
-                                   (venueKinds.Count == 0 || !string.IsNullOrWhiteSpace(productSearchTerm)));
-            var context = new PastilAiContext { VenueKinds = venueKinds };
-            var productQuery = activeProducts;
-            productQuery = productId.HasValue
-                ? productQuery.Where(x => x.Id == productId.Value)
-                : !string.IsNullOrWhiteSpace(productSearchTerm)
-                    ? productQuery.Where(x =>
-                        (x.Name != null && x.Name.Contains(productSearchTerm)) ||
-                        (x.ProductLabel != null && x.ProductLabel.Contains(productSearchTerm)) ||
-                        (x.SecondName != null && x.SecondName.Contains(productSearchTerm)) ||
-                        (x.Description != null && x.Description.Contains(productSearchTerm)))
-                    : namedProductQuery;
-            var products = await productQuery.Take(5).Select(x => new
+            var productQuery = productId.HasValue ? activeProducts.Where(x => x.Id == productId.Value)
+                : seed != null ? activeProducts.Where(x => x.Name.Contains(seed) || x.SecondName.Contains(seed) ||
+                    x.ProductLabel.Contains(seed) || x.Category.Name.Contains(seed))
+                : activeProducts.Where(x =>
+                    (x.Name != null && x.Name != "" && productQuestion.Contains(x.Name)) ||
+                    (x.ProductLabel != null && x.ProductLabel != "" && productQuestion.Contains(x.ProductLabel)) ||
+                    (x.SecondName != null && x.SecondName != "" && productQuestion.Contains(x.SecondName)) ||
+                    (isProductRequest && x.Brand.Name != null && x.Brand.Name != "" && productQuestion.Contains(x.Brand.Name)) ||
+                    (isProductRequest && x.Brand.SecondName != null && x.Brand.SecondName != "" && productQuestion.Contains(x.Brand.SecondName)));
+            var candidates = await productQuery.Select(x => new
             {
-                x.Id,
-                x.Name,
-                x.Description,
-                x.Price,
-                x.DiscountPercent,
-                AvailableQuantity = x.ProductItems.Where(i => !i.Deleted && i.Active && i.SystemActive && i.Store.Active)
-                    .Sum(i => (int?)i.Quantity) ?? 0,
-                MinimumItemPrice = x.ProductItems.Where(i => !i.Deleted && i.Active && i.SystemActive && i.Store.Active)
-                    .Min(i => (long?)i.Price)
-            }).ToListAsync(cancellationToken);
-            foreach (var product in products)
-            {
-                context.ProductIds.Add(product.Id);
-                sb.AppendLine($"محصول پاستیل: شناسه={product.Id}، نام={product.Name}، توضیح={product.Description}، " +
-                              $"قیمت ثبت‌شده={product.MinimumItemPrice ?? product.Price} تومان، تخفیف={product.DiscountPercent} درصد، " +
-                              $"موجودی قابل فروش={product.AvailableQuantity}");
-            }
-            // کارت محصول باید به نتیجهٔ واقعی جست‌وجوی کاتالوگ تکیه کند، نه به این‌که مدل
-            // شناسه‌ای را در خروجی ساختاریافته برگرداند. این موضوع برای پرسش‌هایی مثل
-            // «برس مخصوص سگ چی بخرم؟» ضروری است؛ مدل ممکن است راهنمایی کامل بدهد اما ID ندهد.
-            context.UseCatalogProductCards = isProductLookup ||
-                                             (venueKinds.Count == 0 && string.IsNullOrWhiteSpace(productSearchTerm) && products.Count > 0);
-
-            if (!productId.HasValue && isProductLookup && products.Count == 0)
-                context.ProductRequestText = Truncate(question, 150);
-            if (!string.IsNullOrWhiteSpace(context.ProductRequestText))
-                sb.AppendLine("برای نام یا مدل محصولی که کاربر درخواست کرده، محصول منطبق در کاتالوگ پاستیل پیدا نشد. اگر گزینه‌های مشابه را معرفی می‌کنی، صریح بگو مشابه‌اند و کاربر می‌تواند از کارت «درخواست محصول» برای تأمین همان محصول استفاده کند.");
-            if (userPetId.HasValue)
-            {
-                var pet = await _context.UserPets.AsNoTracking().Include(x => x.PetBreed).Include(x => x.PetBreed2)
-                    .FirstOrDefaultAsync(x => x.Id == userPetId && x.UserId == userId && !x.Deleted, cancellationToken);
-                if (pet != null)
+                Product = new ProductCandidate
                 {
-                    context.PetSummary = $"نام={pet.Name}، نژاد={pet.PetBreed?.Name} {pet.PetBreed2?.Name}".Trim();
-                    sb.AppendLine($"حیوان کاربر: {context.PetSummary}");
+                    Id = x.Id, Name = x.Name == null || x.Name == "" ? x.ProductLabel : x.Name, SecondName = x.SecondName,
+                    LeafName = x.Category.Name, ParentName = x.Category.Parent.Name, SellCount = x.SellCount
+                },
+                RequestedBrand = (x.Brand.Name != null && x.Brand.Name != "" && productQuestion.Contains(x.Brand.Name)) ||
+                    (x.Brand.SecondName != null && x.Brand.SecondName != "" && productQuestion.Contains(x.Brand.SecondName))
+            }).ToListAsync(cancellationToken);
+            var ranked = candidates.Select(c => new { c.Product, c.RequestedBrand, Score = search.MatchScore(c.Product) })
+                .Where(c => c.Score >= 0).OrderByDescending(c => c.RequestedBrand).ThenByDescending(c => c.Score)
+                .ThenByDescending(c => c.Product.SellCount).ThenBy(c => c.Product.Id).Take(8).ToList();
+            var ids = ranked.Select(c => c.Product.Id).ToList();
+            context.FallbackProductIds = ranked.Where(c => c.Product.Id == productId || search.CoversQueryWords(c.Product))
+                .Select(c => c.Product.Id).ToList();
+            var products = await activeProducts.Where(x => ids.Contains(x.Id)).Select(x => new
+            {
+                x.SecondName, Category = x.Category.Name, SpeciesCategory = x.Category.Parent.Name, Brand = x.Brand.Name,
+                x.Description,
+                Card = new PastilAiRecommendedProductDto
+                {
+                    ProductId = x.Id, Name = x.Name == null || x.Name == "" ? x.ProductLabel : x.Name,
+                    DiscountPercent = x.DiscountPercent, InStock = true,
+                    Price = x.ProductItems.Where(i => !i.Deleted && i.Active && i.SystemActive && i.Store.Active && i.Quantity > 0)
+                        .Min(i => (long?)i.Price) ?? x.Price,
+                    Picture = x.Picture == null ? null : new PastilAiProductPictureDto
+                    {
+                        Url = x.Picture.Url, GuidName = x.Picture.GuidName, Extension = x.Picture.Extension
+                    }
                 }
+            }).ToListAsync(cancellationToken);
+            foreach (var product in products.OrderBy(x => ids.IndexOf(x.Card.ProductId)))
+            {
+                context.Products.Add(product.Card);
+                sb.AppendLine($"محصول موجود پاستیل: شناسه={product.Card.ProductId}، نام={product.Card.Name} {product.SecondName}، " +
+                              $"دسته={product.SpeciesCategory} / {product.Category}، برند={product.Brand}، توضیح={Truncate(product.Description, 500)}، " +
+                              $"قیمت={product.Card.Price} تومان، تخفیف={product.Card.DiscountPercent} درصد");
             }
+            if (context.OfferProductRequest && products.Count == 0)
+                sb.AppendLine("برای این درخواست محصول، گزینهٔ منطبق و قابل فروش پیدا نشد.");
 
             var isMedicalCareRequest = ContainsMedicalCareIntent(question);
             var needsNearbyResults = ContainsNearbyIntent(question);
@@ -636,123 +642,62 @@ namespace Application.Services.PastilAISrv
                     }
                 }
             }
-            context.ProductIds = context.ProductIds.Distinct().Take(8).ToList();
             context.PackageIds = context.PackageIds.Distinct().Take(8).ToList();
             context.Text = sb.Length == 0 ? "داده داخلی مرتبطی برای این سؤال بازیابی نشد." : sb.ToString();
             return context;
         }
 
-        private async Task<PastilAiRecommendationMetadata> ResolveRecommendationsAsync(
-            PastilAiContext context,
-            PastilAiProviderResponse response,
-            string question,
-            CancellationToken cancellationToken)
+        private static PastilAiRecommendationMetadata ResolveRecommendations(
+            PastilAiContext context, PastilAiProviderResponse response, string question)
         {
             var metadata = new PastilAiRecommendationMetadata();
-            // این مسیر را به تصمیم مدل وابسته نکنیم: در سؤال‌های مربوط به اپ پاستیل یا
-            // مشکل خدماتی/مالی، کاربر همیشه باید راه مستقیمی به تیکت‌سنتر داشته باشد.
-            // استثنا: «آرایشگاه/پانسیون/کلینیک خوب برای سگم» یعنی کاربر دنبال خود خدمت است؛ این‌جا باید کارت
-            // نمایندگی‌ها بیاید نه تیکت، مگر این‌که صراحتاً مشکل، پیگیری یا موضوع مالی مطرح کرده باشد.
-            metadata.SupportTicket = IsSupportTicketIntent(question) &&
-                                     (context.VenueKinds.Count == 0 || ContainsExplicitSupportIntent(question));
-            // پترسان یک سرویس داخلی است، نه محصول فروشگاه. در این سؤال‌ها نباید به‌خاطر
-            // کلمات مشترکِ «پت»/«باکس» یا انتخاب مدل، کارت محصول نمایش داده شود.
+            // «سفارش بدم» در سؤال خرید با پیگیریِ سفارش یا درخواست یک سرویس فرق دارد.
+            var supportQuestion = context.OfferProductRequest
+                ? question.Replace("سفارش بدم", "").Replace("سفارش بدهم", "")
+                : question;
+            metadata.SupportTicket = IsSupportTicketIntent(supportQuestion) &&
+                (context.VenueKinds.Count == 0 || ContainsExplicitSupportIntent(question));
             if (metadata.SupportTicket || response.IsEmergency || response.Scope == PastilAiScope.OutOfScope)
                 return metadata;
 
-            // کارت نمایندگی‌ها مستقیماً از نیت پیام و رتبه‌بندی دادهٔ واقعی می‌آید، نه از انتخاب مدل.
             metadata.Venues = context.Venues;
+            var catalog = context.Products.ToDictionary(p => p.ProductId);
+            var chosenIds = response.ProductIds.Where(catalog.ContainsKey).ToList();
+            if (chosenIds.Count == 0 && response.ProductRequest == null)
+                chosenIds = context.FallbackProductIds;
+            metadata.Products = chosenIds
+                .Where(catalog.ContainsKey).Distinct().Take(3).Select(id => catalog[id]).ToList();
 
-            metadata.ProductRequestText = context.ProductRequestText;
-            if (!string.IsNullOrWhiteSpace(metadata.ProductRequestText))
-                metadata.ProductRequest = BuildProductRequestDraft(context, response, question);
-
-            // برای درخواست خرید، خود کاتالوگ منبع تصمیم است: تمام محصولاتی که همین درخواست
-            // با آن‌ها match شده را نشان می‌دهیم. برای سایر مکالمه‌ها هنوز فقط IDهای معتبرِ
-            // انتخاب‌شده توسط مدل اجازهٔ نمایش دارند تا کارت نامرتبط ظاهر نشود.
-            var productIds = context.UseCatalogProductCards
-                ? context.ProductIds.Distinct().Take(3).ToList()
-                : response.ProductIds
-                    .Where(id => context.ProductIds.Contains(id))
-                    .Distinct()
-                    .Take(3)
-                    .ToList();
-
-
-            if (productIds.Count > 0)
+            var needsDraft = metadata.Products.Count == 0 &&
+                (context.OfferProductRequest || (response.ProductRequest != null && context.VenueKinds.Count == 0));
+            if (needsDraft || PastilAiProductSearch.MentionsPreparedForm(response.Answer) ||
+                (context.ProductQuestion != question && PastilAiProductSearch.RequestsForm(question)))
             {
-                var products = await _context.Products.AsNoTracking()
-                    .Where(x => productIds.Contains(x.Id) && !x.Deleted && x.Active)
-                    .Select(x => new
-                    {
-                        x.Id,
-                        x.Name,
-                        x.Price,
-                        x.DiscountPercent,
-                        Picture = x.Picture == null ? null : new
-                        {
-                            x.Picture.Url,
-                            x.Picture.GuidName,
-                            x.Picture.Extension
-                        },
-                        AvailableQuantity = x.ProductItems
-                            .Where(i => !i.Deleted && i.Active && i.SystemActive && i.Store.Active)
-                            .Sum(i => (int?)i.Quantity) ?? 0,
-                        MinimumItemPrice = x.ProductItems
-                            .Where(i => !i.Deleted && i.Active && i.SystemActive && i.Store.Active)
-                            .Min(i => (long?)i.Price)
-                    })
-                    .ToListAsync(cancellationToken);
-                var productsById = products.ToDictionary(x => x.Id);
-                metadata.Products = productIds
-                    .Where(productsById.ContainsKey)
-                    .Select(id => productsById[id])
-                    .Select(x => new PastilAiRecommendedProductDto
-                    {
-                        ProductId = x.Id,
-                        Name = x.Name,
-                        Price = x.MinimumItemPrice ?? x.Price,
-                        DiscountPercent = x.DiscountPercent,
-                        InStock = x.AvailableQuantity > 0,
-                        Picture = x.Picture == null ? null : new PastilAiProductPictureDto
-                        {
-                            Url = x.Picture.Url,
-                            GuidName = x.Picture.GuidName,
-                            Extension = x.Picture.Extension
-                        }
-                    })
-                    .ToList();
+                metadata.ProductRequest = BuildProductRequestDraft(context.ProductQuestion, context.PetSpecies, response.ProductRequest);
+                metadata.ProductRequestText = metadata.ProductRequest.Title;
             }
-
-
             return metadata;
         }
 
         private static PastilAiProductRequestDraftDto BuildProductRequestDraft(
-            PastilAiContext context,
-            PastilAiProviderResponse response,
-            string question)
+            string question, string selectedSpecies, PastilAiProductRequestDraft generated)
         {
-            var requestedTerm = GetProductSearchTerm(question);
-            var petType = GetPetType(question, context.PetSummary);
+            var search = new PastilAiProductSearch(question, selectedSpecies);
+            var requestedTerm = search.TitleTerm;
+            var petType = GetPetType(question, selectedSpecies);
             var title = BuildProductRequestTitle(requestedTerm, petType, question);
-            var generated = response.ProductRequest;
-
-            // عنوان باید دقیقاً منعکس‌کنندهٔ درخواست کاربر باشد؛ مدل اجازه ندارد «برس» را به
-            // غذای سگ یا دستهٔ دیگری تبدیل کند. متن/برند پیشنهادی فقط وقتی پذیرفته می‌شود که
-            // همان دستهٔ محصول را ذکر کرده باشد.
-            var generatedDescription = IsProductRequestDraftRelevant(generated?.Description, requestedTerm)
-                ? Truncate(generated.Description.Trim(), 1200)
-                : null;
-            var generatedProductName = IsProductRequestDraftRelevant(generated?.ProductName, requestedTerm)
-                ? Truncate(generated.ProductName.Trim(), 200)
-                : null;
+            if (requestedTerm == null && !string.IsNullOrWhiteSpace(generated?.Title))
+                title = Truncate(generated.Title.Trim(), 150);
+            var description = question;
+            if (IsProductRequestDraftRelevant(generated?.Description, search))
+                description += "\n\n" + generated.Description.Trim();
 
             return new PastilAiProductRequestDraftDto
             {
                 Title = title,
-                Description = generatedDescription ?? BuildFallbackProductRequestDescription(title, petType, question, response.Answer),
-                ProductName = generatedProductName ?? $"{requestedTerm ?? title} مناسب {petType}".Trim(),
+                Description = Truncate(description, 1200),
+                ProductName = IsProductRequestDraftRelevant(generated?.ProductName, search)
+                    ? Truncate(generated.ProductName.Trim(), 200) : title,
                 Brand = Truncate(generated?.Brand?.Trim(), 150),
                 Quantity = string.IsNullOrWhiteSpace(generated?.Quantity) ? "1" : Truncate(generated.Quantity.Trim(), 40)
             };
@@ -761,39 +706,25 @@ namespace Application.Services.PastilAISrv
         private static string BuildProductRequestTitle(string requestedTerm, string petType, string question)
         {
             if (!string.IsNullOrWhiteSpace(requestedTerm))
-                return $"{requestedTerm} {petType}".Trim();
+                return petType == "پت" || requestedTerm.Contains(petType) ? requestedTerm : $"{requestedTerm} {petType}";
 
             return Truncate(question?.Trim(), 150);
         }
 
-        private static string BuildFallbackProductRequestDescription(
-            string title,
-            string petType,
-            string question,
-            string answer)
-        {
-            var advice = Truncate(answer?.Trim(), 850);
-            var description = $"درخواست تأمین {title} برای {petType}.\n" +
-                              $"نیاز ثبت‌شدهٔ کاربر: {Truncate(question?.Trim(), 250)}.";
-            if (!string.IsNullOrWhiteSpace(advice))
-                description += $"\n\nراهنمای پیشنهادی پاستیل برای انتخاب محصول:\n{advice}";
-            return Truncate(description, 1200);
-        }
-
-        private static bool IsProductRequestDraftRelevant(string value, string requestedTerm) =>
+        private static bool IsProductRequestDraftRelevant(string value, PastilAiProductSearch search) =>
             !string.IsNullOrWhiteSpace(value) &&
-            (string.IsNullOrWhiteSpace(requestedTerm) ||
-             value.Contains(requestedTerm, StringComparison.OrdinalIgnoreCase));
+            (search.Term == null || value.Contains(search.Term, StringComparison.OrdinalIgnoreCase)) &&
+            search.MatchScore(new ProductCandidate { Name = value }, allowMissingCatalogDetails: true) >= 0;
 
         private static string GetPetType(string question, string petSummary)
         {
-            var source = $"{question} {petSummary}";
+            var source = question ?? "";
             if (source.Contains("گرب", StringComparison.OrdinalIgnoreCase)) return "گربه";
             if (source.Contains("سگ", StringComparison.OrdinalIgnoreCase)) return "سگ";
             if (source.Contains("خرگوش", StringComparison.OrdinalIgnoreCase)) return "خرگوش";
             if (source.Contains("پرنده", StringComparison.OrdinalIgnoreCase)) return "پرنده";
             if (source.Contains("همستر", StringComparison.OrdinalIgnoreCase)) return "همستر";
-            return "پت";
+            return string.IsNullOrWhiteSpace(petSummary) ? "پت" : petSummary;
         }
 
         private static string BuildSystemPrompt(string context) => $$"""
@@ -840,8 +771,9 @@ namespace Application.Services.PastilAISrv
             - فقط از شناسه‌های صریح دادهٔ داخلی استفاده کن؛ هرگز شناسه نساز. حداکثر ۳ محصول و ۳ پکیج انتخاب کن. برای پاسخ‌های نامرتبط با خرید/رزرو، یا وضعیت فوریت پزشکی/خارج از حوزه، آرایه‌ها را خالی بگذار.
 
             ## پیش‌نویس درخواست محصول
-            - اگر دادهٔ داخلی صریحاً می‌گوید محصول درخواستی در کاتالوگ پاستیل پیدا نشده، یک productRequest بساز تا فرم درخواست محصول از قبل کامل شود. title باید کوتاه و دقیق باشد (مثل «برس سگ»)، description باید نیاز کاربر و ویژگی‌های مناسب پت را خلاصه کند، productName یک نام مشخص و قابل جست‌وجو برای محصول پیشنهادی باشد، brand فقط یک یا دو برند رایجِ مناسب را در صورت اطمینان پیشنهاد بده و quantity معمولاً "1" باشد. این‌ها پیشنهاد اولیه و قابل ویرایش‌اند؛ قیمت، موجودی یا ادعای «ترند بودنِ قطعی» نساز.
-            - اگر محصول در کاتالوگ پیدا شده، یا پیام ربطی به خرید محصول ندارد، productRequest را null بگذار.
+            - برای درخواست یا ادامهٔ انتخاب یک محصول، گونه، سن، نوع کالا، برند یا مدل خواسته‌شده و جزئیات تازهٔ کاربر را با گزینه‌های موجود مقایسه کن. اگر گزینه‌ای منطبق است نامش را معرفی کن و شناسه‌اش را در productIds بده. وزن حیوان را وزن بستهٔ محصول حساب نکن.
+            - اگر کاربر محصول می‌خواهد و هیچ گزینه‌ای با مشخصات خواسته‌شده منطبق نیست، productIds را خالی بگذار و productRequest را با title، description، productName، brand و quantity پر کن. نیاز واقعی کاربر و جزئیات مکالمه را در description بیاور. اگر کاربر تعداد نخواسته، quantity برابر "1" است. برای پیام غیرخرید یا محصول موجود، productRequest را null بگذار.
+            - در متن answer دربارهٔ آماده بودن، نمایش یا ثبت فرم چیزی ننویس. اپ دکمهٔ باز کردن فرم را همراه پیش‌نویس واقعی نمایش می‌دهد.
 
             پاسخ باید فقط JSON معتبر با این ساختار باشد:
             {"answer":"متن فارسی","scope":"PastilData|PetGeneral|PetMedical|NearbyService|OutOfScope","isEmergency":false,"productIds":[123],"packageIds":[456],"productRequest":{"title":"برس سگ","description":"...","productName":"برس دوطرفه مناسب سگ","brand":"...","quantity":"1"} }
@@ -870,16 +802,11 @@ namespace Application.Services.PastilAISrv
             "نزدیک", "اطراف", "پت شاپ", "پت‌شاپ", "کلینیک", "دامپزشک"
         };
 
-        private static readonly string[] ProductIntentKeywords =
-        {
-            "محصول", "غذا", "خوراک", "بخوره", "بخور", "رژیم", "تشویقی", "کنسرو", "پوچ", "خشک",
-            "برس", "شانه", "شامپو", "قلاده", "بند", "اسباب", "باکس", "لانه", "جای خواب", "خاک", "بستر",
-            "ضدانگل", "ضد انگل", "ویتامین", "مکمل", "دارو", "کک", "کنه", "ناخن", "قیچی", "لباس", "ظرف"
-        };
 
         private static readonly string[] SpecificProductRequestKeywords =
         {
-            "محصول", "کالا", "برند", "مدل", "دارید", "موجود", "میخوام", "می‌خوام", "میخواهم", "می‌خواهم", "سفارش"
+            "محصول", "کالا", "برند", "مدل", "دارید", "موجود", "میخوام", "می‌خوام", "میخواهم", "می‌خواهم", "سفارش",
+            "بهترین", "پیشنهاد", "معرفی", "بخر", "خرید"
         };
 
         private static readonly string[] PastilAppIntentKeywords =
@@ -909,14 +836,6 @@ namespace Application.Services.PastilAISrv
             "بازگشت وجه", "استرداد", "فاکتور", "صورتحساب", "صورت حساب", "درگاه", "کد تخفیف"
         };
 
-        // واژه‌های مشخص‌تر اول آمده‌اند تا در «محصول برس سگ»، جست‌وجو روی «برس» انجام شود،
-        // نه روی واژهٔ عمومی «محصول».
-        private static readonly string[] ProductSearchKeywords =
-        {
-            "ضد انگل", "ضدانگل", "جای خواب", "اسباب", "تشویقی", "کنسرو", "خوراک", "غذا", "پوچ", "خشک",
-            "برس", "شانه", "شامپو", "قلاده", "بند", "باکس", "لانه", "خاک", "بستر", "ویتامین", "مکمل",
-            "دارو", "کک", "کنه", "ناخن", "قیچی", "لباس", "ظرف"
-        };
 
         private static readonly string[] MedicalCareIntentKeywords =
         {
@@ -929,16 +848,8 @@ namespace Application.Services.PastilAISrv
         private static bool ContainsNearbyIntent(string value) =>
             NearbyIntentKeywords.Any(keyword => value.Contains(keyword, StringComparison.OrdinalIgnoreCase));
 
-        private static bool ContainsProductIntent(string value) =>
-            ProductIntentKeywords.Any(keyword => value.Contains(keyword, StringComparison.OrdinalIgnoreCase));
-
-        private static string GetProductSearchTerm(string value) =>
-            ProductSearchKeywords.FirstOrDefault(keyword =>
-                value.Contains(keyword, StringComparison.OrdinalIgnoreCase));
-
         private static bool IsSpecificProductRequest(string value) =>
-            SpecificProductRequestKeywords.Any(keyword => value.Contains(keyword, StringComparison.OrdinalIgnoreCase)) ||
-            ContainsProductIntent(value);
+            SpecificProductRequestKeywords.Any(keyword => value.Contains(keyword, StringComparison.OrdinalIgnoreCase));
 
         private static bool IsSupportTicketIntent(string value)
         {
@@ -1186,10 +1097,11 @@ namespace Application.Services.PastilAISrv
         private sealed class PastilAiContext
         {
             public string Text { get; set; }
-            public string ProductRequestText { get; set; }
-            public string PetSummary { get; set; }
-            public bool UseCatalogProductCards { get; set; }
-            public List<long> ProductIds { get; set; } = new();
+            public string ProductQuestion { get; set; }
+            public string PetSpecies { get; set; }
+            public bool OfferProductRequest { get; set; }
+            public List<long> FallbackProductIds { get; set; } = new();
+            public List<PastilAiRecommendedProductDto> Products { get; set; } = new();
             public List<long> PackageIds { get; set; } = new();
             public List<string> VenueKinds { get; set; } = new();
             public List<PastilAiRecommendedVenueDto> Venues { get; set; } = new();
@@ -1244,8 +1156,38 @@ namespace Application.Services.PastilAISrv
             Title = x.Title,
             CreateDateUtc = x.CreateDateUtc,
             UpdateDateUtc = x.UpdateDateUtc,
-            Messages = x.Messages.OrderBy(m => m.Id).Select(m => MapMessage(m, m.Attachments?.ToList(), includeAttempts)).ToList()
+            Messages = MapConversationMessages(x.Messages, includeAttempts)
         };
+
+        private static List<PastilAiMessageDto> MapConversationMessages(IEnumerable<PastilAiMessage> messages, bool includeAttempts)
+        {
+            var result = new List<PastilAiMessageDto>();
+            var questions = new List<string>();
+            foreach (var message in messages.OrderBy(m => m.Id))
+            {
+                var dto = MapMessage(message, message.Attachments?.ToList(), includeAttempts);
+                if (message.Role == PastilAiMessageRole.User && message.Status == PastilAiMessageStatus.Completed)
+                    questions.Add(message.Content);
+                else if (message.Role == PastilAiMessageRole.Assistant && message.Status == PastilAiMessageStatus.Completed &&
+                         !dto.SupportTicket && dto.Scope != PastilAiScope.OutOfScope && questions.Count > 0 &&
+                         (dto.RecommendedProducts.Count > 0 || PastilAiProductSearch.MentionsPreparedForm(dto.Content)))
+                {
+                    var question = PastilAiProductSearch.ResolveQuestion(questions[^1], questions.SkipLast(1).TakeLast(6));
+                    var search = new PastilAiProductSearch(question);
+                    // پیام‌های ذخیره‌شده فقط نام کارت را دارند. فقط تعارض قطعی را حذف کن.
+                    var removed = dto.RecommendedProducts.RemoveAll(p =>
+                        search.MatchScore(new ProductCandidate { Name = p.Name }, allowMissingCatalogDetails: true) < 0);
+                    if (dto.ProductRequest == null && string.IsNullOrWhiteSpace(dto.ProductRequestText) &&
+                        ((removed > 0 && dto.RecommendedProducts.Count == 0) || PastilAiProductSearch.MentionsPreparedForm(dto.Content)))
+                    {
+                        dto.ProductRequest = BuildProductRequestDraft(question, null, null);
+                        dto.ProductRequestText = dto.ProductRequest.Title;
+                    }
+                }
+                result.Add(dto);
+            }
+            return result;
+        }
 
         private static PastilAiMessageDto MapMessage(PastilAiMessage x, List<PastilAiAttachment> attachments, bool includeAttempts = false)
         {
@@ -1285,7 +1227,7 @@ namespace Application.Services.PastilAISrv
                     ErrorMessage = a.ErrorMessage
                 }).ToList()
                 : new(),
-            RecommendedProducts = recommendations.Products,
+            RecommendedProducts = recommendations.Products ?? new(),
             RecommendedVenues = recommendations.Venues ?? new(),
             ProductRequestText = recommendations.ProductRequestText,
             ProductRequest = recommendations.ProductRequest,

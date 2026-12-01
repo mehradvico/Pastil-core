@@ -4,6 +4,8 @@ namespace Entities.Entities.ClinicField
 {
     public class ClinicTime : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long ClinicId { get; set; }
         public long WeekDayId { get; set; }
         public WeekDay WeekDay { get; set; }

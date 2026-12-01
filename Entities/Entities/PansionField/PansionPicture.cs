@@ -1,4 +1,4 @@
-﻿using Entities.Entities.CommonField;
+using Entities.Entities.CommonField;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +9,8 @@ namespace Entities.Entities.PansionField
 {
     public class PansionPicture : Id_Field
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long PansionId { get; set; }
         public long PictureId { get; set; }
         public string Label { get; set; }

@@ -1,10 +1,13 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Filing.PictureSrv.Dto;
 
 namespace Application.Services.ProductSrvs.BrandSrv.Dto
 {
     public class BrandVDto : Seo_Full_FieldDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public string Slug { get; set; }
         public long? PictureId { get; set; }
         public long? IconId { get; set; }

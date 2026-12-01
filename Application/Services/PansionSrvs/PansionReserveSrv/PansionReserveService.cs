@@ -409,8 +409,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
                 var booker = reserve.Booker;
                 var pansion = reserve.Pansion;
-                var dateOnly = reserve.SchoolCreateDate?.ToString("yyyy/MM/dd") ??
-                               reserve.FromDate?.ToString("yyyy/MM/dd");
+                var dateOnly = (reserve.SchoolCreateDate ?? reserve.FromDate)?.ToJalaliDate();
                 var nameText = $"{booker.FirstName}_{booker.LastName}".Replace(" ", "_");
 
                 await RunPostCommitActionAsync(

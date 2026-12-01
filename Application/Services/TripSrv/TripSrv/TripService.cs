@@ -754,7 +754,7 @@ namespace Application.Services.TripSrv.TripSrv
                     var allDrivers = await _context.Drivers.Where(s => s.Deleted == false && s.Active).ToListAsync();
                     foreach (var d in allDrivers)
                     {
-                        await _messageSender.SendMessageAsync(messageType: MessageTypeEnum.RequestAllDrivers, mobileReceptor: d.Phone, emailReceptor: null, token1: trip.TripStartDateTime?.Date.ToString("yyyy-MM-dd"), token2: trip.TripStartDateTime.Value.ToString("HH:mm"));
+                        await _messageSender.SendMessageAsync(messageType: MessageTypeEnum.RequestAllDrivers, mobileReceptor: d.Phone, emailReceptor: null, token1: trip.TripStartDateTime?.ToJalaliDate(), token2: trip.TripStartDateTime.Value.ToString("HH:mm"));
                     }
                 }
                 else

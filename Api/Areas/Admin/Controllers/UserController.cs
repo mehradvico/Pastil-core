@@ -130,6 +130,16 @@ namespace Api.Areas.Admin.Controllers
             var dto = userService.UpdateDto(userDto);
             return Ok(dto);
         }
+
+        /// <summary>صفر کردن شمارندهٔ درخواست کد پیامکی با مجوز ویرایش کاربر</summary>
+        [HttpPut("{id:long}/reset-otp-try-count")]
+        [ActionName(nameof(Put))]
+        [ProducesResponseType(typeof(BaseResultDto), 200)]
+        public async Task<IActionResult> ResetOtpTryCount(long id)
+        {
+            return Ok(await userService.ResetOtpTryCountAsync(id, _currentUser.CurrentUser));
+        }
+
         /// <summary>
         ///  حذف آیتم
         /// </summary>

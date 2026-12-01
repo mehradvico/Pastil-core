@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Result;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Application.Common.Service;
@@ -296,7 +296,7 @@ WITH CategoryTree AS (
         ca.Label, 
         ca.ParentId, 
         ca.Priority, 
-        ca.IconId
+        ca.IconId, ca.UpdateDate
     FROM Categories ca 
     WHERE ca.Id = @parentId 
       AND ca.Active = 1 AND ca.Deleted = 0
@@ -310,7 +310,7 @@ WITH CategoryTree AS (
         c.Label, 
         c.ParentId, 
         c.Priority, 
-        c.IconId
+        c.IconId, c.UpdateDate
     FROM Categories c
     INNER JOIN CategoryTree ct ON c.ParentId = ct.Id  -- استفاده از INNER JOIN
     WHERE c.Active = 1 AND c.Deleted = 0
@@ -323,7 +323,7 @@ SELECT
     ct.ParentId, 
     ct.Priority, 
     COALESCE(CONCAT(p.Url, '/', p.Name), NULL) AS IconUrl, 
-    ct.IconId
+    ct.IconId, ct.UpdateDate
 FROM CategoryTree ct
 LEFT JOIN Pictures p ON p.Id = ct.IconId
 LEFT JOIN CategorySeoFieldLang csfl ON csfl.CategoriesId = ct.Id
@@ -367,7 +367,7 @@ WHERE ct.Id IS NOT NULL;  -- اطمینان از وجود رکوردها
                 .Where(s => s.Deleted == false && s.Active)
                 .Where(predicate)
                 .Take(SearchQueryHelper.CandidateCount(request.CategoryCount))
-                .Select(s => new SearchCategoryDto { Id = s.Id, Name = s.Name, Label = s.Label, Icon = mapper.Map<PictureVDto>(s.Icon) });
+                .Select(s => new SearchCategoryDto { UpdateDate = s.UpdateDate, Id = s.Id, Name = s.Name, Label = s.Label, Icon = mapper.Map<PictureVDto>(s.Icon) });
             return await model.ToListAsync();
         }
         public async Task<BaseResultDto<List<SearchCategoryDto>>> GetAllActiveParents(long categoryId)

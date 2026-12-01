@@ -16,10 +16,12 @@ namespace Application.Services.Order.ShippingSrv
     public class ShipmentTrackingService : IShipmentTrackingService
     {
         private readonly IDataBaseContext _context;
+        private readonly TipaxShipmentService _tipax;
 
-        public ShipmentTrackingService(IDataBaseContext context)
+        public ShipmentTrackingService(IDataBaseContext context, TipaxShipmentService tipax)
         {
             _context = context;
+            _tipax = tipax;
         }
 
         private sealed class TrackingRow
@@ -55,14 +57,17 @@ namespace Application.Services.Order.ShippingSrv
                 return new BaseResultDto<List<ShipmentTrackingVDto>>(true, new List<ShipmentTrackingVDto>());
 
             var rows = await Project(_context.Shipments.AsNoTracking()
-                    .Where(item => item.Provider == ShippingProviderEnum.Miare
+                    .Where(item => (item.Provider == ShippingProviderEnum.Miare || item.Provider == ShippingProviderEnum.Tipax)
                                    && item.ProductOrderStore.ProductOrder.UserId == userId
                                    && !item.ProductOrderStore.ProductOrder.Deleted
                                    && (item.ProductOrderStore.ProductOrderId == key || item.ProductOrderStore.ProductOrder.OrderCode == key)))
                 .OrderBy(row => row.Shipment.Id)
                 .ToListAsync(cancellationToken);
 
-            var times = await LoadStateTimesAsync(rows.Select(row => row.Shipment.Id).ToList(), cancellationToken);
+            foreach (var row in rows.Where(r => r.Shipment.Provider == ShippingProviderEnum.Tipax))
+                row.Shipment = await _tipax.GetTrackingSnapshotAsync(row.Shipment, cancellationToken);
+            var times = await LoadStateTimesAsync(rows.Where(r => r.Shipment.Provider == ShippingProviderEnum.Miare)
+                .Select(row => row.Shipment.Id).ToList(), cancellationToken);
             var nowUtc = DateTime.UtcNow;
             var list = rows
                 .Select(row => Build(row, TrackingAudience.Customer, times.GetValueOrDefault(row.Shipment.Id), nowUtc))
@@ -79,7 +84,7 @@ namespace Application.Services.Order.ShippingSrv
                 return new BaseResultDto<ShipmentTrackingVDto>(false, Resource.Notification.AccessDenied, null);
 
             var row = await Project(_context.Shipments.AsNoTracking()
-                    .Where(item => item.Provider == ShippingProviderEnum.Miare
+                    .Where(item => (item.Provider == ShippingProviderEnum.Miare || item.Provider == ShippingProviderEnum.Tipax)
                                    && item.ProductOrderStoreId == productOrderStoreId
                                    && item.ProductOrderStore.StoreId == storeId
                                    && !item.ProductOrderStore.ProductOrder.Deleted))
@@ -87,6 +92,11 @@ namespace Application.Services.Order.ShippingSrv
             if (row == null)
                 return new BaseResultDto<ShipmentTrackingVDto>(false, Resource.Notification.ResourceNotFind, null);
 
+            if (row.Shipment.Provider == ShippingProviderEnum.Tipax)
+            {
+                row.Shipment = await _tipax.GetTrackingSnapshotAsync(row.Shipment, cancellationToken);
+                return new BaseResultDto<ShipmentTrackingVDto>(true, BuildTipax(row));
+            }
             var times = await LoadStateTimesAsync(new List<long> { row.Shipment.Id }, cancellationToken);
             return new BaseResultDto<ShipmentTrackingVDto>(true,
                 Build(row, TrackingAudience.Seller, times.GetValueOrDefault(row.Shipment.Id), DateTime.UtcNow));
@@ -123,6 +133,7 @@ namespace Application.Services.Order.ShippingSrv
             DateTime nowUtc)
         {
             var shipment = row.Shipment;
+            if (shipment.Provider == ShippingProviderEnum.Tipax) return BuildTipax(row);
             stateTimes ??= new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 
             var steps = ShipmentCourierRules.BuildSteps(shipment.Status, shipment.FailureReason, stateTimes.Keys, shipment.RequestedAtUtc.HasValue);
@@ -180,6 +191,50 @@ namespace Application.Services.Order.ShippingSrv
             }
 
             dto.Courier = BuildCourier(shipment, audience, dto.Store, destination, nowUtc);
+            return dto;
+        }
+
+        private static ShipmentTrackingVDto BuildTipax(TrackingRow row)
+        {
+            var s = row.Shipment;
+            var stages = new (string Key, string Title, DateTime? At)[]
+            {
+                ("preparing", "در حال آماده‌سازی در فروشگاه", s.CreatedAtUtc),
+                ("tipax_pending", "در انتظار تأیید ثبت تیپاکس", s.RequestedAtUtc),
+                ("tipax_registered", "مرسوله در تیپاکس ثبت شد", null),
+                ("picked_up", "مرسوله در مسیر مقصد است", null),
+                ("delivered", "تیپاکس مرسوله را تحویل داد", s.DeliveredAtUtc)
+            };
+            var current = s.Status switch
+            {
+                ShipmentStatusEnum.Preparing or ShipmentStatusEnum.AwaitingSellerConfirm => 0,
+                ShipmentStatusEnum.Pending => 1,
+                ShipmentStatusEnum.Requested or ShipmentStatusEnum.Accepted => 2,
+                ShipmentStatusEnum.PickedUp => 3,
+                ShipmentStatusEnum.Delivered => 4,
+                _ => -1
+            };
+            var (key, title) = s.Status switch
+            {
+                ShipmentStatusEnum.CancellationPending => ("cancellation_pending", "لغو مرسوله در انتظار تأیید تیپاکس است"),
+                ShipmentStatusEnum.Cancelled => ("cancelled", "مرسوله لغو شد"),
+                ShipmentStatusEnum.Failed => ("failed", "ثبت مرسوله ناموفق بود"),
+                _ when current >= 0 => (stages[current].Key, stages[current].Title),
+                _ => ("pending", "در انتظار نتیجه تیپاکس")
+            };
+            var dto = new ShipmentTrackingVDto
+            {
+                ShipmentId = s.Id, ProductOrderStoreId = s.ProductOrderStoreId, StoreId = row.StoreId, StoreName = row.StoreName,
+                Provider = s.Provider.ToString(), Status = (int)s.Status, StatusKey = s.Status.ToString(), TrackingCode = s.TrackingCode,
+                CurrentStepKey = key, Headline = title, CarrierStatus = s.TipaxCarrierStatus, IsFinal = ShipmentLifecycleRules.IsTerminal(s.Status),
+                LastUpdateUtc = Utc(s.TipaxStatusAtUtc ?? s.RequestedAtUtc ?? s.CreatedAtUtc), DeliveredAtUtc = Utc(s.DeliveredAtUtc), PollSeconds = 120
+            };
+            if (current < 0)
+                dto.Steps.Add(new ShipmentTrackStepVDto { Key = key, Title = title, Current = true, AtUtc = Utc(s.TipaxStatusAtUtc) });
+            else
+                for (var i = 0; i < stages.Length; i++)
+                    dto.Steps.Add(new ShipmentTrackStepVDto { Key = stages[i].Key, Title = stages[i].Title,
+                        Done = i < current, Current = i == current, AtUtc = i <= current ? Utc(stages[i].At) : null });
             return dto;
         }
 

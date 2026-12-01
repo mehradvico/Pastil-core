@@ -1,4 +1,5 @@
 using Application.Common.Enumerable.Code;
+using Application.Common.Helpers;
 using Application.Common.Enumerable.Message;
 using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
@@ -146,7 +147,7 @@ namespace Application.Services.CoachSrvs
                 if (r == null)
                     return;
                 await _push.SendPushAsync(PushTypeEnum.PushCoachReserveCancelledByBooker, r.OwnerId,
-                    token1: r.PetName, token2: r.DoDate.ToString("yyyy/MM/dd HH:mm"), token3: r.Id.ToString());
+                    token1: r.PetName, token2: r.DoDate.ToJalaliDateTime(), token3: r.Id.ToString());
             });
         }
 

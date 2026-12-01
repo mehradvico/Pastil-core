@@ -1,4 +1,4 @@
-﻿using Application.Common.Dto.Field;
+using Application.Common.Dto.Field;
 using Application.Services.Filing.FileSrv.Dto;
 using System.Runtime.Serialization;
 
@@ -6,6 +6,9 @@ namespace Application.Services.Content.PostFileSrv.Dto
 {
     public class PostFileDto : Id_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long PostId { get; set; }
         public long FileId { get; set; }
 

@@ -13,6 +13,9 @@ namespace Application.Services.ProductSrvs.ProductSrv.Dto
 {
     public class ProductVDto : Seo_FieldDto
     {
+        public Application.Services.ProductSrvs.ProductItemSrv.Dto.ProductAvailabilityDto Availability { get; set; }
+        public StoreProductOfferSummaryDto StoreOffer { get; set; }
+
         public string Slug { get; set; }
         public string ProductLabel { get; set; }
 

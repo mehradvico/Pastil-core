@@ -11,6 +11,9 @@ namespace Application.Services.Content.StoryItemSrv.Dto
 {
     public class StoryItemDto : Id_FieldDto
     {
+        /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
 
         public string Url { get; set; }
         public long? ClinicId { get; set; }

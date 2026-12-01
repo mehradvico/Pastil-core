@@ -63,6 +63,8 @@ namespace Application.Services.GroomerSrvs.GroomerProfileSrv.Dto
 
     public class GroomerTimeVDto : GroomerTimeInputDto
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public string WeekDayName { get; set; }
     }
@@ -77,6 +79,8 @@ namespace Application.Services.GroomerSrvs.GroomerProfileSrv.Dto
 
     public class GroomerZoneVDto : GroomerZoneInputDto
     {
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public string StateName { get; set; }
         public string CityName { get; set; }
@@ -93,6 +97,9 @@ namespace Application.Services.GroomerSrvs.GroomerProfileSrv.Dto
 
     public class GroomerPictureVDto
     {
+        /// <summary>Server-managed row modification time for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public long Id { get; set; }
         public long GroomerId { get; set; }
         public long PictureId { get; set; }

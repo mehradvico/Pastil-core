@@ -30,7 +30,9 @@ public class ShipmentDeadlineRulesTests
     [InlineData(15, true)]
     [InlineData(60, true)]
     [InlineData(480, true)]
-    [InlineData(481, false)]
+    [InlineData(481, true)]
+    [InlineData(1440, true)]
+    [InlineData(1441, false)]
     [InlineData(0, false)]
     [InlineData(-30, false)]
     public void MinutesRange(int minutes, bool valid)

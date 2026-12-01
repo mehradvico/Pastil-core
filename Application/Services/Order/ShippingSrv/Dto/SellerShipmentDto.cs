@@ -15,6 +15,7 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public long ProductOrderStoreId { get; set; }
         public string ProductOrderId { get; set; }
         public string OrderCode { get; set; }
+        public string Provider { get; set; }
         public ShipmentStatusEnum Status { get; set; }
 
         /// <summary>ارسال اکسپرس: یک مرحله دارد؛ همین الان «درخواست پیک» بزنید (SellerConfirmDeadlineUtc مهلت آن است).</summary>
@@ -34,6 +35,6 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public DateTime? ReadyDeadlineUtc { get; set; }
 
         /// <summary>اگر همین الان «آماده تحویل به پیک» بزنید، پیک تقریباً این ساعت (UTC) می‌رسد.</summary>
-        public DateTime PlannedPickupUtc { get; set; }
+        public DateTime? PlannedPickupUtc { get; set; }
     }
 }

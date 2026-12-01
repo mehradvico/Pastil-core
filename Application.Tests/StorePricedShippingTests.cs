@@ -6,12 +6,14 @@ using Application.Tests.Clinic;
 using Entities.Entities;
 using Entities.Entities.LocationField;
 using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
+using Entities.Entities.ShippingField;
 using System.Reflection;
 using Xunit;
 
 namespace Application.Tests;
 
-// پست/تیپاکس/ماهکس/الوپیک: قیمت و پس‌کرایه با فروشگاه؛ الوپیک فقط تهران؛ بقیه بیرون از تهران
+// پست/تیپاکس/ماهکس/الوپیک: قیمت و پس‌کرایه با فروشگاه؛ الوپیک فقط تهران؛ روش‌های فعال هر فروشگاه مستقل‌اند
 public class StorePricedShippingTests : IClassFixture<ClinicLocalDbFixture>
 {
     private readonly ClinicLocalDbFixture _fixture;
@@ -28,13 +30,8 @@ public class StorePricedShippingTests : IClassFixture<ClinicLocalDbFixture>
         Assert.Equal(expected, StoreShippingRules.IsTehran(name));
 
     [Fact]
-    public void Geography_rules()
+    public void Store_priced_labels()
     {
-        Assert.True(StoreShippingRules.AloPeykApplies(true));
-        Assert.False(StoreShippingRules.AloPeykApplies(false));
-        Assert.True(StoreShippingRules.NationalCarrierApplies(false, true));    // خارج از تهران همیشه
-        Assert.True(StoreShippingRules.NationalCarrierApplies(true, false));    // تهران بدون الوپیکِ فروشگاه
-        Assert.False(StoreShippingRules.NationalCarrierApplies(true, true));    // تهران با الوپیک فعال
         Assert.True(StoreShippingRules.IsStorePriced("DeliveryType_Mahex"));
         Assert.False(StoreShippingRules.IsStorePriced("DeliveryType_Miare"));
     }
@@ -71,7 +68,7 @@ public class StorePricedShippingTests : IClassFixture<ClinicLocalDbFixture>
     };
 
     [Fact]
-    public async Task Validation_requires_price_or_after_rent_and_no_live_provider()
+    public async Task Manual_prices_and_online_tipax_accept_only_their_own_provider_and_payment_modes()
     {
         if (!_fixture.Available) return;
         var w = Seed();
@@ -84,6 +81,20 @@ public class StorePricedShippingTests : IClassFixture<ClinicLocalDbFixture>
         Assert.True((await Svc().InsertForStoreAsync(Dto(w.Tipax, 50_000), w.StoreId)).IsSuccess);
         var after = await Svc().InsertForStoreAsync(Dto(w.Tipax, 0, afterRent: true), w.StoreId);
         Assert.True(after.IsSuccess);
+
+        var online = Dto(w.Tipax, 0);
+        online.LivePricing = true;
+        online.ShippingProvider = ShippingProviderEnum.Tipax;
+        online.AllowReceiverPay = true;
+        Assert.True((await Svc().InsertForStoreAsync(online, w.StoreId)).IsSuccess);
+        online.AllowPrepaid = online.AllowReceiverPay = false;
+        Assert.False((await Svc().InsertForStoreAsync(online, w.StoreId)).IsSuccess);
+        online.AllowPrepaid = true;
+        online.LivePricing = false;
+        Assert.False((await Svc().InsertForStoreAsync(online, w.StoreId)).IsSuccess);
+        online.LivePricing = true;
+        online.DeliveryTypeId = w.Aloy;
+        Assert.False((await Svc().InsertForStoreAsync(online, w.StoreId)).IsSuccess);
     }
 
     [Fact]
@@ -96,28 +107,59 @@ public class StorePricedShippingTests : IClassFixture<ClinicLocalDbFixture>
     }
 
     [Fact]
-    public void Quotes_follow_the_destination_city()
+    public void Active_methods_coexist_in_tehran_and_follow_their_own_coverage()
     {
-        if (!_fixture.Available) return;
-        var w = Seed();
-        using var c = _fixture.NewContext();
-        var aloDelivery = new Delivery { StoreId = w.StoreId, DeliveryTypeId = w.Aloy, BasePrice = 80_000, Active = true, AllowPrepaid = true, DeliveryType = new Code { Label = "DeliveryType_AloPeyk", Name = "x" } };
-        var tipaxDelivery = new Delivery { StoreId = w.StoreId, DeliveryTypeId = w.Tipax, BasePrice = 50_000, Active = true, AllowPrepaid = true, DeliveryType = new Code { Label = "DeliveryType_Tipax", Name = "y" } };
-        c.Deliveries.Add(new Delivery { StoreId = w.StoreId, DeliveryTypeId = w.Aloy, BasePrice = 80_000, Active = true, AllowPrepaid = true });
-        c.SaveChanges();
-
-        Cart CartTo(string city) => new()
+        Delivery Method(long id, string label) => new()
         {
-            Address = new Address { City = new City { Name = city } },
-            CartStores = new List<CartStore> { new() { StoreId = w.StoreId, Price = 100 } }
+            Id = id, StoreId = 1, Active = true, DeliveryType = new Code { Label = label }
         };
+        var courier = Method(1, "DeliveryType_Miare");
+        var pickup = Method(2, "DeliveryType_InStore");
+        var tipax = Method(3, StoreShippingRules.TipaxLabel);
+        var alo = Method(4, StoreShippingRules.AloPeykLabel);
+        var localPost = Method(5, StoreShippingRules.PostLabel);
+        localPost.CityId = 10;
+        var otherStore = Method(6, StoreShippingRules.TipaxLabel);
+        otherStore.StoreId = 2;
+        var inactive = Method(7, "DeliveryType_Courier");
+        inactive.Active = false;
+        var deleted = Method(8, StoreShippingRules.MahexLabel);
+        deleted.Deleted = true;
+        var deliveries = new[] { courier, pickup, tipax, alo, localPost, otherStore, inactive, deleted }.AsQueryable();
+        var cartStore = new CartStore { StoreId = 1, Store = new Store { CityId = 10, Location = new Point(51.4, 35.7) } };
+        var tehran = new Address { CityId = 10, City = new City { Name = "تهران" }, Location = new Point(51.41, 35.71) };
+        var karaj = new Address { CityId = 11, City = new City { Name = "کرج" }, Location = new Point(50.97, 35.84) };
 
-        var svc = new DeliveryService(_fixture.NewContext(), _fixture.Mapper, DispatchProxy.Create<IBaseDetailService, StoreCommentVisibilityTests.NullProxy>());
-        // تهران: الوپیک هست؛ تیپاکس چون فروشگاه الوپیک فعال دارد پنهان است
-        Assert.NotNull(svc.GetDelivery(CartTo("تهران"), aloDelivery, w.StoreId));
-        Assert.Null(svc.GetDelivery(CartTo("تهران"), tipaxDelivery, w.StoreId));
-        // کرج: الوپیک نه؛ تیپاکس بله با قیمتی که فروشگاه گذاشته
-        Assert.Null(svc.GetDelivery(CartTo("کرج"), aloDelivery, w.StoreId));
-        Assert.Equal(50_000, svc.GetDelivery(CartTo("کرج"), tipaxDelivery, w.StoreId).DeliveryPrice);
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5 }, deliveries.AvailableForStore(cartStore, tehran).Select(d => d.Id));
+        Assert.Equal(new long[] { 2, 3 }, deliveries.AvailableForStore(cartStore, karaj).Select(d => d.Id));
+        Assert.Equal(new long[] { 2 }, deliveries.AvailableForStore(cartStore, null).Select(d => d.Id));
+
+        cartStore.Store.CityId = karaj.CityId;
+        Assert.Equal(new long[] { 2, 3, 4, 5 }, deliveries.AvailableForStore(cartStore, tehran).Select(d => d.Id));
+
+        courier.ShippingProvider = ShippingProviderEnum.Miare;
+        courier.DeliveryType.Label = "DeliveryType_Courier";
+        Assert.DoesNotContain(courier, deliveries.AvailableForStore(cartStore, karaj));
     }
+
+    [Fact]
+    public void Courier_checks_both_pins_when_the_city_has_a_boundary()
+    {
+        var inside = new Point(51.4, 35.7);
+        var outside = new Point(51.6, 35.7);
+        var city = new City
+        {
+            Name = "تهران",
+            Boundary = inside.Factory.ToGeometry(new Envelope(51.3, 51.5, 35.6, 35.8))
+        };
+        var store = new Store { CityId = 10, Location = inside };
+        var address = new Address { CityId = 10, City = city, Location = inside };
+        Assert.True(StoreShippingRules.PastilCourierCovers(store, address));
+        store.Location = outside;
+        Assert.False(StoreShippingRules.PastilCourierCovers(store, address));
+        store.Location = inside;
+        address.Location = outside;
+        Assert.False(StoreShippingRules.PastilCourierCovers(store, address));
+    }
+
 }

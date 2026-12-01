@@ -82,33 +82,38 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
                 if (user.Id == ownerId)
                     return new BaseResultDto<CoachStaffVDto>(false, Resource.Notification.CoachUserAlreadyExists, null);
 
-                // دعوت: پرسنل تا پذیرفتنِ خودِ کاربر کار نمی‌کند. دعوتِ ردشده را می‌شود دوباره فرستاد؛ دعوت منتظر یا عضو فعلی تکراری است.
+                var addedByAdmin = !ownerUserId.HasValue;
+                await using var transaction = _context.CurrentTransaction == null
+                    ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead) : null;
+                await _context.AcquireTransactionLockAsync($"coach-staff:{dto.CoachId}");
                 var now = DateTime.Now;
                 var existing = await _context.CoachUsers.AsTracking()
                     .FirstOrDefaultAsync(u => u.CoachId == dto.CoachId && u.UserId == user.Id && !u.Deleted);
-                if (existing != null && existing.UserAccept != false)
+                if (existing != null && (existing.UserAccept == true || (!addedByAdmin && existing.UserAccept == null)))
                     return new BaseResultDto<CoachStaffVDto>(false, Resource.Notification.CoachUserAlreadyExists, null);
 
-                var staff = existing ?? new CoachUser { CoachId = dto.CoachId, UserId = user.Id };
-                staff.Active = true;
-                staff.UserAccept = null;
-                staff.InviteDate = now;
-                if (existing == null)
-                    await _context.CoachUsers.AddAsync(staff);
                 var addExpertises = await Application.Services.ServiceCatalogSrvs.ExpertiseSrv.StaffExpertiseRules.ResolveAsync(_context, dto.ExpertiseIds);
                 if (addExpertises == null)
                     return new BaseResultDto<CoachStaffVDto>(false, Resource.Notification.StaffExpertiseInvalid, null);
+                var staff = existing ?? new CoachUser { CoachId = dto.CoachId, UserId = user.Id };
+                staff.Active = true;
+                staff.UserAccept = addedByAdmin ? true : null;
+                staff.InviteDate = now;
+                if (existing == null)
+                    await _context.CoachUsers.AddAsync(staff);
                 await _context.SaveChangesAsync();
                 if (addExpertises.Count > 0)
                     await ReplaceStaffExpertisesAsync(staff.Id, addExpertises);
                 await RefreshStaffCountAsync(dto.CoachId);
-                if (_notifier != null)
+                if (transaction != null)
+                    await transaction.CommitAsync();
+                if (!addedByAdmin && _notifier != null)
                     await _notifier.StaffInvitedAsync(dto.CoachId, user.Id);
                 return new BaseResultDto<CoachStaffVDto>(true, new CoachStaffVDto
                 {
                     Id = staff.Id, CoachId = staff.CoachId, UserId = user.Id,
                     FirstName = user.FirstName, LastName = user.LastName, Mobile = user.Mobile, Active = true,
-                    UserAccept = null, InviteDate = now,
+                    UserAccept = staff.UserAccept, InviteDate = now,
                 });
             }
             catch (Exception ex)
@@ -199,17 +204,19 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
 
         public async Task<BaseResultDto> RespondInviteAsync(long staffId, long userId, bool accept)
         {
-            var staff = await _context.CoachUsers.AsTracking()
+            var staff = await _context.CoachUsers.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == staffId && u.UserId == userId && !u.Deleted);
             if (staff == null)
                 return new BaseResultDto(false, Resource.Notification.CoachStaffInviteNotFound);
             if (staff.UserAccept != null)
                 return new BaseResultDto(false, Resource.Notification.CoachStaffInviteAnswered);
 
-            staff.UserAccept = accept;
-            if (!accept)
-                staff.Active = false;
-            await _context.SaveChangesAsync();
+            var changed = await _context.CoachUsers
+                .Where(u => u.Id == staffId && u.UserId == userId && !u.Deleted && u.UserAccept == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.UserAccept, (bool?)accept)
+                    .SetProperty(u => u.Active, u => accept && u.Active));
+            if (changed == 0)
+                return new BaseResultDto(false, Resource.Notification.CoachStaffInviteAnswered);
             await RefreshStaffCountAsync(staff.CoachId);
             return new BaseResultDto(true);
         }
@@ -386,8 +393,9 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
 
         private async Task RefreshStaffCountAsync(long coachId)
         {
-            var count = await _context.CoachUsers.CountAsync(u => u.CoachId == coachId && !u.Deleted && u.Active && u.UserAccept == true);
-            await _context.Coaches.Where(g => g.Id == coachId).ExecuteUpdateAsync(s => s.SetProperty(g => g.StaffCount, count));
+            await _context.Coaches.Where(g => g.Id == coachId).ExecuteUpdateAsync(s =>
+                s.SetProperty(g => g.StaffCount, g => _context.CoachUsers.Count(u =>
+                    u.CoachId == g.Id && !u.Deleted && u.Active && u.UserAccept == true)));
         }
 
         private static bool TryParseTime(string value, out TimeSpan time) =>
@@ -398,7 +406,7 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
                 .Where(t => t.CoachId == coachId && !t.Deleted)
                 .Select(t => new CoachTimeVDto
                 {
-                    Id = t.Id, WeekDayId = t.WeekDayId, WeekDayName = t.WeekDay.Name,
+                    UpdateDate = t.UpdateDate, Id = t.Id, WeekDayId = t.WeekDayId, WeekDayName = t.WeekDay.Name,
                     StartTime = t.StartTime, EndTime = t.EndTime, Capacity = t.Capacity, Active = t.Active,
                 }).ToListAsync())
             .OrderBy(t => t.WeekDayId).ThenBy(t => t.StartTime, StringComparer.Ordinal).ToList();
@@ -409,12 +417,13 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
                 .OrderBy(z => z.Id)
                 .Select(z => new CoachZoneVDto
                 {
-                    Id = z.Id, StateId = z.StateId, CityId = z.CityId, NeighborhoodId = z.NeighborhoodId,
+                    UpdateDate = z.UpdateDate, Id = z.Id, StateId = z.StateId, CityId = z.CityId, NeighborhoodId = z.NeighborhoodId,
                     StateName = z.State.Name, CityName = z.City.Name, NeighborhoodName = z.Neighborhood.Name,
                 }).ToListAsync();
 
         private CoachPictureVDto ToView(CoachPicture row) => new()
         {
+            UpdateDate = row.UpdateDate,
             Id = row.Id,
             CoachId = row.CoachId,
             PictureId = row.PictureId,

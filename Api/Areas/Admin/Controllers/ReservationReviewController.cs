@@ -39,6 +39,9 @@ namespace Api.Areas.Admin.Controllers
                 return StatusCode(StatusCodes.Status415UnsupportedMediaType);
             return File(invoice.Content, invoice.ContentType);
         }
+        [HttpPost("{kind}/{id:long}/ExtendDeadline")]
+        public async Task<IActionResult> ExtendDeadline(string kind, long id, ReservationDeadlineExtensionDto dto, CancellationToken ct) =>
+            Ok(await _service.ExtendDeadlineAsync(kind, id, dto, _current.CurrentUser.UserId, ct));
         [HttpPost("Refund/{requestId:long}/Approve")]
         public async Task<IActionResult> Approve(long requestId, ReservationRefundDecisionDto dto, CancellationToken ct) =>
             Ok(await _service.DecideAsync(requestId, _current.CurrentUser.UserId, true, dto?.Note, ct));

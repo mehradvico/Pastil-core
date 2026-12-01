@@ -312,12 +312,12 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
                 .Take(SearchQueryHelper.CandidateCount(request.SchoolCount))
                 .Select(s => new SearchSchoolDto
                 {
-                    Id = s.Id,
+                    UpdateDate = s.UpdateDate, Id = s.Id,
                     Name = s.Name,
                     ProviderId = s.ProviderId,
                     RateAvg = s.RateAvg,
                     RateCount = s.RateCount,
-                    Picture = s.Picture == null ? null : new PictureVDto { Id = s.Picture.Id, Url = s.Picture.Url, OrginalName = s.Picture.OrginalName, GuidName = s.Picture.GuidName, Extension = s.Picture.Extension }
+                    Picture = s.Picture == null ? null : new PictureVDto { UpdateDate = s.Picture.UpdateDate, Id = s.Picture.Id, Url = s.Picture.Url, OrginalName = s.Picture.OrginalName, GuidName = s.Picture.GuidName, Extension = s.Picture.Extension }
                 })
                 .ToListAsync();
         }

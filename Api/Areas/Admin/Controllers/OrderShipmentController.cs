@@ -13,7 +13,7 @@ namespace Api.Areas.Admin.Controllers
     [Area("Admin")]
     [Route("api/[area]/[controller]")]
     [ApiController]
-    [Authorize]
+    [Authorize(Policy = global::Api.Authorization.PolicyNames.AdminOnly)]
     public class OrderShipmentController : ControllerBase
     {
         private readonly IShipmentService _shipmentService;
@@ -38,7 +38,7 @@ namespace Api.Areas.Admin.Controllers
         }
 
         /// <summary>
-        /// تمدید مهلت فروشنده (۱۵ تا ۴۸۰ دقیقه)؛ مرسوله‌ی ناموفق‌شده به‌خاطر پایان مهلت هم احیا می‌شود
+        /// تمدید مهلت فروشنده (۱۵ تا ۱۴۴۰ دقیقه)؛ مرسوله‌ی ناموفق‌شده به‌خاطر پایان مهلت هم احیا می‌شود
         /// </summary>
         [HttpPut("ExtendSellerDeadline")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]

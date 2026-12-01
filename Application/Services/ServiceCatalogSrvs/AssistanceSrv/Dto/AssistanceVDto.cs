@@ -6,6 +6,9 @@ namespace Application.Services.ServiceCatalogSrvs.AssistanceSrv.Dto
 {
     public class AssistanceVDto : FullName_FieldDto
     {
+        /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
+        public System.DateTime UpdateDate { get; set; }
+
         public bool IsPersonal { get; set; }
         public long? AssistanceGroupId { get; set; }
         public long? PictureId { get; set; }
