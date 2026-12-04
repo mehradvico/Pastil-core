@@ -5,6 +5,7 @@ using Application.Services.SchoolSrvs.SchoolCourseSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolCourseSrv.Iface;
 using AutoMapper;
 using Entities.Entities.SchoolField;
+using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
 using System;
@@ -314,7 +315,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             if (courses.Any(c => c.ProviderUserId == userId))
                 return true;
             var courseIds = courses.Select(c => c.SchoolCourseId).ToList();
-            return await _context.SchoolReserves.AsNoTracking().AnyAsync(r =>
+            return await _context.SchoolReserves.WithServiceAccess().AsNoTracking().AnyAsync(r =>
                 courseIds.Contains(r.SchoolCourseId) && r.BookerId == userId && r.IsReserved && !r.IsCancel);
         }
 

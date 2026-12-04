@@ -27,6 +27,7 @@ namespace Api.Controllers
         {
             dto.Available = true;
             var search = _schoolCourseService.Search(dto);
+            foreach (var course in search.List) course.HideMeetingLinks();
             return Ok(search);
         }
 
@@ -35,6 +36,7 @@ namespace Api.Controllers
         public async Task<IActionResult> Get(long id)
         {
             var course = await _schoolCourseService.FindAsyncVDto(id);
+            course.Data?.HideMeetingLinks();
             return Ok(course);
         }
 

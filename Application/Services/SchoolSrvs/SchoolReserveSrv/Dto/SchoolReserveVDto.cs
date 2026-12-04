@@ -8,6 +8,7 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv.Dto
 {
     public class SchoolReserveVDto : Id_FieldDto
     {
+        public bool? CanComplete { get; set; }
         // سفر پت‌رسانِ متصل (اگر بود) و مبلغ کل قابل‌مشاهده (رزرو + پت‌رسان)؛ پرداختشان کاملاً جداست
         public Application.Services.TripSrv.TripSrv.Dto.LinkedPetResanTripVDto PetResanTrip { get; set; }
         public double TotalPrice { get; set; }
@@ -35,6 +36,8 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv.Dto
         public long? RebateId { get; set; }
         public double RebatePrice { get; set; }
         public int StatusId { get; set; }
+        public int OwnerDecision { get; set; }
+        public DateTime? OwnerDecisionDate { get; set; }
 
         public SchoolCourseVDto SchoolCourse { get; set; }
         public UserPetVDto UserPet { get; set; }

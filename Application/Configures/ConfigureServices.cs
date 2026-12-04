@@ -578,10 +578,13 @@ public static class ConfigureServices
         services.AddScoped<Application.Services.GroomerSrvs.GroomerProfileSrv.Iface.IGroomerProfileService, Application.Services.GroomerSrvs.GroomerProfileSrv.GroomerProfileService>();
         services.AddScoped<Application.Services.ClinicSrvs.ClinicProfileSrv.Iface.IClinicProfileService, Application.Services.ClinicSrvs.ClinicProfileSrv.ClinicProfileService>();
         services.AddScoped<Application.Services.CoachSrvs.CoachProfileSrv.Iface.ICoachProfileService, Application.Services.CoachSrvs.CoachProfileSrv.CoachProfileService>();
-        services.AddScoped<Application.Services.GroomerSrvs.GroomerReserveSrv.Iface.IGroomerReserveService, Application.Services.GroomerSrvs.GroomerReserveSrv.GroomerReserveService>();
-        services.AddScoped<Application.Services.ClinicSrvs.ClinicReserveSrv.Iface.IClinicReserveService, Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveService>();
+        services.AddScoped<Application.Services.GroomerSrvs.GroomerReserveSrv.GroomerReserveService>();
+        services.AddScoped<Application.Services.GroomerSrvs.GroomerReserveSrv.Iface.IGroomerReserveService>(sp => sp.GetRequiredService<Application.Services.GroomerSrvs.GroomerReserveSrv.GroomerReserveService>());
+        services.AddScoped<Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveService>();
+        services.AddScoped<Application.Services.ClinicSrvs.ClinicReserveSrv.Iface.IClinicReserveService>(sp => sp.GetRequiredService<Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveService>());
         services.AddScoped<Application.Services.VenueMemberSrv.IVenueMemberService, Application.Services.VenueMemberSrv.VenueMemberService>();
-        services.AddScoped<Application.Services.CoachSrvs.CoachReserveSrv.Iface.ICoachReserveService, Application.Services.CoachSrvs.CoachReserveSrv.CoachReserveService>();
+        services.AddScoped<Application.Services.CoachSrvs.CoachReserveSrv.CoachReserveService>();
+        services.AddScoped<Application.Services.CoachSrvs.CoachReserveSrv.Iface.ICoachReserveService>(sp => sp.GetRequiredService<Application.Services.CoachSrvs.CoachReserveSrv.CoachReserveService>());
         services.AddScoped<Application.Services.GroomerSrvs.GroomerReserveSrv.Iface.IGroomerReserveApprovalService, Application.Services.GroomerSrvs.GroomerReserveSrv.GroomerReserveApprovalService>();
         services.AddScoped<Application.Services.ClinicSrvs.ClinicReserveSrv.Iface.IClinicReserveApprovalService, Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveApprovalService>();
         services.AddScoped<Application.Services.CoachSrvs.CoachReserveSrv.Iface.ICoachReserveApprovalService, Application.Services.CoachSrvs.CoachReserveSrv.CoachReserveApprovalService>();
@@ -594,7 +597,10 @@ public static class ConfigureServices
         services.AddScoped<Application.Services.ReservePackageSrv.VenueReservePackageService>();
         services.AddScoped<Application.Services.ReserveCompleteSrv.ReserveCompletionPackages>();
         services.AddScoped<Application.Services.ReserveCompleteSrv.StaySchoolReserveCompletion>();
+        services.AddScoped<Application.Services.ReservationTransferSrv.ReservationTransferService>();
         services.AddScoped<Application.Services.ReservationReviewSrv.ReservationRefundService>();
+        services.AddScoped<Application.Services.ReservationTransferSrv.TransferSettlementService>();
+        services.AddScoped<Application.Services.ReservationCancellationSrv.ReservationCancellationService>();
         services.AddScoped<Application.Services.ReservationReviewSrv.ReservationRefundNoticeJob>();
         services.AddScoped<Application.Services.GroomerSrvs.GroomerReviewSrv.IGroomerReviewService, Application.Services.GroomerSrvs.GroomerReviewSrv.GroomerReviewService>();
         services.AddScoped<Application.Services.ClinicSrvs.ClinicReviewSrv.IClinicReviewService, Application.Services.ClinicSrvs.ClinicReviewSrv.ClinicReviewService>();

@@ -81,7 +81,7 @@ namespace Application.Services.ReservationAutomationSrv
                 if (r.PaidAt.HasValue) notices.Add(("payment_success", r.PaidAt.Value));
                 if (r.Decision is 0 or 2 && r.StartAt.HasValue)
                 {
-                    var confirmedAt = r.ScheduleChangedAt ?? r.DecisionAt;
+                    var confirmedAt = r.DecisionAt > r.ScheduleChangedAt ? r.DecisionAt : r.ScheduleChangedAt ?? r.DecisionAt;
                     if (confirmedAt.HasValue)
                     {
                         notices.Add(("time_confirmed_provider", confirmedAt.Value));

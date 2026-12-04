@@ -15,6 +15,9 @@ namespace Api.Controllers
     [ApiController]
     public class PetBreedController : ControllerBase
     {
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Get(long id) => Ok(await _petBreedService.FirstOrDefaultAsyncDto(p => p.Id == id && !p.Deleted));
+
         private IPetBreedService _petBreedService;
         /// <summary>
         /// مدیریت نژادهای پت

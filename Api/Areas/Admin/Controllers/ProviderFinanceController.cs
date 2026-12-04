@@ -53,6 +53,16 @@ namespace Api.Areas.Admin.Controllers
             return Ok(await _service.GetPendingAsync(providerId, kind));
         }
 
+        [HttpGet("venues/{kind}/{venueId:long:min(1)}/transactions")]
+        [ProducesResponseType(typeof(BaseResultDto<ProviderTransactionSearchVDto>), 200)]
+        public async Task<IActionResult> GetTransactions([FromRoute] SettlementKindEnum kind, [FromRoute] long venueId, [FromQuery] ProviderTransactionInputDto input)
+        {
+            if (!Enum.IsDefined(kind) || kind == SettlementKindEnum.Consultation)
+                return BadRequest();
+            input.VenueId = venueId;
+            return Ok(await _service.GetVenueTransactionsAsync(kind, venueId, input));
+        }
+
         /// <summary>ریز حساب ارائه‌دهنده با فیلتر بخش، مرکز، وضعیت تسویه و جستجوی کد یا مشتری.</summary>
         [HttpGet("{providerId}/transactions")]
         [ProducesResponseType(typeof(BaseResultDto<ProviderTransactionSearchVDto>), 200)]

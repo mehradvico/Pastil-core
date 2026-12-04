@@ -1,6 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Services.ReserveRescheduleSrv;
 using Application.Common.Helpers;
+using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -40,6 +41,24 @@ namespace Application.Services.ReservationReviewSrv
             var decision = Property(reserve, "OwnerDecision") as int?;
             Event("decision", "decision", decision == 2 ? "رزرو توسط ارائه‌دهنده تأیید شد" : decision == 3 ? "رزرو توسط ارائه‌دهنده رد شد" : decision == 4 ? "مهلت پاسخ ارائه‌دهنده تمام شد" : "پاسخ ارائه‌دهنده ثبت شد", Property(reserve, "OwnerDecisionReason") as string,
                 Property(reserve, "OwnerDecisionDate"));
+            var cancellationRequests = await _context.ReservationCancellationRequests.AsNoTracking()
+                .Where(r => r.Kind == kind && r.ReserveId == id).OrderBy(r => r.Id).ToListAsync(ct);
+            foreach (var request in cancellationRequests)
+            {
+                Event($"cancellation-request-{request.Id}", "cancellation-request", "مرکز درخواست لغو ثبت کرد",
+                    request.Reason, request.CreatedAt);
+                var outcome = request.Status switch
+                {
+                    "approved" => "مدیر درخواست لغو را تأیید کرد",
+                    "rejected" => "مدیر درخواست لغو را رد کرد",
+                    "transferred" => "درخواست لغو با انتقال رزرو بسته شد",
+                    "cancelled" => "درخواست مرکز با لغو رزرو بسته شد",
+                    _ => null
+                };
+                if (outcome != null)
+                    Event($"cancellation-decision-{request.Id}", "cancellation-decision", outcome,
+                        request.DecisionReason, request.DecidedAt);
+            }
             var changes = await _context.ReservationTimeChanges.AsNoTracking()
                 .Where(c => c.Kind == kind && c.ReserveId == id).OrderBy(c => c.RequestedAt).ThenBy(c => c.Id).ToListAsync(ct);
             foreach (var extension in changes.Where(c => c.Status == DeadlineExtended))
@@ -104,6 +123,15 @@ namespace Application.Services.ReservationReviewSrv
                 .Select(w => new { w.Id, w.Name, w.CreateDate, w.IsIncrease, w.Amount, w.Painding }).ToListAsync(ct);
             foreach (var w in wallets) Event("wallet-" + w.Id, "wallet", w.Painding ? "تراکنش معلق کیف پول" : w.IsIncrease ? "واریز به کیف پول" : "برداشت از کیف پول", w.Name, w.CreateDate, w.Amount);
             var adjustments = await _context.ReservePackageAdjustments.AsNoTracking().Where(a => a.Kind == kind && a.ReserveId == id).ToListAsync(ct);
+            var transferReceipts = await _context.Set<ReservationTransferSettlement>().AsNoTracking().Where(s =>
+                s.Kind == kind && s.ReserveId == id && s.ReceivedAt.HasValue)
+                .Select(s => new { s.TransferId, s.PaymentId, s.CashVenueId, s.CashReceivedBy, s.ReceivedAt, s.ReceivedAmount,
+                    FromWallet = _context.Payments.Any(p => p.Id == s.PaymentId && p.WalletAmount > 0) }).ToListAsync(ct);
+            foreach (var receipt in transferReceipts)
+                Event($"transfer-receipt-{receipt.TransferId}", "payment", receipt.FromWallet ? "کسری پیش‌پرداخت انتقال از کیف پول پرداخت شد" : receipt.PaymentId.HasValue
+                    ? "کسری پیش‌پرداخت انتقال از درگاه پرداخت شد" : "مرکز کسری پیش‌پرداخت انتقال را حضوری دریافت کرد",
+                    receipt.PaymentId.HasValue ? $"پرداخت #{receipt.PaymentId}" : $"مرکز #{receipt.CashVenueId}، ثبت‌کننده #{receipt.CashReceivedBy}",
+                    receipt.ReceivedAt, receipt.ReceivedAmount);
             foreach (var a in adjustments) Event("package-" + a.Id, "package", a.Action == "add" ? "پکیج اضافه شد" : "پکیج حذف شد",
                 a.PackageName + (a.Reason == null ? "" : "؛ " + a.Reason), a.CreatedAt, a.PackagePrice);
             if (kind == "coach")

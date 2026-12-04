@@ -32,7 +32,11 @@ namespace Application.Services.ReservationAutomationSrv
             var accepted = r.Decision is 0 or 2;
             switch (scenario)
             {
-                case "provider_accept": return active && r.Decision == 1 ? r.PaidAt ?? r.CreatedAt : null;
+                case "provider_accept":
+                    if (!active || r.Decision != 1) return null;
+                    var transferredAt = r.Kind == "trip" ? null : await db.ReservationTransfers
+                        .Where(t => t.Kind == r.Kind && t.ReserveId == r.ReserveId).MaxAsync(t => (DateTime?)t.CreatedAt, ct);
+                    return transferredAt ?? r.PaidAt ?? r.CreatedAt;
                 case "time_missing": return active && accepted && r.StartAt == null ? r.DecisionAt ?? r.PaidAt ?? r.CreatedAt : null;
                 case "customer_time":
                     if (r.IsCancelled || r.DoneAt != null || disputed) return null;

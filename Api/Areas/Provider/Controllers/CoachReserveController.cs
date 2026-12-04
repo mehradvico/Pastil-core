@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ReservationCancellationSrv;
 using Application.Common.Interface;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
@@ -22,11 +23,13 @@ namespace Api.Areas.Provider.Controllers
         private readonly ICoachReserveService _service;
         private readonly ICoachReserveApprovalService _approval;
         private readonly ICurrentUserHelper _currentUser;
+        private readonly ReservationCancellationService _cancellations;
 
-        public CoachReserveController(ICoachReserveService service, ICoachReserveApprovalService approval, ICurrentUserHelper currentUser)
+        public CoachReserveController(ICoachReserveService service, ICoachReserveApprovalService approval, ICurrentUserHelper currentUser, ReservationCancellationService cancellations)
         {
             _service = service;
             _approval = approval;
+            _cancellations = cancellations;
             _currentUser = currentUser;
         }
 
@@ -52,16 +55,16 @@ namespace Api.Areas.Provider.Controllers
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Approve(long id) => Ok(await _approval.ApproveAsync(id, UserId));
 
-        /// <summary>رد رزرو (دلیل الزامی)؛ کل مبلغ به کیف پول مشتری برمی‌گردد</summary>
+        /// <summary>ثبت درخواست لغو با دلیل برای بررسی مدیر</summary>
         [HttpPut("Reject")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
-        public async Task<IActionResult> Reject(CoachReserveReasonDto dto) => Ok(await _approval.RejectAsync(dto.Id, dto.Reason, UserId));
+        public async Task<IActionResult> Reject(CoachReserveReasonDto dto) => Ok(await _cancellations.RequestAsync("coach", dto.Id, UserId, dto.Reason, HttpContext.RequestAborted));
 
-        /// <summary>لغو رزرو توسط مالک مربی با دلیل الزامی؛ بازپرداخت با بررسی ادمین انجام می‌شود.</summary>
+        /// <summary>ثبت درخواست لغو مربی با دلیل</summary>
         [HttpPut("Cancel")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Cancel(CoachReserveReasonDto dto) =>
-            Ok(await _approval.CancelByOwnerAsync(dto.Id, dto.Reason, UserId));
+            Ok(await _cancellations.RequestAsync("coach", dto.Id, UserId, dto.Reason, HttpContext.RequestAborted));
 
         /// <summary>پیشنهاد یک زمان آزاد به مشتری. زمان فعلی تا تأیید رزروکننده حفظ می‌شود.</summary>
         [HttpPut("Reschedule")]

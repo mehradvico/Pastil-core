@@ -44,10 +44,12 @@ namespace Api.Areas.Admin.Controllers
         /// </returns>
         [HttpGet("{id}")]
         [ProducesResponseType(typeof(BaseResultDto<PansionReserveVDto>), 200)]
-        public async Task<IActionResult> Get(long id)
+        public async Task<IActionResult> Get(long id, [FromServices] Application.Services.ReserveCompleteSrv.StaySchoolReserveCompletion completion)
         {
-            var Pansion = await _PansionReserveService.FindAsyncVDto(id);
-            return Ok(Pansion);
+            var reserve = await _PansionReserveService.FindAsyncVDto(id);
+            if (reserve.Data != null)
+                reserve.Data.CanComplete = (await completion.ScopeAsync("pansion", id)).CanComplete;
+            return Ok(reserve);
         }
 
 

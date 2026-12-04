@@ -38,12 +38,14 @@ namespace Api.Areas.Admin.Controllers
             public int CoachReserves { get; set; }
             public int PansionReserves { get; set; }
             public int SchoolReserves { get; set; }
+            public List<string> RecentProfilePhotos { get; set; } = new();
             public System.DateTime ServerNow { get; set; }
         }
 
         [HttpGet]
         [ProducesResponseType(typeof(BaseResultDto<UserStatsDto>), 200)]
-        public async Task<IActionResult> Get()
+        public async Task<IActionResult> Get([FromServices] IAuthorizationService authorization,
+            [FromQuery] bool includeRecentProfiles = false)
         {
             var now = DateTime.Now;
             var users = _context.Users.AsNoTracking().Where(u => !u.Deleted);
@@ -64,6 +66,20 @@ namespace Api.Areas.Admin.Controllers
                 SchoolReserves = await _context.SchoolReserves.AsNoTracking().CountAsync(r => r.IsReserved && !r.IsCancel),
                 ServerNow = now
             };
+            if (includeRecentProfiles && (await authorization.AuthorizeAsync(User, global::Api.Authorization.PolicyNames.AdminOnly)).Succeeded)
+            {
+                dto.RecentProfilePhotos = await users
+                    .Where(u => u.PictureId != null && !string.IsNullOrWhiteSpace(u.Picture.Url))
+                    .Select(u => new
+                    {
+                        u.Id,
+                        u.Picture.Url,
+                        LastSignIn = u.UserTokens.Where(t => t.RotatedFromTokenId == null).Max(t => (DateTime?)t.CreateDate)
+                    })
+                    .Where(u => u.LastSignIn.HasValue)
+                    .OrderByDescending(u => u.LastSignIn).ThenByDescending(u => u.Id)
+                    .Take(4).Select(u => u.Url).ToListAsync(HttpContext.RequestAborted);
+            }
             return Ok(new BaseResultDto<UserStatsDto>(true, dto));
         }
     }

@@ -6,6 +6,7 @@ using Application.Services.PansionSrvs.PansionReserveSrv;
 using Application.Services.SchoolSrvs.SchoolOwnershipSrv;
 using Entities.Entities;
 using Entities.Entities.CommonField;
+using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -65,11 +66,13 @@ namespace Application.Services.ReserveCompleteSrv
             if (kind == "school")
             {
                 var r = await _context.SchoolReserves.AsNoTracking().Where(x => x.Id == id)
-                    .Select(x => new { x.SchoolCourse.SchoolId, x.IsReserved, x.IsCancel, x.DoneDate, x.StatusId, x.ScheduledAt }).FirstOrDefaultAsync();
+                    .Select(x => new { x.SchoolCourse.SchoolId, x.IsReserved, x.IsCancel, x.DoneDate, x.StatusId, x.ScheduledAt, x.OwnerDecision }).FirstOrDefaultAsync();
                 if (r == null) return default;
                 var complete = r.DoneDate.HasValue || r.StatusId == (int)SchoolReserveStatusEnum.Complete;
                 return (r.SchoolId, true, r.IsReserved, r.IsCancel, complete,
-                    r.IsReserved && !r.IsCancel && !complete && (!r.ScheduledAt.HasValue || r.ScheduledAt <= DateTime.Now));
+                    r.IsReserved && !r.IsCancel && !complete &&
+                    (r.OwnerDecision == SchoolReserveRules.AcceptanceNotRequired || r.OwnerDecision == SchoolReserveRules.Accepted) &&
+                    (!r.ScheduledAt.HasValue || r.ScheduledAt <= DateTime.Now));
             }
             return default;
         }
@@ -169,6 +172,8 @@ namespace Application.Services.ReserveCompleteSrv
             if (!scope.Exists) return Fail(Resource.Notification.NothingFound);
             if (actor.HasValue && !await OwnsVenueAsync(kind, scope.VenueId, actor.Value, true)) return Fail(Resource.Notification.AccessDenied);
             if (!scope.CanComplete) return Fail(Resource.Notification.ThisReserveIsCompleted);
+            if (await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context).HasOutstandingAsync(kind, id))
+                return Fail(Application.Services.ReservationTransferSrv.TransferSettlementService.CollectBeforeCompletion);
             if (kind == "pansion")
             {
                 var r = await _context.PansionReserves.AsTracking().Include(x => x.Pansion).FirstAsync(x => x.Id == id);
@@ -205,8 +210,18 @@ namespace Application.Services.ReserveCompleteSrv
                 var changes = await ChangeExtrasAsync(kind, id, dto.PackageChanges, actor, true);
                 if (!changes.IsSuccess) return changes.Messages.FirstOrDefault()?.Item1 ?? Resource.Notification.Unsuccess;
             }
+            var accepted = price;
+            var lastTransfer = await _context.Set<Entities.Entities.ReservationTransferSettlement>().AsNoTracking()
+                .Where(s => s.Kind == kind && s.ReserveId == id).OrderByDescending(s => s.TransferId)
+                .Select(s => (double?)s.TotalPrice).FirstOrDefaultAsync();
+            if (lastTransfer.HasValue)
+            {
+                price += await _context.ReserveExtraPackageItems.Where(e => e.Kind == kind && e.ReserveId == id && !e.Removed)
+                    .SumAsync(e => e.Price);
+                accepted = Math.Min(price, lastTransfer.Value + rebate);
+            }
             var online = payment + rebate;
-            var result = ReserveCompleteRules.Evaluate(price, online, dto, price);
+            var result = ReserveCompleteRules.Evaluate(price, online, dto, accepted);
             if (result.Error != null) return result.Error;
             var discount = Math.Max(0m, (decimal)online * percent / 100m - (decimal)r.SiteShare);
             var site = (double)Math.Max(0m, Math.Round((decimal)result.FinalAmount * percent / 100m, 0, MidpointRounding.AwayFromZero) - discount);

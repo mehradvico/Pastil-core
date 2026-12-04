@@ -1,6 +1,6 @@
 using Application.Common.Dto.Result;
 using Application.Services.PansionSrvs.PansionReserveSrv.Dto;
-using Application.Services.PansionSrvs.PansionReserveSrv.Iface;
+using Application.Services.ReservationCancellationSrv;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,11 +16,11 @@ namespace Api.Areas.Pansion.Controllers
     [Authorize]
     public class PansionReserveCancelController : ControllerBase
     {
-        private readonly IPansionReserveApprovalService _approvalService;
+        private readonly ReservationCancellationService _cancellations;
         private readonly Application.Common.Interface.ICurrentUserHelper _currentUser;
-        public PansionReserveCancelController(IPansionReserveApprovalService approvalService, Application.Common.Interface.ICurrentUserHelper currentUser)
+        public PansionReserveCancelController(ReservationCancellationService cancellations, Application.Common.Interface.ICurrentUserHelper currentUser)
         {
-            this._approvalService = approvalService;
+            _cancellations = cancellations;
             this._currentUser = currentUser;
         }
 
@@ -33,10 +33,10 @@ namespace Api.Areas.Pansion.Controllers
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Put(PansionReserveCancelDto dto)
         {
-            // مرکز فقط می‌تواند لغو کند (برگرداندن لغو با ادمین است)؛ کل مبلغ به کیف پول مشتری برمی‌گردد و سفر متصل لغو می‌شود.
+            // نسخه‌های قبلی برنامه نیز درخواست لغو را برای بررسی مدیر ثبت می‌کنند.
             if (dto == null || !dto.IsCancel)
                 return Ok(new BaseResultDto(false, Resource.Notification.AccessDenied));
-            return Ok(await _approvalService.CancelByOwnerAsync(dto.Id, dto.CancelDetail, _currentUser.CurrentUser.UserId, HttpContext.RequestAborted));
+            return Ok(await _cancellations.RequestAsync("pansion", dto.Id, _currentUser.CurrentUser.UserId, dto.CancelDetail, HttpContext.RequestAborted));
         }
     }
 }

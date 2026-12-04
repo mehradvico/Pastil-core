@@ -26,7 +26,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.GroomerSrvs.GroomerReserveSrv
 {
-    public class GroomerReserveService : IGroomerReserveService
+    public partial class GroomerReserveService : IGroomerReserveService
     {
         private readonly IDataBaseContext _context;
         private readonly IWalletService _walletService;
@@ -724,6 +724,8 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 .Select(r => new { r.Price, r.OnlineAmount, r.PaymentPrice, r.SiteShare, r.CommissionPercent }).FirstAsync();
 
             // بدون بدنه = مبلغ نهایی همان قیمت و باقی‌مانده در محل دریافت شده (رفتار نسخه‌های قبلی اپ)
+            if (await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context).HasOutstandingAsync("groomer", id))
+                return Fail(Application.Services.ReservationTransferSrv.TransferSettlementService.CollectBeforeCompletion);
             var result = ReserveCompleteRules.Evaluate(amounts.Price, amounts.OnlineAmount, dto, reserve.Price);
             if (result.Error != null)
                 return Fail(result.Error);
@@ -943,7 +945,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             return allowed.Contains(assigneeUserId.Value) ? null : Resource.Notification.GroomerReserveAssigneeInvalid;
         }
 
-        private sealed record SlotCheck(string Error, long? GroomerTimeId);
+        private sealed record SlotCheck(string Error, long? GroomerTimeId, int? Available = null);
 
         /// <summary>
         /// ساعت کاری، ظرفیت هم‌زمان، تداخل گرومر انتخابی و تداخل خودِ پت را بررسی می‌کند.
@@ -951,7 +953,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
         /// </summary>
         private async Task<SlotCheck> CheckSlotAsync(
             long groomerId, DateTime start, DateTime end, long? assigneeUserId, long userPetId,
-            bool includeHolds, long? excludeReserveId, int groomerMaxConcurrent)
+            bool includeHolds, long? excludeReserveId, int groomerMaxConcurrent, bool ignoreWorkingHours = false)
         {
             var weekDay = GroomerReserveRules.WeekDayNumber(start);
             var rows = await _context.GroomerTimes.AsNoTracking()
@@ -963,7 +965,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             var row = rows.FirstOrDefault(r =>
                 GroomerReserveRules.TryParseTime(r.StartTime, out var s) && GroomerReserveRules.TryParseTime(r.EndTime, out var e) &&
                 from >= s && to <= e && end.Date == start.Date);
-            if (row == null)
+            if (row == null && !ignoreWorkingHours)
                 return new SlotCheck(Resource.Notification.GroomerReserveOutsideWorkingHours, null);
 
             var now = DateTime.Now;
@@ -975,7 +977,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 .Select(r => new { r.DoDate, r.EndDate, r.AssigneeUserId })
                 .ToListAsync();
 
-            var capacity = GroomerReserveRules.EffectiveCapacity(row.Capacity, groomerMaxConcurrent);
+            var capacity = GroomerReserveRules.EffectiveCapacity(row?.Capacity ?? int.MaxValue, groomerMaxConcurrent);
             var concurrent = GroomerReserveRules.MaxConcurrency(overlapping.Select(r => (r.DoDate, r.EndDate)), start, end);
             if (concurrent >= capacity)
                 return new SlotCheck(Resource.Notification.GroomerReserveSlotFull, null);
@@ -989,7 +991,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             if (petBusy)
                 return new SlotCheck(Resource.Notification.GroomerReservePetBusy, null);
 
-            return new SlotCheck(null, row.Id);
+            return new SlotCheck(null, row?.Id, capacity == int.MaxValue ? null : capacity - concurrent);
         }
 
         private IQueryable<GroomerReserveVDto> Project(IQueryable<GroomerReserve> query) =>

@@ -27,6 +27,53 @@ namespace Persistence.Migrations
 
             modelBuilder.HasSequence("PaymentCodeSequence");
 
+            modelBuilder.Entity("Entities.Entities.ReservationTransfer", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<long>("ReserveId").HasColumnType("bigint");
+                    b.Property<long>("FromVenueId").HasColumnType("bigint");
+                    b.Property<long>("ToVenueId").HasColumnType("bigint");
+                    b.Property<long>("AdminId").HasColumnType("bigint");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("PreviewToken").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<long?>("SourceRebateId").HasColumnType("bigint");
+                    b.Property<string>("SourceJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("DestinationJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("PreviewJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.HasKey("Id");
+                    b.HasIndex("Kind", "ReserveId", "Id");
+                    b.HasIndex("PreviewToken").IsUnique();
+                    b.ToTable("ReservationTransfers");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationTransferSettlement", b =>
+                {
+                    b.Property<long>("TransferId").HasColumnType("bigint");
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(12).HasColumnType("nvarchar(12)");
+                    b.Property<long>("ReserveId").HasColumnType("bigint");
+                    b.Property<long>("BookerId").HasColumnType("bigint");
+                    b.Property<double>("OriginalPaid").HasColumnType("float");
+                    b.Property<double>("TotalPrice").HasColumnType("float");
+                    b.Property<double>("RequiredDeposit").HasColumnType("float");
+                    b.Property<double>("NetPaidAtTransfer").HasColumnType("float");
+                    b.Property<double>("ReceivedAmount").HasColumnType("float");
+                    b.Property<DateTime?>("ReceivedAt").HasColumnType("datetime2");
+                    b.Property<long?>("PaymentId").HasColumnType("bigint");
+                    b.Property<long?>("CashReceivedBy").HasColumnType("bigint");
+                    b.Property<long?>("CashVenueId").HasColumnType("bigint");
+                    b.Property<long?>("CashProviderId").HasColumnType("bigint");
+                    b.Property<long?>("CashSettlementId").HasColumnType("bigint");
+                    b.HasKey("TransferId");
+                    b.HasIndex("CashSettlementId");
+                    b.HasIndex("PaymentId").IsUnique().HasFilter("[PaymentId] IS NOT NULL");
+                    b.HasIndex("Kind", "ReserveId", "TransferId");
+                    b.HasIndex("CashProviderId", "Kind", "CashSettlementId");
+                    b.ToTable("ReservationTransferSettlements");
+                });
+
             modelBuilder.Entity("Entities.Entities.ReservationAutomationSetting", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
@@ -6231,6 +6278,9 @@ namespace Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<DateTime?>("TelegramNextAttemptUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -6242,6 +6292,9 @@ namespace Persistence.Migrations
 
                     b.HasIndex("DeduplicationKey")
                         .IsUnique();
+
+                    b.HasIndex("TelegramNextAttemptUtc")
+                        .HasFilter("[TelegramNextAttemptUtc] IS NOT NULL");
 
                     b.HasIndex("NoticeTypeId", "CreateDateUtc");
 
@@ -8883,6 +8936,7 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Payment", b =>
                 {
+                    b.Property<DateTime?>("TransferVerificationStartedAt").HasColumnType("datetime2");
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11617,6 +11671,35 @@ namespace Persistence.Migrations
                     b.ToTable("ReservationTimeChanges");
                 });
 
+            modelBuilder.Entity("Entities.Entities.ReservationCancellationRequest", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<long>("ReserveId").HasColumnType("bigint");
+                    b.Property<long>("SourceVenueId").HasColumnType("bigint");
+                    b.Property<long>("ProviderUserId").HasColumnType("bigint");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("DecidedAt").HasColumnType("datetime2");
+                    b.Property<long?>("DecidedByUserId").HasColumnType("bigint");
+                    b.Property<string>("DecisionReason").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.HasKey("Id");
+                    b.HasIndex("Kind", "ReserveId").IsUnique().HasFilter("[Status] = N'pending'");
+                    b.HasIndex("Kind", "ReserveId", "Id");
+                    b.HasIndex("Status", "CreatedAt");
+                    b.ToTable("ReservationCancellationRequests");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationTransferSettlement", b =>
+                {
+                    b.HasOne("Entities.Entities.ReservationTransfer", null).WithOne()
+                        .HasForeignKey("Entities.Entities.ReservationTransferSettlement", "TransferId").OnDelete(DeleteBehavior.NoAction).IsRequired();
+                    b.HasOne("Entities.Entities.Payment", null).WithMany().HasForeignKey("PaymentId").OnDelete(DeleteBehavior.NoAction);
+                    b.HasOne("Entities.Entities.Settlement", null).WithMany().HasForeignKey("CashSettlementId").OnDelete(DeleteBehavior.NoAction);
+                });
+
             modelBuilder.Entity("Entities.Entities.ReservationRefundRequest", b =>
                 {
                     b.Property<long>("Id")
@@ -12548,6 +12631,8 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.SchoolField.SchoolReserve", b =>
                 {
+                    b.Property<int>("OwnerDecision").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(0);
+                    b.Property<DateTime?>("OwnerDecisionDate").HasColumnType("datetime2");
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");

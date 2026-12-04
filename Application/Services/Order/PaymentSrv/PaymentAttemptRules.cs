@@ -1,6 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Services.Order.PaymentSrv.Dto;
+using Application.Services.ReservationTransferSrv;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
 using System;
@@ -20,10 +21,13 @@ namespace Application.Services.Order.PaymentSrv
     {
         public const string SupersededGatewayStatus = "SUPERSEDED";
         public const string VerifyingGatewayStatus = "VERIFYING";
+        public const string TransferBankPending = "TRANSFER_BANK_PENDING";
+        public const string TransferVerifyingPending = "TRANSFER_VERIFYING_PENDING";
         private const string SupersededDescription = "Superseded by a newer payment attempt";
 
         // عمر یک تلاش درگاه؛ بعد از آن CallbackPayment پرداخت بی‌نتیجه را EXPIRED می‌کند
         public static readonly TimeSpan PendingAttemptLifetime = TimeSpan.FromMinutes(30);
+        public static readonly TimeSpan TransferVerifyLease = TimeSpan.FromMinutes(3);
 
         public enum TargetState
         {
@@ -131,9 +135,20 @@ namespace Application.Services.Order.PaymentSrv
         // چند callback هم‌زمانِ همان پرداخت هر کدام موفق به علامت‌زدن می‌شوند (رفتار قبلی SaveCallbackResultAsync حفظ می‌شود).
         public static async Task<bool> TryMarkVerifyingAsync(IDataBaseContext context, long paymentId)
         {
+            var now = DateTime.UtcNow;
+            var reclaimBefore = now - TransferVerifyLease;
             var affected = await context.Payments
-                .Where(s => s.Id == paymentId && s.IsSuccess == null && s.AppliedDate == null)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.GatewayStatus, VerifyingGatewayStatus));
+                .Where(s => s.Id == paymentId && s.IsSuccess == null && s.AppliedDate == null &&
+                    (s.CallBackTypeLabel != TransferSettlementService.CallbackLabel ||
+                     s.GatewayStatus != VerifyingGatewayStatus && s.GatewayStatus != TransferVerifyingPending ||
+                     s.TransferVerificationStartedAt < reclaimBefore))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(s => s.TransferVerificationStartedAt, s =>
+                        s.CallBackTypeLabel == TransferSettlementService.CallbackLabel ? now : s.TransferVerificationStartedAt)
+                    .SetProperty(s => s.GatewayStatus, s =>
+                        s.GatewayStatus == TransferBankPending || s.GatewayStatus == TransferVerifyingPending ||
+                        s.CallBackTypeLabel == TransferSettlementService.CallbackLabel && s.GatewayStatus == VerifyingGatewayStatus
+                        ? TransferVerifyingPending : VerifyingGatewayStatus));
             return affected > 0;
         }
 
@@ -141,8 +156,10 @@ namespace Application.Services.Order.PaymentSrv
         public static Task<int> ClearVerifyingAsync(IDataBaseContext context, long paymentId)
         {
             return context.Payments
-                .Where(s => s.Id == paymentId && s.IsSuccess == null && s.GatewayStatus == VerifyingGatewayStatus)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.GatewayStatus, (string)null));
+                .Where(s => s.Id == paymentId && s.IsSuccess == null &&
+                    (s.GatewayStatus == VerifyingGatewayStatus || s.GatewayStatus == TransferVerifyingPending))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.GatewayStatus, s =>
+                    s.GatewayStatus == TransferVerifyingPending ? TransferBankPending : (string)null));
         }
     }
 }

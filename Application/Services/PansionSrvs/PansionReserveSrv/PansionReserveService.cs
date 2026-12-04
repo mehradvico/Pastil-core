@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ReservationCancellationSrv;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
@@ -399,9 +400,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     .ThenInclude(s => s.User)
                     .FirstOrDefaultAsync(s => s.Id == reserveId);
 
-                // مالک پانسیون: کاربر ارائه‌دهنده، وگرنه مالک نمایندگی (پانسیون قدیمی)
-                var owner = reserve?.Pansion?.Provider?.User;
-                if (reserve?.Booker == null || owner == null)
+                if (reserve?.Booker == null || reserve.Pansion == null)
                 {
                     _logger.LogError("Notification data for pansion reserve {ReserveId} is incomplete.", reserveId);
                     return;
@@ -409,6 +408,14 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
                 var booker = reserve.Booker;
                 var pansion = reserve.Pansion;
+                await EnsureRegistrationNoticeAsync(reserve);
+                var owner = pansion.Provider?.User;
+                if (owner == null)
+                {
+                    _logger.LogWarning("Owner unavailable for pansion reserve {ReserveId} notifications.", reserveId);
+                    return;
+                }
+
                 var dateOnly = (reserve.SchoolCreateDate ?? reserve.FromDate)?.ToJalaliDate();
                 var nameText = $"{booker.FirstName}_{booker.LastName}".Replace(" ", "_");
 
@@ -455,25 +462,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 await ReservationAdminPush.SendAsync(_context, _pushNotificationService, _logger,
                     PushTypeEnum.PushRegisterPansionAdmin, reserve.Id, "پانسیون",
                     $"{booker.FirstName} {booker.LastName}".Trim(), pansion.Name);
-
-                await RunPostCommitActionAsync(
-                    () => _notificationService.CreateAsync(new NoticeCreateDto
-                    {
-                        Label = NoticeTypeLabels.PansionReserveRegistered,
-                        ActorUserId = booker.Id,
-                        ReferenceType = "PansionReserve",
-                        ReferenceId = reserve.Id,
-                        DeduplicationKey = $"{NoticeTypeLabels.PansionReserveRegistered}:{reserve.Id}",
-                        Metadata = new Dictionary<string, string>
-                        {
-                            { "userName", $"{booker.FirstName} {booker.LastName}".Trim() },
-                            { "pansionName", pansion.Name },
-                            { "reserveDate", dateOnly ?? string.Empty },
-                            { "mobile", booker.Mobile }
-                        }
-                    }),
-                    reserveId,
-                    "admin notice");
             }
             catch (Exception ex)
             {
@@ -481,8 +469,31 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
         }
 
+        // Both registration and successful payment use the same key, including reservations made before an update.
+        private Task EnsureRegistrationNoticeAsync(PansionReserve reserve) =>
+            RunPostCommitActionAsync(async () =>
+            {
+                var result = await _notificationService.CreateAsync(new NoticeCreateDto
+                {
+                    Label = NoticeTypeLabels.PansionReserveRegistered,
+                    ActorUserId = reserve.BookerId,
+                    ReferenceType = "PansionReserve",
+                    ReferenceId = reserve.Id,
+                    DeduplicationKey = $"{NoticeTypeLabels.PansionReserveRegistered}:{reserve.Id}",
+                    Metadata = new Dictionary<string, string>
+                    {
+                        { "userName", $"{reserve.Booker.FirstName} {reserve.Booker.LastName}".Trim() },
+                        { "pansionName", reserve.Pansion.Name },
+                        { "reserveDate", (reserve.SchoolCreateDate ?? reserve.FromDate)?.ToJalaliDate() ?? string.Empty },
+                        { "mobile", reserve.Booker.Mobile }
+                    }
+                });
+                if (!result.IsSuccess)
+                    _logger.LogWarning("Admin registration notice was not created for pansion reserve {ReserveId}.", reserve.Id);
+            }, reserve.Id, "admin notice");
+
         // زمان شروع رزرو (برای سقف مهلت پاسخ مرکز): پانسیون = FromDate، مهد = روز + ساعت شروع
-        private static DateTime? ReserveStartAt(PansionReserve reserve)
+        internal static DateTime? ReserveStartAt(PansionReserve reserve)
         {
             if (reserve.SchoolCreateDate.HasValue &&
                 ReservationScheduleValidator.TryGetServiceStartDateTime(reserve.SchoolCreateDate.Value, reserve.StartTime, out var startAt))
@@ -609,6 +620,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
                 await _context.SaveChangesAsync();
 
+                await EnsureRegistrationNoticeAsync(reserve);
                 var approvalReserveId = reserve.Id;
                 var approvalPansionId = reserve.PansionId;
                 var approvalPetId = reserve.UserPetId;
@@ -654,7 +666,10 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 : VenueCommission.Resolve(pansion.DailyCommissionPercent, pansion.CommissionPercent);
         public async Task<BaseResultDto> UpdatePansionReserveCancelDto(PansionReserveCancelDto dto)
         {
-            var model = await _context.PansionReserves.FirstOrDefaultAsync(s => s.Id == dto.Id && s.IsReserved);
+            await using var tx = dto.IsCancel && _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+            if (dto.IsCancel) await ReservationCancellationCases.LockAsync(_context, "pansion", dto.Id);
+            var model = await _context.PansionReserves.AsTracking().FirstOrDefaultAsync(s => s.Id == dto.Id && s.IsReserved);
 
             if (model == null)
             {
@@ -687,9 +702,10 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 model.IsCancel = true;
                 model.CancelDetail = dto.CancelDetail;
                 model.CancelDate = DateTime.Now;
+                await ReservationCancellationCases.CloseForCancellationAsync(_context, "pansion", model.Id);
             }
-            _context.PansionReserves.Update(model);
             await _context.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync();
 
             if (dto.IsCancel)
             {

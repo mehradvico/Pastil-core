@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ReservationCancellationSrv;
 using Application.Common.Enumerable.Code;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
@@ -40,15 +41,26 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
 
         public async Task<BaseResultDto> ApproveAsync(long reserveId, long? ownerUserId, CancellationToken cancellationToken = default)
         {
+            await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "coach", reserveId, cancellationToken);
             var reserve = await LoadAsync(reserveId, cancellationToken);
             var check = CheckDecidable(reserve, ownerUserId);
             if (check != null)
                 return check;
+            if (await ReservationCancellationCases.Open(_context, "coach", reserveId).AnyAsync(cancellationToken))
+                return new(false, "درخواست لغو در انتظار بررسی مدیر است.");
+
+            var now = DateTime.Now;
+            if (CoachReserveRules.IsOverdue(reserve.OwnerDecision, reserve.OwnerApprovalDeadline, now))
+                return new(false, "مهلت تأیید این رزرو به پایان رسیده است.");
+            if (reserve.Mode == (int)CoachServiceModeEnum.Online)
+                await Application.Services.ReservationTransferSrv.TransferOnlineReminders.QueueOnApprovalAsync(_context, "coach", reserveId, now, cancellationToken);
 
             reserve.OwnerDecision = (int)CoachReserveOwnerDecisionEnum.Approved;
-            reserve.OwnerDecisionDate = DateTime.Now;
+            reserve.OwnerDecisionDate = now;
             reserve.OwnerDecisionReason = null;
             await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
             await _notifier.ReserveApprovedAsync(reserve.Id);
             return new BaseResultDto(true, Resource.Notification.CoachReserveApprovedSuccessfully);
@@ -68,6 +80,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             var pending = (int)CoachReserveOwnerDecisionEnum.Pending;
             var ids = await _context.CoachReserves.AsNoTracking()
                 .Where(r => r.OwnerDecision == pending && r.IsReserved && !r.IsCancel
+                            && !_context.ReservationCancellationRequests.Any(c => c.Kind == "coach" && c.ReserveId == r.Id && c.Status == ReservationCancellationCases.Pending)
                             && r.OwnerApprovalDeadline != null && r.OwnerApprovalDeadline <= now)
                 .OrderBy(r => r.OwnerApprovalDeadline)
                 .Select(r => r.Id)
@@ -92,6 +105,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         public async Task<BaseResultDto> CancelByBookerAsync(long reserveId, long bookerId, CancellationToken cancellationToken = default)
         {
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "coach", reserveId, cancellationToken);
             var reserve = await LoadAsync(reserveId, cancellationToken);
             if (reserve == null || reserve.BookerId != bookerId)
             {
@@ -109,6 +123,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             var refund = reserve.IsReserved &&
                          (CoachReserveRules.IsPending(reserve.OwnerDecision) || CoachReserveRules.IsRefundableCancel(now, reserve.DoDate, reserve.DailyPrice.HasValue, reserve.RescheduleCount));
             ApplyCancel(reserve, now, null, byBooker: true);
+            await ReservationCancellationCases.CloseForCancellationAsync(_context, "coach", reserveId, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
 
             if (refund && !await RefundAsync(reserve, cancellationToken))
@@ -127,21 +142,27 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 : Resource.Notification.CoachReserveCancelledNoRefund);
         }
 
-        public Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default)
-            => CancelByVenueAsync(reserveId, reason, refund, null, cancellationToken);
+        public Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default, CancellationApproval approval = null)
+            => CancelByVenueAsync(reserveId, reason, refund, null, cancellationToken, approval);
 
         public Task<BaseResultDto> CancelByOwnerAsync(long reserveId, string reason, long ownerUserId, CancellationToken cancellationToken = default)
             => ownerUserId <= 0
                 ? Task.FromResult(new BaseResultDto(false, Resource.Notification.AccessDenied))
                 : CancelByVenueAsync(reserveId, reason, true, ownerUserId, cancellationToken);
 
-        private async Task<BaseResultDto> CancelByVenueAsync(long reserveId, string reason, bool refund, long? ownerUserId, CancellationToken cancellationToken)
+        private async Task<BaseResultDto> CancelByVenueAsync(long reserveId, string reason, bool refund, long? ownerUserId, CancellationToken cancellationToken, CancellationApproval approval = null)
         {
             reason = reason?.Trim();
             if (string.IsNullOrWhiteSpace(reason))
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterCancelDetail);
 
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "coach", reserveId, cancellationToken);
+            if (approval != null)
+            {
+                var result = await ReservationCancellationCases.PrepareApprovalAsync(_context, "coach", reserveId, approval, cancellationToken);
+                if (result != null) return result;
+            }
             var reserve = await LoadAsync(reserveId, cancellationToken);
             if (reserve == null)
             {
@@ -172,6 +193,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 reserve.OwnerDecisionReason = reason;
             }
             ApplyCancel(reserve, now, reason, byBooker: false);
+            if (approval == null)
+                await ReservationCancellationCases.CloseForCancellationAsync(_context, "coach", reserveId, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
             if (refund && reserve.IsReserved && !await RefundAsync(reserve, cancellationToken))
             {
@@ -201,6 +224,10 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             long reserveId, long? ownerUserId, CoachReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "coach", reserveId, ct);
+            if (decision == CoachReserveOwnerDecisionEnum.Expired &&
+                await ReservationCancellationCases.Open(_context, "coach", reserveId).AnyAsync(ct))
+                return new(true);
             var reserve = await LoadAsync(reserveId, ct);
             var check = CheckDecidable(reserve, ownerUserId);
             if (check != null)
@@ -218,6 +245,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             reserve.OwnerDecisionDate = now;
             reserve.OwnerDecisionReason = reason;
             ApplyCancel(reserve, now, reason, byBooker: false);
+            await ReservationCancellationCases.CloseForCancellationAsync(_context, "coach", reserveId, ct);
             await _context.SaveChangesAsync(ct);
             if (!await RefundAsync(reserve, ct))
             {
@@ -252,7 +280,9 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             var responseDelay = reserve.OwnerApprovalDeadline.HasValue ? Math.Max(0, (DateTime.Now - reserve.OwnerApprovalDeadline.Value).TotalMinutes) : 0;
             var reason = $"درخواست بازپرداخت لغو/رد رزرو مربی؛ علت: {reserve.CancelDetail ?? reserve.OwnerDecisionReason ?? "لغو مشتری"}؛ دقیقه پس از زمان رزرو: {elapsed:N0}؛ تأخیر از مهلت پاسخ: {responseDelay:N0} دقیقه";
             return await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context).QueueAsync(
-                "coach", reserve.Id, reserve.BookerId, reserve.PaymentPrice,
+                "coach", reserve.Id, reserve.BookerId,
+                await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context)
+                    .CancellationBaseAsync("coach", reserve.Id, reserve.PaymentPrice, true, ct),
                 CoachReserveRules.RefundLedgerName(reserve.Id), reason, dueAt, ct);
         }
 

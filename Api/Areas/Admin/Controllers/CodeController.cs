@@ -1,5 +1,7 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Services.CategorySrv.Dto;
+using Application.Common.Dto.Input;
+using Application.Services.Setting.CodeGroupSrv.Iface;
 using Application.Services.CodeSrv.Dto;
 using Application.Services.Setting.CodeSrv.Dto;
 using Application.Services.Setting.CodeSrv.Iface;
@@ -50,6 +52,10 @@ namespace Api.Areas.Admin.Controllers
             var searchDto = codeService.Search(dto);
             return Ok(searchDto);
         }
+
+        [HttpGet("groups")]
+        public IActionResult Get([FromQuery] BaseInputDto dto, [FromServices] ICodeGroupService groups)
+            => Ok(groups.Search(dto));
 
         /// <summary>
         /// آیتم جدید

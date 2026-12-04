@@ -8,6 +8,8 @@ using Application.Services.Order.MerchantSrv.Iface;
 using Application.Services.Order.PaymentGatewaySrv.Dto;
 using Application.Services.Order.PaymentGatewaySrv.Iface;
 using Application.Services.Order.PaymentSrv.Dto;
+using Application.Services.Order.PaymentSrv;
+using Application.Services.ReservationTransferSrv;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.AspNetCore.Http;
@@ -242,6 +244,12 @@ namespace Application.Services.Order.MerchantSrv
                 return new BaseResultDto(false, Resource.Notification.MerchantGatewayCredentialsDecryptionFailed);
             var gatewayWatch = System.Diagnostics.Stopwatch.StartNew();
             var gatewayResult = await gateway.CallbackAsync(payment, gatewayMerchant, request);
+            // Once a confirmation has an unknown outcome, a browser decline or malformed repeat callback cannot release the money.
+            if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
+                (payment.GatewayStatus is PaymentAttemptRules.TransferBankPending or PaymentAttemptRules.TransferVerifyingPending or PaymentAttemptRules.VerifyingGatewayStatus) &&
+                !gatewayResult.IsSuccess && !gatewayResult.IsPending &&
+                !(merchant.BankId == (long)MerchantEnum.zarinpal && gatewayResult.Token == payment.Token && int.TryParse(gatewayResult.Description, out _)))
+                gatewayResult.IsPending = true;
             _logger.LogInformation("Payment gateway {Provider} callback for payment {PaymentId} took {ElapsedMs} ms (success: {Success}, pending: {Pending}).",
                 gateway.Provider, payment.Id, gatewayWatch.ElapsedMilliseconds, gatewayResult.IsSuccess, gatewayResult.IsPending);
 
@@ -271,7 +279,12 @@ namespace Application.Services.Order.MerchantSrv
 
             var result = await zarinPal.VerifyStoredAuthorityAsync(payment, gatewayMerchant);
             if (!result.IsSuccess)
+            {
+                if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
+                    (result.IsPending || payment.CreateDate < DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime))
+                    return await SaveCallbackResultAsync(payment, result, false);
                 return new BaseResultDto(false);
+            }
             return await SaveCallbackResultAsync(payment, result, false);
         }
 
@@ -309,7 +322,12 @@ namespace Application.Services.Order.MerchantSrv
             // verify جواب قطعی نگرفت: قبلاً همین حالت «ناموفق» ثبت می‌شد و پرداختی که بانک تأیید کرده بود برای همیشه از job تطبیق
             // (که فقط پرداخت‌های بدون نتیجه را می‌بیند) و اعمال روی سفارش جا می‌ماند. حالا بدون نتیجه می‌ماند تا قطعی شود.
             if (result.IsPending)
+            {
+                if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
+                    await _context.Payments.Where(p => p.Id == payment.Id && p.IsSuccess == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(p => p.GatewayStatus, PaymentAttemptRules.TransferBankPending));
                 return new BaseResultDto(false, result.ErrorMessage ?? Resource.Notification.PaymentVerificationPending, (int)ResultCodeEnum.PaymentVerificationPending);
+            }
 
             var gatewayStatus = isTestMode
                 ? result.IsSuccess ? "TEST_SUCCESS" : "TEST_FAILED"

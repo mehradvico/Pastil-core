@@ -98,6 +98,7 @@ namespace Application.Services.Order.ProductOrderSrv
         {
             var query = _context.ProductOrders.Include(s => s.User).Include(s => s.Address).Include(s => s.ProductOrderState)
                 .Include(s => s.ProductOrderStatus).Include(s => s.PaymentType).Include(s => s.ProductOrderStores).ThenInclude(s => s.ProductOrderItems)
+                .Include(s => s.ProductOrderStores).ThenInclude(s => s.Store).ThenInclude(s => s.Picture)
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.Delivery)
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.Shipment)
                 // لینک پیامک با شماره‌ی سفارش ساخته می‌شود (محدودیت توکن‌های کاوه‌نگار)؛ جست‌وجوی با کد فقط برای خودِ مشتری
@@ -267,6 +268,7 @@ namespace Application.Services.Order.ProductOrderSrv
         {
             var query = _context.ProductOrders.Include(s => s.Rebate).Include(s => s.Address).Include(s => s.DeliveryType).Include(s => s.PaymentType)
                 .Include(s => s.User).Include(s => s.ProductOrderState).Include(s => s.ProductOrderStatus).Include(s => s.PaymentType)
+                .Include(s => s.ProductOrderStores).ThenInclude(s => s.Store)
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.ProductOrderItems)
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.Delivery).Where(s => s.Deleted == false).AsQueryable();
 

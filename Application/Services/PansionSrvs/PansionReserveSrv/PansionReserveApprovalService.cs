@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ReservationCancellationSrv;
 using Application.Common.Enumerable.Code;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.PansionSrvs.PansionReserveSrv.Iface;
@@ -46,10 +47,14 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
         public async Task<BaseResultDto> ApproveAsync(long reserveId, long? ownerUserId, CancellationToken cancellationToken = default)
         {
+            await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "pansion", reserveId, cancellationToken);
             var reserve = await LoadAsync(reserveId, cancellationToken);
             var check = await CheckAsync(reserve, ownerUserId, cancellationToken);
             if (check != null)
                 return check;
+            if (await ReservationCancellationCases.Open(_context, "pansion", reserveId).AnyAsync(cancellationToken))
+                return new(false, "درخواست لغو در انتظار بررسی مدیر است.");
             // مهلت گذشته: تأیید پذیرفته نمی‌شود (job انقضا رزرو را لغو و پول را برمی‌گرداند)؛ رد هنوز مجاز است.
             if (PansionReserveApprovalRules.IsOverdue(reserve.OwnerDecision, reserve.OwnerApprovalDeadline, DateTime.Now))
                 return new BaseResultDto(false, Resource.Notification.PansionReserveApprovalDeadlinePassed);
@@ -58,6 +63,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             reserve.OwnerDecisionDate = DateTime.Now;
             reserve.OwnerDecisionReason = null;
             await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
             await SafeAsync(() => _pushService.SendPushAsync(
                 PushTypeEnum.PushPansionReserveApproved, reserve.BookerId,
@@ -76,13 +82,19 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             return await CancelWithRefundAsync(reserveId, ownerUserId, PansionReserveOwnerDecisionEnum.Rejected, reason, cancellationToken);
         }
 
-        public async Task<BaseResultDto> CancelByOwnerAsync(long reserveId, string reason, long? ownerUserId, CancellationToken cancellationToken = default)
+        public async Task<BaseResultDto> CancelByOwnerAsync(long reserveId, string reason, long? ownerUserId, CancellationToken cancellationToken = default, CancellationApproval approval = null)
         {
             reason = reason?.Trim();
             if (string.IsNullOrWhiteSpace(reason))
                 return new BaseResultDto(false, Resource.Notification.PansionReserveCancelReasonRequired);
 
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "pansion", reserveId, cancellationToken);
+            if (approval != null)
+            {
+                var result = await ReservationCancellationCases.PrepareApprovalAsync(_context, "pansion", reserveId, approval, cancellationToken);
+                if (result != null) return result;
+            }
 
             var reserve = await LoadAsync(reserveId, cancellationToken);
             if (reserve == null)
@@ -98,7 +110,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             // منتظر پاسخ از مسیر «رد» می‌رود؛ این مسیر برای تأییدشده/بدون‌نیاز‌به‌تأیید و تکمیل‌نشده است
             if (!reserve.IsReserved || reserve.IsCancel ||
                 reserve.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete ||
-                !PansionReserveApprovalRules.CanComplete(reserve.OwnerDecision))
+                (approval == null && !PansionReserveApprovalRules.CanComplete(reserve.OwnerDecision)))
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return new BaseResultDto(false, Resource.Notification.PansionReserveCannotBeCancelledByOwner);
@@ -109,6 +121,8 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             reserve.CancelDate = now;
             reserve.CancelDetail = reason;
             reserve.OwnerDecisionReason = reason;
+            if (approval == null)
+                await ReservationCancellationCases.CloseForCancellationAsync(_context, "pansion", reserveId, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
 
             if (!await RefundAsync(reserve, cancellationToken))
@@ -133,6 +147,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             var pending = (int)PansionReserveOwnerDecisionEnum.Pending;
             var ids = await _context.PansionReserves.AsNoTracking()
                 .Where(r => r.OwnerDecision == pending && r.IsReserved && !r.IsCancel
+                            && !_context.ReservationCancellationRequests.Any(c => c.Kind == "pansion" && c.ReserveId == r.Id && c.Status == ReservationCancellationCases.Pending)
                             && r.OwnerApprovalDeadline != null && r.OwnerApprovalDeadline <= now)
                 .Select(r => r.Id)
                 .Take(100)
@@ -159,6 +174,10 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             long reserveId, long? ownerUserId, PansionReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "pansion", reserveId, ct);
+            if (decision == PansionReserveOwnerDecisionEnum.Expired &&
+                await ReservationCancellationCases.Open(_context, "pansion", reserveId).AnyAsync(ct))
+                return new(true);
 
             var reserve = await LoadAsync(reserveId, ct);
             var check = await CheckAsync(reserve, ownerUserId, ct);
@@ -179,6 +198,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             reserve.IsCancel = true;
             reserve.CancelDate = now;
             reserve.CancelDetail = reason;
+            await ReservationCancellationCases.CloseForCancellationAsync(_context, "pansion", reserveId, ct);
             await _context.SaveChangesAsync(ct);
 
             if (!await RefundAsync(reserve, ct))
@@ -213,7 +233,9 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             var responseDelay = reserve.OwnerApprovalDeadline.HasValue ? Math.Max(0, (DateTime.Now - reserve.OwnerApprovalDeadline.Value).TotalMinutes) : 0;
             var reason = $"درخواست بازپرداخت لغو/رد رزرو پانسیون؛ علت: {reserve.CancelDetail ?? reserve.OwnerDecisionReason ?? "لغو مشتری"}؛ دقیقه پس از زمان رزرو: {elapsed:N0}؛ تأخیر از مهلت پاسخ: {responseDelay:N0} دقیقه";
             return await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context).QueueAsync(
-                "pansion", reserve.Id, reserve.BookerId, reserve.PaymentPrice,
+                "pansion", reserve.Id, reserve.BookerId,
+                await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context)
+                    .CancellationBaseAsync("pansion", reserve.Id, reserve.PaymentPrice, true, ct),
                 PansionReserveApprovalRules.RefundLedgerName(reserve.Id), reason, dueAt, ct);
         }
 

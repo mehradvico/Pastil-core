@@ -27,6 +27,8 @@ namespace Entities.Entities.SchoolField
         public long? RebateId { get; set; }
         public double RebatePrice { get; set; }
         public int StatusId { get; set; }
+        public int OwnerDecision { get; set; }
+        public DateTime? OwnerDecisionDate { get; set; }
 
         public DateTime? ScheduledAt { get; set; }
         public double? FinalAmount { get; set; }

@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ReservationCancellationSrv;
 using Application.Common.Interface;
 using Application.Services.GroomerSrvs.GroomerReserveSrv.Dto;
 using Application.Services.GroomerSrvs.GroomerReserveSrv.Iface;
@@ -22,11 +23,13 @@ namespace Api.Areas.Provider.Controllers
         private readonly IGroomerReserveService _service;
         private readonly IGroomerReserveApprovalService _approval;
         private readonly ICurrentUserHelper _currentUser;
+        private readonly ReservationCancellationService _cancellations;
 
-        public GroomerReserveController(IGroomerReserveService service, IGroomerReserveApprovalService approval, ICurrentUserHelper currentUser)
+        public GroomerReserveController(IGroomerReserveService service, IGroomerReserveApprovalService approval, ICurrentUserHelper currentUser, ReservationCancellationService cancellations)
         {
             _service = service;
             _approval = approval;
+            _cancellations = cancellations;
             _currentUser = currentUser;
         }
 
@@ -52,10 +55,10 @@ namespace Api.Areas.Provider.Controllers
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Approve(long id) => Ok(await _approval.ApproveAsync(id, UserId));
 
-        /// <summary>رد رزرو (دلیل الزامی)؛ کل مبلغ به کیف پول مشتری برمی‌گردد</summary>
+        /// <summary>ثبت درخواست لغو با دلیل برای بررسی مدیر</summary>
         [HttpPut("Reject")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
-        public async Task<IActionResult> Reject(GroomerReserveReasonDto dto) => Ok(await _approval.RejectAsync(dto.Id, dto.Reason, UserId));
+        public async Task<IActionResult> Reject(GroomerReserveReasonDto dto) => Ok(await _cancellations.RequestAsync("groomer", dto.Id, UserId, dto.Reason, HttpContext.RequestAborted));
 
         /// <summary>پیشنهاد یک زمان آزاد به مشتری. زمان فعلی تا تأیید رزروکننده حفظ می‌شود.</summary>
         [HttpPut("Reschedule")]

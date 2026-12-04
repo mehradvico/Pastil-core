@@ -8,6 +8,7 @@ using Application.Services.Order.MerchantSrv.Iface;
 using Application.Services.Order.PaymentGatewaySrv.Iface;
 using Application.Services.Order.PaymentSrv.Dto;
 using Application.Services.Order.PaymentSrv.Iface;
+using Application.Services.ReservationTransferSrv;
 using Application.Services.Order.ProductOrderSrv.Dto;
 using Application.Services.Order.ProductOrderSrv.Iface;
 using Application.Services.Order.RebateSrv.Dto;
@@ -168,6 +169,9 @@ namespace Application.Services.Order.PaymentSrv
 
                 if (!isInternalSettlement)
                     dto.MerchantId = await ResolveCheckoutMerchantAsync(dto.MerchantId);
+                if (!isInternalSettlement && dto.CallBackTypeLabel == TransferSettlementService.CallbackLabel && (_paymentTestModeService.IsEnabled ||
+                    await _context.Merchants.AsNoTracking().AnyAsync(m => m.Id == dto.MerchantId && m.BankId == (long)MerchantEnum.pastilTest)))
+                    return new(false, "برای پرداخت اختلاف رزرو، درگاه واقعی را انتخاب کنید.");
 
                 var minimumAmount = PaymentAmountHelper.MinimumGatewayAmount;
                 if (!isInternalSettlement && dto.MerchantId > 0 &&
@@ -205,6 +209,9 @@ namespace Application.Services.Order.PaymentSrv
                 }
 
                 await using var createTransaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+                if (dto.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
+                    TransferSettlementService.ParseTarget(dto.CallBackId, out var kind, out var reserveId, out _))
+                    await _context.AcquireTransactionLockAsync($"reserve-edit:{kind}:{reserveId}");
                 if (idempotencyKey != null)
                 {
                     var existingPayment = await _context.Payments.AsNoTracking()
@@ -214,6 +221,10 @@ namespace Application.Services.Order.PaymentSrv
                         await createTransaction.RollbackAsync();
                         if (!await IsSameCheckoutAsync(existingPayment, dto))
                             return new BaseResultDto(false, Resource.Notification.PaymentIdempotencyKeyAlreadyUsedForDifferentCheckout);
+                        if (dto.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
+                            (existingPayment.IsSuccess == false || existingPayment.IsSuccess == null &&
+                             existingPayment.CreateDate < DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime))
+                            return new BaseResultDto(false, Resource.Notification.PaymentPreviousCheckoutAttemptFailed);
 
                         return CreateIdempotentReplayResult(existingPayment);
                     }
@@ -222,6 +233,11 @@ namespace Application.Services.Order.PaymentSrv
                 if (!string.IsNullOrWhiteSpace(dto.CallBackTypeLabel) &&
                     !string.IsNullOrWhiteSpace(dto.CallBackId))
                 {
+                    if (dto.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
+                    {
+                        var check = await new TransferSettlementService(_context).VerifyAsync(dto.CallBackId, dto.UserId.Value, dto.GrossAmount, true);
+                        if (!check.IsSuccess) return check;
+                    }
                     // تلاش نیمه‌کاره‌ی قبلی همین هدف (برگشت از درگاه بدون پرداخت / نرسیدن به درگاه) کاربر را قفل نمی‌کند:
                     // کنار گذاشته می‌شود و پرداخت تازه با لینک درگاه تازه ساخته می‌شود. (تکرار همان درخواست با همان
                     // Idempotency-Key بالاتر همان لینک قبلی را برمی‌گرداند و به این‌جا نمی‌رسد.)
@@ -535,12 +551,16 @@ namespace Application.Services.Order.PaymentSrv
                     return new BaseResultDto<PaymentDto>(true, await MapPaymentForDisplayAsync(payment));
                 }
 
-                if (payment.IsSuccess == null && payment.CreateDate < DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime)
+                if (payment.IsSuccess == null && payment.CreateDate < DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime &&
+                    !(payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
+                        payment.GatewayStatus is PaymentAttemptRules.TransferBankPending or PaymentAttemptRules.TransferVerifyingPending or PaymentAttemptRules.VerifyingGatewayStatus))
                 {
-                    payment.IsSuccess = false;
-                    payment.GatewayStatus = "EXPIRED";
-                    await _context.SaveChangesAsync();
-                    return new BaseResultDto<PaymentDto>(false, Resource.Notification.Unsuccess, await MapPaymentForDisplayAsync(payment));
+                    var expired = await _context.Payments.Where(p => p.Id == payment.Id && p.IsSuccess == null &&
+                        p.GatewayStatus != PaymentAttemptRules.VerifyingGatewayStatus && p.GatewayStatus != PaymentAttemptRules.TransferBankPending &&
+                        p.GatewayStatus != PaymentAttemptRules.TransferVerifyingPending)
+                        .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsSuccess, false).SetProperty(p => p.GatewayStatus, "EXPIRED"));
+                    await _context.Entry(payment).ReloadAsync();
+                    if (expired > 0) return new BaseResultDto<PaymentDto>(false, Resource.Notification.Unsuccess, await MapPaymentForDisplayAsync(payment));
                 }
 
                 if (payment.IsSuccess == false)
@@ -577,6 +597,9 @@ namespace Application.Services.Order.PaymentSrv
                             return new BaseResultDto<PaymentDto>(true, await MapPaymentForDisplayAsync(payment));
                         if (payment.IsSuccess != true)
                         {
+                            if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel && payment.IsSuccess == null)
+                                return new BaseResultDto<PaymentDto>(false, TransferSettlementService.BankCheck,
+                                    await MapPaymentForDisplayAsync(payment), (int)ResultCodeEnum.PaymentVerificationPending);
                             return new BaseResultDto<PaymentDto>(
                                 false,
                                 payment.GatewayStatus == PaymentAttemptRules.SupersededGatewayStatus
@@ -667,6 +690,9 @@ namespace Application.Services.Order.PaymentSrv
         {
             var applyWatch = System.Diagnostics.Stopwatch.StartNew();
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
+                TransferSettlementService.ParseTarget(payment.CallBackId, out var kind, out var id, out _))
+                await _context.AcquireTransactionLockAsync($"reserve-edit:{kind}:{id}");
             // The callback path already tracked this entity before entering the
             // transaction. Reload it under Serializable isolation so a duplicate
             // callback cannot apply a stale, already-applied payment a second time.
@@ -706,6 +732,9 @@ namespace Application.Services.Order.PaymentSrv
             if (!snapshotValidation.IsSuccess)
             {
                 await transaction.RollbackAsync();
+                if (lockedPayment.CallBackTypeLabel == TransferSettlementService.CallbackLabel && lockedPayment.GatewayStatus == "WALLET_APPROVED")
+                    await _context.Payments.Where(s => s.Id == lockedPayment.Id && s.AppliedDate == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsSuccess, false).SetProperty(p => p.GatewayStatus, "WALLET_TARGET_FAILED"));
                 var snapshotRefund = await RefundUnappliedAsync(lockedPayment);
                 if (snapshotRefund != null)
                     return new BaseResultDto<PaymentDto>(false, snapshotRefund, await MapPaymentForDisplayAsync(lockedPayment));
@@ -769,10 +798,15 @@ namespace Application.Services.Order.PaymentSrv
             var olderThan = now - ReconcileAfter;
             var newerThan = now - PaymentAttemptRules.PendingAttemptLifetime + TimeSpan.FromMinutes(1);
             var zarinpal = (long)Common.Enumerable.MerchantEnum.zarinpal;
+            var stalledBefore = DateTime.UtcNow - PaymentAttemptRules.TransferVerifyLease;
             var ids = await _context.Payments.AsNoTracking()
-                .Where(s => s.IsSuccess == null && s.AppliedDate == null && s.GatewayStatus == null &&
+                .Where(s => s.IsSuccess == null && s.AppliedDate == null &&
+                            (s.GatewayStatus == null || s.GatewayStatus == PaymentAttemptRules.TransferBankPending ||
+                             s.CallBackTypeLabel == TransferSettlementService.CallbackLabel && s.TransferVerificationStartedAt < stalledBefore &&
+                                (s.GatewayStatus == PaymentAttemptRules.VerifyingGatewayStatus || s.GatewayStatus == PaymentAttemptRules.TransferVerifyingPending)) &&
                             s.IsOnline && s.Amount > 0 && s.Token != null && s.CallbackToken != null &&
-                            s.CreateDate <= olderThan && s.CreateDate >= newerThan &&
+                            s.CreateDate <= olderThan && (s.CreateDate >= newerThan ||
+                                s.CallBackTypeLabel == TransferSettlementService.CallbackLabel && s.GatewayStatus != null) &&
                             s.Merchant.BankId == zarinpal)
                 .OrderBy(s => s.Id)
                 .Select(s => s.Id)
@@ -780,6 +814,21 @@ namespace Application.Services.Order.PaymentSrv
                 .ToListAsync();
 
             var applied = 0;
+            // The bank result is durable before the business transaction. A stopped callback can leave money in between those steps.
+            var verifiedTransfers = await _context.Payments.AsNoTracking()
+                .Where(p => p.CallBackTypeLabel == TransferSettlementService.CallbackLabel && p.IsSuccess == true &&
+                    p.AppliedDate == null && (p.GatewayStatus == GatewaySuccessStatus || p.GatewayStatus == "WALLET_APPROVED"))
+                .OrderBy(p => p.Id).Select(p => p.Id).Take(ReconcileBatchSize).ToListAsync();
+            foreach (var id in verifiedTransfers)
+            {
+                try
+                {
+                    var payment = await FindAsync(id);
+                    if (payment?.IsSuccess == true && (await ApplyAndMapPaymentAsync(payment)).IsSuccess) applied++;
+                }
+                catch (Exception ex) { _logger.LogError(ex, "Applying confirmed transfer payment {PaymentId} failed.", id); }
+                finally { (_context as DbContext)?.ChangeTracker.Clear(); }
+            }
             foreach (var id in ids)
             {
                 try
@@ -926,7 +975,10 @@ namespace Application.Services.Order.PaymentSrv
             }
 
             var ledgerName = $"PaymentRefund:{payment.Id}";
-            if (reservationKind != null && long.TryParse(payment.CallBackId, out var reservationId))
+            var hasReservation = long.TryParse(payment.CallBackId, out var reservationId);
+            if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
+                hasReservation = TransferSettlementService.ParseTarget(payment.CallBackId, out _, out reservationId, out _);
+            if (reservationKind != null && hasReservation)
             {
                 var queued = await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context)
                     .QueueAsync(reservationKind, reservationId, payment.UserId, payment.Amount, ledgerName,
@@ -968,7 +1020,9 @@ namespace Application.Services.Order.PaymentSrv
         private static string ReservationRefundKind(Entities.Entities.Payment payment) => payment.CallBackTypeLabel switch
         {
             "ClinicReserve" => "clinic", "CoachReserve" => "coach", "GroomerReserve" => "groomer",
-            "PansionReserve" => "pansion", "SchoolReserve" => "school", _ => null
+            "PansionReserve" => "pansion", "SchoolReserve" => "school",
+            TransferSettlementService.CallbackLabel when TransferSettlementService.ParseTarget(payment.CallBackId, out var kind, out _, out _) => kind,
+            _ => null
         };
 
         // پرداخت تستی (درگاه تستی پاستیل / حالت تست) پول واقعی ندارد: هدفش «تسویه‌شده» علامت می‌خورد تا در تسویه‌ی
@@ -1022,6 +1076,7 @@ namespace Application.Services.Order.PaymentSrv
             long.TryParse(payment.CallBackId, out var tripReferenceId);
             dto.ReferenceCode = payment.CallBackTypeLabel switch
             {
+                TransferSettlementService.CallbackLabel => await new TransferSettlementService(_context).ReferenceCodeAsync(payment.CallBackId),
                 nameof(PaymentCallbackTypeEnum.ProductOrder) =>
                     payment.ProductOrder?.OrderCode ?? await _context.ProductOrders.AsNoTracking()
                         .Where(item => item.Id == (payment.CallBackId ?? payment.ProductOrderId))
@@ -1735,6 +1790,12 @@ namespace Application.Services.Order.PaymentSrv
 
         private async Task<BaseResultDto> ValidatePaymentSnapshotAsync(Entities.Entities.Payment payment)
         {
+            if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
+                return payment.GrossAmount > 0 && payment.RebateAmount == 0 &&
+                    (payment.WalletAmount == 0 && payment.GrossAmount == payment.Amount ||
+                     payment.GatewayStatus == "WALLET_APPROVED" && payment.Amount == 0 && payment.WalletAmount == payment.GrossAmount)
+                    ? await new TransferSettlementService(_context).VerifyAsync(payment.CallBackId, payment.UserId, payment.GrossAmount, false)
+                    : new BaseResultDto(false, Resource.Notification.InvalidData);
             if (payment.Amount < 0 || payment.GrossAmount < 0 ||
                 payment.RebateAmount < 0 || payment.WalletAmount < 0)
             {
@@ -1959,6 +2020,16 @@ namespace Application.Services.Order.PaymentSrv
 
         private async Task<BaseResultDto> ApplySuccessfulPaymentAsync(Entities.Entities.Payment payment)
         {
+            if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
+            {
+                if (payment.WalletAmount > 0)
+                {
+                    var debit = await _walletService.InsertAsyncDto(new WalletDto { PaymentId = payment.Id, UserId = payment.UserId,
+                        Amount = payment.WalletAmount, IsIncrease = false, Painding = false, Name = $"پرداخت کسری پیش‌پرداخت انتقال رزرو ({payment.PaymentCode})" });
+                    if (!debit.IsSuccess) return debit;
+                }
+                return await new TransferSettlementService(_context).VerifyAsync(payment.CallBackId, payment.UserId, payment.GrossAmount, false, payment.Id);
+            }
             var useWallet = payment.IsOnline;
 
             if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.PastilAI.ToString())

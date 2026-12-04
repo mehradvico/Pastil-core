@@ -16,6 +16,9 @@ namespace Api.Areas.Common.Controllers
     [ApiController]
     public class StateController : ControllerBase
     {
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Get(long id) => Ok(await StateService.FindAsyncDto(id));
+
         private IStateService StateService;
         /// <summary>
         /// مدیریت استانها

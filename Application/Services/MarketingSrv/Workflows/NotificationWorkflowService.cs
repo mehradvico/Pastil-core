@@ -66,8 +66,9 @@ namespace Application.Services.MarketingSrv.Workflows
         {
             if (input == null || input.SessionNumber < 1 || input.ScheduledAt == default || input.Completed && input.Cancelled)
                 return Fail<CoachTrainingSession>("اطلاعات جلسه معتبر نیست.");
-            if (!await CoachAccessAsync(reserveId, actor, true, ct)) return Fail<CoachTrainingSession>(Resource.Notification.AccessDenied);
             await using var tx = await _db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await _db.AcquireTransactionLockAsync($"reserve-edit:coach:{reserveId}", cancellationToken: ct);
+            if (!await CoachAccessAsync(reserveId, actor, true, ct)) return Fail<CoachTrainingSession>(Resource.Notification.AccessDenied);
             await _db.AcquireTransactionLockAsync("coach-session:" + reserveId, cancellationToken: ct);
             var r = await _db.CoachReserves.Where(r => r.Id == reserveId).Select(r => new { r.IsReserved, r.IsCancel, r.Status, r.SessionCount, r.OwnerDecision, r.DoDate }).FirstOrDefaultAsync(ct);
             if (r == null || !r.IsReserved || r.IsCancel || r.Status != 1 || r.OwnerDecision != 2 || r.SessionCount is not > 0 || input.SessionNumber > r.SessionCount ||
@@ -103,12 +104,14 @@ namespace Application.Services.MarketingSrv.Workflows
         {
             if (input == null || !Enum.IsDefined(input.Kind) || (input.Text?.Length ?? 0) > 1000)
                 return Fail<PansionStayEvent>("اطلاعات گزارش معتبر نیست.");
-            if (!await PansionAccessAsync(reserveId, actor, true, ct)) return Fail<PansionStayEvent>(Resource.Notification.AccessDenied);
+
             if (input.Kind == PansionStayEventKind.DailyReport && (!input.PictureId.HasValue || !await _db.Pictures.AnyAsync(p => p.Id == input.PictureId &&
                 (p.ContentType.StartsWith("image/") || p.Extension == ".jpg" || p.Extension == ".jpeg" || p.Extension == ".png" || p.Extension == ".webp"), ct)))
                 return Fail<PansionStayEvent>("برای گزارش روزانه یک عکس معتبر لازم است.");
             var today = MarketingQuietHours.TehranNow().Date;
             await using var tx = await _db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await _db.AcquireTransactionLockAsync($"reserve-edit:pansion:{reserveId}", cancellationToken: ct);
+            if (!await PansionAccessAsync(reserveId, actor, true, ct)) return Fail<PansionStayEvent>(Resource.Notification.AccessDenied);
             await _db.AcquireTransactionLockAsync("pansion-stay:" + reserveId, cancellationToken: ct);
             var r = await _db.PansionReserves.Where(r => r.Id == reserveId).Select(r => new { r.IsReserved, r.IsCancel, r.OwnerDecision, r.StatusId, r.FromDate, r.ToDate }).FirstOrDefaultAsync(ct);
             if (r == null || !r.IsReserved || r.IsCancel || r.OwnerDecision != 2 || r.StatusId != 47 || r.FromDate == null || r.ToDate == null || today < r.FromDate.Value.Date || today > r.ToDate.Value.Date)

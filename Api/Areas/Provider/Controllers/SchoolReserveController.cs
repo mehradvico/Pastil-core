@@ -39,6 +39,12 @@ namespace Api.Areas.Provider.Controllers
             return Ok(search);
         }
 
+        /// <summary>تأیید ثبت‌نام منتقل‌شده توسط مدرسهٔ مقصد</summary>
+        [HttpPut("{id:long}/Approve")]
+        [ProducesResponseType(typeof(BaseResultDto), 200)]
+        public async Task<IActionResult> Approve(long id, CancellationToken ct) =>
+            Ok(await _schoolReserveService.ApproveTransferAsync(id, _currentUser.CurrentUser.UserId, ct));
+
         /// <summary>ثبت «دوره شروع شد»؛ بعد از آن مشتری خودش نمی‌تواند لغو کند (لغو فقط با ادمین)</summary>
         [HttpPut("{id}/Start")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]

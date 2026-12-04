@@ -97,6 +97,7 @@ namespace Application.Services.Setting.NoticeSrv
                 MetadataJson = metadataJson,
                 DeduplicationKey = deduplicationKey,
                 CreateDateUtc = now,
+                TelegramNextAttemptUtc = _telegram?.IsConfigured == true ? now : null,
                 ArchiveDueAtUtc = now.AddDays(7)
             };
             await _context.Notices.AddAsync(notice);
@@ -117,27 +118,6 @@ namespace Application.Services.Setting.NoticeSrv
 
         private async Task DispatchAsync(Notice notice)
         {
-            // Telegram mirrors every level, independently of the system-push preference.
-            try
-            {
-                var id = notice.Id;
-                var title = notice.Title;
-                var message = notice.Message;
-                var navigationUrl = notice.NavigationUrl;
-                var importance = notice.NoticeType.Importance;
-                if (_postCommit?.IsActive == true && _context.CurrentTransaction != null)
-                    _postCommit.Add($"telegram-notice:{id}", services =>
-                    {
-                        services.GetRequiredService<ITelegramNoticeService>().QueueNotice(id, title, message, navigationUrl, importance);
-                        return Task.CompletedTask;
-                    });
-                else
-                    _telegram?.QueueNotice(id, title, message, navigationUrl, importance);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning("Queueing Telegram notice {NoticeId} failed ({ExceptionType})", notice.Id, ex.GetType().Name);
-            }
             // اعلان «عادی» فقط درون پنل نمایش داده می‌شود (toast + صدا)، بدون پوش سیستمی.
             if (!notice.NoticeType.SendPush)
                 return;

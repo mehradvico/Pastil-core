@@ -100,8 +100,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
         {
             try
             {
-                if (!asAdmin && (!duringCompletion || _context.CurrentTransaction == null))
-                    return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.AccessDenied);
+                var providerCompleting = duringCompletion && _context.CurrentTransaction != null;
                 if (dto == null || !ClinicReserveItemRules.IsValidTarget(dto.Status))
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemStatusInvalid);
 
@@ -121,15 +120,20 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ProviderReservePaymentStartedFinancialDataLocked);
 
                 var cancelling = dto.Status == (int)ClinicReserveItemStatusEnum.Cancelled;
+                var rows = reserve.Items.OrderBy(i => i.Id).ToList();
+                var activeBefore = rows.Where(i => i.Status != (int)ClinicReserveItemStatusEnum.Cancelled).ToList();
+                var item = activeBefore.LastOrDefault(i => i.ClinicServicePackageId == packageId);
+                if (!asAdmin && cancelling && item != null && (activeBefore.Count == 1 || !await _context.ClinicReserveItems.AnyAsync(i =>
+                    i.ClinicReserveId == reserveId && i.Id != item.Id && i.Status != (int)ClinicReserveItemStatusEnum.Cancelled)))
+                    return Fail<ClinicReserveItemStatusResultVDto>(Application.Services.ReservationCancellationSrv.ReservationCancellationCases.LastPackageMessage);
+                if (!asAdmin && !providerCompleting)
+                    return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.AccessDenied);
                 if (cancelling && !asAdmin && reserve.DoDate > DateTime.Now)
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.ClinicReserveItemNotModifiable);
                 var reason = Trim(await SanitizeTextHelper.ToSanitizeAsync(dto.Reason?.Trim()), 1000);
                 if (cancelling && string.IsNullOrWhiteSpace(reason))
                     return Fail<ClinicReserveItemStatusResultVDto>(Resource.Notification.PleaseEnterCancelDetail);
 
-                var rows = reserve.Items.OrderBy(i => i.Id).ToList();
-                var item = rows.Where(i => i.ClinicServicePackageId == packageId && i.Status != (int)ClinicReserveItemStatusEnum.Cancelled)
-                    .OrderByDescending(i => i.Id).FirstOrDefault();
                 if (item == null)
                 {
                     var any = rows.Any(i => i.ClinicServicePackageId == packageId);
@@ -156,13 +160,15 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
 
                 if (cancelling)
                 {
-                    // item همین الآن Cancelled شده؛ فعال‌های قبل از لغو = بقیه + خودش
-                    var activeBefore = rows.Where(i => i.Id == item.Id || i.Status != (int)ClinicReserveItemStatusEnum.Cancelled).ToList();
                     var isLast = activeBefore.Count == 1;
                     var totalWeight = activeBefore.Sum(i => i.OnlineAmount);
-                    refund = reserve.IsReserved
+                    var reduction = reserve.IsReserved
                         ? ClinicReserveItemRules.RefundShare(reserve.PaymentPrice, item.OnlineAmount, totalWeight, isLast)
                         : 0;
+                    var settlement = new Application.Services.ReservationTransferSrv.TransferSettlementService(_context);
+                    refund = !reserve.IsReserved ? 0 : isLast
+                        ? await settlement.CancellationBaseAsync("clinic", reserve.Id, reserve.PaymentPrice, true)
+                        : await settlement.PackageRefundAsync("clinic", reserve.Id, reserve.PaymentPrice, reduction);
 
                     item.RefundAmount = refund;
                     item.RefundDate = null; // Populated only when an administrator approves the wallet credit.
@@ -170,7 +176,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                     reserve.PackagePrice = Math.Max(0, reserve.PackagePrice - item.PackagePrice);
                     reserve.Price = Math.Max(0, reserve.Price - item.PackagePrice);
                     reserve.OnlineAmount = Math.Max(0, reserve.OnlineAmount - item.OnlineAmount);
-                    reserve.PaymentPrice = Math.Max(0, reserve.PaymentPrice - (reserve.IsReserved ? refund : item.OnlineAmount));
+                    reserve.PaymentPrice = Math.Max(0, reserve.PaymentPrice - (reserve.IsReserved ? reduction : item.OnlineAmount));
+                    reserve.RebatePrice = Math.Max(0, reserve.OnlineAmount - reserve.PaymentPrice);
                     reserve.WalletPrice = Math.Min(reserve.WalletPrice, reserve.PaymentPrice);
                     if (reserve.IsReserved)
                         RecalculateCommission(reserve, rows);
@@ -182,6 +189,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                         reserve.CancelDate = now;
                         reserve.CancelledByBooker = false;
                         reserveCancelled = true;
+                        await Application.Services.ReservationCancellationSrv.ReservationCancellationCases.CloseForCancellationAsync(_context, "clinic", reserve.Id);
                     }
 
                     if (refund > 0)

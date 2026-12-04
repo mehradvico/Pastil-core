@@ -23,6 +23,11 @@ namespace Payment.Models
 
             switch (payment?.CallBackTypeLabel)
             {
+                case Application.Services.ReservationTransferSrv.TransferSettlementService.CallbackLabel
+                    when Application.Services.ReservationTransferSrv.TransferSettlementService.ParseTarget(payment.CallBackId, out var kind, out var reserveId, out _):
+                    var section = kind == "school" ? "training" : kind;
+                    var detail = kind is "clinic" or "coach" ? "reserve-center" : "reserve";
+                    return new(Url($"/{kind}/{detail}-{reserveId}"), "بازگشت به جزئیات رزرو", Url($"/reserve?section={section}"), "همه‌ی رزروها");
                 case "ProductOrder":
                     return isSuccess && hasId
                         ? new(Url($"/reserve/order-{id}"), "مشاهده سفارش", Url("/"), "بازگشت به اپ پاستیل")

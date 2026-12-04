@@ -17,6 +17,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
 {
     public class PansionReserveVDto : Id_FieldDto
     {
+        public bool? CanComplete { get; set; }
         // سفر پت‌رسانِ متصل (اگر بود) و مبلغ کل قابل‌مشاهده (رزرو + پت‌رسان)؛ پرداختشان کاملاً جداست
         public Application.Services.TripSrv.TripSrv.Dto.LinkedPetResanTripVDto PetResanTrip { get; set; }
         public double TotalPrice { get; set; }

@@ -15,6 +15,9 @@ namespace Api.Areas.Common.Controllers
     [ApiController]
     public class CityController : ControllerBase
     {
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Get(long id) => Ok(await cityService.FindAsyncDto(id));
+
         private ICityService cityService;
         /// <summary>
         /// مدیریت شهر ها

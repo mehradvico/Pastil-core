@@ -135,10 +135,12 @@ public static class ProviderEndpointPolicy
         ["OnlinePrescription"] = Personal,
         // ثبت دریافت بدهی رزرو: مالک، یا پرسنلِ مسئولِ همان رزرو با هویت خودش (سرویس چک می‌کند). نوع رزرو در بدنه است، پس به کارمند پنل داده نمی‌شود.
         ["ReserveDebt"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
+        ["ReservationTransferSettlement"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
         // دسترسی نهایی با مالک/مسئول همان رزرو در خود کنترلر بررسی می‌شود.
         ["ReserveInvoice"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
         ["ReserveInvoiceAnalyze"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
         ["VenueReservePackage"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
+        ["ReservationCancellation"] = OwnerOnly,
         ["StaySchoolReserve"] = OwnerOnly,
         ["Rebate"] = OwnerOnly,
 
@@ -208,6 +210,31 @@ public static class ProviderEndpointPolicy
         var map = MapOf(area);
         if (map == null || controller == null || !map.TryGetValue(controller, out var rule))
             return new ProviderEndpointRule(ProviderEndpointMode.OwnerOnly);
+
+        if (map == Provider && controller.Equals("ReservationTransferSettlement", StringComparison.OrdinalIgnoreCase))
+        {
+            var venue = kind switch
+            {
+                "coach" => ProviderRoleLabels.Coach, "clinic" => ProviderRoleLabels.Clinic, "school" => ProviderRoleLabels.School,
+                "pansion" => ProviderRoleLabels.Pansion, "groomer" => ProviderRoleLabels.Groomer, _ => null
+            };
+            if (venue != null)
+                return new(ProviderEndpointMode.Permission, Key(venue, Sec.Reserve,
+                    HttpMethods.IsGet(httpMethod) ? ProviderPermissionCatalog.View : ProviderPermissionCatalog.Manage), true);
+        }
+
+        if (map == Provider && string.Equals(controller, "ReservationCancellation", StringComparison.OrdinalIgnoreCase))
+        {
+            var scope = kind switch
+            {
+                "clinic" => ProviderRoleLabels.Clinic, "coach" => ProviderRoleLabels.Coach,
+                "groomer" => ProviderRoleLabels.Groomer, "pansion" => ProviderRoleLabels.Pansion,
+                "school" => ProviderRoleLabels.School, _ => null
+            };
+            if (scope == null) return OwnerOnlyAction;
+            var level = HttpMethods.IsGet(httpMethod) ? ProviderPermissionCatalog.View : ProviderPermissionCatalog.Manage;
+            return new ProviderEndpointRule(ProviderEndpointMode.Permission, Key(scope, Sec.Reserve, level));
+        }
 
         // The completion form reads packages through a shared route. Use the reservation's venue scope.
         if (map == Provider && string.Equals(controller, "VenueReservePackage", StringComparison.OrdinalIgnoreCase)

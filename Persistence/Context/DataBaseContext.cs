@@ -38,8 +38,10 @@ namespace Persistence.Context
         public DbSet<ReservationAutomationCase> ReservationAutomationCases { get; set; }
         public DbSet<ReservationAutomationDelivery> ReservationAutomationDeliveries { get; set; }
         public DbSet<VenueChangeLog> VenueChangeLogs { get; set; }
+        public DbSet<ReservationCancellationRequest> ReservationCancellationRequests { get; set; }
         public DbSet<ReservationRefundRequest> ReservationRefundRequests { get; set; }
         public DbSet<ReservationTimeChange> ReservationTimeChanges { get; set; }
+        public DbSet<ReservationTransfer> ReservationTransfers { get; set; }
         public DbSet<Entities.Entities.NotificationWorkflowField.CoachTrainingSession> CoachTrainingSessions { get; set; }
         public DbSet<Entities.Entities.NotificationWorkflowField.PansionStayEvent> PansionStayEvents { get; set; }
         public DbSet<Entities.Entities.NotificationWorkflowField.OrderDeliveryResolution> OrderDeliveryResolutions { get; set; }
@@ -543,6 +545,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            TransferSettlementMapping.Configure(modelBuilder);
             modelBuilder.Entity<ReservationAutomationSetting>(entity =>
             {
                 entity.ToTable("ReservationAutomationSettings");
@@ -597,6 +600,17 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.Property(x => x.Source).IsRequired().HasMaxLength(40);
                 entity.HasIndex(x => new { x.ScopeKind, x.ScopeId, x.OccurredAtUtc, x.Id });
             });
+            modelBuilder.Entity<ReservationTransfer>(entity =>
+            {
+                entity.Property(x => x.Kind).IsRequired().HasMaxLength(16);
+                entity.Property(x => x.Reason).IsRequired().HasMaxLength(2000);
+                entity.Property(x => x.PreviewToken).IsRequired().HasMaxLength(64);
+                entity.Property(x => x.SourceJson).IsRequired();
+                entity.Property(x => x.DestinationJson).IsRequired();
+                entity.Property(x => x.PreviewJson).IsRequired();
+                entity.HasIndex(x => new { x.Kind, x.ReserveId, x.Id });
+                entity.HasIndex(x => x.PreviewToken).IsUnique();
+            });
             modelBuilder.Entity<ReservationTimeChange>(entity =>
             {
                 entity.Property(x => x.Kind).IsRequired().HasMaxLength(16);
@@ -605,6 +619,17 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(x => new { x.Kind, x.ReserveId, x.RequestedAt });
                 entity.HasIndex(x => new { x.Kind, x.ReserveId }).IsUnique().HasFilter("[Status] = N'pending'");
 
+            });
+            modelBuilder.Entity<SchoolReserve>().Property(r => r.OwnerDecision).HasDefaultValue(0);
+            modelBuilder.Entity<ReservationCancellationRequest>(entity =>
+            {
+                entity.Property(r => r.Kind).IsRequired().HasMaxLength(16);
+                entity.Property(r => r.Status).IsRequired().HasMaxLength(16);
+                entity.Property(r => r.Reason).IsRequired().HasMaxLength(1000);
+                entity.Property(r => r.DecisionReason).HasMaxLength(2000);
+                entity.HasIndex(r => new { r.Kind, r.ReserveId }).IsUnique().HasFilter("[Status] = N'pending'");
+                entity.HasIndex(r => new { r.Kind, r.ReserveId, r.Id });
+                entity.HasIndex(r => new { r.Status, r.CreatedAt });
             });
             modelBuilder.Entity<ReservationRefundRequest>(entity =>
             {
@@ -2274,6 +2299,9 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
                 entity.HasIndex(x => x.DeduplicationKey)
                     .IsUnique();
+
+                entity.HasIndex(x => x.TelegramNextAttemptUtc)
+                    .HasFilter("[TelegramNextAttemptUtc] IS NOT NULL");
 
                 entity.HasIndex(x => new
                 {

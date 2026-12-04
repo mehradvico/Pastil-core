@@ -279,6 +279,10 @@ namespace Application.Common.Enumerable.Code
         PushShipmentReadyNow = 179,
         /// <summary>به کاربران فروشگاه: ۳۰ دقیقه بعد از موعد ارسال هنوز «آماده تحویل به پیک» نزده‌اند. Token1 = شماره سفارش، Token2 = مهلت (ساعت).</summary>
         PushShipmentReadyUrgent = 180,
+        PushReservationTransferred = 268,
         PushReserveTimeChange = 262,
+        PushReservationCancellationDecision = 269,
+        /// <summary>درخواست موجودی به پت‌شاپ‌ها. Token1 = شناسه محصول، Token2 = نام محصول.</summary>
+        PushPetShopStockRequest = 263,
     }
 }

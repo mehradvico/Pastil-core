@@ -12,6 +12,7 @@ namespace Entities.Entities.CommonField
         long Id { get; set; }
         string ReserveCode { get; set; }
         long BookerId { get; set; }
+        int OwnerDecision { get; set; }
         bool IsCancel { get; set; }
         bool Permitted { get; set; }
         decimal CommissionPercent { get; set; }

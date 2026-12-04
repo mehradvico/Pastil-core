@@ -20,7 +20,7 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
         /// رزرو پانسیون/مهد: پرداخت‌شده، لغونشده، «تکمیل‌شده» و تأییدشده توسط مرکز (یا بدون نیاز به تأیید).
         /// رزروی که هنوز منتظر تأیید است ممکن است رد/منقضی شود و پولش به کیف پول برگردد؛ پس وارد استخر تسویه نمی‌شود.
         /// </summary>
-        private static IQueryable<PansionReserve> SettleablePansionReserves(IDataBaseContext context)
+        internal static IQueryable<PansionReserve> SettleablePansionReserves(IDataBaseContext context)
         {
             var complete = (long)Application.Common.Enumerable.Code.PansionReserveStatusEnum.PansionReserveState_Complete;
             var notRequired = (int)Application.Common.Enumerable.Code.PansionReserveOwnerDecisionEnum.NotRequired;
@@ -76,13 +76,15 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
         /// لینک تسویه همان SettlementReservation.SchoolReserveId است.
         /// </summary>
         public static IQueryable<SchoolReserve> ProviderSchoolReserves(IDataBaseContext context, long providerId)
-            => context.SchoolReserves
-                .Where(r => r.IsReserved && !r.IsCancel && r.FinalCommissionApplied && r.StatusId == (int)Application.Common.Enumerable.Code.SchoolReserveStatusEnum.Complete && r.SchoolCourse.School.ProviderId == providerId);
+            => SettleableSchoolReserves(context).Where(r => r.SchoolCourse.School.ProviderId == providerId);
 
         public static IQueryable<SchoolReserve> ProviderSchoolReserves(IDataBaseContext context, IReadOnlyCollection<long> providerIds)
-            => context.SchoolReserves
-                .Where(r => r.IsReserved && !r.IsCancel && r.FinalCommissionApplied && r.StatusId == (int)Application.Common.Enumerable.Code.SchoolReserveStatusEnum.Complete && r.SchoolCourse.School.ProviderId != null
-                            && providerIds.Contains(r.SchoolCourse.School.ProviderId.Value));
+            => SettleableSchoolReserves(context).Where(r => r.SchoolCourse.School.ProviderId != null
+                && providerIds.Contains(r.SchoolCourse.School.ProviderId.Value));
+
+        internal static IQueryable<SchoolReserve> SettleableSchoolReserves(IDataBaseContext context)
+            => context.SchoolReserves.Where(r => r.IsReserved && !r.IsCancel && r.FinalCommissionApplied
+                && r.StatusId == (int)Application.Common.Enumerable.Code.SchoolReserveStatusEnum.Complete);
 
         /// <summary>رزرو آرایشگاه: فقط «تکمیل‌شده»، پرداخت‌شده و لغونشده (بعد از تکمیل دیگر خطر لغو/برگشت وجه ندارد).</summary>
         public static IQueryable<Entities.Entities.GroomerField.GroomerReserve> GroomerReserves(IDataBaseContext context, IReadOnlyCollection<long> groomerIds)

@@ -457,7 +457,12 @@ namespace Application.Services.UserSrv
             if (isSuperAdmin)
                 return (new BaseResultDto(isSuccess: true), true);
 
-            if ((!string.IsNullOrEmpty(area)) && (area.ToLower().Equals("admin")) && !userToken.User.Role.Permissions.Any(s => !s.Deleted && s.Area.ToLower().Equals(area.ToLower()) && s.Controller.ToLower().Equals(controller.ToLower()) && s.Action.ToLower().Equals(action.ToLower())))
+            if (string.Equals(area, "Admin", StringComparison.OrdinalIgnoreCase) &&
+                (string.IsNullOrWhiteSpace(controller) || string.IsNullOrWhiteSpace(action) ||
+                 userToken.User.Role?.Permissions?.Any(s => !s.Deleted &&
+                     string.Equals(s.Area, area, StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(s.Controller, controller, StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(s.Action, action, StringComparison.OrdinalIgnoreCase)) != true))
                 return (new SessionError(SessionError.Permission, Resource.Notification.YouHaveNotPermission), false);
 
             return (new BaseResultDto(isSuccess: true), false);

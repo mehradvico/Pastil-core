@@ -1,4 +1,9 @@
 using Application.Services.GroomerSrvs.GroomerReserveSrv;
+using Application.Common.Dto.Result;
+using Application.Common.PostCommit;
+using Application.Services.ReservationCancellationSrv;
+using Application.Services.Setting.NoticeSrv.Dto;
+using Application.Services.Setting.NoticeSrv.Iface;
 using Entities.Entities;
 using Entities.Entities.GroomerField;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +38,34 @@ public class GroomerReserveApprovalTests : IClassFixture<GroomerLocalDbFixture>
         var name = GroomerReserveRules.RefundLedgerName(reserveId);
         Assert.False(await context.Wallets.AsNoTracking().AnyAsync(w => w.Name == name));
         return await context.ReservationRefundRequests.AsNoTracking().Where(r => r.SourceKey == name).ToListAsync();
+    }
+
+    [Fact]
+    public async Task CenterRequest_HoldsPaidBookingThroughExpiry_AndOpensOnlyOneAdminCase()
+    {
+        if (!_fixture.Available) return;
+        var (world, id) = await PaidReserveAsync();
+        using var context = _fixture.NewContext();
+        var notices = FakeProxy<INoticeEventService>.Create((_, _) =>
+            Task.FromResult(new BaseResultDto<NoticeDto>(true, (NoticeDto)null!)));
+        var approval = NewApprovalService(_fixture);
+        var service = new ReservationCancellationService(context, notices.Instance, FakeProxy<IPostCommitQueue>.Create().Instance,
+            null!, null!, approval, null!, null!);
+        Assert.False((await service.RequestAsync("groomer", id, world.Seed.OtherUserId, "بسته است", default)).IsSuccess);
+        Assert.True((await service.RequestAsync("groomer", id, world.Seed.OwnerUserId, "بسته است", default)).IsSuccess);
+        Assert.True((await service.RequestAsync("groomer", id, world.Seed.OwnerUserId, "بسته است", default)).IsSuccess);
+        Assert.Single(notices.Proxy.Calls);
+        var request = await context.ReservationCancellationRequests.AsNoTracking().SingleAsync(r => r.Kind == "groomer" && r.ReserveId == id);
+        Assert.Equal("pending", request.Status);
+        await context.GroomerReserves.Where(r => r.Id == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.OwnerApprovalDeadline, DateTime.Now.AddMinutes(-1)));
+        await approval.ExpireOverdueAsync();
+        var reserved = await LoadAsync(id);
+        Assert.True(reserved.IsReserved);
+        Assert.False(reserved.IsCancel);
+        Assert.Empty(await RefundsAsync(id));
+        Assert.True((await service.DecideAsync("groomer", id, world.Seed.OtherUserId, new(request.Id, "مرکز باز است"), false, default)).IsSuccess);
+        Assert.True((await LoadAsync(id)).OwnerApprovalDeadline > DateTime.Now);
+        Assert.Equal("rejected", (await service.GetAsync("groomer", id, null, default)).Data.Status);
     }
 
     [Fact]

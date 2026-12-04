@@ -13,6 +13,9 @@ namespace Api.Controllers
     [AllowAnonymous]
     public class AssistanceGroupController : ControllerBase
     {
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Get(long id) => Ok(await assistanceGroupService.FirstOrDefaultAsyncDto(g => g.Id == id && g.Active && !g.Deleted));
+
         private readonly IAssistanceGroupService assistanceGroupService;
 
         public AssistanceGroupController(

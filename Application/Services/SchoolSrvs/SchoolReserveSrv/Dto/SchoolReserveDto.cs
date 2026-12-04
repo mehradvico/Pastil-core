@@ -21,6 +21,8 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv.Dto
         public long? RebateId { get; set; }
         public double RebatePrice { get; set; }
         public int StatusId { get; set; }
+        public int OwnerDecision { get; set; }
+        public DateTime? OwnerDecisionDate { get; set; }
         public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
     }

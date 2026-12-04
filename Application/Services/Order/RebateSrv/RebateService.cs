@@ -190,7 +190,7 @@ namespace Application.Services.Order.RebateSrv
             };
         }
 
-        private static bool MatchesScope(Rebate rebate, long? serviceId = null, long? specialtyId = null, long? courseId = null, bool? daycare = null) =>
+        internal static bool MatchesScope(Rebate rebate, long? serviceId = null, long? specialtyId = null, long? courseId = null, bool? daycare = null) =>
             rebate.ScopeType switch
             {
                 null => true,
@@ -658,7 +658,7 @@ namespace Application.Services.Order.RebateSrv
         }
 
         // تارگتِ خودِ کد (فروشگاه/مربی/...) اولویت دارد؛ وگرنه تارگت‌های کوپن باشگاه
-        private static ICollection<ClubRewardTarget> TargetsOf(Rebate rebate) =>
+        internal static ICollection<ClubRewardTarget> TargetsOf(Rebate rebate) =>
             rebate?.TargetType is { } type
                 ? new[] { new ClubRewardTarget { TargetType = type, TargetId = rebate.TargetId } }
                 : rebate?.ClubCoupon?.RewardRedemption?.RewardTemplate?.Targets;
@@ -678,7 +678,7 @@ namespace Application.Services.Order.RebateSrv
             _ => false
         };
 
-        private static double ApplyClubMaximum(Rebate rebate, double calculatedValue)
+        internal static double ApplyClubMaximum(Rebate rebate, double calculatedValue)
         {
             var maximum = rebate?.ClubCoupon?.RewardRedemption?.RewardTemplate?.MaximumBenefitValue;
             return maximum.HasValue

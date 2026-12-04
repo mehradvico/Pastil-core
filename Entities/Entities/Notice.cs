@@ -27,6 +27,8 @@ namespace Entities.Entities
 
         public DateTime CreateDateUtc { get; set; }
 
+        public DateTime? TelegramNextAttemptUtc { get; set; }
+
         public DateTime ArchiveDueAtUtc { get; set; }
 
         public DateTime? ArchivedAtUtc { get; set; }

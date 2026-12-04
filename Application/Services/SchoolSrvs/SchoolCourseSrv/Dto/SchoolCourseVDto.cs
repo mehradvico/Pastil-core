@@ -42,6 +42,12 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv.Dto
         public List<SchoolCourseSessionDto> SchoolCourseSessions { get; set; }
         public List<SchoolCourseVideoDto> SchoolCourseVideos { get; set; }
 
+        public void HideMeetingLinks()
+        {
+            if (SchoolCourseSessions == null) return;
+            foreach (var session in SchoolCourseSessions) session.MeetingUrl = null;
+        }
+
         // ظرفیت باقی‌مانده - در سرویس محاسبه می‌شود (Capacity منهای تعداد ثبت‌نام‌های غیرلغوشده).
         // null یعنی دوره ظرفیت نامحدود دارد.
         public int? RemainingCapacity { get; set; }

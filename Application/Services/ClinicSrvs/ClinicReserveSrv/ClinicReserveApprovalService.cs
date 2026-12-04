@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ReservationCancellationSrv;
 using Application.Common.Enumerable.Code;
 using Application.Services.ClinicSrvs.ClinicReserveSrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
@@ -40,15 +41,26 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
 
         public async Task<BaseResultDto> ApproveAsync(long reserveId, long? ownerUserId, CancellationToken cancellationToken = default)
         {
+            await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "clinic", reserveId, cancellationToken);
             var reserve = await LoadAsync(reserveId, cancellationToken);
             var check = CheckDecidable(reserve, ownerUserId);
             if (check != null)
                 return check;
+            if (await ReservationCancellationCases.Open(_context, "clinic", reserveId).AnyAsync(cancellationToken))
+                return new(false, "درخواست لغو در انتظار بررسی مدیر است.");
+
+            var now = DateTime.Now;
+            if (ClinicReserveRules.IsOverdue(reserve.OwnerDecision, reserve.OwnerApprovalDeadline, now))
+                return new(false, "مهلت تأیید این رزرو به پایان رسیده است.");
+            if (reserve.Mode == (int)ClinicServiceModeEnum.Online)
+                await Application.Services.ReservationTransferSrv.TransferOnlineReminders.QueueOnApprovalAsync(_context, "clinic", reserveId, now, cancellationToken);
 
             reserve.OwnerDecision = (int)ClinicReserveOwnerDecisionEnum.Approved;
-            reserve.OwnerDecisionDate = DateTime.Now;
+            reserve.OwnerDecisionDate = now;
             reserve.OwnerDecisionReason = null;
             await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
             await _notifier.ReserveApprovedAsync(reserve.Id);
             return new BaseResultDto(true, Resource.Notification.ClinicReserveApprovedSuccessfully);
@@ -68,6 +80,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             var pending = (int)ClinicReserveOwnerDecisionEnum.Pending;
             var ids = await _context.ClinicReserves.AsNoTracking()
                 .Where(r => r.OwnerDecision == pending && r.IsReserved && !r.IsCancel
+                            && !_context.ReservationCancellationRequests.Any(c => c.Kind == "clinic" && c.ReserveId == r.Id && c.Status == ReservationCancellationCases.Pending)
                             && r.OwnerApprovalDeadline != null && r.OwnerApprovalDeadline <= now)
                 .OrderBy(r => r.OwnerApprovalDeadline)
                 .Select(r => r.Id)
@@ -92,6 +105,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
         public async Task<BaseResultDto> CancelByBookerAsync(long reserveId, long bookerId, CancellationToken cancellationToken = default)
         {
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "clinic", reserveId, cancellationToken);
             var reserve = await LoadAsync(reserveId, cancellationToken);
             if (reserve == null || reserve.BookerId != bookerId)
             {
@@ -109,6 +123,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             var refund = reserve.IsReserved &&
                          (ClinicReserveRules.IsPending(reserve.OwnerDecision) || ClinicReserveRules.IsRefundableCancel(now, reserve.DoDate, reserve.RescheduleCount));
             ApplyCancel(reserve, now, null, byBooker: true);
+            await ReservationCancellationCases.CloseForCancellationAsync(_context, "clinic", reserveId, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
 
             if (refund && !await RefundAsync(reserve, cancellationToken))
@@ -127,13 +142,19 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 : Resource.Notification.ClinicReserveCancelledNoRefund);
         }
 
-        public async Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default)
+        public async Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default, CancellationApproval approval = null)
         {
             reason = reason?.Trim();
             if (string.IsNullOrWhiteSpace(reason))
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterCancelDetail);
 
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "clinic", reserveId, cancellationToken);
+            if (approval != null)
+            {
+                var result = await ReservationCancellationCases.PrepareApprovalAsync(_context, "clinic", reserveId, approval, cancellationToken);
+                if (result != null) return result;
+            }
             var reserve = await LoadAsync(reserveId, cancellationToken);
             if (reserve == null)
             {
@@ -147,6 +168,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             }
 
             ApplyCancel(reserve, DateTime.Now, reason, byBooker: false);
+            if (approval == null)
+                await ReservationCancellationCases.CloseForCancellationAsync(_context, "clinic", reserveId, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
             if (refund && reserve.IsReserved && !await RefundAsync(reserve, cancellationToken))
             {
@@ -168,6 +191,10 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             long reserveId, long? ownerUserId, ClinicReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await ReservationCancellationCases.LockAsync(_context, "clinic", reserveId, ct);
+            if (decision == ClinicReserveOwnerDecisionEnum.Expired &&
+                await ReservationCancellationCases.Open(_context, "clinic", reserveId).AnyAsync(ct))
+                return new(true);
             var reserve = await LoadAsync(reserveId, ct);
             var check = CheckDecidable(reserve, ownerUserId);
             if (check != null)
@@ -185,6 +212,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             reserve.OwnerDecisionDate = now;
             reserve.OwnerDecisionReason = reason;
             ApplyCancel(reserve, now, reason, byBooker: false);
+            await ReservationCancellationCases.CloseForCancellationAsync(_context, "clinic", reserveId, ct);
             await _context.SaveChangesAsync(ct);
             if (!await RefundAsync(reserve, ct))
             {
@@ -219,7 +247,9 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             var responseDelay = reserve.OwnerApprovalDeadline.HasValue ? Math.Max(0, (DateTime.Now - reserve.OwnerApprovalDeadline.Value).TotalMinutes) : 0;
             var reason = $"درخواست بازپرداخت لغو/رد رزرو کلینیک؛ علت: {reserve.CancelDetail ?? reserve.OwnerDecisionReason ?? "لغو مشتری"}؛ دقیقه پس از زمان رزرو: {elapsed:N0}؛ تأخیر از مهلت پاسخ: {responseDelay:N0} دقیقه";
             return await new Application.Services.ReservationReviewSrv.ReservationRefundService(_context).QueueAsync(
-                "clinic", reserve.Id, reserve.BookerId, reserve.PaymentPrice,
+                "clinic", reserve.Id, reserve.BookerId,
+                await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context)
+                    .CancellationBaseAsync("clinic", reserve.Id, reserve.PaymentPrice, true, ct),
                 ClinicReserveRules.RefundLedgerName(reserve.Id), reason, dueAt, ct);
         }
 

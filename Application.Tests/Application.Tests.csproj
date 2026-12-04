@@ -16,6 +16,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <None Update="Game/Fixtures/park_ball.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\Application\Application.csproj" />
     <ProjectReference Include="..\Utility\Utility.csproj" />
   </ItemGroup>

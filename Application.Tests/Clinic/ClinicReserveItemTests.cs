@@ -19,9 +19,10 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
     public ClinicReserveItemTests(ClinicLocalDbFixture fixture) => _fixture = fixture;
 
 
-    private ClinicReserveItemService NewService(out FakeProxy<ITripService> trip, out FakeProxy<IPushNotificationService> push)
+    private ClinicReserveItemService NewService(out FakeProxy<ITripService> trip, out FakeProxy<IPushNotificationService> push,
+        Persistence.Context.DataBaseContext? sharedContext = null)
     {
-        var context = _fixture.NewContext();
+        var context = sharedContext ?? _fixture.NewContext();
         var wallet = NewWallet(_fixture, true, context).Wallet;
         trip = FakeProxy<ITripService>.Create().Proxy;
         push = FakeProxy<IPushNotificationService>.Create().Proxy;
@@ -96,6 +97,33 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
         Assert.Equal(100_000, credit[0].Amount);
         Assert.Equal("pending", credit[0].Status);
         Assert.Null(credit[0].WalletId);
+        Assert.DoesNotContain("CancelLinkedTripForClinicReserveAsync", trip.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProviderCannotCancelReservationByRemovingFinalPackage(bool duringCompletion)
+    {
+        if (!_fixture.Available) return;
+        var (world, reserveId, second) = await PaidReserveAsync();
+        await OpenCompletionAsync(reserveId);
+        var cancel = new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled, Reason = "x" };
+        Assert.True((await NewService(out _, out _).SetStatusAsync(reserveId, second, cancel, world.Seed.OwnerUserId, true)).IsSuccess);
+
+        using var context = _fixture.NewContext();
+        var service = NewService(out var trip, out _, context);
+        await using var tx = duringCompletion ? await context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+        var result = await service.SetStatusAsync(reserveId, world.PackageId, cancel, world.Seed.OwnerUserId, false, duringCompletion);
+        Assert.False(result.IsSuccess);
+        Assert.Contains("درخواست لغو", result.Messages.Single().Item1);
+        if (tx != null) await tx.CommitAsync();
+
+        var reserve = await context.ClinicReserves.AsNoTracking().Include(r => r.Items).SingleAsync(r => r.Id == reserveId);
+        Assert.False(reserve.IsCancel);
+        Assert.Equal(200_000, reserve.PaymentPrice);
+        var remaining = Assert.Single(reserve.Items.Where(i => i.Status != (int)ClinicReserveItemStatusEnum.Cancelled));
+        Assert.False(await context.ReservationRefundRequests.AnyAsync(r => r.SourceKey == "ClinicPackageRefund:" + remaining.Id));
         Assert.DoesNotContain("CancelLinkedTripForClinicReserveAsync", trip.Calls);
     }
 

@@ -7,6 +7,7 @@ using Application.Services.SchoolSrvs.SchoolCourseLiveSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Entities.Entities.SchoolField;
+using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence.Interface;
@@ -92,7 +93,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             if (session == null)
                 return new BaseResultDto<SchoolCourseLiveSessionVDto>(false, Resource.Notification.NothingFound, null);
 
-            var enrolled = await _context.SchoolReserves.AnyAsync(r =>
+            var enrolled = await _context.SchoolReserves.WithServiceAccess().AnyAsync(r =>
                 r.SchoolCourseId == session.SchoolCourseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
             if (!enrolled)
                 return new BaseResultDto<SchoolCourseLiveSessionVDto>(false, Resource.Notification.AccessDenied, null);
@@ -230,7 +231,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             if (!courseId.HasValue)
                 return false;
 
-            return await _context.SchoolReserves.AnyAsync(r =>
+            return await _context.SchoolReserves.WithServiceAccess().AnyAsync(r =>
                 r.SchoolCourseId == courseId.Value && r.BookerId == userId && r.UserPetId == userPetId && r.IsReserved && !r.IsCancel);
         }
 
@@ -243,7 +244,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
                 return new BaseResultDto<SchoolLiveTokenVDto>(false, Resource.Notification.NothingFound, null);
 
             var courseId = item.SchoolCourseSession.SchoolCourseId;
-            var enrolled = await _context.SchoolReserves.AnyAsync(r => r.SchoolCourseId == courseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
+            var enrolled = await _context.SchoolReserves.WithServiceAccess().AnyAsync(r => r.SchoolCourseId == courseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
             if (!enrolled)
                 return new BaseResultDto<SchoolLiveTokenVDto>(false, Resource.Notification.AccessDenied, null);
 
@@ -270,7 +271,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
                 .Select(l => l.SchoolCourseSession.SchoolCourseId)
                 .FirstOrDefaultAsync();
 
-            var reserves = await _context.SchoolReserves
+            var reserves = await _context.SchoolReserves.WithServiceAccess()
                 .Include(r => r.UserPet).ThenInclude(p => p.Pet)
                 .Include(r => r.UserPet).ThenInclude(p => p.PetBreed)
                 .Include(r => r.UserPet).ThenInclude(p => p.Picture)
@@ -313,7 +314,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             var courseId = await _context.SchoolCourseLiveSessions.Where(l => l.Id == liveSessionId)
                 .Select(l => l.SchoolCourseSession.SchoolCourseId).FirstOrDefaultAsync();
             var isProviderOwner = await IsProviderOwnerByUserIdAsync(liveSessionId, userId);
-            var isEnrolled = await _context.SchoolReserves.AnyAsync(r => r.SchoolCourseId == courseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
+            var isEnrolled = await _context.SchoolReserves.WithServiceAccess().AnyAsync(r => r.SchoolCourseId == courseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
             if (!isProviderOwner && !isEnrolled)
                 return new BaseResultDto<SchoolLiveCommentDto>(false, Resource.Notification.AccessDenied, null);
 
@@ -346,7 +347,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             var courseId = await _context.SchoolCourseLiveSessions.Where(l => l.Id == liveSessionId)
                 .Select(l => l.SchoolCourseSession.SchoolCourseId).FirstOrDefaultAsync();
             var isProviderOwner = await IsProviderOwnerByUserIdAsync(liveSessionId, userId);
-            var isEnrolled = await _context.SchoolReserves.AnyAsync(r => r.SchoolCourseId == courseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
+            var isEnrolled = await _context.SchoolReserves.WithServiceAccess().AnyAsync(r => r.SchoolCourseId == courseId && r.BookerId == userId && r.IsReserved && !r.IsCancel);
             if (!isProviderOwner && !isEnrolled)
                 return new BaseResultDto<List<SchoolLiveCommentDto>>(false, Resource.Notification.AccessDenied, null);
 
@@ -444,7 +445,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
                 if (sessionStart <= now || sessionStart > windowEnd)
                     continue;
 
-                var enrolledBookerIds = await _context.SchoolReserves
+                var enrolledBookerIds = await _context.SchoolReserves.WithServiceAccess()
                     .Where(r => r.SchoolCourseId == session.SchoolCourseId && r.IsReserved && !r.IsCancel)
                     .Select(r => r.BookerId)
                     .Distinct()

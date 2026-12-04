@@ -1,5 +1,6 @@
 using Application.Common.Dto.Result;
 using Application.Common.Interface;
+using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Application.Services.SchoolSrvs.SchoolReserveSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolReserveSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
@@ -30,6 +31,7 @@ namespace Api.Areas.EndUser.Controllers
         {
             dto.BookerId = _currentUserHelper.CurrentUser.UserId;
             var search = _schoolReserveService.Search(dto);
+            foreach (var reserve in search.List) HideUnavailableMeetingLinks(reserve);
             return Ok(search);
         }
 
@@ -40,7 +42,15 @@ namespace Api.Areas.EndUser.Controllers
             var reserve = await _schoolReserveService.FindAsyncVDto(id);
             if (!reserve.IsSuccess || reserve.Data?.BookerId != _currentUserHelper.CurrentUser.UserId)
                 return NotFound(new BaseResultDto(false, Resource.Notification.NothingFound));
+            HideUnavailableMeetingLinks(reserve.Data);
             return Ok(reserve);
+        }
+
+        private static void HideUnavailableMeetingLinks(SchoolReserveVDto reserve)
+        {
+            if (!reserve.IsReserved || reserve.IsCancel ||
+                (reserve.OwnerDecision != SchoolReserveRules.AcceptanceNotRequired && reserve.OwnerDecision != SchoolReserveRules.Accepted))
+                reserve.SchoolCourse?.HideMeetingLinks();
         }
 
         [HttpPost]

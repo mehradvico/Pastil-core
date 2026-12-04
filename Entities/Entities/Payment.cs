@@ -30,6 +30,7 @@ namespace Entities.Entities
         public string Token { get; set; }
         public string CallbackToken { get; set; }
         public string GatewayStatus { get; set; }
+        public DateTime? TransferVerificationStartedAt { get; set; }
         public string PaymentUrl { get; set; }
         public bool PaymentIsLink { get; set; }
         public double GrossAmount { get; set; }

@@ -31,9 +31,11 @@ namespace Api.Areas.Admin.Controllers
 
         [HttpGet("{id}")]
         [ProducesResponseType(typeof(BaseResultDto<SchoolReserveVDto>), 200)]
-        public async Task<IActionResult> Get(long id)
+        public async Task<IActionResult> Get(long id, [FromServices] Application.Services.ReserveCompleteSrv.StaySchoolReserveCompletion completion)
         {
             var reserve = await _schoolReserveService.FindAsyncVDto(id);
+            if (reserve.Data != null)
+                reserve.Data.CanComplete = (await completion.ScopeAsync("school", id)).CanComplete;
             return Ok(reserve);
         }
     }

@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ReservationCancellationSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
 using System;
 using System.Collections.Generic;
@@ -57,7 +58,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv.Iface
         /// <summary>لغو توسط خود کاربر: تا ۱۲ ساعت قبل از نوبت با ثبت درخواست بازپرداخت کامل برای تأیید ادمین، بعد از آن بدون استحقاق بازپرداخت.</summary>
         Task<BaseResultDto> CancelByBookerAsync(long reserveId, long bookerId, CancellationToken cancellationToken = default);
         /// <summary>لغو توسط ادمین؛ refund = true کل مبلغ پرداخت‌شده را به کیف پول کاربر برمی‌گرداند.</summary>
-        Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default);
+        Task<BaseResultDto> CancelByAdminAsync(long reserveId, string reason, bool refund, CancellationToken cancellationToken = default, CancellationApproval approval = null);
         /// <summary>کار زمان‌بندی‌شده: رزروهای بی‌پاسخ ماندگار را لغو و پولشان را برمی‌گرداند.</summary>
         Task ExpireOverdueAsync(CancellationToken cancellationToken = default);
     }

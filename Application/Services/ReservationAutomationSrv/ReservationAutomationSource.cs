@@ -127,7 +127,8 @@ namespace Application.Services.ReservationAutomationSrv
                             p.CallBackId == r.Id.ToString() && p.IsSuccess == true)
                             .Select(p => p.AppliedDate).Min(),
                         StartAt = r.FromDate, EndAt = r.ToDate,
-                        ScheduleChangedAt = null, NativeStartedAt = null,
+                        ScheduleChangedAt = context.ReservationTransfers.Where(t => t.Kind == "pansion" && t.ReserveId == r.Id)
+                            .Max(t => (DateTime?)t.CreatedAt), NativeStartedAt = null,
                         NativeStartedAtUtc = context.PansionStayEvents.Where(e => e.PansionReserveId == r.Id &&
                             e.Kind == Entities.Entities.NotificationWorkflowField.PansionStayEventKind.Arrival)
                             .Select(e => (DateTime?)e.CreatedAtUtc).Min(),

@@ -343,6 +343,7 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<CallSessionTracker>();
+builder.Services.AddSingleton<Application.Services.ReservationTransferSrv.IVenueCallActivity>(sp => sp.GetRequiredService<CallSessionTracker>());
 builder.Services.AddSingleton<CallDurationRecorder>();
 builder.Services.AddSingleton<CallWindowScheduler>();
 builder.Services.AddSingleton<Api.Services.TarantulaSso.TarantulaSsoTickets>();
@@ -416,6 +417,7 @@ builder.Services.AddDbContext<IDataBaseContext, DataBaseContext>((services, p) =
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
 builder.Services.AddApplicationServices();
+builder.Services.AddHostedService<Api.BackgroundJobs.TelegramNoticeWorker>();
 builder.Services.AddScoped<Api.Services.Hesabfa.HesabfaSyncService>();
 builder.Services.AddScoped<Api.BackgroundJobs.HesabfaSyncJob>();
 builder.Services.Configure<PastilAiProviderOptions>(

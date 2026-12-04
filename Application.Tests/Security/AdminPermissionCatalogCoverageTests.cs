@@ -30,7 +30,7 @@ public class AdminPermissionCatalogCoverageTests
         // نام مسیر/دسترسی = نام «کلاس» (نه لزوماً نام فایل)؛ مثلاً CargoUpdateStatusController.cs کلاس UpdateCargoStatusController است.
         var missing = Directory.EnumerateFiles(controllersDirectory, "*Controller.cs", SearchOption.AllDirectories)
             .Where(path => !excludedFiles.Contains(Path.GetFullPath(path)))
-            .SelectMany(path => Regex.Matches(File.ReadAllText(path), @"public\s+(?:sealed\s+)?class\s+(?<name>\w+)Controller")
+            .SelectMany(path => Regex.Matches(File.ReadAllText(path), @"public\s+(?:sealed\s+)?class\s+(?<name>\w+)Controller\b")
                 .Select(match => match.Groups["name"].Value))
             .Where(name => !cataloged.Contains(name))
             .Distinct()

@@ -15,6 +15,9 @@ namespace Api.Controllers
     [AllowAnonymous]
     public class NeighborhoodController : ControllerBase
     {
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Get(long id) => Ok(await _neighborhoodService.FindAsyncDto(id));
+
         private INeighborhoodService _neighborhoodService;
         /// <summary>
         /// مدیریت محله ها

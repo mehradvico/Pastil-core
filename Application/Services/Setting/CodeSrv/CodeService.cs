@@ -44,6 +44,8 @@ namespace Application.Services.Setting.CodeSrv
         public CodeSearchDto Search(CodeInputDto baseSearchDto)
         {
             var model = _context.Codes.AsQueryable();
+            if (baseSearchDto.Id.HasValue)
+                model = model.Where(s => s.Id == baseSearchDto.Id.Value);
             if (!string.IsNullOrEmpty(baseSearchDto.Q))
             {
                 model = model.Where(s => s.Name.Equals(baseSearchDto.Q));

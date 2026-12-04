@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "balanceVersion": "prototype-2",
+  "status": "proposal",
+  "productionReady": false,
+  "note": "Illustrative starting balance. Validate with product/playtesting before production; no secrets or real SKU mappings.",
+  "initialPet": {
+    "satiety": 90,
+    "hydration": 90,
+    "energy": 80,
+    "hygiene": 90,
+    "affection": 70,
+    "comfort": 80,
+    "coatGrowth": 20,
+    "nailGrowth": 20,
+    "healthStatus": "Well"
+  },
+  "economy": {
+    "startingCoins": 300,
+    "startingGems": 5,
+    "gameplayRewardCoinsMin": 20,
+    "gameplayRewardCoinsMax": 40,
+    "earnedCoinsDailyCap": 200,
+    "casualEnergyCost": 8,
+    "challengeEnergyCost": 10,
+    "rankedAttemptsPerDay": 3,
+    "rankedPetEnergyCost": 0,
+    "gemRefillCost": 3,
+    "gemRefillEnergy": 40,
+    "gemRefillsPerDay": 2,
+    "dailyResetTimezone": "UTC"
+  },
+  "simulation": {
+    "maxBackgroundDecayHours": 8,
+    "maxAwakeRecoveryHours": 8,
+    "maxSleepRecoveryHours": 12,
+    "sleepEnergyPerHour": 20,
+    "awakeEnergyPerHour": 5,
+    "decayPerHour": {
+      "satiety": 6,
+      "hydration": 6,
+      "hygiene": 3,
+      "affection": 1,
+      "comfort": 1
+    },
+    "growthPerHour": {
+      "coatGrowth": 2,
+      "nailGrowth": 1
+    },
+    "absenceFloors": {
+      "satiety": 25,
+      "hydration": 25,
+      "energy": 0,
+      "hygiene": 20,
+      "affection": 40,
+      "comfort": 40
+    },
+    "statMax": 100,
+    "happinessWeights": {
+      "satiety": 0.15,
+      "hydration": 0.15,
+      "energy": 0.2,
+      "hygiene": 0.15,
+      "affection": 0.2,
+      "comfort": 0.15
+    },
+    "displayRounding": "halfUp"
+  },
+  "care": {
+    "basicFoodSatiety": 25,
+    "basicWaterHydration": 40,
+    "pettingAffection": 5,
+    "toyPlayComfort": 5,
+    "pettingEffectiveActionsPerHour": 3,
+    "toyEffectiveActionsPerHour": 3,
+    "bathHygiene": 40,
+    "brushHygiene": 10,
+    "trimCoatTarget": 20,
+    "trimNailsTarget": 20,
+    "maxActiveHomeIncidents": 1,
+    "automaticHomeIncidentsEnabled": false,
+    "randomHealthEventsEnabled": false,
+    "manualCareInteractionTtlSeconds": 120,
+    "minimumDurationSeconds": {
+      "CleanHomeIncidentBasic": 12,
+      "CleanHomeIncidentStandard": 8,
+      "CleanHomeIncidentPremium": 6,
+      "Bathe": 30,
+      "Brush": 15,
+      "TrimCoat": 20,
+      "TrimNails": 20
+    }
+  },
+  "progression": {
+    "maxLevelPrototype": 50,
+    "xpThresholdFormula": "50*(L-1)*L",
+    "tutorialXpOnce": 40,
+    "dailyFirstCareCategoryXp": 5,
+    "dailyCareXpCap": 20,
+    "validMinigameXp": 10,
+    "dailyMinigameXpCap": 50,
+    "validTrainingXp": 5,
+    "dailyTrainingXpCap": 15,
+    "skillProficiencyGain": 10,
+    "skillProficiencyMax": 100,
+    "effectiveTrainingSessionsPerSkillPerDay": 3,
+    "skillDecayEnabled": false,
+    "tutorialGemsOnce": 2,
+    "weeklyQuestGems": 2,
+    "seasonGemsMax": 3
+  },
+  "league": {
+    "seasonDays": 7,
+    "bestResultsToSum": 5,
+    "padMissingResultsWithZero": true,
+    "participationMinimumValidResults": 3,
+    "participationRewardCoins": 50,
+    "normalizedStats": true,
+    "paidExtraAttemptsEnabled": false,
+    "tieBreak": [
+      "aggregateScoreDesc",
+      "contributingMistakesAsc",
+      "contributingDurationAsc",
+      "aggregateAchievedAtUtcAsc",
+      "stableAccountIdAsc"
+    ]
+  },
+  "parkBall": {
+    "gameId": "park_ball",
+    "rulesetVersion": "park-ball-1",
+    "scoringVersion": "park-ball-score-1",
+    "durationMs": 60000,
+    "turns": 20,
+    "turnIntervalMs": 3000,
+    "responseWindowMs": 1500,
+    "lanes": 3,
+    "pointsPerHit": 500,
+    "penaltyPerMiss": 100,
+    "scoreMin": 0,
+    "scoreMax": 10000,
+    "rewardFormula": "score>0 ? min(40,20+floor(score/500)) : 0",
+    "minimumHitsForReward": 1
+  },
+  "catalogSample": [
+    {
+      "itemId": "item.food.basic",
+      "currency": "Coins",
+      "price": 0,
+      "isUnlimited": true,
+      "satietyGain": 25
+    },
+    {
+      "itemId": "item.food.balanced",
+      "currency": "Coins",
+      "price": 30,
+      "isUnlimited": false,
+      "satietyGain": 40
+    },
+    {
+      "itemId": "item.food.favorite",
+      "currency": "Coins",
+      "price": 60,
+      "isUnlimited": false,
+      "satietyGain": 55,
+      "comfortGain": 5
+    },
+    {
+      "itemId": "item.food.training_treat",
+      "currency": "Coins",
+      "price": 10,
+      "requiredForTraining": false
+    },
+    {
+      "itemId": "item.cleaner.basic",
+      "currency": "Coins",
+      "price": 0,
+      "ownershipType": "UnlimitedEssential",
+      "cleanSeconds": 12
+    },
+    {
+      "itemId": "item.cleaner.standard",
+      "currency": "Coins",
+      "price": 35,
+      "ownershipType": "Durable",
+      "cleanSeconds": 8
+    },
+    {
+      "itemId": "item.cleaner.premium",
+      "currency": "Coins",
+      "price": 80,
+      "ownershipType": "Durable",
+      "cleanSeconds": 6
+    },
+    {
+      "itemId": "cosmetic.bowtie.orange",
+      "currency": "Coins",
+      "price": 80,
+      "slot": "Neck"
+    },
+    {
+      "itemId": "cosmetic.suit.navy",
+      "currency": "Coins",
+      "price": 200,
+      "slot": "Body"
+    },
+    {
+      "itemId": "cosmetic.seasonal.sunset",
+      "currency": "Gems",
+      "price": 8,
+      "slot": "Body"
+    },
+    {
+      "itemId": "virtual.groom.bath",
+      "currency": "Coins",
+      "price": 25
+    },
+    {
+      "itemId": "virtual.groom.coat",
+      "currency": "Coins",
+      "price": 40
+    },
+    {
+      "itemId": "virtual.groom.nails",
+      "currency": "Coins",
+      "price": 20
+    },
+    {
+      "itemId": "virtual.clinic.basic_check",
+      "currency": "Coins",
+      "price": 0
+    },
+    {
+      "itemId": "virtual.training.intro",
+      "currency": "Coins",
+      "price": 0
+    }
+  ],
+  "releaseFlags": {
+    "storePurchasesEnabled": false,
+    "rankedEnabled": false,
+    "providerRatingVirtualPriceMultiplierEnabled": false,
+    "requiresVeterinaryContentReview": true
+  },
+  "initialAccount": {
+    "xp": 0,
+    "level": 1
+  }
+}

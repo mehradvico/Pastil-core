@@ -1,0 +1,230 @@
+{
+  "seed": 1,
+  "rulesetVersion": "park-ball-1",
+  "responseWindow": "[start, start + 1500)",
+  "elapsedMs": 60000,
+  "targets": [
+    1,
+    1,
+    2,
+    2,
+    1,
+    2,
+    0,
+    2,
+    2,
+    1,
+    0,
+    2,
+    0,
+    2,
+    0,
+    2,
+    1,
+    1,
+    1,
+    1
+  ],
+  "examples": [
+    {
+      "name": "all",
+      "expectedHits": 20,
+      "expectedScore": 10000,
+      "throws": [
+        {
+          "sequence": 0,
+          "turnIndex": 0,
+          "elapsedMs": 0,
+          "aimLane": 1
+        },
+        {
+          "sequence": 1,
+          "turnIndex": 1,
+          "elapsedMs": 3000,
+          "aimLane": 1
+        },
+        {
+          "sequence": 2,
+          "turnIndex": 2,
+          "elapsedMs": 6000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 3,
+          "turnIndex": 3,
+          "elapsedMs": 9000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 4,
+          "turnIndex": 4,
+          "elapsedMs": 12000,
+          "aimLane": 1
+        },
+        {
+          "sequence": 5,
+          "turnIndex": 5,
+          "elapsedMs": 15000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 6,
+          "turnIndex": 6,
+          "elapsedMs": 18000,
+          "aimLane": 0
+        },
+        {
+          "sequence": 7,
+          "turnIndex": 7,
+          "elapsedMs": 21000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 8,
+          "turnIndex": 8,
+          "elapsedMs": 24000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 9,
+          "turnIndex": 9,
+          "elapsedMs": 27000,
+          "aimLane": 1
+        },
+        {
+          "sequence": 10,
+          "turnIndex": 10,
+          "elapsedMs": 30000,
+          "aimLane": 0
+        },
+        {
+          "sequence": 11,
+          "turnIndex": 11,
+          "elapsedMs": 33000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 12,
+          "turnIndex": 12,
+          "elapsedMs": 36000,
+          "aimLane": 0
+        },
+        {
+          "sequence": 13,
+          "turnIndex": 13,
+          "elapsedMs": 39000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 14,
+          "turnIndex": 14,
+          "elapsedMs": 42000,
+          "aimLane": 0
+        },
+        {
+          "sequence": 15,
+          "turnIndex": 15,
+          "elapsedMs": 45000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 16,
+          "turnIndex": 16,
+          "elapsedMs": 48000,
+          "aimLane": 1
+        },
+        {
+          "sequence": 17,
+          "turnIndex": 17,
+          "elapsedMs": 51000,
+          "aimLane": 1
+        },
+        {
+          "sequence": 18,
+          "turnIndex": 18,
+          "elapsedMs": 54000,
+          "aimLane": 1
+        },
+        {
+          "sequence": 19,
+          "turnIndex": 19,
+          "elapsedMs": 57000,
+          "aimLane": 1
+        }
+      ]
+    },
+    {
+      "name": "half",
+      "expectedHits": 10,
+      "expectedScore": 4000,
+      "throws": [
+        {
+          "sequence": 0,
+          "turnIndex": 0,
+          "elapsedMs": 0,
+          "aimLane": 1
+        },
+        {
+          "sequence": 1,
+          "turnIndex": 1,
+          "elapsedMs": 3000,
+          "aimLane": 1
+        },
+        {
+          "sequence": 2,
+          "turnIndex": 2,
+          "elapsedMs": 6000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 3,
+          "turnIndex": 3,
+          "elapsedMs": 9000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 4,
+          "turnIndex": 4,
+          "elapsedMs": 12000,
+          "aimLane": 1
+        },
+        {
+          "sequence": 5,
+          "turnIndex": 5,
+          "elapsedMs": 15000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 6,
+          "turnIndex": 6,
+          "elapsedMs": 18000,
+          "aimLane": 0
+        },
+        {
+          "sequence": 7,
+          "turnIndex": 7,
+          "elapsedMs": 21000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 8,
+          "turnIndex": 8,
+          "elapsedMs": 24000,
+          "aimLane": 2
+        },
+        {
+          "sequence": 9,
+          "turnIndex": 9,
+          "elapsedMs": 27000,
+          "aimLane": 1
+        }
+      ]
+    },
+    {
+      "name": "none",
+      "expectedHits": 0,
+      "expectedScore": 0,
+      "throws": []
+    }
+  ]
+}

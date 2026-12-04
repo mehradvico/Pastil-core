@@ -209,6 +209,7 @@ namespace Utility.Reflection
                     "SchoolActive", "SchoolApprove", "SchoolPicture",
                     "SchoolCourse", "SchoolCourseSession", "SchoolCourseVideo", "SchoolCoursePet", "SchoolCourseRate"),
                 S("Notice"),
+                S("VenueChangeHistory"),
             ]);
 
             AddGroup(result, "ShopManagement",
@@ -274,6 +275,9 @@ namespace Utility.Reflection
                 S("VenueReservePackage"),
                 S("StaySchoolReserve"),
                 S("ReservationReview"),
+                S("ReservationCancellation"),
+                S("ReservationTransfer"),
+                S("ReservationTransferSettlement"),
                 S("ReservationAutomation"),
                 S("PansionReserve",
                     "PansionReserveApprove", "PansionReserveReject", "PansionReserveChangeStatus", "PansionReserveCancel"),

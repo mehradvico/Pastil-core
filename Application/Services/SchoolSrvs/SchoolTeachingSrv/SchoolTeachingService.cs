@@ -3,6 +3,7 @@ using Application.Common.Enumerable.Code;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.SchoolSrvs.SchoolCourseSrv;
 using Entities.Entities.SchoolField;
+using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
 using System;
@@ -255,7 +256,7 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
             var paid = (int)SchoolReserveStatusEnum.Paid;
             var started = (int)SchoolReserveStatusEnum.Started;
             var complete = (int)SchoolReserveStatusEnum.Complete;
-            return _context.SchoolReserves.AsNoTracking()
+            return _context.SchoolReserves.WithServiceAccess().AsNoTracking()
                 .Where(r => r.SchoolCourseId == courseId && r.IsReserved && !r.IsCancel && (r.StatusId == paid || r.StatusId == started || r.StatusId == complete));
         }
 
@@ -287,16 +288,18 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
         {
             if (dto == null || dto.Items == null || dto.Items.Count == 0)
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
+            if (dto.Items.Any(i => (i.Note?.Length ?? 0) > MaxNote))
+                return new BaseResultDto(false, Resource.Notification.InvalidData);
+
+            var reserveIds = dto.Items.Select(i => i.SchoolReserveId).Distinct().OrderBy(x => x).ToList();
+            await using var transaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            foreach (var id in reserveIds) await _context.AcquireTransactionLockAsync($"reserve-edit:school:{id}");
             var session = await _context.SchoolCourseSessions.AsNoTracking()
                 .Where(s => s.Id == dto.SchoolCourseSessionId && !s.Deleted)
                 .Select(s => new { s.Id, s.SchoolCourseId, CourseName = s.SchoolCourse.Name })
                 .FirstOrDefaultAsync();
-            if (session == null)
+            if (session == null || !await CanTeachCourseAsync(session.SchoolCourseId, userId))
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
-            if (dto.Items.Any(i => (i.Note?.Length ?? 0) > MaxNote))
-                return new BaseResultDto(false, Resource.Notification.InvalidData);
-
-            var reserveIds = dto.Items.Select(i => i.SchoolReserveId).Distinct().ToList();
             var valid = await ActiveReserves(session.SchoolCourseId).Where(r => reserveIds.Contains(r.Id))
                 .Select(r => new { r.Id, r.BookerId }).ToListAsync();
             if (valid.Count != reserveIds.Count)
@@ -323,16 +326,15 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
                     existing[item.SchoolReserveId] = row;
                 }
             }
-            await _context.SaveChangesAsync();
-
             // غایب‌ها پیام «جلسه را از دست دادی» می‌گیرند (یک‌بار برای هر جلسه)
             var bookers = valid.ToDictionary(v => v.Id, v => v.BookerId);
             foreach (var row in existing.Values.Where(r => !r.Present && r.MissedPushSentDate == null))
             {
-                await _push.SendPushAsync(PushTypeEnum.PushSchoolSessionMissed, bookers[row.SchoolReserveId], token1: session.CourseName, token2: session.SchoolCourseId.ToString());
+                await _push.SendPushAsync(PushTypeEnum.PushSchoolSessionMissed, bookers[row.SchoolReserveId], token1: session.CourseName, token2: session.SchoolCourseId.ToString(), sendDate: now);
                 row.MissedPushSentDate = now;
             }
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
@@ -384,8 +386,11 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
             if (dto.Items.Any(i => (i.Note?.Length ?? 0) > MaxNote))
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
 
+            await using var transaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:school:{dto.SchoolReserveId}");
             var courseId = await CourseOfReserveAsync(dto.SchoolReserveId);
-            if (!courseId.HasValue || !await ActiveReserves(courseId.Value).AnyAsync(r => r.Id == dto.SchoolReserveId))
+            if (!courseId.HasValue || !await CanTeachCourseAsync(courseId.Value, userId) ||
+                !await ActiveReserves(courseId.Value).AnyAsync(r => r.Id == dto.SchoolReserveId))
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             var skillIds = dto.Items.Select(i => i.SchoolCourseSkillId).Distinct().ToList();
             var validSkills = await _context.SchoolCourseSkills.CountAsync(s => skillIds.Contains(s.Id) && s.SchoolCourseId == courseId.Value && !s.Deleted);
@@ -407,12 +412,13 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
                 CreateDate = now,
             }));
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
         public async Task<BaseResultDto<SchoolReportVDto>> ReportAsync(long reserveId)
         {
-            var reserve = await _context.SchoolReserves.AsNoTracking()
+            var reserve = await _context.SchoolReserves.WithServiceAccess().AsNoTracking()
                 .Where(r => r.Id == reserveId && r.IsReserved)
                 .Select(r => new { r.Id, r.SchoolCourseId, r.StatusId, CourseName = r.SchoolCourse.Name, PetName = r.UserPet.Name, CourseSessionCount = r.SchoolCourse.SessionCount })
                 .FirstOrDefaultAsync();
@@ -489,7 +495,7 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
         public async Task<BaseResultDto<SchoolCertificateVDto>> IssueCertificateAsync(long reserveId, long userId)
         {
             var complete = (int)SchoolReserveStatusEnum.Complete;
-            var reserve = await _context.SchoolReserves.AsNoTracking()
+            var reserve = await _context.SchoolReserves.WithServiceAccess().AsNoTracking()
                 .Where(r => r.Id == reserveId && r.IsReserved && !r.IsCancel)
                 .Select(r => new { r.Id, r.StatusId, r.BookerId, r.SchoolCourse.CertificateEnabled, CourseName = r.SchoolCourse.Name, PetName = r.UserPet.Name })
                 .FirstOrDefaultAsync();
@@ -541,7 +547,7 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
                 var start = SchoolCourseRules.SessionStart(session.SessionDate, session.StartTime);
                 if (start <= from || start > to)
                     continue;
-                var bookers = await _context.SchoolReserves.AsNoTracking()
+                var bookers = await _context.SchoolReserves.WithServiceAccess().AsNoTracking()
                     .Where(r => r.SchoolCourseId == session.SchoolCourseId && r.IsReserved && !r.IsCancel && (r.StatusId == paid || r.StatusId == (int)SchoolReserveStatusEnum.Started))
                     .Select(r => r.BookerId).Distinct().ToListAsync(cancellationToken);
                 foreach (var bookerId in bookers)

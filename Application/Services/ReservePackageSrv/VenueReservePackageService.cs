@@ -216,8 +216,10 @@ namespace Application.Services.ReservePackageSrv
             if (item == null) return Fail(Resource.Notification.CoachReservePackageInvalid);
             if (r.Items.Count <= 1) return Fail(Resource.Notification.CoachReservePackageInvalid);
             if (r.IsReserved && string.IsNullOrWhiteSpace(reason)) return Fail(Resource.Notification.PleaseEnterCancelDetail);
-            var refund = r.IsReserved ? Math.Max(0, item.ProviderShare + item.SiteShare) : 0;
-            RemoveAmounts(r, item.PackagePrice, item.OnlineAmount, item.ProviderShare, item.SiteShare, refund);
+            var reduction = r.IsReserved ? Math.Max(0, item.ProviderShare + item.SiteShare) : 0;
+            var refund = await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context)
+                .PackageRefundAsync("coach", id, r.PaymentPrice, reduction);
+            RemoveAmounts(r, item.PackagePrice, item.OnlineAmount, item.ProviderShare, item.SiteShare, reduction);
             _context.CoachReserveItems.Remove(item);
             if (r.CoachServicePackageId == packageId)
             {
@@ -247,8 +249,10 @@ namespace Application.Services.ReservePackageSrv
             if (item == null) return Fail(Resource.Notification.GroomerReservePackageInvalid);
             if (r.Items.Count <= 1) return Fail(Resource.Notification.GroomerReservePackageInvalid);
             if (r.IsReserved && string.IsNullOrWhiteSpace(reason)) return Fail(Resource.Notification.PleaseEnterCancelDetail);
-            var refund = r.IsReserved ? Math.Max(0, item.ProviderShare + item.SiteShare) : 0;
-            RemoveAmounts(r, item.PackagePrice, item.OnlineAmount, item.ProviderShare, item.SiteShare, refund);
+            var reduction = r.IsReserved ? Math.Max(0, item.ProviderShare + item.SiteShare) : 0;
+            var refund = await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context)
+                .PackageRefundAsync("groomer", id, r.PaymentPrice, reduction);
+            RemoveAmounts(r, item.PackagePrice, item.OnlineAmount, item.ProviderShare, item.SiteShare, reduction);
             _context.GroomerReserveItems.Remove(item);
             if (r.GroomerServicePackageId == packageId)
             {

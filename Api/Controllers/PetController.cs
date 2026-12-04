@@ -15,6 +15,9 @@ namespace Api.Controllers
     [AllowAnonymous]
     public class PetController : ControllerBase
     {
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Get(long id) => Ok(await _petService.FirstOrDefaultAsyncDto(p => p.Id == id && p.Active && !p.Deleted));
+
         private IPetService _petService;
         /// <summary>
         /// مدیریت پت ها

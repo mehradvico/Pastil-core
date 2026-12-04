@@ -59,7 +59,11 @@ namespace Application.Services.ReservationReviewSrv
             note = note?.Trim();
             if (adminId <= 0 || (!approve && string.IsNullOrWhiteSpace(note)) || note?.Length > 2000)
                 return new BaseResultDto(false, "برای رد بازپرداخت، دلیل را وارد کنید (حداکثر ۲۰۰۰ نویسه).");
+            var target = await _context.ReservationRefundRequests.AsNoTracking().Where(r => r.Id == requestId)
+                .Select(r => new { r.Kind, r.ReserveId }).FirstOrDefaultAsync(ct);
+            if (target == null) return new BaseResultDto(false, Resource.Notification.NothingFound);
             await using var tx = await _context.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:{target.Kind}:{target.ReserveId}", cancellationToken: ct);
             await _context.AcquireTransactionLockAsync($"refund-decision:{requestId}", cancellationToken: ct);
             var request = await _context.ReservationRefundRequests.AsTracking().FirstOrDefaultAsync(r => r.Id == requestId, ct);
             if (request == null) return new BaseResultDto(false, Resource.Notification.NothingFound);

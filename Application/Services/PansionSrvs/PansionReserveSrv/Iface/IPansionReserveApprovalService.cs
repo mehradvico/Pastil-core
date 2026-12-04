@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ReservationCancellationSrv;
 using Application.Services.PansionSrvs.PansionReserveSrv.Dto;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,7 +15,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Iface
         Task<BaseResultDto> RejectAsync(long reserveId, string reason, long? ownerUserId, CancellationToken cancellationToken = default);
 
         // لغو توسط مرکز بعد از تأیید (قبل از تکمیل): کل مبلغ آنلاین به کیف پول برمی‌گردد، سفر متصل لغو و امتیاز باشگاه برگشت می‌خورد
-        Task<BaseResultDto> CancelByOwnerAsync(long reserveId, string reason, long? ownerUserId, CancellationToken cancellationToken = default);
+        Task<BaseResultDto> CancelByOwnerAsync(long reserveId, string reason, long? ownerUserId, CancellationToken cancellationToken = default, CancellationApproval approval = null);
 
         // job هر چند دقیقه: رزروهایی که مهلت پاسخشان گذشته لغو و پول برگردانده می‌شود
         Task ExpireOverdueAsync(CancellationToken cancellationToken = default);

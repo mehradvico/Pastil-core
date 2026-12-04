@@ -15,6 +15,9 @@ namespace Api.Areas.Common.Controllers
     [ApiController]
     public class CountryController : ControllerBase
     {
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Get(long id) => Ok(await CountryService.FindAsyncDto(id));
+
         private ICountryService CountryService;
         /// <summary>
         /// مدیریت کشورها

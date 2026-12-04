@@ -14,6 +14,9 @@ namespace Api.Areas.Common.Controllers
     [ApiController]
     public class ParkController : ControllerBase
     {
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> Get(long id) => Ok(await ParkService.FindAsyncDto(id));
+
         private IParkService ParkService;
         /// <summary>
         /// مدیریت پارک ها

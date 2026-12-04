@@ -30,8 +30,10 @@ namespace Persistence.Interface
         DbSet<ReservationAutomationCase> ReservationAutomationCases { get; set; }
         DbSet<ReservationAutomationDelivery> ReservationAutomationDeliveries { get; set; }
         DbSet<VenueChangeLog> VenueChangeLogs { get; set; }
+        DbSet<ReservationCancellationRequest> ReservationCancellationRequests { get; set; }
         DbSet<ReservationRefundRequest> ReservationRefundRequests { get; set; }
         DbSet<ReservationTimeChange> ReservationTimeChanges { get; set; }
+        DbSet<ReservationTransfer> ReservationTransfers { get; set; }
         DbSet<Entities.Entities.NotificationWorkflowField.CoachTrainingSession> CoachTrainingSessions { get; set; }
         DbSet<Entities.Entities.NotificationWorkflowField.PansionStayEvent> PansionStayEvents { get; set; }
         DbSet<Entities.Entities.NotificationWorkflowField.OrderDeliveryResolution> OrderDeliveryResolutions { get; set; }

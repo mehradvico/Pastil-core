@@ -27,7 +27,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.CoachSrvs.CoachReserveSrv
 {
-    public class CoachReserveService : ICoachReserveService
+    public partial class CoachReserveService : ICoachReserveService
     {
         private readonly IDataBaseContext _context;
         private readonly IWalletService _walletService;
@@ -850,6 +850,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 .Select(r => new { r.Price, r.OnlineAmount, r.PaymentPrice, r.SiteShare, r.CommissionPercent }).FirstAsync();
 
             // بدون بدنه = مبلغ نهایی همان قیمت و باقی‌مانده در محل دریافت شده (رفتار نسخه‌های قبلی اپ)
+            if (await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context).HasOutstandingAsync("coach", id))
+                return Fail(Application.Services.ReservationTransferSrv.TransferSettlementService.CollectBeforeCompletion);
             var result = ReserveCompleteRules.Evaluate(amounts.Price, amounts.OnlineAmount, dto, reserve.Price);
             if (result.Error != null)
                 return Fail(result.Error);
@@ -1120,7 +1122,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             return allowed.Contains(assigneeUserId.Value) ? null : Resource.Notification.CoachReserveAssigneeInvalid;
         }
 
-        private sealed record SlotCheck(string Error, long? CoachTimeId);
+        private sealed record SlotCheck(string Error, long? CoachTimeId, int? Available = null);
 
         /// <summary>
         /// ساعت کاری، ظرفیت هم‌زمان، تداخل گرومر انتخابی و تداخل خودِ پت را بررسی می‌کند.
@@ -1128,7 +1130,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         /// </summary>
         private async Task<SlotCheck> CheckSlotAsync(
             long coachId, DateTime start, DateTime end, long? assigneeUserId, long userPetId,
-            bool includeHolds, long? excludeReserveId, int coachMaxConcurrent)
+            bool includeHolds, long? excludeReserveId, int coachMaxConcurrent, bool excludeAllSessions = false, bool ignoreWorkingHours = false)
         {
             var weekDay = CoachReserveRules.WeekDayNumber(start);
             var rows = await _context.CoachTimes.AsNoTracking()
@@ -1140,7 +1142,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             var row = rows.FirstOrDefault(r =>
                 CoachReserveRules.TryParseTime(r.StartTime, out var s) && CoachReserveRules.TryParseTime(r.EndTime, out var e) &&
                 from >= s && to <= e && end.Date == start.Date);
-            if (row == null)
+            if (row == null && !ignoreWorkingHours)
                 return new SlotCheck(Resource.Notification.CoachReserveOutsideWorkingHours, null);
 
             var now = DateTime.Now;
@@ -1156,31 +1158,31 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             overlapping.AddRange(await (from s in _context.CoachTrainingSessions.AsNoTracking()
                                         join r in _context.CoachReserves on s.CoachReserveId equals r.Id
                                         where r.CoachId == coachId && r.IsReserved && !r.IsCancel && r.Status == 1 && !s.Cancelled && s.CompletedAtUtc == null &&
-                                            (r.Id != excludeReserveId || s.SessionNumber != 1) &&
+                                            (r.Id != excludeReserveId || (!excludeAllSessions && s.SessionNumber != 1)) &&
                                             s.ScheduledAt != r.DoDate && s.ScheduledAt < end && s.ScheduledAt.AddMinutes(r.DurationMinutes) > start
                                         select new { DoDate = s.ScheduledAt, EndDate = s.ScheduledAt.AddMinutes(r.DurationMinutes), r.AssigneeUserId }).ToListAsync());
-            var capacity = CoachReserveRules.EffectiveCapacity(row.Capacity, coachMaxConcurrent);
+            var capacity = CoachReserveRules.EffectiveCapacity(row?.Capacity ?? int.MaxValue, coachMaxConcurrent);
             var concurrent = CoachReserveRules.MaxConcurrency(overlapping.Select(r => (r.DoDate, r.EndDate)), start, end);
             if (concurrent >= capacity)
                 return new SlotCheck(Resource.Notification.CoachReserveSlotFull, null);
             if (assigneeUserId.HasValue && overlapping.Any(r => r.AssigneeUserId == assigneeUserId))
                 return new SlotCheck(Resource.Notification.CoachReserveSlotFull, null);
 
-            if (await PetBusyAsync(userPetId, start, end, excludeReserveId))
+            if (await PetBusyAsync(userPetId, start, end, excludeReserveId, excludeAllSessions))
                 return new SlotCheck(Resource.Notification.CoachReservePetBusy, null);
 
-            return new SlotCheck(null, row.Id);
+            return new SlotCheck(null, row?.Id, capacity == int.MaxValue ? null : capacity - concurrent);
         }
 
         /// <summary>یک پت هم‌زمان در دو جا نوبت نمی‌گیرد (در هر مربیی و هر حالتی، از جمله اقامت پانسیون آموزشی؛ فقط رزروهای پرداخت‌شده).</summary>
-        private async Task<bool> PetBusyAsync(long userPetId, DateTime start, DateTime end, long? excludeReserveId) =>
+        private async Task<bool> PetBusyAsync(long userPetId, DateTime start, DateTime end, long? excludeReserveId, bool excludeAllSessions = false) =>
             await _context.CoachReserves.AsNoTracking().AnyAsync(r =>
                 r.UserPetId == userPetId && r.IsReserved && !r.IsCancel && r.DoDate < end && r.EndDate > start &&
                 (excludeReserveId == null || r.Id != excludeReserveId)) ||
             await (from s in _context.CoachTrainingSessions.AsNoTracking()
                    join r in _context.CoachReserves on s.CoachReserveId equals r.Id
                    where r.UserPetId == userPetId && r.IsReserved && !r.IsCancel && r.Status == 1 && !s.Cancelled && s.CompletedAtUtc == null &&
-                       (r.Id != excludeReserveId || s.SessionNumber != 1) &&
+                       (r.Id != excludeReserveId || (!excludeAllSessions && s.SessionNumber != 1)) &&
                        s.ScheduledAt != r.DoDate && s.ScheduledAt < end && s.ScheduledAt.AddMinutes(r.DurationMinutes) > start
                    select s.Id).AnyAsync();
 
@@ -1195,7 +1197,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         /// و پت در این بازه رزرو دیگری نداشته باشد. ظرفیت ساعتیِ جلسه‌ها درگیر نمی‌شود.
         /// </summary>
         private async Task<SlotCheck> CheckBoardingAsync(
-            long coachId, DateTime start, DateTime end, long userPetId, bool includeHolds, long? excludeReserveId, int boardingCapacity)
+            long coachId, DateTime start, DateTime end, long userPetId, bool includeHolds, long? excludeReserveId, int boardingCapacity, bool ignoreWorkingHours = false)
         {
             var rows = await _context.CoachTimes.AsNoTracking()
                 .Where(t => t.CoachId == coachId && !t.Deleted && t.Active)
@@ -1203,9 +1205,10 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             var dropDay = CoachReserveRules.WeekDayNumber(start);
             var dropRow = rows.FirstOrDefault(r => r.Day == dropDay &&
                 CoachReserveRules.WithinAnyWindow(start.TimeOfDay, new[] { (r.StartTime, r.EndTime) }));
-            if (dropRow == null)
+            if (dropRow == null && !ignoreWorkingHours)
                 return new SlotCheck(Resource.Notification.CoachReserveOutsideWorkingHours, null);
 
+            int? available = null;
             if (boardingCapacity > 0)
             {
                 var holdFrom = DateTime.Now - CoachReserveRules.UnpaidHold;
@@ -1215,14 +1218,15 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                                 && (r.IsReserved || (includeHolds && r.CreateDate > holdFrom)))
                     .Select(r => new { r.DoDate, r.EndDate })
                     .ToListAsync();
-                if (CoachReserveRules.MaxConcurrency(stays.Select(r => (r.DoDate, r.EndDate)), start, end) >= boardingCapacity)
+                available = boardingCapacity - CoachReserveRules.MaxConcurrency(stays.Select(r => (r.DoDate, r.EndDate)), start, end);
+                if (available <= 0)
                     return new SlotCheck(Resource.Notification.CoachReserveBoardingFull, null);
             }
 
             if (await PetBusyAsync(userPetId, start, end, excludeReserveId))
                 return new SlotCheck(Resource.Notification.CoachReservePetBusy, null);
 
-            return new SlotCheck(null, dropRow.Id);
+            return new SlotCheck(null, dropRow?.Id, available);
         }
 
         private static DateTime TrimToMinute(DateTime value) =>

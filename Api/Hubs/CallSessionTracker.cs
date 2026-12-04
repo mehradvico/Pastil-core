@@ -7,7 +7,7 @@ namespace Api.Hubs
     /// نگه‌داری وضعیت درون‌حافظه‌ای شرکت‌کنندگان هر تماس درون‌برنامه‌ای (برای هر نمونه از سرویس API - در صورت
     /// افزایش تعداد نمونه‌ها در آینده باید به یک بک‌اند مشترک مثل Redis منتقل شود).
     /// </summary>
-    public class CallSessionTracker
+    public class CallSessionTracker : Application.Services.ReservationTransferSrv.IVenueCallActivity
     {
         public record WaitingCallInfo(long BookerId, string CallerName, bool IsVideo = false);
 
@@ -46,6 +46,13 @@ namespace Api.Hubs
             }
 
             return count;
+        }
+
+        public bool HasParticipants(string kind, long reserveId)
+        {
+            var key = kind == "clinic" ? Application.Services.ClinicSrvs.ClinicCallRules.KeyFor(reserveId)
+                : Application.Services.CoachSrvs.CoachCallRules.KeyFor(reserveId);
+            return _participantsByReserve.TryGetValue(key, out var group) && !group.IsEmpty;
         }
 
         public bool IsParticipant(long reserveId, string connectionId, long userId) =>

@@ -64,6 +64,7 @@
     <ProjectReference Include="..\Resource\Resource.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Game\Prototype\balance.json" LogicalName="PastilWorld.PrototypeBalance" />
     <EmbeddedResource Include="..\scripts\hesabfa\sellable_catalog.sql" LogicalName="Application.HesabfaSellableCatalog.sql" />
   </ItemGroup>
   <ItemGroup>

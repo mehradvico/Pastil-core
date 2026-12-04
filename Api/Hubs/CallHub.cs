@@ -44,7 +44,11 @@ namespace Api.Hubs
             _logger = logger;
         }
 
-        private static string GroupName(long reserveId) => $"call-{reserveId}";
+        private sealed record VenueRoom(long VenueId, DateTime? ScheduledAt);
+
+        private string GroupName(long reserveId) =>
+            Context.Items.TryGetValue(reserveId, out var value) && value is VenueRoom room
+                ? $"call-{reserveId}-{room.VenueId}-{room.ScheduledAt?.Ticks ?? 0}" : $"call-{reserveId}";
 
         private long? CurrentUserId
         {
@@ -145,6 +149,8 @@ namespace Api.Hubs
                 return;
             }
 
+            await using var tx = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:clinic:{clinicReserveId}");
             var reserve = await _context.ClinicReserves
                 .Include(r => r.Clinic)
                 .AsTracking()
@@ -177,8 +183,15 @@ namespace Api.Hubs
             }
 
             var key = Application.Services.ClinicSrvs.ClinicCallRules.KeyFor(reserve.Id);
+            Context.Items[key] = new VenueRoom(reserve.ClinicId, reserve.LastRescheduleDate);
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(key));
             var participantCount = _tracker.Join(key, Context.ConnectionId, userId.Value, reserve.BookerId, reserve.Clinic.Name);
+            if (participantCount > 1 && !reserve.CallStartDate.HasValue)
+            {
+                reserve.CallStartDate = DateTime.Now;
+                await _context.SaveChangesAsync();
+            }
+            await tx.CommitAsync();
 
             if (participantCount <= 1)
             {
@@ -203,12 +216,6 @@ namespace Api.Hubs
                 return;
             }
 
-            if (!reserve.CallStartDate.HasValue)
-            {
-                reserve.CallStartDate = DateTime.Now;
-                await _context.SaveChangesAsync();
-            }
-
             await Clients.Caller.SendAsync("callConnected", true);
             await Clients.OthersInGroup(GroupName(key)).SendAsync("callConnected", false);
         }
@@ -230,6 +237,8 @@ namespace Api.Hubs
                 return;
             }
 
+            await using var tx = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:clinic:{clinicReserveId}");
             var reserve = await _context.ClinicReserves.AsNoTracking()
                 .Include(r => r.Clinic)
                 .FirstOrDefaultAsync(r => r.Id == clinicReserveId);
@@ -243,6 +252,11 @@ namespace Api.Hubs
             }
 
             var key = Application.Services.ClinicSrvs.ClinicCallRules.KeyFor(reserve.Id);
+            if (!Application.Services.ClinicSrvs.ClinicCallRules.CanJoin(reserve.Mode, reserve.IsReserved,
+                reserve.IsCancel, reserve.OwnerDecision, reserve.DoDate, reserve.CallEndDate, DateTime.Now)) return;
+            var room = new VenueRoom(reserve.ClinicId, reserve.LastRescheduleDate);
+            if (Context.Items.TryGetValue(key, out var previous) && !room.Equals(previous)) return;
+            Context.Items[key] = room;
             var result = _tracker.Leave(Context.ConnectionId);
             if (result.HasValue && result.Value.ReserveId == key)
             {
@@ -256,6 +270,7 @@ namespace Api.Hubs
             }
 
             await FinalizeCallAsync(key);
+            await tx.CommitAsync();
         }
 
         /// <summary>
@@ -271,6 +286,8 @@ namespace Api.Hubs
                 return;
             }
 
+            await using var tx = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{coachReserveId}");
             var reserve = await _context.CoachReserves
                 .Include(r => r.Coach)
                 .AsTracking()
@@ -303,8 +320,15 @@ namespace Api.Hubs
             }
 
             var key = Application.Services.CoachSrvs.CoachCallRules.KeyFor(reserve.Id);
+            Context.Items[key] = new VenueRoom(reserve.CoachId, reserve.LastRescheduleDate);
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(key));
             var participantCount = _tracker.Join(key, Context.ConnectionId, userId.Value, reserve.BookerId, reserve.Coach.Name);
+            if (participantCount > 1 && !reserve.CallStartDate.HasValue)
+            {
+                reserve.CallStartDate = DateTime.Now;
+                await _context.SaveChangesAsync();
+            }
+            await tx.CommitAsync();
 
             if (participantCount <= 1)
             {
@@ -329,12 +353,6 @@ namespace Api.Hubs
                 return;
             }
 
-            if (!reserve.CallStartDate.HasValue)
-            {
-                reserve.CallStartDate = DateTime.Now;
-                await _context.SaveChangesAsync();
-            }
-
             await Clients.Caller.SendAsync("callConnected", true);
             await Clients.OthersInGroup(GroupName(key)).SendAsync("callConnected", false);
         }
@@ -356,6 +374,8 @@ namespace Api.Hubs
                 return;
             }
 
+            await using var tx = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{coachReserveId}");
             var reserve = await _context.CoachReserves.AsNoTracking()
                 .Include(r => r.Coach)
                 .FirstOrDefaultAsync(r => r.Id == coachReserveId);
@@ -369,6 +389,11 @@ namespace Api.Hubs
             }
 
             var key = Application.Services.CoachSrvs.CoachCallRules.KeyFor(reserve.Id);
+            if (!Application.Services.CoachSrvs.CoachCallRules.CanJoin(reserve.Mode, reserve.IsReserved,
+                reserve.IsCancel, reserve.OwnerDecision, reserve.DoDate, reserve.CallEndDate, DateTime.Now)) return;
+            var room = new VenueRoom(reserve.CoachId, reserve.LastRescheduleDate);
+            if (Context.Items.TryGetValue(key, out var previous) && !room.Equals(previous)) return;
+            Context.Items[key] = room;
             var result = _tracker.Leave(Context.ConnectionId);
             if (result.HasValue && result.Value.ReserveId == key)
             {
@@ -382,6 +407,7 @@ namespace Api.Hubs
             }
 
             await FinalizeCallAsync(key);
+            await tx.CommitAsync();
         }
 
         public async Task SendSignal(long reserveId, string type, string payload)
@@ -443,7 +469,7 @@ namespace Api.Hubs
         private async Task FinalizeCallAsync(long reserveId)
         {
             // تماس جلسه‌ی آنلاین (کلید منفی) رزرو ندارد که زمان پایانش ثبت شود
-            if (reserveId < 0)
+            if (reserveId < 0 || !Context.Items.TryGetValue(reserveId, out var value) || value is not VenueRoom room)
             {
                 return;
             }
@@ -454,12 +480,10 @@ namespace Api.Hubs
                 try
                 {
                     var clinicReserveId = Application.Services.ClinicSrvs.ClinicCallRules.ReserveIdOf(reserveId);
-                    var clinicReserve = await _context.ClinicReserves.AsTracking().FirstOrDefaultAsync(r => r.Id == clinicReserveId);
-                    if (clinicReserve != null && !clinicReserve.CallEndDate.HasValue)
-                    {
-                        clinicReserve.CallEndDate = DateTime.Now;
-                        await _context.SaveChangesAsync();
-                    }
+                    await _context.ClinicReserves.Where(r => r.Id == clinicReserveId && r.ClinicId == room.VenueId &&
+                        r.LastRescheduleDate == room.ScheduledAt && !r.CallEndDate.HasValue && !r.IsCancel &&
+                        (r.OwnerDecision == 0 || r.OwnerDecision == 2))
+                        .ExecuteUpdateAsync(s => s.SetProperty(r => r.CallEndDate, DateTime.Now));
                 }
                 catch (Exception ex)
                 {
@@ -474,12 +498,10 @@ namespace Api.Hubs
                 try
                 {
                     var coachReserveId = Application.Services.CoachSrvs.CoachCallRules.ReserveIdOf(reserveId);
-                    var coachReserve = await _context.CoachReserves.AsTracking().FirstOrDefaultAsync(r => r.Id == coachReserveId);
-                    if (coachReserve != null && !coachReserve.CallEndDate.HasValue)
-                    {
-                        coachReserve.CallEndDate = DateTime.Now;
-                        await _context.SaveChangesAsync();
-                    }
+                    await _context.CoachReserves.Where(r => r.Id == coachReserveId && r.CoachId == room.VenueId &&
+                        r.LastRescheduleDate == room.ScheduledAt && !r.CallEndDate.HasValue && !r.IsCancel &&
+                        (r.OwnerDecision == 0 || r.OwnerDecision == 2))
+                        .ExecuteUpdateAsync(s => s.SetProperty(r => r.CallEndDate, DateTime.Now));
                 }
                 catch (Exception ex)
                 {

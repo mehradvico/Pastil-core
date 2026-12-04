@@ -57,6 +57,8 @@ namespace Application.Services.ReserveCompleteSrv
             else return Resource.Notification.InvalidData;
 
             var remaining = active.Except(remove).Concat(add).ToArray();
+            if (!admin && remaining.Length == 0 && remove.Length > 0 && !remove.Except(active).Any())
+                return Application.Services.ReservationCancellationSrv.ReservationCancellationCases.LastPackageMessage;
             if (remove.Except(active).Any() || add.Intersect(active).Any() || remaining.Length == 0
                 || ((kind == "coach" || kind == "groomer") && remaining.Length > 5))
                 return Resource.Notification.InvalidData;

@@ -2214,7 +2214,7 @@
             </summary>
             <returns></returns> 
         </member>
-        <member name="M:Api.Areas.Admin.Controllers.PansionReserveController.Get(System.Int64)">
+        <member name="M:Api.Areas.Admin.Controllers.PansionReserveController.Get(System.Int64,Application.Services.ReserveCompleteSrv.StaySchoolReserveCompletion)">
             <summary>
              اطلاعات آیتم 
             </summary>
@@ -4182,6 +4182,24 @@
              حذف آیتم
              </summary>
             
+        </member>
+        <member name="T:Api.Areas.Admin.Controllers.ReservationCancellationController">
+            <summary>درخواست‌های لغو رزرو مراکز</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.ReservationCancellationController.#ctor(Application.Services.ReservationCancellationSrv.ReservationCancellationService,Application.Common.Interface.ICurrentUserHelper)">
+            <summary>درخواست‌های لغو رزرو مراکز</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.ReservationCancellationController.Pending(System.Threading.CancellationToken)">
+            <summary>مشاهده درخواست‌های در انتظار بررسی</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.ReservationCancellationController.Get(System.String,System.Int64,System.Threading.CancellationToken)">
+            <summary>مشاهده درخواست لغو یک رزرو</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.ReservationCancellationController.Approve(System.String,System.Int64,Application.Services.ReservationCancellationSrv.CancellationDecision,System.Threading.CancellationToken)">
+            <summary>تأیید لغو رزرو</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.ReservationCancellationController.Reject(System.String,System.Int64,Application.Services.ReservationCancellationSrv.CancellationDecision,System.Threading.CancellationToken)">
+            <summary>رد درخواست لغو و ثبت دلیل</summary>
         </member>
         <member name="T:Api.Areas.Admin.Controllers.RoleController">
              <summary>
@@ -8195,7 +8213,7 @@
             <summary>فقط رزروهای پرداخت‌شده‌ی کلینیک‌های من</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.ClinicReserveController.Reject(Application.Services.ClinicSrvs.ClinicReserveSrv.Dto.ClinicReserveReasonDto)">
-            <summary>رد رزرو (دلیل الزامی)؛ کل مبلغ به کیف پول مشتری برمی‌گردد</summary>
+            <summary>ثبت درخواست لغو با دلیل برای بررسی مدیر</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.ClinicReserveController.Reschedule(Application.Services.ClinicSrvs.ClinicReserveSrv.Dto.ClinicReserveRescheduleDto)">
             <summary>پیشنهاد یک زمان آزاد به مشتری. زمان فعلی تا تأیید رزروکننده حفظ می‌شود.</summary>
@@ -8323,10 +8341,10 @@
             <summary>فقط رزروهای پرداخت‌شده‌ی مربی‌های من</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.CoachReserveController.Reject(Application.Services.CoachSrvs.CoachReserveSrv.Dto.CoachReserveReasonDto)">
-            <summary>رد رزرو (دلیل الزامی)؛ کل مبلغ به کیف پول مشتری برمی‌گردد</summary>
+            <summary>ثبت درخواست لغو با دلیل برای بررسی مدیر</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.CoachReserveController.Cancel(Application.Services.CoachSrvs.CoachReserveSrv.Dto.CoachReserveReasonDto)">
-            <summary>لغو رزرو توسط مالک مربی با دلیل الزامی؛ بازپرداخت با بررسی ادمین انجام می‌شود.</summary>
+            <summary>ثبت درخواست لغو مربی با دلیل</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.CoachReserveController.Reschedule(Application.Services.CoachSrvs.CoachReserveSrv.Dto.CoachReserveRescheduleDto)">
             <summary>پیشنهاد یک زمان آزاد به مشتری. زمان فعلی تا تأیید رزروکننده حفظ می‌شود.</summary>
@@ -8480,7 +8498,7 @@
             <summary>فقط رزروهای پرداخت‌شده‌ی آرایشگاه‌های من</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.GroomerReserveController.Reject(Application.Services.GroomerSrvs.GroomerReserveSrv.Dto.GroomerReserveReasonDto)">
-            <summary>رد رزرو (دلیل الزامی)؛ کل مبلغ به کیف پول مشتری برمی‌گردد</summary>
+            <summary>ثبت درخواست لغو با دلیل برای بررسی مدیر</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.GroomerReserveController.Reschedule(Application.Services.GroomerSrvs.GroomerReserveSrv.Dto.GroomerReserveRescheduleDto)">
             <summary>پیشنهاد یک زمان آزاد به مشتری. زمان فعلی تا تأیید رزروکننده حفظ می‌شود.</summary>
@@ -8696,11 +8714,11 @@
         </member>
         <member name="T:Api.Areas.Provider.Controllers.PansionReserveRejectController">
             <summary>
-            رد رزروِ پرداخت‌شده‌ی پانسیون/مهد توسط مرکز: رزرو لغو و کل مبلغ به کیف پول کاربر برمی‌گردد.
+            ثبت درخواست لغو رزرو پرداخت‌شده پانسیون یا مهد توسط مرکز
             </summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.PansionReserveRejectController.Put(Application.Services.PansionSrvs.PansionReserveSrv.Dto.PansionReserveDecisionDto)">
-            <summary>رد رزرو با دلیل (الزامی؛ برای کاربر ارسال می‌شود)</summary>
+            <summary>ثبت دلیل درخواست لغو برای مدیر</summary>
         </member>
         <member name="T:Api.Areas.Provider.Controllers.PansionSettlementController">
             <summary>تاریخچه‌ی استخر مستقل پانسیون‌های ارائه‌دهنده‌ی جاری (نوع ۷).</summary>
@@ -8847,6 +8865,9 @@
             <summary>
             ثبت‌نام‌های دوره‌های مدرسه‌ی خودِ نماینده
             </summary>
+        </member>
+        <member name="M:Api.Areas.Provider.Controllers.SchoolReserveController.Approve(System.Int64,System.Threading.CancellationToken)">
+            <summary>تأیید ثبت‌نام منتقل‌شده توسط مدرسهٔ مقصد</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.SchoolReserveController.Start(System.Int64)">
             <summary>ثبت «دوره شروع شد»؛ بعد از آن مشتری خودش نمی‌تواند لغو کند (لغو فقط با ادمین)</summary>
@@ -9669,7 +9690,7 @@
             مدیریت حساب کاربری
             </summary>
         </member>
-        <member name="M:Api.Controllers.AccountController.#ctor(Application.Services.Accounting.UserSrv.Iface.IUserService,Application.Services.Accounting.UserTokenSrv.Iface.IUserTokenService,Application.Services.Accounting.OtpVerifySrv.Iface.IOtpVerifyService)">
+        <member name="M:Api.Controllers.AccountController.#ctor(Application.Services.Accounting.UserSrv.Iface.IUserService,Application.Services.Accounting.UserTokenSrv.Iface.IUserTokenService,Application.Services.Accounting.OtpVerifySrv.Iface.IOtpVerifyService,Application.Services.Accounting.UserTokenSrv.InstallationProofService,Application.Services.Accounting.UserTokenSrv.RefreshRecoveryProtection,Application.Common.Security.ISecurityAudit)">
             <summary> 
             مدیریت حساب کاربری
             </summary>
@@ -9727,7 +9748,7 @@
             دریافت توکن جدید
             </summary>
         </member>
-        <member name="M:Api.Controllers.AccountController.Post">
+        <member name="M:Api.Controllers.AccountController.SignOutSession(Application.Services.Accounting.UserTokenSrv.Dto.RefreshTokenDto)">
             <summary>
             خروج از حساب کاربری
             </summary>

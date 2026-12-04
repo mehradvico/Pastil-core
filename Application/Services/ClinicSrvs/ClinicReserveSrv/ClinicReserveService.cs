@@ -26,7 +26,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ClinicSrvs.ClinicReserveSrv
 {
-    public class ClinicReserveService : IClinicReserveService
+    public partial class ClinicReserveService : IClinicReserveService
     {
         private readonly IDataBaseContext _context;
         private readonly IWalletService _walletService;
@@ -758,6 +758,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 .Select(r => new { r.Price, r.OnlineAmount, r.PaymentPrice, r.SiteShare, r.CommissionPercent }).FirstAsync();
 
             // بدون بدنه = مبلغ نهایی همان قیمت و باقی‌مانده در محل دریافت شده (رفتار نسخه‌های قبلی اپ)
+            if (await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context).HasOutstandingAsync("clinic", id))
+                return Fail(Application.Services.ReservationTransferSrv.TransferSettlementService.CollectBeforeCompletion);
             var result = ReserveCompleteRules.Evaluate(amounts.Price, amounts.OnlineAmount, dto, reserve.Price);
             if (result.Error != null)
                 return Fail(result.Error);
@@ -1005,7 +1007,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             return allowed.Contains(assigneeUserId.Value) ? null : Resource.Notification.ClinicReserveAssigneeInvalid;
         }
 
-        private sealed record SlotCheck(string Error, long? ClinicTimeId);
+        private sealed record SlotCheck(string Error, long? ClinicTimeId, int? Available = null);
 
         /// <summary>
         /// ساعت کاری، ظرفیت هم‌زمان، تداخل گرومر انتخابی و تداخل خودِ پت را بررسی می‌کند.
@@ -1013,7 +1015,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
         /// </summary>
         private async Task<SlotCheck> CheckSlotAsync(
             long clinicId, DateTime start, DateTime end, long? assigneeUserId, long userPetId,
-            bool includeHolds, long? excludeReserveId, int clinicMaxConcurrent)
+            bool includeHolds, long? excludeReserveId, int clinicMaxConcurrent, bool ignoreWorkingHours = false)
         {
             var weekDay = ClinicReserveRules.WeekDayNumber(start);
             var rows = await _context.ClinicTimes.AsNoTracking()
@@ -1025,7 +1027,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             var row = rows.FirstOrDefault(r =>
                 ClinicReserveRules.TryParseTime(r.StartTime, out var s) && ClinicReserveRules.TryParseTime(r.EndTime, out var e) &&
                 from >= s && to <= e && end.Date == start.Date);
-            if (row == null)
+            if (row == null && !ignoreWorkingHours)
                 return new SlotCheck(Resource.Notification.ClinicReserveOutsideWorkingHours, null);
 
             var now = DateTime.Now;
@@ -1037,7 +1039,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 .Select(r => new { r.DoDate, r.EndDate, r.AssigneeUserId })
                 .ToListAsync();
 
-            var capacity = ClinicReserveRules.EffectiveCapacity(row.Capacity, clinicMaxConcurrent);
+            var capacity = ClinicReserveRules.EffectiveCapacity(row?.Capacity ?? int.MaxValue, clinicMaxConcurrent);
             var concurrent = ClinicReserveRules.MaxConcurrency(overlapping.Select(r => (r.DoDate, r.EndDate)), start, end);
             if (concurrent >= capacity)
                 return new SlotCheck(Resource.Notification.ClinicReserveSlotFull, null);
@@ -1051,7 +1053,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             if (petBusy)
                 return new SlotCheck(Resource.Notification.ClinicReservePetBusy, null);
 
-            return new SlotCheck(null, row.Id);
+            return new SlotCheck(null, row?.Id, capacity == int.MaxValue ? null : capacity - concurrent);
         }
 
         private IQueryable<ClinicReserveVDto> Project(IQueryable<ClinicReserve> query) =>

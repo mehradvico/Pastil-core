@@ -137,6 +137,7 @@ namespace Application.Services.ReservationAutomationSrv
                 "dispute_received" => f?.DisputedAt != null,
                 "resolved_customer" => f?.ResolvedAt != null,
                 "service_started" => !r.IsCancelled && f?.StartedAt != null,
+                "time_confirmed_provider" or "time_confirmed_customer" => !r.IsCancelled && r.IsPaid && r.Decision is 0 or 2,
                 "day_before_provider" or "day_before_customer" or "two_hours_provider" or "two_hours_customer" =>
                     !r.IsCancelled && r.DoneAt == null && r.IsPaid && r.Decision is 0 or 2 && r.StartAt > DateTime.Now,
                 _ => !r.IsCancelled && r.IsPaid

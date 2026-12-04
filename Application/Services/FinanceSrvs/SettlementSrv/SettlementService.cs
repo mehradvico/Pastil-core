@@ -39,13 +39,14 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             public SettlementRuleException(string message) : base(message) { }
         }
 
-        private readonly record struct PoolResult(double PaidPrice, long ItemCount, string PreviewToken = null);
+        private readonly record struct PoolResult(double PaidPrice, long ItemCount, string PreviewToken = null,
+            List<SettlementPreviewItem> Items = null);
 
         private static PoolResult BuildResult(long providerId, SettlementKindEnum kind, IEnumerable<SettlementPreviewItem> items)
         {
             var rows = items.ToList();
             return new PoolResult(rows.Sum(i => i.ProviderShare), rows.Count,
-                SettlementPreviewSnapshot.Create(providerId, kind, rows));
+                SettlementPreviewSnapshot.Create(providerId, kind, rows), rows);
         }
 
         public async Task<BaseResultDto<SettlementVDto>> FindAsyncVDto(long id)
@@ -205,6 +206,9 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                         }).ToListAsync());
                     break;
             }
+            items.AddRange(await _context.Set<ReservationTransferSettlement>().AsNoTracking().Where(s => s.CashSettlementId == settlementId)
+                .Select(s => new SettlementItemVDto { Type = "TransferCash", Code = s.ReserveId.ToString(),
+                    VenueName = "وصول حضوری کسری پیش‌پرداخت", ProviderShare = -s.ReceivedAmount }).ToListAsync());
             return new BaseResultDto<List<SettlementItemVDto>>(true, items);
         }
 
@@ -384,6 +388,16 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                     _ => throw new SettlementRuleException(Resource.Notification.SettlementKindInvalid),
                 };
 
+                // The cash belongs to the collecting provider's balance even if the reservation is later moved or cancelled.
+                var cashKind = item.Kind.ToString().ToLowerInvariant();
+                var cash = await _context.Set<ReservationTransferSettlement>().AsTracking().Where(s =>
+                    s.Kind == cashKind && s.CashProviderId == provider.Id && s.CashSettlementId == null).ToListAsync();
+                if (cash.Count != 0)
+                {
+                    foreach (var receipt in cash) receipt.CashSettlementId = item.Id;
+                    result = BuildResult(provider.Id, item.Kind, (result.Items ?? new()).Concat(cash.Select(s =>
+                        new SettlementPreviewItem("TransferCash", s.TransferId.ToString(System.Globalization.CultureInfo.InvariantCulture), -s.ReceivedAmount, 0))));
+                }
                 if (result.ItemCount == 0)
                     throw new SettlementRuleException(Resource.Notification.SettlementNothingToSettle);
                 if (!string.IsNullOrWhiteSpace(dto.PreviewToken)

@@ -28,10 +28,10 @@ namespace Application.Services.ReservationReviewSrv
                 return new(false, "مدت تمدید باید بین ۱۵ دقیقه و ۷ روز و دلیل بین ۱ تا ۲۰۰ نویسه باشد.");
 
             var source = char.ToUpperInvariant(kind[0]) + kind.Substring(1) + "ReserveRefund:" + id;
-            // Same lock order as refund decisions: decision first, refund source second.
+            await using var tx = await _context.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await _context.AcquireTransactionLockAsync($"reserve-edit:{kind}:{id}", cancellationToken: ct);
             var refunds = await _context.ReservationRefundRequests.AsNoTracking()
                 .Where(r => r.Kind == kind && r.ReserveId == id).OrderBy(r => r.Id).ToListAsync(ct);
-            await using var tx = await _context.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             foreach (var refund in refunds)
                 await _context.AcquireTransactionLockAsync("refund-decision:" + refund.Id, cancellationToken: ct);
             await _context.AcquireTransactionLockAsync("reserve-refund:" + source, cancellationToken: ct);

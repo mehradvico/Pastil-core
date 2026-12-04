@@ -5,6 +5,7 @@ namespace Application.Services.CategorySrv.Dto
 {
     public class CodeInputDto : BaseInputDto, ICodeSearchFields
     {
+        public long? Id { get; set; }
         public string CodeGroupLabel { get; set; }
     }
 }
