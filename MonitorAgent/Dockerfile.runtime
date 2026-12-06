@@ -1,8 +1,9 @@
-FROM mcr.microsoft.com/dotnet/aspnet:9.0
+﻿FROM mcr.microsoft.com/dotnet/aspnet:10.0.15
 
 WORKDIR /app
 
 COPY publish-monitor-agent/ .
+RUN grep -Eq '"tfm"[[:space:]]*:[[:space:]]*"net10\.0"' MonitorAgent.runtimeconfig.json
 
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080

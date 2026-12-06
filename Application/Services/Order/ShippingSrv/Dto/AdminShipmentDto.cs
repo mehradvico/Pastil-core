@@ -14,6 +14,9 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public int Status { get; set; }
         public string StatusKey { get; set; }
         public bool IsExpress { get; set; }
+        public double QuotedPrice { get; set; }
+        public double ChargedPrice { get; set; }
+        public double? ProviderCostToman { get; set; }
         public string FailureReason { get; set; }
         public string TrackingCode { get; set; }
         public string CorrelationId { get; set; }

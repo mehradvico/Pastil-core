@@ -1,6 +1,7 @@
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+﻿FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
 
+COPY Directory.Build.props ./
 COPY Api/Api.csproj Api/
 COPY Application/Application.csproj Application/
 COPY Persistence/Persistence.csproj Persistence/
@@ -13,13 +14,14 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
 
 COPY . .
 
-RUN dotnet publish Api/Api.csproj \
+RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
+    dotnet publish Api/Api.csproj \
     -c Release \
     -o /app/publish \
     --no-restore \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15
 WORKDIR /app
 
 COPY --from=build /app/publish .

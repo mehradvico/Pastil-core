@@ -726,7 +726,8 @@ namespace Application.Maping
             CreateMap<PaymentDto, Payment>().ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.Merchant, y => y.Ignore()).ForMember(x => x.Type, y => y.Ignore());
             CreateMap<Payment, PaymentDto>().ReverseMap();
             CreateMap<Payment, PaymentVDto>();
-            CreateMap<PaymentStartDto, Payment>().ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.Merchant, y => y.Ignore());
+            CreateMap<PaymentStartDto, Payment>().ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.Merchant, y => y.Ignore())
+                .ForMember(x => x.VenuePetResanDraft, y => y.Ignore());
             //Payment End ----------------------------------------------
 
 

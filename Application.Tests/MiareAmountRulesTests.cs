@@ -6,6 +6,20 @@ namespace Application.Tests;
 public class MiareAmountRulesTests
 {
     [Theory]
+    [InlineData("{\"delivery_cost\":220000}", true, 2200000)]
+    [InlineData("{\"delivery_cost\":0}", true, 0)]
+    [InlineData("{}", false, 0)]
+    [InlineData("{\"delivery_cost\":-1}", false, 0)]
+    [InlineData("{\"delivery_cost\":\"220000\"}", false, 0)]
+    public void Final_cost_parser_accepts_only_nonnegative_numeric_carrier_cost(string json, bool accepted, double expected)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        var found = MiareAmountRules.TryReadProviderCostRial(document.RootElement, "Toman", out var cost);
+        Assert.Equal(accepted, found);
+        if (accepted) Assert.Equal(expected, cost);
+    }
+
+    [Theory]
     [InlineData("Rial", true)]
     [InlineData("rial", true)]
     [InlineData(" IRR ", true)]

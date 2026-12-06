@@ -291,15 +291,12 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                                 string.Format(Resource.Pattern.PansionOutsideWorkingHours, pansion.OpenHour, pansion.CloseHour),
                                 dto);
                         }
-                        if (dto.SchoolCreateDate.Value.Date < DateTime.Today)
-                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.InvalidData, dto);
-
                         var schoolStartDateTime = dto.SchoolCreateDate.Value.Date.Add(startTime);
-                        if (schoolStartDateTime <= DateTime.Now)
+                        if (schoolStartDateTime < VenueBookingDates.TehranNow().AddHours(2))
                         {
                             return new BaseResultDto<PansionReserveDto>(
                                 false,
-                                Resource.Notification.PansionCannotReserveSchoolInPast,
+                                Resource.Notification.PansionDaycareMinimumLead,
                                 dto);
                         }
 
@@ -328,8 +325,8 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                         {
                             return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionCheckoutMustBeAfterCheckin, dto);
                         }
-                        if (from < DateTime.Today)
-                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.InvalidData, dto);
+                        if (from < VenueBookingDates.EarliestBookingDay(1))
+                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.VenueReserveFromTomorrow, dto);
 
                         item.FromDate = from;
                         item.ToDate = to;
@@ -416,29 +413,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     return;
                 }
 
-                var dateOnly = (reserve.SchoolCreateDate ?? reserve.FromDate)?.ToJalaliDate();
                 var nameText = $"{booker.FirstName}_{booker.LastName}".Replace(" ", "_");
-
-                await RunPostCommitActionAsync(
-                    () => _messageSender.SendMessageAsync(
-                        MessageTypeEnum.PansionReserveForUser,
-                        booker.Mobile,
-                        null,
-                        token1: pansion.Name,
-                        token2: dateOnly),
-                    reserveId,
-                    "user SMS");
-
-                await RunPostCommitActionAsync(
-                    () => _messageSender.SendMessageAsync(
-                        MessageTypeEnum.PansionReserveForPansion,
-                        owner.Mobile,
-                        null,
-                        token1: pansion.Name,
-                        token2: booker.LastName,
-                        token3: dateOnly),
-                    reserveId,
-                    "pansion SMS");
 
                 await RunPostCommitActionAsync(
                     () => _pushNotificationService.SendPushAsync(
@@ -457,8 +432,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     reserveId,
                     "pansion push");
 
-                await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueReservationAsync(
-                    _context, _logger, MessageTypeEnum.AdminNewPansionReserve, reserve.Id);
                 await ReservationAdminPush.SendAsync(_context, _pushNotificationService, _logger,
                     PushTypeEnum.PushRegisterPansionAdmin, reserve.Id, "پانسیون",
                     $"{booker.FirstName} {booker.LastName}".Trim(), pansion.Name);
@@ -467,6 +440,28 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             {
                 _logger.LogError(ex, "Preparing notifications for pansion reserve {ReserveId} failed.", reserveId);
             }
+        }
+
+        private async Task QueuePaidRegistrationSmsAsync(PansionReserve reserve)
+        {
+            var dateOnly = (reserve.SchoolCreateDate ?? reserve.FromDate)?.ToJalaliDate();
+            var reference = reserve.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var ownerMobile = await _context.Pansions.AsNoTracking().Where(p => p.Id == reserve.PansionId)
+                .Select(p => p.Provider == null ? null : p.Provider.User.Mobile).FirstOrDefaultAsync();
+            var sendDate = DateTime.Now;
+
+            await RunPostCommitActionAsync(() => _messageSender.SendMessageAsync(
+                MessageTypeEnum.PansionReserveForUser, reserve.Booker?.Mobile, null,
+                token1: reserve.Pansion.Name, token2: dateOnly, token5: reference, sendDate: sendDate),
+                reserve.Id, "paid pansion reservation customer SMS");
+
+            await RunPostCommitActionAsync(() => _messageSender.SendMessageAsync(
+                MessageTypeEnum.PansionReserveForPansion, ownerMobile, null,
+                token1: reserve.Pansion.Name, token2: reserve.Booker?.LastName, token3: dateOnly,
+                token5: reference, sendDate: sendDate), reserve.Id, "paid pansion reservation provider SMS");
+
+            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueReservationAsync(
+                _context, _logger, MessageTypeEnum.AdminNewPansionReserve, reserve.Id);
         }
 
         // Both registration and successful payment use the same key, including reservations made before an update.
@@ -621,6 +616,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 await _context.SaveChangesAsync();
 
                 await EnsureRegistrationNoticeAsync(reserve);
+                await QueuePaidRegistrationSmsAsync(reserve);
                 var approvalReserveId = reserve.Id;
                 var approvalPansionId = reserve.PansionId;
                 var approvalPetId = reserve.UserPetId;

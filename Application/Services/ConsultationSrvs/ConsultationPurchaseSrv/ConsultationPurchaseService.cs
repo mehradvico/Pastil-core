@@ -81,7 +81,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
 
                 // پکیج «قابل رزرو»: ساعت الزامی است و آنلاین‌بودن نماینده «همین الان» شرط نیست (مشاوره در ساعت رزرو انجام می‌شود)
-                var bookable = package.Bookable;
+                var chatReservation = ConsultationPurchaseRules.IsChatReservation(package.ChannelId, package.ClinicId, package.CoachId);
+                var bookable = package.Bookable && !chatReservation;
                 DateTime? scheduledStart = null;
                 if (bookable)
                 {
@@ -91,7 +92,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     var requested = dto.ScheduledStart.Value;
                     scheduledStart = DateTime.SpecifyKind(requested.Kind == DateTimeKind.Utc ? requested.ToLocalTime() : requested, DateTimeKind.Unspecified);
                 }
-                else
+                else if (!chatReservation)
                 {
                     // الان هیچ نماینده/مربی‌ای آنلاین نیست: نمی‌توان پکیج آنلاین این کلینیک/مدرسه را خرید
                     // (اجباری سمت سرور؛ فرانت هم باید صفحه‌ی پکیج را وقتی آفلاین است پیش‌تر مسدود کند)
@@ -145,7 +146,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     var nowForBlock = DateTime.Now;
                     var liveConsultationId = await _context.ConsultationPurchases.AsNoTracking()
                         .Where(s => s.UserId == userId && s.ScheduledStart == null &&
-                                    ((s.Status == paid && (s.StartDeadline == null || s.StartDeadline > nowForBlock)) ||
+                                    ((s.Status == paid && (s.IsChatReservation || s.StartDeadline == null || s.StartDeadline > nowForBlock)) ||
                                      (s.Status == active && (s.ExpireDate == null || s.ExpireDate > nowForBlock))))
                         .Select(s => (long?)s.Id)
                         .FirstOrDefaultAsync();
@@ -255,6 +256,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     Price = package.Price,
                     CommissionPercent = Application.Common.Helpers.VenueCommission.Resolve(package.CommissionPercent, venueCommission),
                     Status = pending,
+                    IsChatReservation = chatReservation,
                     FromWallet = dto.FromWallet,
                     WalletPrice = amounts.Wallet,
                     PaymentPrice = amounts.Payable,
@@ -512,7 +514,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             var now = DateTime.Now;
             var paid = (int)ConsultationPurchaseStatusEnum.Paid;
             var ids = await _context.ConsultationPurchases.AsNoTracking()
-                .Where(s => s.Status == paid && s.StartDeadline != null && s.StartDeadline < now)
+                .Where(s => s.Status == paid && !s.IsChatReservation && s.StartDeadline != null && s.StartDeadline < now)
                 .OrderBy(s => s.Id)
                 .Select(s => s.Id)
                 .Take(ExpireBatchSize)
@@ -527,7 +529,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                         ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
                         : null;
                     var affected = await _context.ConsultationPurchases
-                        .Where(s => s.Id == id && s.Status == paid)
+                        .Where(s => s.Id == id && s.Status == paid && !s.IsChatReservation && s.StartDeadline < now)
                         .ExecuteUpdateAsync(setters => setters
                             .SetProperty(s => s.Status, (int)ConsultationPurchaseStatusEnum.Expired)
                             .SetProperty(s => s.CancelDate, (DateTime?)now)
@@ -663,6 +665,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             PaymentPrice = s.PaymentPrice,
             WalletPrice = s.WalletPrice,
             Status = s.Status,
+            IsChatReservation = s.IsChatReservation,
+            ChatReservationRevision = s.ChatReservationRevision,
+            NeedsAdminAction = ConsultationPurchaseRules.NeedsAdminAction(s.IsChatReservation, s.Status, s.StartDeadline, now),
+            RequiresProviderFirstMessage = s.IsChatReservation && s.Status == (int)ConsultationPurchaseStatusEnum.Paid,
             CreateDate = s.CreateDate,
             PaidDate = s.PaidDate,
             StartDeadline = s.StartDeadline,

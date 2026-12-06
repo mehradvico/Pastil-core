@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto;
 using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
@@ -197,7 +198,13 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     .ToListAsync();
 
                 var online = (await _onlineService.GetPublicAsync(owner)).Online;
-                list.ForEach(s => s.ProviderOnline = online);
+                list.ForEach(s =>
+                {
+                    s.ProviderOnline = online;
+                    s.IsChatReservation = ConsultationPurchaseSrv.ConsultationPurchaseRules.IsChatReservation(s.ChannelId, s.ClinicId, s.CoachId);
+                    s.ResponseDeadlineMinutes = s.IsChatReservation ? ConsultationRules.ChatResponseDeadlineMinutes : null;
+                    if (s.IsChatReservation) s.Bookable = false;
+                });
 
                 return new BaseResultDto<List<ConsultationPackagePublicVDto>>(true, list);
             }

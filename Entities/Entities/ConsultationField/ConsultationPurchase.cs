@@ -24,6 +24,11 @@ namespace Entities.Entities
 
         public int Status { get; set; }
 
+        // فقط خریدهای جدید چت مربی/کلینیک: مهلت یک ساعت برای اولین پیام، سپس رسیدگی ادمین.
+        public bool IsChatReservation { get; set; }
+        // با انتقال ادمین زیاد می‌شود؛ کنترل همزمانی و کلید اعلان هر دور تخصیص.
+        public int ChatReservationRevision { get; set; }
+
         // ---- پرداخت
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }

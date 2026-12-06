@@ -46,7 +46,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             total <= 0 || remaining >= total ? price : Math.Round(price * Math.Max(remaining, 0) / total);
 
         /// <summary>
-        /// قاعده‌ی خالص: قبل از شروع جلسه‌ی اول همیشه باز با قیمت کامل. بعد از آن بر اساس LateEnrollmentMode:
+        /// ثبت‌نام برای جلسه‌ی باقی‌مانده در همان روز بسته است. پیش از جلسه‌ی اول، قیمت کامل است. بعد از آن بر اساس LateEnrollmentMode:
         /// بسته (پیش‌فرض/رفتار قبلی)، باز با قیمت کامل، یا باز با قیمت جلسه‌های باقی‌مانده — هر دو فقط تا شروع جلسه‌ی آخر.
         /// </summary>
         public static EnrollmentWindow Enrollment(double price, int lateEnrollmentMode, IReadOnlyCollection<DateTime> sessionStarts, DateTime now)
@@ -55,6 +55,8 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             if (total == 0)
                 return new EnrollmentWindow(true, price, 0, 0); // دوره‌ی ویدیویی بدون جلسه
             var remaining = sessionStarts.Count(s => s > now);
+            if (sessionStarts.Any(s => s > now && s.Date == now.Date))
+                return new EnrollmentWindow(false, price, remaining, total);
             if (sessionStarts.Min() > now)
                 return new EnrollmentWindow(true, price, remaining, total);
             var mode = (Application.Common.Enumerable.Code.SchoolLateEnrollmentEnum)lateEnrollmentMode;

@@ -42,6 +42,7 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv.Dto
 
     public class OnlineSessionVDto
     {
+        public bool RequiresProviderFirstMessage { get; set; }
         public long Id { get; set; }
         public int ChannelId { get; set; }
         public DateTime CreateDate { get; set; }

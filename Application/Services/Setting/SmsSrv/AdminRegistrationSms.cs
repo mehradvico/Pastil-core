@@ -56,7 +56,8 @@ namespace Application.Services.Setting.SmsSrv
                     ? await context.BeginTransactionAsync(IsolationLevel.ReadCommitted) : null;
                 await context.AcquireTransactionLockAsync($"admin-registration-sms:{type}:{legacyCode ?? token}");
                 var queuedRecipients = await context.Smses.AsNoTracking()
-                    .Where(s => s.SmsTypeId == setting.SmsTypeId && (s.Token1 == token || (legacyCode != null && s.Token1 == legacyCode)))
+                    .Where(s => s.SmsTypeId == setting.SmsTypeId && s.StatusText != SmsService.IncompleteCheckoutSuppressed &&
+                        (s.Token1 == token || legacyCode != null && s.Token1 == legacyCode))
                     .Select(s => s.Receptor)
                     .ToListAsync();
                 var now = DateTime.Now;

@@ -1,5 +1,6 @@
 ﻿using Application.Services.Dto;
 using Application.Services.Order.MerchantSrv.Dto;
+using Application.Services.TripSrv.TripSrv.Dto;
 
 namespace Application.Services.Order.PaymentSrv.Dto
 {
@@ -13,6 +14,8 @@ namespace Application.Services.Order.PaymentSrv.Dto
         public long? GroomerReserveId { get; set; }
         public long? ClinicReserveId { get; set; }
         public long? CoachReserveId { get; set; }
+        public VenuePetResanRequest VenuePetResan { get; set; }
+        internal VenuePetResanDraft VenuePetResanDraft { get; set; }
         public long? TripId { get; set; }
         public long? CargoId { get; set; }
         public long PaymentId { get; set; }

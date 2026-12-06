@@ -7,6 +7,7 @@ using Application.Services.CommonSrv.PushBroadcastSrv.Iface;
 using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.CommonSrv.PushSubscriptionSrv.Dto;
+using Application.Services.MarketingSrv;
 using AutoMapper;
 using Entities.Entities;
 using Entities.Entities.ProviderField;
@@ -96,6 +97,17 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 subsQuery = ApplyTypeFilter(subsQuery, audience.Value);
             }
 
+            PushPattern scheduledPattern = null;
+            if (msg.AutoSend || req.ScheduledOccurrence.HasValue)
+            {
+                scheduledPattern = await MarketingPushPolicy.GetScheduledBroadcastPatternAsync(_context);
+                if (scheduledPattern == null)
+                {
+                    _logger.LogWarning("Push message {MessageId} was skipped because PushAutomationBroadcastContact is missing or disabled.", msg.Id);
+                    return new BaseResultDto(false, Resource.Notification.PushBroadcastScheduleUnavailable);
+                }
+            }
+
             var subs = await subsQuery.AsTracking().ToListAsync();
 
             // بدون این، حالت «مخاطب هیچ دستگاه ثبت‌شده‌ای ندارد» یک پاسخ موفق با
@@ -104,51 +116,56 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             if (subs.Count == 0)
                 return new BaseResultDto(false, Resource.Notification.PushBroadcastNoActiveSubscription);
 
-            int sent = 0, failed = 0;
+            var counts = new PushBroadcastVDto();
             var toDelete = new List<Entities.Entities.PushSubscription>();
+            var contactDate = req.ScheduledOccurrence.HasValue
+                ? MarketingQuietHours.PushWindowDate(req.ScheduledOccurrence.Value)
+                : MarketingQuietHours.TehranNow().Date;
 
             foreach (var recipient in subs.GroupBy(s => s.UserId))
             {
                 PushNotification scheduledContact = null;
-                if (msg.AutoSend || req.ScheduledDispatch)
+                if (scheduledPattern != null)
                 {
                     // Recurring panel campaigns share the same quiet hours and rolling allowance
                     // as app reminders. Manual operator broadcasts retain their explicit workflow.
                     if (!recipient.Key.HasValue) continue;
-                    scheduledContact = await Application.Services.MarketingSrv.MarketingPushPolicy.ReserveScheduledBroadcastAsync(_context, recipient.Key.Value, msg);
+                    scheduledContact = await MarketingPushPolicy.ReserveScheduledBroadcastAsync(_context, recipient.Key.Value, msg, scheduledPattern, contactDate);
                     if (scheduledContact == null) continue;
                 }
-                var delivered = false;
+                var accepted = false;
                 foreach (var s in recipient)
                 {
-                var result = s.Provider == (long)PushProviderEnum.Fcm
-                    ? await _fcmSender.SendAsync(
-                        s.FcmToken, payloadDto.Title, payloadDto.Body, payloadDto.Url, payloadDto.Icon, payloadDto.Tag,
-                        notificationId: msg.Id.ToString(),
-                        type: "admin-broadcast")
-                    : await TrySendAsync(client, vapid, payload, s);
+                    var isFcm = s.Provider == (long)PushProviderEnum.Fcm;
+                    var result = isFcm
+                        ? await _fcmSender.SendAsync(
+                            s.FcmToken, payloadDto.Title, payloadDto.Body, payloadDto.Url, payloadDto.Icon, payloadDto.Tag,
+                            notificationId: msg.Id.ToString(),
+                            type: "admin-broadcast")
+                        : await TrySendAsync(client, vapid, payload, s);
 
-                if (result == PushSendResult.Success)
-                {
-                    delivered = true;
-                    sent++;
-                    s.LastSeen = DateTime.UtcNow;
-                }
-                else if (result == PushSendResult.Expired)
-                {
-                    failed++;
-                    toDelete.Add(s);
-                }
-                else
-                {
-                    failed++;
-                }
+                    if (result == PushSendResult.Success)
+                    {
+                        accepted = true;
+                        counts.Sent++;
+                        if (isFcm)
+                            counts.FcmAccepted++;
+                        else
+                            counts.WebPushAccepted++;
+                        s.LastSeen = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        counts.Failed++;
+                        if (result == PushSendResult.Expired)
+                            toDelete.Add(s);
+                    }
                 }
                 if (scheduledContact != null)
                 {
-                    scheduledContact.Status = delivered;
-                    scheduledContact.SentDate = DateTime.Now;
-                    scheduledContact.StatusText = delivered ? "SCHEDULED_BROADCAST_DELIVERED" : "SCHEDULED_BROADCAST_FAILED";
+                    scheduledContact.Status = accepted;
+                    scheduledContact.SentDate = accepted ? DateTime.Now : null;
+                    scheduledContact.StatusText = accepted ? "SCHEDULED_BROADCAST_DELIVERED" : "SCHEDULED_BROADCAST_FAILED";
                 }
             }
 
@@ -156,7 +173,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 _context.Set<Entities.Entities.PushSubscription>().RemoveRange(toDelete);
 
             await _context.SaveChangesAsync();
-            return new BaseResultDto<PushBroadcastVDto>(true, new PushBroadcastVDto { Sent = sent, Failed = failed });
+            return new BaseResultDto<PushBroadcastVDto>(true, counts);
         }
 
         // دقیقاً همون ترکیب‌بندی که webapp/panel/website توی getPicUrl انجام می‌دن:

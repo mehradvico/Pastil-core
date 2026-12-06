@@ -36,6 +36,9 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         /// <summary>کاربر پت‌رسانِ همراه رزرو را قبل از پرداخت برداشت: سفرِ منتظر پرداخت بی‌صدا بسته می‌شود.</summary>
         Task<BaseResultDto> DiscardBundledTripAsync(Application.Common.Enumerable.PaymentCallbackTypeEnum type, long reserveId, long userId);
         Task<BaseResultDto> ConfirmBundledTripPaidAsync(Application.Common.Enumerable.PaymentCallbackTypeEnum type, long reserveId, bool fromWallet);
+        Task<BaseResultDto<VenuePetResanDraft>> QuoteVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId, long userPetId, System.DateTime appointmentAt, VenuePetResanRequest request);
+        Task<BaseResultDto<long>> CreatePaidVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId, VenuePetResanDraft draft);
+        Task AnnouncePaidVenueTripAsync(long tripId);
         Task<BaseResultDto<TripVDto>> AdminCompleteAsync(TripAdminActionDto dto);
         Task<BaseResultDto<TripUserChangeStatusDto>> UpdateTripUserStatusAsync(TripUserChangeStatusDto dto);
         Task<BaseResultDto> SetRebateCodeAsyncDto(TripSetRebateCodeDto dto);

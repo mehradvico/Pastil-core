@@ -34,6 +34,8 @@ namespace Application.Services.Order.ProductOrderSrv.Dto
         public double DeliveryPrice { get; set; }
         public long? ClubFreeDeliveryBenefitId { get; set; }
         public double ClubDeliveryDiscount { get; set; }
+        public double PastilDeliveryDiscount { get; set; }
+        public double PayableDeliveryPrice => System.Math.Max(0, DeliveryPrice - ClubDeliveryDiscount - PastilDeliveryDiscount);
         public string TrackingCode { get; set; }
         // تحویل‌گیری توسط کاربر: null = هنوز پاسخ نداده، true = تحویل گرفتم (سفارش نهایی شد)، false = تحویل نگرفتم
         public bool? UserReceived { get; set; }

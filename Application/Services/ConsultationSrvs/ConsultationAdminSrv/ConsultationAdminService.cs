@@ -16,19 +16,22 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
 {
-    // طراحی: backend/Docs/ONLINE_CONSULTATION_PACKAGES_FA.md §۷ (پنل ادمین، فقط خواندن)
-    public class ConsultationAdminService : IConsultationAdminService
+    // گزارش و مدیریت خرید مشاوره؛ رزرو چت: Docs/CHAT_RESERVATION_ADMIN_BACKEND_FA.md.
+    public partial class ConsultationAdminService : IConsultationAdminService
     {
         private const int MaxPageSize = 100;
         private const int MaxClinics = 200;
 
         private readonly IDataBaseContext _context;
         private readonly IConsultationPackageService _packageService;
+        private readonly ConsultationNotificationSrv.Iface.IConsultationNotificationService _notifications;
 
-        public ConsultationAdminService(IDataBaseContext context, IConsultationPackageService packageService)
+        public ConsultationAdminService(IDataBaseContext context, IConsultationPackageService packageService,
+            ConsultationNotificationSrv.Iface.IConsultationNotificationService notifications = null)
         {
             _context = context;
             _packageService = packageService;
+            _notifications = notifications;
         }
 
         public async Task<BaseResultDto<ConsultationPurchaseAdminSearchDto>> SearchPurchasesAsync(ConsultationPurchaseAdminInputDto dto)
@@ -211,6 +214,13 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             if (dto.UserId.HasValue) query = query.Where(s => s.UserId == dto.UserId.Value);
             if (dto.Status.HasValue) query = query.Where(s => s.Status == dto.Status.Value);
             if (dto.ChannelId.HasValue) query = query.Where(s => s.ChannelId == dto.ChannelId.Value);
+            if (dto.NeedsAdminAction.HasValue)
+            {
+                var now = DateTime.Now;
+                var needsAction = dto.NeedsAdminAction.Value;
+                query = query.Where(s => (s.IsChatReservation && s.Status == (int)Application.Common.Enumerable.ConsultationPurchaseStatusEnum.Paid &&
+                    s.StartDeadline != null && s.StartDeadline <= now) == needsAction);
+            }
             if (dto.FromDate.HasValue) query = query.Where(s => s.CreateDate >= dto.FromDate.Value.Date);
             if (dto.ToDate.HasValue) query = query.Where(s => s.CreateDate < dto.ToDate.Value.Date.AddDays(1));
             if (!string.IsNullOrWhiteSpace(dto.Q))
@@ -507,6 +517,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                 RefundedAmount = ConsultationAdminReport.RefundedAmount(s.Status, s.PaymentPrice),
                 Permitted = s.Permitted,
                 Status = s.Status,
+                IsChatReservation = s.IsChatReservation,
+                ChatReservationRevision = s.ChatReservationRevision,
+                NeedsAdminAction = ConsultationPurchaseSrv.ConsultationPurchaseRules.NeedsAdminAction(s.IsChatReservation, s.Status, s.StartDeadline, DateTime.Now),
+                ServerNow = DateTime.Now,
                 CreateDate = s.CreateDate,
                 PaidDate = s.PaidDate,
                 StartDeadline = s.StartDeadline,

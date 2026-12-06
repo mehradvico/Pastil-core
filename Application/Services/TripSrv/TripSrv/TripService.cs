@@ -10,6 +10,7 @@ using Application.Common.Service;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.GroomerSrvs.GroomerReserveSrv;
+using Application.Services.Order.PaymentSrv;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Application.Services.Setting.CodeSrv.Iface;
@@ -1139,15 +1140,25 @@ namespace Application.Services.TripSrv.TripSrv
                 .SetProperty(t => t.CancelInitiatorId, (int?)TripCancelInitiatorEnum.System)
                 .SetProperty(t => t.ProgressUpdateDate, DateTime.Now));
 
-        /// <summary>
-        /// بعد از پرداخت موفق رزرو (داخل همان تراکنش پرداخت): سفرِ همراه رزرو «پرداخت‌شده» می‌شود، سهم کیف پولش کسر و
-        /// تازه همین‌جا به راننده‌ها اعلام می‌شود. اگر رزرو سفر همراه نداشته باشد کاری نمی‌کند.
-        /// </summary>
+        /// <summary>برداشتن سفر همراهی که از مسیر قبلی در انتظار پرداخت ثبت شده است.</summary>
         public async Task<BaseResultDto> DiscardBundledTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId)
         {
             if (LinkedPetResanTripHelper.ReserveMatch(type, reserveId) == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
-            await SilentCancelAsync(LinkedPetResanTripHelper.PendingBundled(_context.Trips, type, reserveId).Where(t => t.UserId == userId));
+
+            var pending = LinkedPetResanTripHelper.PendingBundled(_context.Trips, type, reserveId).Where(t => t.UserId == userId);
+            if (type is PaymentCallbackTypeEnum.ClinicReserve or PaymentCallbackTypeEnum.CoachReserve or PaymentCallbackTypeEnum.GroomerReserve)
+            {
+                await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+                if (await PaymentAttemptRules.HasLiveAttemptAsync(_context, type.ToString(), reserveId.ToString()) && await pending.AnyAsync())
+                    return new BaseResultDto(false, Resource.Notification.PaymentPreviousAttemptVerifying);
+                await SilentCancelAsync(pending);
+                await transaction.CommitAsync();
+            }
+            else
+            {
+                await SilentCancelAsync(pending);
+            }
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
@@ -1230,8 +1241,7 @@ namespace Application.Services.TripSrv.TripSrv
         }
 
         /// <summary>
-        /// سهم راننده و سایت را از روی درصد کمیسیون همان راننده حساب می‌کند: سهم سایت = مبلغ پرداخت‌شده × درصد؛
-        /// باقی سهم راننده است. اگر کمیسیون راننده تنظیم نشده باشد سهم سایت صفر است.
+        /// سهم راننده را با نرخ کمیسیون محاسبه می‌کند. برای سفر رایگان، سهم راننده هزینهٔ پاستیل است.
         /// </summary>
         private async Task ApplyDriverCommissionAsync(Trip trip)
         {
@@ -1240,8 +1250,8 @@ namespace Application.Services.TripSrv.TripSrv
                 : null;
             var total = trip.PaymentPrice > 0 ? trip.PaymentPrice : trip.Price;
             var siteShare = Math.Round(total * (double)(percent ?? 0m) / 100d);
-            trip.SiteShare = siteShare;
             trip.DriverShare = total - siteShare;
+            trip.SiteShare = LinkedPetResanTripHelper.IsPlatformFunded(trip) ? -trip.DriverShare : siteShare;
         }
 
         /// <summary>تکمیل دستی سفر توسط ادمین (فقط سفر پذیرفته‌شده‌ی دارای راننده).</summary>
@@ -2386,7 +2396,7 @@ namespace Application.Services.TripSrv.TripSrv
 
         /// <summary>
         /// سفرِ پت‌رسانِ متصل به یک رزرو کلینیک (فقط «حضوری در کلینیک»). زمان حرکت = زمان نوبت (DoDate) منهای ۶۰ یا ۱۲۰ دقیقه.
-        /// رزروِ هنوز پرداخت‌نشده: سفر «همراه رزرو» ثبت می‌شود و مبلغش با همان پرداخت رزرو گرفته می‌شود؛ رزروِ پرداخت‌شده: پرداخت جدا مثل قبل.
+        /// درخواست مستقل پت‌رسان برای رزرو حضوریِ پرداخت‌شده.
         /// </summary>
         public async Task<BaseResultDto<TripDto>> CreateReservationLinkedTripForClinicAsync(TripClinicReservationCreateDto dto, long userId)
         {
@@ -2401,10 +2411,15 @@ namespace Application.Services.TripSrv.TripSrv
             if (reserve.IsCancel || reserve.Status == (int)Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveStatusEnum.Complete ||
                 reserve.Mode != (int)Entities.Entities.ClinicField.ClinicServiceModeEnum.InPerson)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.ClinicReserveTripNotAvailable, null);
+            if (!reserve.IsReserved)
+                return new BaseResultDto<TripDto>(false, Resource.Notification.ClinicReserveNotPaid, null);
+
+            var petIds = new[] { reserve.UserPetId }.Concat(dto.UserPetIds ?? new List<long>()).Distinct().ToList();
+            if (await _context.UserPets.CountAsync(p => petIds.Contains(p.Id) && p.UserId == userId && !p.Deleted) != petIds.Count)
+                return new BaseResultDto<TripDto>(false, Resource.Notification.InvalidData, null);
 
             return await CreateVenueLinkedTripAsync(
-                PaymentCallbackTypeEnum.ClinicReserve, reserve.Id, userId, reserve.IsReserved, reserve.DoDate,
-                dto.UserPetIds != null && dto.UserPetIds.Any() ? dto.UserPetIds : new List<long> { reserve.UserPetId },
+                PaymentCallbackTypeEnum.ClinicReserve, reserve.Id, userId, reserve.DoDate, petIds,
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
                 trip => trip.ClinicReserveId = reserve.Id);
         }
@@ -2429,7 +2444,7 @@ namespace Application.Services.TripSrv.TripSrv
             return new BaseResultDto<TripVDto>(true, mapper.Map<TripVDto>(trip));
         }
 
-        /// <summary>سفر پت‌رسان متصل به نوبت آرایشگاه؛ زمان حرکت = زمان نوبت منهای ۶۰ یا ۱۲۰ دقیقه. پرداخت مثل کلینیک (همراه رزرو اگر هنوز پرداخت نشده).</summary>
+        /// <summary>درخواست مستقل پت‌رسان برای نوبت پرداخت‌شدهٔ آرایشگاه.</summary>
         public async Task<BaseResultDto<TripDto>> CreateReservationLinkedTripForGroomerAsync(TripGroomerReservationCreateDto dto, long userId)
         {
             var invalid = ValidateLinkedTripInput(dto?.ScheduledLeadMinutes, dto?.Origin, dto?.Destination);
@@ -2440,11 +2455,13 @@ namespace Application.Services.TripSrv.TripSrv
                 .FirstOrDefaultAsync(s => s.Id == dto.GroomerReserveId && s.BookerId == userId);
             if (reserve == null)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.NothingFound, null);
-            if (reserve.IsCancel || reserve.Status == (int)GroomerReserveStatusEnum.Complete)
+            if (reserve.IsCancel || reserve.Status == (int)GroomerReserveStatusEnum.Complete || reserve.IsHomeService || reserve.PickupRequested)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.GroomerReserveTripNotAvailable, null);
+            if (!reserve.IsReserved)
+                return new BaseResultDto<TripDto>(false, Resource.Notification.GroomerReserveNotPaid, null);
 
             return await CreateVenueLinkedTripAsync(
-                PaymentCallbackTypeEnum.GroomerReserve, reserve.Id, userId, reserve.IsReserved, reserve.DoDate,
+                PaymentCallbackTypeEnum.GroomerReserve, reserve.Id, userId, reserve.DoDate,
                 new List<long> { reserve.UserPetId },
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
                 trip => trip.GroomerReserveId = reserve.Id);
@@ -2467,21 +2484,14 @@ namespace Application.Services.TripSrv.TripSrv
             if (reserve.IsCancel || reserve.Status == (int)Application.Services.CoachSrvs.CoachReserveSrv.CoachReserveStatusEnum.Complete ||
                 reserve.Mode != (int)Entities.Entities.CoachField.CoachServiceModeEnum.InPerson)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.CoachReserveTripNotAvailable, null);
-
-            var dropOffAt = reserve.DoDate;
-            if (dropOffAt.TimeOfDay == TimeSpan.Zero)
-            {
-                if (string.IsNullOrWhiteSpace(dto.DropOffTime) ||
-                    !TimeSpan.TryParseExact(dto.DropOffTime, "hh\\:mm", System.Globalization.CultureInfo.InvariantCulture, out var dropOffTime))
-                    return new BaseResultDto<TripDto>(false, Resource.Notification.PansionDropOffTimeRequired, null);
-                dropOffAt = dropOffAt.Date.Add(dropOffTime);
-            }
+            if (!reserve.IsReserved)
+                return new BaseResultDto<TripDto>(false, Resource.Notification.CoachReserveNotPaid, null);
 
             return await CreateVenueLinkedTripAsync(
-                PaymentCallbackTypeEnum.CoachReserve, reserve.Id, userId, reserve.IsReserved, dropOffAt,
+                PaymentCallbackTypeEnum.CoachReserve, reserve.Id, userId, reserve.DoDate,
                 new List<long> { reserve.UserPetId },
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
-                trip => trip.CoachReserveId = reserve.Id);
+                trip => trip.CoachReserveId = reserve.Id, dto.DropOffTime);
         }
 
         public async Task<BaseResultDto<TripVDto>> GetTripForCoachReservationAsync(long coachReserveId, long userId)
@@ -2514,81 +2524,191 @@ namespace Application.Services.TripSrv.TripSrv
 
         /// <summary>
         /// هسته‌ی مشترک سفرِ متصل به رزروِ مرکز (کلینیک/آرایشگاه/مربی). زمان حرکت راننده = زمان تحویل پت به مرکز منهای leadMinutes (۶۰ یا ۱۲۰).
-        /// reservePaid = false: سفر «همراه رزرو» است (PaidWithReserve) — مبلغش با همان پرداخت رزرو گرفته می‌شود و تا آن موقع به راننده‌ها اعلام
-        /// نمی‌شود (ConfirmBundledTripPaidAsync). reservePaid = true: مثل قبل، بلافاصله اعلام می‌شود و پرداختش جدا (بعد از قبول راننده) است.
         /// </summary>
         private async Task<BaseResultDto<TripDto>> CreateVenueLinkedTripAsync(
-            PaymentCallbackTypeEnum type, long reserveId, long userId, bool reservePaid, DateTime appointmentAt, List<long> userPetIds,
+            PaymentCallbackTypeEnum type, long reserveId, long userId, DateTime appointmentAt, List<long> userPetIds,
             Application.Common.Dto.LocationPoint.PointDto origin, Application.Common.Dto.LocationPoint.PointDto destination,
-            string fromAddress, string toAddress, int leadMinutes, bool ownerRidesAlong, List<long> tripOptionIds, Action<Trip> link)
+            string fromAddress, string toAddress, int leadMinutes, bool ownerRidesAlong, List<long> tripOptionIds, Action<Trip> link, string dropOffTime = null)
         {
-            var scheduledDepartureAt = appointmentAt.AddMinutes(-leadMinutes);
-            if (scheduledDepartureAt <= DateTime.Now)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.TripInsufficientTimeToAppointmentForInterval, null);
-
-            // درخواستِ قبلیِ «منتظر پرداخت رزرو» جایگزین می‌شود (کاربر نشانی/فاصله را عوض کرده).
-            await SilentCancelAsync(LinkedPetResanTripHelper.PendingBundled(_context.Trips, type, reserveId));
-
-            if (await _context.Trips.Where(LinkedPetResanTripHelper.ReserveMatch(type, reserveId))
-                    .AnyAsync(s => s.TripStatusId != (long)TripStatusEnum.TripStatus_Canceled))
-                return new BaseResultDto<TripDto>(false, Resource.Notification.TripPetDeliveryAlreadyExistsForReserve, null);
-
-            if (await _context.Trips.AnyAsync(TripCurrentForUser(userId, DateTime.Now)))
-                return new BaseResultDto<TripDto>(false, Resource.Notification.YouAlreadyHaveOnlineTrip, null);
-
-            var trip = new Trip
+            var quote = await QuoteVenueTripAsync(type, reserveId, userId, userPetIds, appointmentAt, new VenuePetResanRequest
             {
-                Origin = new Point(origin.x, origin.y) { SRID = 4326 },
-                Destination = new Point(destination.x, destination.y) { SRID = 4326 },
+                Origin = origin,
+                Destination = destination,
                 FromAddress = fromAddress,
                 ToAddress = toAddress,
-                UserId = userId,
-                IsOnline = true,
-                CreateDate = DateTime.Now,
-                TripStartDateTime = scheduledDepartureAt,
-                DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested,
-                TripStatusId = (long)TripStatusEnum.TripStatus_Requested,
                 ScheduledLeadMinutes = leadMinutes,
-                ScheduledDepartureAt = scheduledDepartureAt,
                 OwnerRidesAlong = ownerRidesAlong,
-                ScheduledDispatched = false,
-                PaidWithReserve = !reservePaid
-            };
-            link(trip);
+                DropOffTime = dropOffTime,
+                TripOptionIds = tripOptionIds
+            });
+            if (!quote.IsSuccess)
+                return new BaseResultDto<TripDto>(false, quote.Messages, null);
 
+            await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            await _context.AcquireTransactionLockAsync($"venue-petresan:{type}:{reserveId}");
+            var conflict = await VenueTripConflictAsync(type, reserveId, userId);
+            if (conflict != null)
+                return new BaseResultDto<TripDto>(false, conflict, null);
+
+            var trip = await StoreVenueTripAsync(userId, quote.Data, userPetIds, link, paidWithReserve: false);
+            await transaction.CommitAsync();
+            await AnnounceLinkedTripAsync(trip);
+            return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
+        }
+
+        public Task<BaseResultDto<VenuePetResanDraft>> QuoteVenueTripAsync(
+            PaymentCallbackTypeEnum type, long reserveId, long userId, long userPetId, DateTime appointmentAt, VenuePetResanRequest request) =>
+            QuoteVenueTripAsync(type, reserveId, userId, new List<long> { userPetId }, appointmentAt, request);
+
+        private async Task<BaseResultDto<VenuePetResanDraft>> QuoteVenueTripAsync(
+            PaymentCallbackTypeEnum type, long reserveId, long userId, List<long> userPetIds, DateTime appointmentAt, VenuePetResanRequest request)
+        {
+            var invalid = ValidateLinkedTripInput(request.ScheduledLeadMinutes, request.Origin, request.Destination);
+            if (invalid != null)
+                return new BaseResultDto<VenuePetResanDraft>(false, invalid.Messages, null);
+
+            var dropOffAt = appointmentAt;
+            if (type == PaymentCallbackTypeEnum.CoachReserve && appointmentAt.TimeOfDay == TimeSpan.Zero)
+            {
+                if (!TimeSpan.TryParseExact(request.DropOffTime, "hh\\:mm", System.Globalization.CultureInfo.InvariantCulture, out var dropOffTime))
+                    return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.PansionDropOffTimeRequired, null);
+                dropOffAt = appointmentAt.Date.Add(dropOffTime);
+            }
+            var departureAt = dropOffAt.AddMinutes(-request.ScheduledLeadMinutes);
+            if (departureAt <= DateTime.Now)
+                return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.TripInsufficientTimeToAppointmentForInterval, null);
+
+            var conflict = await VenueTripConflictAsync(type, reserveId, userId);
+            if (conflict != null)
+                return new BaseResultDto<VenuePetResanDraft>(false, conflict, null);
+
+            var optionIds = request.TripOptionIds?.Distinct().ToList() ?? new List<long>();
+            if (!await VenueTripOptionsAvailableAsync(optionIds))
+                return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.InvalidData, null);
+
+            double price;
             try
             {
-                trip.Price = await _priceCalculationService.CalculateTripPrice(new TripDto
+                price = await _priceCalculationService.CalculateTripPrice(new TripDto
                 {
-                    Origin = origin,
-                    Destination = destination,
-                    FromAddress = fromAddress,
-                    ToAddress = toAddress,
-                    TripStartDateTime = scheduledDepartureAt,
-                    TripOptionIds = tripOptionIds
+                    Origin = request.Origin,
+                    Destination = request.Destination,
+                    FromAddress = request.FromAddress,
+                    ToAddress = request.ToAddress,
+                    TripStartDateTime = departureAt,
+                    UserPetIds = userPetIds,
+                    TripOptionIds = optionIds
                 });
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Calculating price for {Type} reservation-linked trip (reserve {ReserveId}) failed.", type, reserveId);
-                return new BaseResultDto<TripDto>(false, Resource.Notification.Unsuccess, null);
+                return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.Unsuccess, null);
             }
 
-            if (trip.Price <= 0)
+            if (!double.IsFinite(price) || price <= 0)
+                return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.FinalPriceIsNotAvailable, null);
+
+            return new BaseResultDto<VenuePetResanDraft>(true,
+                new VenuePetResanDraft(request, appointmentAt, departureAt, userPetIds[0], price, PlatformFunded: true));
+        }
+
+        public async Task<BaseResultDto<long>> CreatePaidVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId, VenuePetResanDraft draft)
+        {
+            if (_context.CurrentTransaction == null)
+                throw new InvalidOperationException("A bundled venue trip must be created in the reservation payment transaction.");
+
+            var reservePaid = type switch
             {
-                _logger.LogError("Calculated price for {Type} reservation-linked trip (reserve {ReserveId}) was {Price} at scheduled hour {Hour} — refusing to create a free trip. Check PriceCalculation coverage for this hour.", type, reserveId, trip.Price, scheduledDepartureAt.Hour);
-                return new BaseResultDto<TripDto>(false, Resource.Notification.FinalPriceIsNotAvailable, null);
+                PaymentCallbackTypeEnum.ClinicReserve => await _context.ClinicReserves.AnyAsync(r => r.Id == reserveId && r.BookerId == userId && r.IsReserved && !r.IsCancel),
+                PaymentCallbackTypeEnum.CoachReserve => await _context.CoachReserves.AnyAsync(r => r.Id == reserveId && r.BookerId == userId && r.IsReserved && !r.IsCancel),
+                PaymentCallbackTypeEnum.GroomerReserve => await _context.GroomerReserves.AnyAsync(r => r.Id == reserveId && r.BookerId == userId && r.IsReserved && !r.IsCancel),
+                _ => false
+            };
+            if (!reservePaid)
+                return new BaseResultDto<long>(false, Resource.Notification.PaymentApplyResultToTargetFailed, 0);
+
+            await _context.AcquireTransactionLockAsync($"venue-petresan:{type}:{reserveId}");
+            var conflict = await VenueTripConflictAsync(type, reserveId, userId);
+            if (conflict != null)
+                return new BaseResultDto<long>(false, conflict, 0);
+
+            var trip = await StoreVenueTripAsync(userId, draft, new List<long> { draft.UserPetId }, t =>
+            {
+                switch (type)
+                {
+                    case PaymentCallbackTypeEnum.ClinicReserve: t.ClinicReserveId = reserveId; break;
+                    case PaymentCallbackTypeEnum.CoachReserve: t.CoachReserveId = reserveId; break;
+                    case PaymentCallbackTypeEnum.GroomerReserve: t.GroomerReserveId = reserveId; break;
+                    default: throw new ArgumentOutOfRangeException(nameof(type));
+                }
+            }, paidWithReserve: true);
+
+            if (trip.WalletPrice > 0)
+            {
+                var walletResult = await _walletService.InsertUpdateTripAsync(
+                    new WalletDto { Painding = false, Amount = trip.WalletPrice, UserId = userId, TripId = trip.Id }, true);
+                if (!walletResult.IsSuccess)
+                    return new BaseResultDto<long>(false, walletResult.Messages, 0);
             }
-            trip.PaymentPrice = trip.Price;
+            return new BaseResultDto<long>(true, trip.Id);
+        }
 
-            if (tripOptionIds != null && tripOptionIds.Any())
+        public async Task AnnouncePaidVenueTripAsync(long tripId)
+        {
+            var trip = await _context.Trips.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tripId && t.IsPaid &&
+                t.PaidWithReserve && t.TripStatusId == (long)TripStatusEnum.TripStatus_Requested);
+            if (trip != null)
+                await AnnounceLinkedTripAsync(trip);
+        }
+
+        private async Task<string> VenueTripConflictAsync(PaymentCallbackTypeEnum type, long reserveId, long userId)
+        {
+            if (await _context.Trips.Where(LinkedPetResanTripHelper.ReserveMatch(type, reserveId))
+                    .AnyAsync(s => s.TripStatusId != (long)TripStatusEnum.TripStatus_Canceled))
+                return Resource.Notification.TripPetDeliveryAlreadyExistsForReserve;
+
+            return await _context.Trips.AnyAsync(TripCurrentForUser(userId, DateTime.Now))
+                ? Resource.Notification.YouAlreadyHaveOnlineTrip : null;
+        }
+
+        private async Task<bool> VenueTripOptionsAvailableAsync(List<long> optionIds) =>
+            optionIds.Count == 0 || await _context.TripOptions.CountAsync(o => optionIds.Contains(o.Id) && o.Active && !o.Deleted) == optionIds.Count;
+
+        private async Task<Trip> StoreVenueTripAsync(long userId, VenuePetResanDraft draft, List<long> userPetIds, Action<Trip> link, bool paidWithReserve)
+        {
+            var request = draft.Request;
+
+            var trip = new Trip
             {
-                var optionIds = tripOptionIds.Distinct().ToList();
-                var validOptionCount = await _context.TripOptions.CountAsync(o => optionIds.Contains(o.Id) && o.Active && !o.Deleted);
-                if (validOptionCount != optionIds.Count)
-                    return new BaseResultDto<TripDto>(false, Resource.Notification.InvalidData, null);
+                Origin = new Point(request.Origin.x, request.Origin.y) { SRID = 4326 },
+                Destination = new Point(request.Destination.x, request.Destination.y) { SRID = 4326 },
+                FromAddress = request.FromAddress,
+                ToAddress = request.ToAddress,
+                UserId = userId,
+                IsOnline = true,
+                CreateDate = DateTime.Now,
+                TripStartDateTime = draft.DepartureAt,
+                DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested,
+                TripStatusId = (long)TripStatusEnum.TripStatus_Requested,
+                ScheduledLeadMinutes = request.ScheduledLeadMinutes,
+                ScheduledDepartureAt = draft.DepartureAt,
+                OwnerRidesAlong = request.OwnerRidesAlong,
+                ScheduledDispatched = false,
+                PaidWithReserve = paidWithReserve,
+                IsPaid = paidWithReserve || draft.PlatformFunded,
+                Price = draft.Price,
+                PaymentPrice = draft.PayablePrice,
+                FromWallet = draft.WalletPrice > 0,
+                WalletPrice = draft.WalletPrice
+            };
+            link(trip);
+            if (draft.PlatformFunded)
+                LinkedPetResanTripHelper.ApplyPlatformFunding(trip);
 
-                trip.TripOptions = optionIds.Select(id => new TripOption { Id = id }).ToList();
+            if (request.TripOptionIds?.Count > 0)
+            {
+                trip.TripOptions = request.TripOptionIds.Distinct().Select(id => new TripOption { Id = id }).ToList();
                 foreach (var option in trip.TripOptions)
                     _context.Entry(option).State = EntityState.Unchanged;
             }
@@ -2597,12 +2717,7 @@ namespace Application.Services.TripSrv.TripSrv
 
             await _context.Trips.AddAsync(trip);
             await _context.SaveChangesAsync();
-            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
-
-            if (!trip.PaidWithReserve)
-                await AnnounceLinkedTripAsync(trip);
-
-            return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
+            return trip;
         }
 
         public async Task<BaseResultDto<TripVDto>> GetTripForGroomerReservationAsync(long groomerReserveId, long userId)

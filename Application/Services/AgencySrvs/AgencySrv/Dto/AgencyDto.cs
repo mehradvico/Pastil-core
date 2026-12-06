@@ -83,6 +83,9 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
         public string Name { get; set; }
         public string Phone { get; set; }
         public long? ProviderId { get; set; }
+        public long? ProviderUserId { get; set; }
+        public DateTime? ProviderCreatedAt { get; set; }
+        public DateTime? BranchCreatedAt { get; set; }
         public bool Active { get; set; }
         public bool Approved { get; set; }
         public string ActivationValue { get; set; }
@@ -98,6 +101,7 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
         public string CityName { get; set; }
         public string StateName { get; set; }
         public string NeighborhoodName { get; set; }
+        public string AddressValue { get; set; }
         public string PictureUrl { get; set; }
         public string IconUrl { get; set; }
 
@@ -131,5 +135,19 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
         public int PageSize { get; set; }
         public int TotalCount { get; set; }
         public List<AgencyVDto> List { get; set; } = new List<AgencyVDto>();
+    }
+
+    public record AgencyShowcaseVDto(
+        int Kind,
+        long Id,
+        string Name,
+        string AddressValue,
+        string CityName,
+        double RateAvg,
+        string Picture,
+        string Icon)
+    {
+        public IReadOnlyList<string> Services { get; init; } = Array.Empty<string>();
+        public decimal? InitialRating { get; init; }
     }
 }

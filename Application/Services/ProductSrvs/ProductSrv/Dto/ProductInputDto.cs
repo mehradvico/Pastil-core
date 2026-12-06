@@ -17,6 +17,7 @@ namespace Application.Services.ProductSrv.Dto
         public double? PriceFrom { get; set; }
         public double? PriceTo { get; set; }
         public bool? InStock { get; set; }
+        public bool PrioritizeInStockPictures { get; set; }
         public long[] BrandIds { get; set; }
         public long[] FeatureItemIds { get; set; }
         public long? StoreId { get; set; }

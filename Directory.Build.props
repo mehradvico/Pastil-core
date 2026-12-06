@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Keep existing LINQ expression binding while migrating the runtime and EF Core. -->
+    <LangVersion>13.0</LangVersion>
+  </PropertyGroup>
+</Project>

@@ -1,6 +1,7 @@
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Services.TripSrv.TripSrv.Dto;
+using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
 using System.Collections.Generic;
@@ -14,6 +15,20 @@ namespace Application.Services.TripSrv.TripSrv
     public static class LinkedPetResanTripHelper
     {
         private const long Canceled = (long)TripStatusEnum.TripStatus_Canceled;
+
+        internal static bool IsPlatformFunded(Trip trip) =>
+            (trip.ClinicReserveId.HasValue || trip.CoachReserveId.HasValue || trip.GroomerReserveId.HasValue) &&
+            trip.Price > 0 && trip.PaymentPrice == 0 && trip.Discount == trip.Price;
+
+        internal static void ApplyPlatformFunding(Trip trip)
+        {
+            trip.Discount = trip.Price;
+            trip.PaymentPrice = 0;
+            trip.RebateId = null;
+            trip.RebatePrice = 0;
+            trip.FromWallet = false;
+            trip.WalletPrice = 0;
+        }
 
         public static Task<Dictionary<long, LinkedPetResanTripVDto>> ForClinicReservesAsync(IDataBaseContext context, IEnumerable<long> reserveIds) =>
             LoadAsync(context, t => t.ClinicReserveId, reserveIds);
@@ -109,6 +124,7 @@ namespace Application.Services.TripSrv.TripSrv
                         TripId = t.Id,
                         Price = t.Price,
                         PaymentPrice = t.PaymentPrice,
+                        PlatformFunded = IsPlatformFunded(t),
                         IsPaid = t.IsPaid,
                         PaidWithReserve = t.PaidWithReserve,
                         ScheduledDepartureAt = t.ScheduledDepartureAt,

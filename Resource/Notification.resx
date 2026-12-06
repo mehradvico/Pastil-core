@@ -873,6 +873,9 @@
   <data name="PushBroadcastNoActiveSubscription" xml:space="preserve">
     <value>No active device was found for this audience, so nothing was sent.</value>
   </data>
+  <data name="PushBroadcastScheduleUnavailable" xml:space="preserve">
+    <value>The scheduled push template is missing or disabled.</value>
+  </data>
   <data name="PushMessageAutoSendRequiresRecurrenceType" xml:space="preserve">
     <value>Auto-send requires a recurrence type (daily/weekly/monthly/yearly).</value>
   </data>
@@ -1918,6 +1921,15 @@
   <data name="GroomerReserveTimeInPast" xml:space="preserve">
     <value>The appointment time must be in the future.</value>
   </data>
+  <data name="VenueReserveBeforeEarliestDay" xml:space="preserve">
+    <value>Bookings are available starting the day after tomorrow.</value>
+  </data>
+  <data name="VenueReserveFromTomorrow" xml:space="preserve">
+    <value>Bookings are available starting tomorrow.</value>
+  </data>
+  <data name="PansionDaycareMinimumLead" xml:space="preserve">
+    <value>Daycare must start at least two hours from now.</value>
+  </data>
   <data name="GroomerReserveOutsideWorkingHours" xml:space="preserve">
     <value>The appointment is outside the groomer's working hours.</value>
   </data>
@@ -2810,4 +2822,7 @@
     <value>Provider Onboarding Bank Required</value>
   </data>
   <data name="OnlineSessionMessageContentRequired" xml:space="preserve"><value>Enter a message or attach a file.</value></data>
+  <data name="ConsultationFirstMessageRequired" xml:space="preserve"><value>Enter the provider's first message to start this chat reservation (up to 4000 characters).</value></data>
+  <data name="ConsultationReservationChanged" xml:space="preserve"><value>This reservation has changed. Reload the list before continuing.</value></data>
+  <data name="ConsultationWaitForProviderFirstMessage" xml:space="preserve"><value>Please wait for the coach or clinic to send the first message.</value></data>
 </root>

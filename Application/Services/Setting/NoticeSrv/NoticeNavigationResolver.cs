@@ -34,6 +34,8 @@ namespace Application.Services.Setting.NoticeSrv
                         : "/admin/provider/onboarding";
                 case "Trip":
                     return Detail("/admin/trip/detail-", reference, configuredNavigationUrl);
+                case "ConsultationPurchase":
+                    return Detail("/admin/consultationpurchase/detail-", reference, configuredNavigationUrl);
                 case "Driver":
                     return Detail("/admin/driver/edit-", reference, configuredNavigationUrl);
                 case "Provider":

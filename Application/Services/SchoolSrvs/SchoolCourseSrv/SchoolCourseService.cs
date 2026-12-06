@@ -53,7 +53,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
 
             // باز بودن و قیمت ثبت‌نام همان قاعده‌ی ثبت‌نام واقعی (ثبت‌نام دیرهنگام: بسته / قیمت کامل / قیمت نسبی)
             var enrollment = SchoolCourseRules.Enrollment(vdto.Price, vdto.LateEnrollmentMode,
-                liveSessions.Select(s => SchoolCourseRules.SessionStart(s.SessionDate, s.StartTime)).ToList(), DateTime.Now);
+                liveSessions.Select(s => SchoolCourseRules.SessionStart(s.SessionDate, s.StartTime)).ToList(), VenueBookingDates.TehranNow());
             vdto.EnrollPrice = enrollment.Price;
             vdto.RemainingSessions = enrollment.RemainingSessions;
             vdto.IsRegistrationOpen = vdto.Active && enrollment.Open &&

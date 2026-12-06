@@ -1,9 +1,7 @@
 using Application.Common.Enumerable.Code;
-using Application.Common.Enumerable.Message;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.MarketingSrv;
 using Application.Services.Order.CartSrv.Iface;
-using Application.Services.Setting.SmsSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence.Interface;
@@ -21,18 +19,15 @@ namespace Application.Services.Order.CartSrv
 
         private readonly IDataBaseContext _context;
         private readonly IPushNotificationService _pushService;
-        private readonly ISmsService _smsService;
         private readonly ILogger<AbandonedCartReminderService> _logger;
 
         public AbandonedCartReminderService(
             IDataBaseContext context,
             IPushNotificationService pushService,
-            ISmsService smsService,
             ILogger<AbandonedCartReminderService> logger)
         {
             _context = context;
             _pushService = pushService;
-            _smsService = smsService;
             _logger = logger;
         }
 
@@ -47,7 +42,7 @@ namespace Application.Services.Order.CartSrv
         // هیچ ردیف CartItem ندارد، پس خودبه‌خود کنار می‌رود؛ این چک در لحظه‌ی ارسال از روی داده‌ی زنده انجام می‌شود.
         private async Task<List<Candidate>> LoadCandidatesAsync(DateTime now, CancellationToken cancellationToken)
         {
-            var from = now - AbandonedCartReminderRules.MaxAge;
+            var from = now - AbandonedCartReminderRules.PushMaxAge;
             var rows = await _context.CartItems.AsNoTracking()
                 .Where(item => item.Count > 0
                                && item.CreateDate >= from
@@ -122,67 +117,7 @@ namespace Application.Services.Order.CartSrv
             return count;
         }
 
-        public async Task<int> SendSmsRemindersAsync(CancellationToken cancellationToken = default)
-        {
-            if (!MarketingQuietHours.IsCartSmsAllowed(MarketingQuietHours.TehranNow()))
-                return 0;
-            var now = DateTime.Now;
-            var candidates = await LoadCandidatesAsync(now, cancellationToken);
-            if (candidates.Count == 0)
-                return 0;
-
-            var users = new Dictionary<long, (string Mobile, string FirstName)>();
-            foreach (var chunk in candidates.Select(c => c.UserId).Chunk(QueryChunkSize))
-            {
-                var ids = chunk.ToList();
-                var rows = await _context.Users.AsNoTracking()
-                    .Where(u => ids.Contains(u.Id) && !u.Deleted && !u.Locked && u.Mobile != null && u.Mobile != "")
-                    .Select(u => new { u.Id, u.Mobile, u.FirstName })
-                    .ToListAsync(cancellationToken);
-                foreach (var row in rows)
-                    users[row.Id] = (row.Mobile, row.FirstName);
-            }
-
-            var label = MessageTypeEnum.UserAbandonedCart.ToString();
-            var mobiles = users.Values.Select(u => u.Mobile).Distinct().ToList();
-            var minActivity = candidates.Min(c => c.LastActivity);
-            var sent = new List<(string Receptor, DateTime CreateDate)>();
-            foreach (var chunk in mobiles.Chunk(QueryChunkSize))
-            {
-                var batch = chunk.ToList();
-                var rows = await _context.Smses.AsNoTracking()
-                    .Where(s => batch.Contains(s.Receptor) && s.SmsType.Label == label && s.CreateDate >= minActivity)
-                    .Select(s => new { s.Receptor, s.CreateDate })
-                    .ToListAsync(cancellationToken);
-                sent.AddRange(rows.Select(r => (r.Receptor, r.CreateDate)));
-            }
-
-            var count = 0;
-            foreach (var candidate in candidates)
-            {
-                if (!users.TryGetValue(candidate.UserId, out var user))
-                    continue;
-                var already = sent.Count(s => s.Receptor == user.Mobile && s.CreateDate >= candidate.LastActivity);
-                if (!AbandonedCartReminderRules.IsSmsDue(candidate.LastActivity, now, already))
-                    continue;
-                try
-                {
-                    var customer = AbandonedCartReminderRules.FirstNameOnly(user.FirstName) ?? Resource.Notification.AbandonedCartDefaultCustomerName;
-                    var product = AbandonedCartReminderRules.ShortProductName(candidate.ProductName);
-                    if (string.IsNullOrWhiteSpace(product))
-                        product = Resource.Notification.AbandonedCartDefaultProductName;
-                    // قالب کاوه‌نگار: %token = نام کاربر، %token2 = نام کالا. توکن‌های ۱ تا ۳ فاصله نمی‌پذیرند و SmsService فاصله را
-                    // به «_» تبدیل می‌کند؛ برای متن خواناتر، فاصله‌ی نام کالا از قبل با نیم‌فاصله (ZWNJ) عوض می‌شود.
-                    product = product.Replace(' ', '‌');
-                    await _smsService.SendSmsAsync(MessageTypeEnum.UserAbandonedCart, user.Mobile, token1: customer, token2: product);
-                    count++;
-                }
-                catch (Exception exception)
-                {
-                    _logger.LogWarning(exception, "Abandoned cart SMS failed for user {UserId}.", candidate.UserId);
-                }
-            }
-            return count;
-        }
+        // Previously enqueued Hangfire invocations can still resolve this method during rollout.
+        public Task<int> SendSmsRemindersAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
     }
 }

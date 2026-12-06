@@ -1,5 +1,4 @@
 ﻿using Application.Common.Dto.Result;
-using Application.Common.Enumerable;
 using Application.Common.Dto.Input;
 using Application.Common.Interface;
 using Application.Common.Security;
@@ -67,7 +66,7 @@ namespace Api.Areas.Admin.Controllers
 
         /// <summary>
         /// نام نقش‌ها برای نمایش و فیلتر کاربران؛ تابع همان مجوز User/Get است.
-        /// مدیریت نقش‌ها و تغییر نقش کاربر همچنان فقط در اختیار ادمین اصلی است.
+        /// انتخاب نقش در فرم ساخت/ویرایش از مجوز همان عملیات User/Post یا User/Put پیروی می‌کند.
         /// </summary>
         [HttpGet("roles")]
         [ProducesResponseType(typeof(BaseSearchDto<RoleDto>), 200)]
@@ -83,15 +82,9 @@ namespace Api.Areas.Admin.Controllers
 
         public async Task<IActionResult> Post(UserDto userDto)
         {
-            if (!ActorIsSuperAdmin)
-            {
-                // فقط ادمین اصلی کاربر با نقش غیر مشتری (کارمند/مدیر/نقش تفویضی) می‌سازد؛ وگرنه هر مدیرِ دارای مجوز «کاربران»
-                // می‌توانست برای خودش یک حساب با پرقدرت‌ترین نقش بسازد. شماره‌ی ادمین اصلی را هم هیچ‌کس دیگر ثبت نمی‌کند.
-                if (userDto == null ||
-                    userDto.RoleId != (long)RoleEnum.Customer ||
-                    SuperAdminIdentity.IsSuperAdminMobile(userDto.Mobile, _configuration))
-                    return Ok(new BaseResultDto<UserDto>(false, Resource.Notification.AccessDenied, null));
-            }
+            // مجوز User/Post شامل انتخاب نقش کاربر جدید است؛ محدودیت جداگانه‌ای بر اساس نوع ادمین ندارد.
+            if (userDto == null || (!ActorIsSuperAdmin && SuperAdminIdentity.IsSuperAdminMobile(userDto.Mobile, _configuration)))
+                return Ok(new BaseResultDto<UserDto>(false, Resource.Notification.AccessDenied, null));
             var dto = await userService.InsertAsyncDto(userDto);
             return Ok(dto);
         }
@@ -121,15 +114,24 @@ namespace Api.Areas.Admin.Controllers
                 }
                 else if (!ActorIsSuperAdmin)
                 {
-                    // تغییر نقش یک کاربر = ارتقای دسترسی؛ فقط ادمین اصلی. و شماره‌ی ادمین اصلی روی هیچ حساب دیگری ثبت نمی‌شود.
-                    if (userDto.RoleId != existing.RoleId ||
-                        SuperAdminIdentity.IsSuperAdminMobile(userDto.Mobile, _configuration))
+                    // انتخاب نقش با همان مجوز User/Put مجاز است؛ شماره‌ی حساب ادمین اصلی به حساب دیگری منتقل نمی‌شود.
+                    if (SuperAdminIdentity.IsSuperAdminMobile(userDto.Mobile, _configuration))
                         return Ok(Denied());
                 }
             }
             var dto = userService.UpdateDto(userDto);
             return Ok(dto);
         }
+
+        /// <summary>فهرست نقش‌های فرم ویرایش کاربر با همان مجوز User/Put، بدون نیاز به User/Get یا Role/Get</summary>
+        [HttpGet("roles-for-edit")]
+        [ProducesResponseType(typeof(BaseSearchDto<RoleDto>), 200)]
+        public IActionResult Put() => Get();
+
+        /// <summary>فهرست نقش‌های فرم ساخت کاربر با همان مجوز User/Post، بدون نیاز به User/Get یا Role/Get</summary>
+        [HttpGet("roles-for-create")]
+        [ProducesResponseType(typeof(BaseSearchDto<RoleDto>), 200)]
+        public IActionResult Post() => Get();
 
         /// <summary>صفر کردن شمارندهٔ درخواست کد پیامکی با مجوز ویرایش کاربر</summary>
         [HttpPut("{id:long}/reset-otp-try-count")]

@@ -102,6 +102,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             var day = date.Date;
             var duration = set.DurationMinutes;
             var result = new ClinicAvailabilityDto { Date = day, DurationMinutes = duration };
+            if (day < VenueBookingDates.EarliestBookingDay(1))
+                return new BaseResultDto<ClinicAvailabilityDto>(true, result);
 
             var weekDay = ClinicReserveRules.WeekDayNumber(day);
             var rows = await _context.ClinicTimes.AsNoTracking()
@@ -128,8 +130,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 for (var offset = rowStart; offset + TimeSpan.FromMinutes(duration) <= rowEnd; offset += TimeSpan.FromMinutes(ClinicReserveRules.SlotStepMinutes))
                 {
                     var start = day + offset;
-                    if (start < now + ClinicReserveRules.MinLead)
-                        continue;
                     var end = start.AddMinutes(duration);
                     var overlapping = existing.Where(r => ClinicReserveRules.Overlaps(r.DoDate, r.EndDate, start, end)).ToList();
                     var concurrent = ClinicReserveRules.MaxConcurrency(overlapping.Select(r => (r.DoDate, r.EndDate)), start, end);
@@ -186,8 +186,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                     return Fail(modeError);
 
                 var doDate = new DateTime(dto.DoDate.Year, dto.DoDate.Month, dto.DoDate.Day, dto.DoDate.Hour, dto.DoDate.Minute, 0);
-                if (doDate < now + ClinicReserveRules.MinLead)
-                    return Fail(Resource.Notification.ClinicReserveTimeInPast);
+                if (doDate.Date < VenueBookingDates.EarliestBookingDay(1))
+                    return Fail(Resource.Notification.VenueReserveFromTomorrow);
                 var duration = set.DurationMinutes;
                 var endDate = doDate.AddMinutes(duration);
                 if (endDate.Date != doDate.Date)

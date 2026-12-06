@@ -118,6 +118,18 @@ namespace Application.Services.ProductSrvs.ProductSrv
             {
                 query = query.Where(s => s.Status.Label != ProductStatusEnum.ProductStatus_Available.ToString());
             }
+
+            if (searchDto.Available == true && !searchDto.IsAdmin && searchDto.HasPicture.HasValue)
+            {
+                query = query.Where(product => product.PictureId.HasValue == searchDto.HasPicture.Value);
+                if (searchDto.InStock == true && searchDto.HasPicture == true)
+                {
+                    query = query.Where(product => product.ProductItems.Any(item =>
+                        item.Active && item.SystemActive && !item.Deleted && item.Quantity > 0 && item.Price > 0 &&
+                        item.Store.Active && !item.Store.Deleted &&
+                        (!searchDto.StoreId.HasValue || item.StoreId == searchDto.StoreId.Value)));
+                }
+            }
             if (searchDto.CreateStoreId.HasValue)
             {
                 query = query.Where(s => s.StoreId == searchDto.CreateStoreId);
@@ -220,14 +232,22 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             // جستجوی عمومی سایت/اپ (Available): اول محصولاتِ موجود و قیمت‌دار، بعد ناموجودها؛ مرتب‌سازیِ انتخابی کاربر داخل هر گروه اعمال می‌شود.
             IOrderedQueryable<Product> ordered = null;
+            var prioritizeInStockPictures = searchDto.Available == true && !searchDto.IsAdmin && searchDto.PrioritizeInStockPictures;
             if (searchDto.Available == true)
             {
                 ordered = query.OrderByDescending(s => s.StatusId == (long)ProductStatusEnum.ProductStatus_Available && s.Price > 0);
+                if (prioritizeInStockPictures)
+                {
+                    ordered = ordered.ThenByDescending(s => s.StatusId == (long)ProductStatusEnum.ProductStatus_Available && s.Price > 0 && s.PictureId.HasValue);
+                }
             }
-            IQueryable<Product> Sort<TKey>(System.Linq.Expressions.Expression<Func<Product, TKey>> key, bool descending) =>
-                ordered == null
+            IQueryable<Product> Sort<TKey>(System.Linq.Expressions.Expression<Func<Product, TKey>> key, bool descending)
+            {
+                var sorted = ordered == null
                     ? (descending ? query.OrderByDescending(key) : query.OrderBy(key))
                     : (descending ? ordered.ThenByDescending(key) : ordered.ThenBy(key));
+                return prioritizeInStockPictures ? sorted.ThenByDescending(s => s.Id) : sorted;
+            }
 
             switch (searchDto.SortBy)
             {

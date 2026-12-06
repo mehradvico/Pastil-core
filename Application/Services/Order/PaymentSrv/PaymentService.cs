@@ -24,11 +24,13 @@ using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Application.Services.Setting.CodeSrv.Iface;
 using Application.Services.TripSrv.TripSrv.Iface;
+using Application.Services.TripSrv.TripSrv.Dto;
 using AutoMapper;
 using Entities.Entities;
 using Entities.Entities.PastilAIField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Persistence.Interface;
@@ -37,6 +39,7 @@ using System.Data;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace Application.Services.Order.PaymentSrv
@@ -284,6 +287,9 @@ namespace Application.Services.Order.PaymentSrv
                 }
 
                 item = mapper.Map<Payment>(dto);
+                if (dto.VenuePetResanDraft != null)
+                    item.VenuePetResanDraft = JsonSerializer.Serialize(dto.VenuePetResanDraft);
+                dto.VenuePetResan = null;
                 item.CreateDate = DateTime.Now;
                 item.IsOnline = true;
                 item.IdempotencyKey = idempotencyKey;
@@ -728,7 +734,8 @@ namespace Application.Services.Order.PaymentSrv
                 return new BaseResultDto<PaymentDto>(false, Resource.Notification.PaymentTargetAlreadyPaid, await MapPaymentForDisplayAsync(lockedPayment));
             }
 
-            var snapshotValidation = await ValidatePaymentSnapshotAsync(lockedPayment);
+            var venueTripDraft = ReadVenuePetResanDraft(lockedPayment);
+            var snapshotValidation = await ValidatePaymentSnapshotAsync(lockedPayment, venueTripDraft);
             if (!snapshotValidation.IsSuccess)
             {
                 await transaction.RollbackAsync();
@@ -741,7 +748,7 @@ namespace Application.Services.Order.PaymentSrv
                 return new BaseResultDto<PaymentDto>(false, snapshotValidation.Messages, await MapPaymentForDisplayAsync(lockedPayment));
             }
 
-            var applyResult = await ApplySuccessfulPaymentAsync(lockedPayment);
+            var applyResult = await ApplySuccessfulPaymentAsync(lockedPayment, venueTripDraft);
             if (!applyResult.IsSuccess)
             {
                 await transaction.RollbackAsync();
@@ -1306,6 +1313,9 @@ namespace Application.Services.Order.PaymentSrv
                 .FirstOrDefaultAsync(s => s.Id == dto.GroomerReserveId);
             if (reservedetail == null || reservedetail.BookerId != dto.UserId)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
+            var groomerReplay = await TryReplayVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.GroomerReserve, reservedetail.Id);
+            if (groomerReplay != null)
+                return groomerReplay;
             var groomerBlocked = await GuardRetryAsync(
                 reservedetail.IsCancel, reservedetail.IsReserved, Resource.Notification.PaymentReserveAlreadyPaid,
                 PaymentCallbackTypeEnum.GroomerReserve, reservedetail.Id.ToString());
@@ -1323,10 +1333,12 @@ namespace Application.Services.Order.PaymentSrv
             if (!groomerRebateValidation.IsSuccess)
                 return groomerRebateValidation;
 
-            // پت‌رسانِ همراه رزرو (اگر ثبت شده): هزینه‌اش با همین پرداخت گرفته می‌شود (یک پرداخت برای رزرو + سفر).
             var bundled = await PendingBundledTripAsync(PaymentCallbackTypeEnum.GroomerReserve, reservedetail.Id);
-            var bundledPay = bundled == null ? 0 : (bundled.PaymentPrice > 0 ? bundled.PaymentPrice : bundled.Price);
-            var totalPay = reservedetail.PaymentPrice + bundledPay;
+            var tripQuoteFailure = await PrepareVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.GroomerReserve,
+                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, !reservedetail.IsHomeService && !reservedetail.PickupRequested, bundled);
+            if (tripQuoteFailure != null)
+                return tripQuoteFailure;
+            var totalPay = reservedetail.PaymentPrice;
             dto.Amount = totalPay;
             dto.GrossAmount = totalPay + reservedetail.RebatePrice;
             dto.RebateAmount = reservedetail.RebatePrice;
@@ -1345,12 +1357,7 @@ namespace Application.Services.Order.PaymentSrv
                     Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Groomer,
                     reservedetail.GroomerId);
                 var walletContribution = PaymentAmountHelper.GetWalletContribution(walletAmount, totalPay);
-                reservedetail.WalletPrice = Math.Min(walletContribution, reservedetail.PaymentPrice);
-                if (bundled != null)
-                {
-                    bundled.FromWallet = true;
-                    bundled.WalletPrice = walletContribution - reservedetail.WalletPrice;
-                }
+                reservedetail.WalletPrice = walletContribution;
                 dto.WalletAmount = walletContribution;
                 await _context.SaveChangesAsync();
 
@@ -1362,12 +1369,6 @@ namespace Application.Services.Order.PaymentSrv
                 return await StartPayment(dto);
             }
 
-            if (bundled != null && (bundled.FromWallet || bundled.WalletPrice > 0))
-            {
-                bundled.FromWallet = false;
-                bundled.WalletPrice = 0;
-                await _context.SaveChangesAsync();
-            }
             dto.IsOnline = true;
             dto.ProductOrderId = null;
             dto.TypeId = groomerTypeId;
@@ -1383,6 +1384,9 @@ namespace Application.Services.Order.PaymentSrv
                 .FirstOrDefaultAsync(s => s.Id == dto.ClinicReserveId);
             if (reservedetail == null || reservedetail.BookerId != dto.UserId)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
+            var clinicReplay = await TryReplayVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.ClinicReserve, reservedetail.Id);
+            if (clinicReplay != null)
+                return clinicReplay;
             var clinicBlocked = await GuardRetryAsync(
                 reservedetail.IsCancel, reservedetail.IsReserved, Resource.Notification.PaymentReserveAlreadyPaid,
                 PaymentCallbackTypeEnum.ClinicReserve, reservedetail.Id.ToString());
@@ -1400,10 +1404,12 @@ namespace Application.Services.Order.PaymentSrv
             if (!clinicRebateValidation.IsSuccess)
                 return clinicRebateValidation;
 
-            // پت‌رسانِ همراه رزرو (اگر ثبت شده): هزینه‌اش با همین پرداخت گرفته می‌شود (یک پرداخت برای رزرو + سفر).
             var bundled = await PendingBundledTripAsync(PaymentCallbackTypeEnum.ClinicReserve, reservedetail.Id);
-            var bundledPay = bundled == null ? 0 : (bundled.PaymentPrice > 0 ? bundled.PaymentPrice : bundled.Price);
-            var totalPay = reservedetail.PaymentPrice + bundledPay;
+            var tripQuoteFailure = await PrepareVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.ClinicReserve,
+                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, reservedetail.Mode == (int)Entities.Entities.ClinicField.ClinicServiceModeEnum.InPerson, bundled);
+            if (tripQuoteFailure != null)
+                return tripQuoteFailure;
+            var totalPay = reservedetail.PaymentPrice;
             dto.Amount = totalPay;
             dto.GrossAmount = totalPay + reservedetail.RebatePrice;
             dto.RebateAmount = reservedetail.RebatePrice;
@@ -1422,12 +1428,7 @@ namespace Application.Services.Order.PaymentSrv
                     Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Clinic,
                     reservedetail.ClinicId);
                 var walletContribution = PaymentAmountHelper.GetWalletContribution(walletAmount, totalPay);
-                reservedetail.WalletPrice = Math.Min(walletContribution, reservedetail.PaymentPrice);
-                if (bundled != null)
-                {
-                    bundled.FromWallet = true;
-                    bundled.WalletPrice = walletContribution - reservedetail.WalletPrice;
-                }
+                reservedetail.WalletPrice = walletContribution;
                 dto.WalletAmount = walletContribution;
                 await _context.SaveChangesAsync();
 
@@ -1439,12 +1440,6 @@ namespace Application.Services.Order.PaymentSrv
                 return await StartPayment(dto);
             }
 
-            if (bundled != null && (bundled.FromWallet || bundled.WalletPrice > 0))
-            {
-                bundled.FromWallet = false;
-                bundled.WalletPrice = 0;
-                await _context.SaveChangesAsync();
-            }
             dto.IsOnline = true;
             dto.ProductOrderId = null;
             dto.TypeId = clinicTypeId;
@@ -1459,6 +1454,9 @@ namespace Application.Services.Order.PaymentSrv
                 .FirstOrDefaultAsync(s => s.Id == dto.CoachReserveId);
             if (reservedetail == null || reservedetail.BookerId != dto.UserId)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
+            var coachReplay = await TryReplayVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.CoachReserve, reservedetail.Id);
+            if (coachReplay != null)
+                return coachReplay;
             var coachBlocked = await GuardRetryAsync(
                 reservedetail.IsCancel, reservedetail.IsReserved, Resource.Notification.PaymentReserveAlreadyPaid,
                 PaymentCallbackTypeEnum.CoachReserve, reservedetail.Id.ToString());
@@ -1476,10 +1474,12 @@ namespace Application.Services.Order.PaymentSrv
             if (!coachRebateValidation.IsSuccess)
                 return coachRebateValidation;
 
-            // پت‌رسانِ همراه رزرو (اگر ثبت شده): هزینه‌اش با همین پرداخت گرفته می‌شود (یک پرداخت برای رزرو + سفر).
             var bundled = await PendingBundledTripAsync(PaymentCallbackTypeEnum.CoachReserve, reservedetail.Id);
-            var bundledPay = bundled == null ? 0 : (bundled.PaymentPrice > 0 ? bundled.PaymentPrice : bundled.Price);
-            var totalPay = reservedetail.PaymentPrice + bundledPay;
+            var tripQuoteFailure = await PrepareVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.CoachReserve,
+                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, reservedetail.Mode == (int)Entities.Entities.CoachField.CoachServiceModeEnum.InPerson, bundled);
+            if (tripQuoteFailure != null)
+                return tripQuoteFailure;
+            var totalPay = reservedetail.PaymentPrice;
             dto.Amount = totalPay;
             dto.GrossAmount = totalPay + reservedetail.RebatePrice;
             dto.RebateAmount = reservedetail.RebatePrice;
@@ -1498,12 +1498,7 @@ namespace Application.Services.Order.PaymentSrv
                     Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Coach,
                     reservedetail.CoachId);
                 var walletContribution = PaymentAmountHelper.GetWalletContribution(walletAmount, totalPay);
-                reservedetail.WalletPrice = Math.Min(walletContribution, reservedetail.PaymentPrice);
-                if (bundled != null)
-                {
-                    bundled.FromWallet = true;
-                    bundled.WalletPrice = walletContribution - reservedetail.WalletPrice;
-                }
+                reservedetail.WalletPrice = walletContribution;
                 dto.WalletAmount = walletContribution;
                 await _context.SaveChangesAsync();
 
@@ -1515,12 +1510,6 @@ namespace Application.Services.Order.PaymentSrv
                 return await StartPayment(dto);
             }
 
-            if (bundled != null && (bundled.FromWallet || bundled.WalletPrice > 0))
-            {
-                bundled.FromWallet = false;
-                bundled.WalletPrice = 0;
-                await _context.SaveChangesAsync();
-            }
             dto.IsOnline = true;
             dto.ProductOrderId = null;
             dto.TypeId = coachTypeId;
@@ -1541,7 +1530,7 @@ namespace Application.Services.Order.PaymentSrv
             if (schoolBlocked != null)
                 return schoolBlocked;
             // ثبت‌نامِ پرداخت‌نشده‌ای که جلسه‌ی اول دوره‌اش شروع شده دیگر پرداخت نمی‌شود
-            if (!await Application.Services.SchoolSrvs.SchoolCourseSrv.SchoolCourseRules.IsRegistrationOpenAsync(_context, reservedetail.SchoolCourseId, DateTime.Now))
+            if (!await Application.Services.SchoolSrvs.SchoolCourseSrv.SchoolCourseRules.IsRegistrationOpenAsync(_context, reservedetail.SchoolCourseId, Application.Common.Helpers.VenueBookingDates.TehranNow()))
                 return new BaseResultDto(false, Resource.Notification.SchoolCourseRegistrationClosed);
             ScopePaymentTarget(dto, PaymentCallbackTypeEnum.SchoolReserve, null);
             var schoolRebateValidation = ValidateAppliedRebate(
@@ -1788,8 +1777,11 @@ namespace Application.Services.Order.PaymentSrv
             return new BaseResultDto(true);
         }
 
-        private async Task<BaseResultDto> ValidatePaymentSnapshotAsync(Entities.Entities.Payment payment)
+        private async Task<BaseResultDto> ValidatePaymentSnapshotAsync(Entities.Entities.Payment payment, VenuePetResanDraft venueTripDraft)
         {
+            if (payment.VenuePetResanDraft != null && venueTripDraft == null)
+                return new BaseResultDto(false, Resource.Notification.InvalidData);
+
             if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
                 return payment.GrossAmount > 0 && payment.RebateAmount == 0 &&
                     (payment.WalletAmount == 0 && payment.GrossAmount == payment.Amount ||
@@ -1846,54 +1838,11 @@ namespace Application.Services.Order.PaymentSrv
                     : new BaseResultDto(false, Resource.Notification.InvalidData);
             }
 
-            if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.GroomerReserve.ToString())
+            if (payment.CallBackTypeLabel is nameof(PaymentCallbackTypeEnum.GroomerReserve)
+                or nameof(PaymentCallbackTypeEnum.ClinicReserve) or nameof(PaymentCallbackTypeEnum.CoachReserve))
             {
-                var item = await _context.GroomerReserves.AsNoTracking()
-                    .Where(s => s.Id == referenceId && s.BookerId == payment.UserId && !s.IsCancel)
-                    .Select(s => new { s.PaymentPrice, s.RebatePrice, s.WalletPrice })
-                    .FirstOrDefaultAsync();
-                var bundledSnapshot = await BundledSnapshotAsync(PaymentCallbackTypeEnum.GroomerReserve, referenceId);
-                return item != null && SnapshotMatches(
-                    payment,
-                    item.PaymentPrice + item.RebatePrice + bundledSnapshot.Payable,
-                    item.RebatePrice,
-                    item.WalletPrice + bundledSnapshot.Wallet,
-                    item.PaymentPrice + bundledSnapshot.Payable - item.WalletPrice - bundledSnapshot.Wallet)
-                    ? new BaseResultDto(true)
-                    : new BaseResultDto(false, Resource.Notification.InvalidData);
-            }
-
-            if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.ClinicReserve.ToString())
-            {
-                var item = await _context.ClinicReserves.AsNoTracking()
-                    .Where(s => s.Id == referenceId && s.BookerId == payment.UserId && !s.IsCancel)
-                    .Select(s => new { s.PaymentPrice, s.RebatePrice, s.WalletPrice })
-                    .FirstOrDefaultAsync();
-                var bundledSnapshot = await BundledSnapshotAsync(PaymentCallbackTypeEnum.ClinicReserve, referenceId);
-                return item != null && SnapshotMatches(
-                    payment,
-                    item.PaymentPrice + item.RebatePrice + bundledSnapshot.Payable,
-                    item.RebatePrice,
-                    item.WalletPrice + bundledSnapshot.Wallet,
-                    item.PaymentPrice + bundledSnapshot.Payable - item.WalletPrice - bundledSnapshot.Wallet)
-                    ? new BaseResultDto(true)
-                    : new BaseResultDto(false, Resource.Notification.InvalidData);
-            }
-            if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.CoachReserve.ToString())
-            {
-                var item = await _context.CoachReserves.AsNoTracking()
-                    .Where(s => s.Id == referenceId && s.BookerId == payment.UserId && !s.IsCancel)
-                    .Select(s => new { s.PaymentPrice, s.RebatePrice, s.WalletPrice })
-                    .FirstOrDefaultAsync();
-                var bundledSnapshot = await BundledSnapshotAsync(PaymentCallbackTypeEnum.CoachReserve, referenceId);
-                return item != null && SnapshotMatches(
-                    payment,
-                    item.PaymentPrice + item.RebatePrice + bundledSnapshot.Payable,
-                    item.RebatePrice,
-                    item.WalletPrice + bundledSnapshot.Wallet,
-                    item.PaymentPrice + bundledSnapshot.Payable - item.WalletPrice - bundledSnapshot.Wallet)
-                    ? new BaseResultDto(true)
-                    : new BaseResultDto(false, Resource.Notification.InvalidData);
+                var venueType = Enum.Parse<PaymentCallbackTypeEnum>(payment.CallBackTypeLabel);
+                return await ValidateVenuePaymentSnapshotAsync(payment, venueType, referenceId, venueTripDraft);
             }
 
             if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.SchoolReserve.ToString())
@@ -1973,7 +1922,145 @@ namespace Application.Services.Order.PaymentSrv
 
         // ---------------------------------------------------------------- پت‌رسانِ همراه رزرو
 
-        // سفرِ «منتظر پرداخت رزرو» (tracked) برای افزودن هزینه‌اش به پرداخت رزرو؛ null اگر نباشد.
+        private async Task<BaseResultDto> PrepareVenueTripCheckoutAsync(PaymentStartDto dto, PaymentCallbackTypeEnum type,
+            long reserveId, long userPetId, DateTime appointmentAt, bool eligible, Trip legacyTrip)
+        {
+            if (dto.VenuePetResan == null)
+            {
+                if (legacyTrip != null)
+                {
+                    Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper.ApplyPlatformFunding(legacyTrip);
+                    await _context.SaveChangesAsync();
+                }
+                return null;
+            }
+            if (!eligible)
+                return new BaseResultDto(false, Resource.Notification.InvalidData);
+            if (legacyTrip != null)
+                return new BaseResultDto(false, Resource.Notification.TripPetDeliveryAlreadyExistsForReserve);
+
+            var quote = await _tripService.QuoteVenueTripAsync(type, reserveId, dto.UserId.Value, userPetId, appointmentAt, dto.VenuePetResan);
+            if (!quote.IsSuccess)
+                return new BaseResultDto(false, quote.Messages);
+
+            dto.VenuePetResanDraft = quote.Data;
+            return null;
+        }
+
+        private async Task<BaseResultDto> TryReplayVenueTripCheckoutAsync(PaymentStartDto dto, PaymentCallbackTypeEnum type, long reserveId)
+        {
+            if (!TryGetIdempotencyKey(out var key, out var error))
+                return new BaseResultDto(false, error);
+            if (key == null)
+                return null;
+
+            var payment = await _context.Payments.AsNoTracking().FirstOrDefaultAsync(p => p.IdempotencyKey == key);
+            if (payment?.VenuePetResanDraft == null)
+                return null;
+
+            var draft = ReadVenuePetResanDraft(payment);
+            if (draft == null || dto.VenuePetResan == null || payment.UserId != dto.UserId ||
+                payment.CallBackTypeLabel != type.ToString() || payment.CallBackId != reserveId.ToString() ||
+                JsonSerializer.Serialize(draft.Request) != JsonSerializer.Serialize(dto.VenuePetResan))
+                return new BaseResultDto(false, Resource.Notification.PaymentIdempotencyKeyAlreadyUsedForDifferentCheckout);
+
+            if (payment.IsSuccess == false || payment.IsSuccess == null && payment.CreateDate < DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime)
+                return new BaseResultDto(false, Resource.Notification.PaymentPreviousCheckoutAttemptFailed);
+
+            var checkout = new PaymentStartDto
+            {
+                UserId = dto.UserId,
+                CallBackTypeLabel = type.ToString(),
+                CallBackId = reserveId.ToString(),
+                MerchantId = dto.MerchantId ?? payment.MerchantId,
+                Amount = payment.Amount,
+                GrossAmount = payment.GrossAmount,
+                RebateAmount = payment.RebateAmount,
+                WalletAmount = payment.WalletAmount,
+                VenuePetResanDraft = draft
+            };
+            return await IsSameCheckoutAsync(payment, checkout)
+                ? CreateIdempotentReplayResult(payment)
+                : new BaseResultDto(false, Resource.Notification.PaymentIdempotencyKeyAlreadyUsedForDifferentCheckout);
+        }
+
+        private static VenuePetResanDraft ReadVenuePetResanDraft(Payment payment)
+        {
+            if (payment.VenuePetResanDraft == null)
+                return null;
+            try
+            {
+                return JsonSerializer.Deserialize<VenuePetResanDraft>(payment.VenuePetResanDraft);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        private sealed record VenueReservationPayment(double PaymentPrice, double RebatePrice, double WalletPrice, DateTime AppointmentAt, long UserPetId);
+
+        private async Task<BaseResultDto> ValidateVenuePaymentSnapshotAsync(Payment payment, PaymentCallbackTypeEnum type, long reserveId, VenuePetResanDraft draft)
+        {
+            var item = type switch
+            {
+                PaymentCallbackTypeEnum.ClinicReserve => await _context.ClinicReserves.AsNoTracking()
+                    .Where(s => s.Id == reserveId && s.BookerId == payment.UserId && !s.IsCancel)
+                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId))
+                    .FirstOrDefaultAsync(),
+                PaymentCallbackTypeEnum.CoachReserve => await _context.CoachReserves.AsNoTracking()
+                    .Where(s => s.Id == reserveId && s.BookerId == payment.UserId && !s.IsCancel)
+                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId))
+                    .FirstOrDefaultAsync(),
+                PaymentCallbackTypeEnum.GroomerReserve => await _context.GroomerReserves.AsNoTracking()
+                    .Where(s => s.Id == reserveId && s.BookerId == payment.UserId && !s.IsCancel)
+                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId))
+                    .FirstOrDefaultAsync(),
+                _ => null
+            };
+            if (item == null)
+                return new BaseResultDto(false, Resource.Notification.InvalidData);
+
+            (double Payable, double Wallet) bundled;
+            if (draft != null)
+            {
+                if (draft.Request?.Origin == null || draft.Request.Destination == null ||
+                    draft.AppointmentAt != item.AppointmentAt || draft.UserPetId != item.UserPetId ||
+                    !double.IsFinite(draft.Price) || draft.Price <= 0 ||
+                    !double.IsFinite(draft.WalletPrice) || draft.WalletPrice < 0 || draft.WalletPrice > draft.PayablePrice)
+                    return new BaseResultDto(false, Resource.Notification.InvalidData);
+                bundled = (draft.PayablePrice, draft.WalletPrice);
+            }
+            else
+            {
+                bundled = await BundledSnapshotAsync(type, reserveId);
+            }
+
+            var total = item.PaymentPrice + bundled.Payable;
+            var wallet = item.WalletPrice + bundled.Wallet;
+            return SnapshotMatches(payment, total + item.RebatePrice, item.RebatePrice, wallet, total - wallet)
+                ? new BaseResultDto(true)
+                : new BaseResultDto(false, Resource.Notification.InvalidData);
+        }
+
+        private async Task<BaseResultDto> WithVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId,
+            bool useWallet, BaseResultDto reserveResult, VenuePetResanDraft draft)
+        {
+            if (draft == null)
+                return await WithBundledTripAsync(type, reserveId, useWallet, reserveResult);
+            if (reserveResult?.IsSuccess != true)
+                return reserveResult;
+
+            var result = await _tripService.CreatePaidVenueTripAsync(type, reserveId, userId, draft);
+            if (!result.IsSuccess)
+                return result;
+
+            var tripId = result.Data;
+            _postCommit.Add("announce-paid-venue-trip", services => services.GetRequiredService<ITripService>().AnnouncePaidVenueTripAsync(tripId));
+            return reserveResult;
+        }
+
+        // سفرِ «منتظر پرداخت رزرو» (tracked)؛ null اگر نباشد.
         private Task<Entities.Entities.Trip> PendingBundledTripAsync(PaymentCallbackTypeEnum type, long reserveId) =>
             Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper
                 .PendingBundled(_context.Trips.AsTracking(), type, reserveId)
@@ -1986,9 +2073,12 @@ namespace Application.Services.Order.PaymentSrv
             var row = await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper
                 .PendingBundled(_context.Trips.AsNoTracking(), type, reserveId)
                 .OrderByDescending(t => t.Id)
-                .Select(t => new { t.Price, t.PaymentPrice, t.WalletPrice })
+                .Select(t => new { t.Price, t.PaymentPrice, t.WalletPrice, t.Discount })
                 .FirstOrDefaultAsync();
-            return row == null ? (0, 0) : (row.PaymentPrice > 0 ? row.PaymentPrice : row.Price, row.WalletPrice);
+            if (row == null)
+                return (0, 0);
+            var payable = row.PaymentPrice > 0 || row.Discount == row.Price ? row.PaymentPrice : row.Price;
+            return (payable, row.WalletPrice);
         }
 
         // بعد از اعمالِ موفقِ پرداخت رزرو، سفرِ همراهش هم «پرداخت‌شده» و به راننده‌ها اعلام می‌شود (در همان تراکنش؛ شکست = برگشت کل).
@@ -2018,7 +2108,7 @@ namespace Application.Services.Order.PaymentSrv
                    Math.Abs(payment.Amount - Math.Max(0, gatewayAmount)) <= tolerance;
         }
 
-        private async Task<BaseResultDto> ApplySuccessfulPaymentAsync(Entities.Entities.Payment payment)
+        private async Task<BaseResultDto> ApplySuccessfulPaymentAsync(Entities.Entities.Payment payment, VenuePetResanDraft venueTripDraft)
         {
             if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
             {
@@ -2065,16 +2155,19 @@ namespace Application.Services.Order.PaymentSrv
 
             if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.GroomerReserve.ToString())
             {
-                return await WithBundledTripAsync(PaymentCallbackTypeEnum.GroomerReserve, referenceId, useWallet, await _groomerReserve.GroomerReservePaymentCallback(referenceId, useWallet));
+                return await WithVenueTripAsync(PaymentCallbackTypeEnum.GroomerReserve, referenceId, payment.UserId, useWallet,
+                    await _groomerReserve.GroomerReservePaymentCallback(referenceId, useWallet), venueTripDraft);
             }
 
             if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.ClinicReserve.ToString())
             {
-                return await WithBundledTripAsync(PaymentCallbackTypeEnum.ClinicReserve, referenceId, useWallet, await _clinicReserve.ClinicReservePaymentCallback(referenceId, useWallet));
+                return await WithVenueTripAsync(PaymentCallbackTypeEnum.ClinicReserve, referenceId, payment.UserId, useWallet,
+                    await _clinicReserve.ClinicReservePaymentCallback(referenceId, useWallet), venueTripDraft);
             }
             if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.CoachReserve.ToString())
             {
-                return await WithBundledTripAsync(PaymentCallbackTypeEnum.CoachReserve, referenceId, useWallet, await _coachReserve.CoachReservePaymentCallback(referenceId, useWallet));
+                return await WithVenueTripAsync(PaymentCallbackTypeEnum.CoachReserve, referenceId, payment.UserId, useWallet,
+                    await _coachReserve.CoachReservePaymentCallback(referenceId, useWallet), venueTripDraft);
             }
 
             if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.SchoolReserve.ToString())
@@ -2412,6 +2505,7 @@ namespace Application.Services.Order.PaymentSrv
             return payment.UserId == dto.UserId &&
                    string.Equals(payment.CallBackTypeLabel, dto.CallBackTypeLabel, StringComparison.Ordinal) &&
                    string.Equals(payment.CallBackId, dto.CallBackId, StringComparison.Ordinal) &&
+                   string.Equals(payment.VenuePetResanDraft, dto.VenuePetResanDraft == null ? null : JsonSerializer.Serialize(dto.VenuePetResanDraft), StringComparison.Ordinal) &&
                    sameMerchant &&
                    Math.Abs(payment.Amount - dto.Amount) <= tolerance &&
                    Math.Abs(payment.GrossAmount - dto.GrossAmount) <= tolerance &&

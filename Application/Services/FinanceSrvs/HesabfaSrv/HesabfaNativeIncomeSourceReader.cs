@@ -19,6 +19,8 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
         public decimal Site { get; set; }
         public decimal Partner { get; set; }
         public decimal Delivery { get; set; }
+        public decimal DeliveryDiscount { get; set; }
+        public decimal DeliveryCostAdjustment { get; set; }
         public bool Completed { get; set; }
         public decimal Debt { get; set; }
         public DateTime? DebtPaidAt { get; set; }
@@ -74,7 +76,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 && o.PaymentPrice > 0 && !tests.Contains(o.Id)
                 && (realOrders.Contains(o.Id + "|" + o.UserId) || _db.Wallets.Any(w => w.ProductOrderId == o.Id && w.UserId == o.UserId
                     && !w.Deleted && !w.Painding && !w.IsIncrease && w.Amount > 0)))
-                .Select(o => new { o.Id, o.OrderCode, o.UserId, o.PaymentPrice, o.SiteShare, o.StoreShare,
+                .Select(o => new { o.Id, o.OrderCode, o.UserId, o.PaymentPrice, o.SiteShare, o.StoreShare, o.PastilDeliveryDiscount,
                     o.ProductOrderStatusId, o.UserReceived,
                     PaidAt = _db.Payments.Where(p => p.CallBackTypeLabel == "ProductOrder" && p.CallBackId == o.Id && p.UserId == o.UserId
                         && (p.IsSuccess == true || p.GatewayStatus == "REFUNDED_TO_WALLET" || p.GatewayStatus == "REFUND_PENDING_ADMIN" || p.GatewayStatus == "REFUND_REJECTED_ADMIN")
@@ -85,7 +87,9 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             foreach (var order in orders)
             {
                 var stores = await _db.ProductOrderStores.AsNoTracking().Where(s => s.ProductOrderId == order.Id && !s.Deleted)
-                    .Select(s => new { s.StoreId, s.Store.ProviderId, s.DeliveryPrice }).ToListAsync(ct);
+                    .Select(s => new { s.StoreId, s.Store.ProviderId, s.DeliveryPrice, s.DeliveryDiscount,
+                        ProviderCost = s.Shipment != null && s.Shipment.Provider == Entities.Entities.ShippingField.ShippingProviderEnum.Miare
+                            ? s.Shipment.ProviderCost : null }).ToListAsync(ct);
                 var partners = stores.Select(s => s.ProviderId.HasValue ? "provider:" + s.ProviderId.Value : "store:" + s.StoreId).Distinct().ToList();
                 var completed = order.ProductOrderStatusId == 18 && order.UserReceived != false;
                 if (completed && partners.Count != 1 && order.StoreShare != 0)
@@ -94,7 +98,10 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 result.Add(new HesabfaNativeIncomeSource { Key = "ProductOrder:" + order.Id, Title = "سفارش فروشگاه " + order.OrderCode,
                     UserId = order.UserId, PaidAt = order.PaidAt, Gross = HesabfaLedgerReader.Money(order.PaymentPrice),
                     Site = HesabfaLedgerReader.Money(order.SiteShare) - delivery, Partner = HesabfaLedgerReader.Money(order.StoreShare),
-                    Delivery = delivery, PartnerKey = partners.Count == 1 ? partners[0] : null, Completed = completed });
+                    Delivery = delivery, DeliveryDiscount = HesabfaLedgerReader.Money(order.PastilDeliveryDiscount),
+                    DeliveryCostAdjustment = order.PastilDeliveryDiscount > 0 ? stores.Where(s => s.DeliveryDiscount > 0 && s.ProviderCost.HasValue)
+                        .Sum(s => HesabfaLedgerReader.Money(s.ProviderCost.Value / 10d) - HesabfaLedgerReader.Money(s.DeliveryPrice)) : 0,
+                    PartnerKey = partners.Count == 1 ? partners[0] : null, Completed = completed });
             }
             var clinicTests = Tests("ClinicReserve");
             var realClinics = RealPayments("ClinicReserve");

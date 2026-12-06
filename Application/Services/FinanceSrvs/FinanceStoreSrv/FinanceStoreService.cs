@@ -62,6 +62,13 @@ namespace Application.Services.FinanceSrvs.FinanceStoreSrv
                         PaymentPrice = o.PaymentPrice,
                         GoodsPrice = o.ProductOrderStores.Where(s => !s.Deleted).Sum(s => s.PaymentPrice - s.DeliveryPrice),
                         DeliveryPrice = o.ProductOrderStores.Where(s => !s.Deleted).Sum(s => s.DeliveryPrice),
+                        DeliveryDiscount = o.ClubDeliveryDiscount + o.PastilDeliveryDiscount,
+                        PastilDeliveryDiscount = o.PastilDeliveryDiscount,
+                        CourierCostAdjustment = o.PastilDeliveryDiscount > 0 ? o.ProductOrderStores.Where(s => !s.Deleted && s.DeliveryDiscount > 0 &&
+                            s.ShippingProvider == Entities.Entities.ShippingField.ShippingProviderEnum.Miare && s.Shipment != null && s.Shipment.ProviderCost.HasValue)
+                            .Sum(s => s.Shipment.ProviderCost.Value / 10d - s.DeliveryPrice) : 0,
+                        PendingPastilDeliveryCostCount = o.PastilDeliveryDiscount > 0 ? o.ProductOrderStores.Count(s => !s.Deleted && s.DeliveryDiscount > 0 &&
+                            s.ShippingProvider == Entities.Entities.ShippingField.ShippingProviderEnum.Miare && (s.Shipment == null || !s.Shipment.ProviderCost.HasValue)) : 0,
                         CommissionBase = 0,
                         CommissionAmount = o.StoreShare != 0 || o.SiteShare != 0
                             ? o.ProductOrderStores.Where(s => !s.Deleted).Sum(s => s.PaymentPrice - s.DeliveryPrice) + o.PastilFundedAmount - o.StoreShare

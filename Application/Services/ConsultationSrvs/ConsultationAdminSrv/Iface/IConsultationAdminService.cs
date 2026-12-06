@@ -6,11 +6,13 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Iface
 {
-    // ادمین: خریدها فقط‌خواندنی‌اند (گزارش مدت/هزینه/سهم‌ها)؛ پکیج‌های نام‌دار هر کلینیک را می‌تواند تعریف/ویرایش/حذف کند
+    // گزارش خریدها، مدیریت پکیج و انتقال رزرو چت شروع‌نشده توسط ادمین.
     public interface IConsultationAdminService
     {
         Task<BaseResultDto<ConsultationPurchaseAdminSearchDto>> SearchPurchasesAsync(ConsultationPurchaseAdminInputDto dto);
         Task<BaseResultDto<ConsultationPurchaseAdminVDto>> GetPurchaseAsync(long id);
+        Task<BaseResultDto<ConsultationPurchaseAdminVDto>> ReassignChatAsync(long adminUserId, long id, ConsultationChatReassignDto dto);
+        Task<BaseResultDto<List<ConsultationChatTransferVDto>>> GetChatTransfersAsync(long id);
         // پیام‌های چت جلسه‌ی آنلاین یک خرید (فقط خواندن، حذف‌شده‌ها هم با علامت)
         Task<BaseResultDto<List<ConsultationAdminMessageVDto>>> GetPurchaseMessagesAsync(long id);
         // پروفایل و سابقه‌ی پزشکی پت(های) یک خرید (همان داده‌ای که نماینده می‌بیند)

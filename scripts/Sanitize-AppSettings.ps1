@@ -11,8 +11,6 @@ $relativeFiles = @(
     'Payment/appsettings.Development.json',
     'File/appsettings.json',
     'File/appsettings.Development.json',
-    'RealTime/appsettings.json',
-    'RealTime/appsettings.Development.json',
     'publish-api/appsettings.json',
     'publish-api/appsettings.Development.json',
     'publish-payment/appsettings.json',

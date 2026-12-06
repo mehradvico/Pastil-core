@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Iface
 {
     // اعلان‌های چرخه‌ی خرید مشاوره (طراحی: backend/Docs/ONLINE_CONSULTATION_PACKAGES_FA.md §۶).
-    // همه idempotent هستند: هر (کاربر، نوع، خرید) فقط یک‌بار پوش می‌گیرد (بر اساس PushNotifications).
+    // اعلان رزرو چت با کلید (گیرنده، نوع، خرید، نسخه تخصیص) ثبت می‌شود؛ اعلان دیرکرد ادمین کلید یکتای Notice دارد.
     public interface IConsultationNotificationService
     {
         // خرید موفق: به نماینده‌ها «رزرو مشاوره داری؛ بیا ارتباط را برقرار کن» و به کاربر «ثبت شد»
@@ -30,5 +30,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Ifac
 
         // رزرو ساعت‌دار: ۳۰ دقیقه به ساعت رزرو ⇒ یادآوری به کاربر و نمایندگان (job)؛ تعداد خریدهای اعلان‌شده را برمی‌گرداند
         Task<int> NotifyBookingRemindersAsync();
+        Task<int> NotifyOverdueChatReservationsAsync();
     }
 }

@@ -58,4 +58,69 @@ public class UserRoleLookupTests
         Assert.Empty(users.Proxy.Calls);
         Assert.Equal([nameof(IRoleService.Search)], roles.Proxy.Calls);
     }
+
+    [Theory]
+    [InlineData("roles-for-edit", "Put")]
+    [InlineData("roles-for-create", "Post")]
+    public void Form_role_lookup_uses_the_existing_user_write_permission(string route, string action)
+    {
+        var method = Assert.Single(typeof(UserController).GetMethods().Where(method =>
+            method.GetCustomAttributes<HttpGetAttribute>().Any(attribute => attribute.Template == route)));
+        Assert.Equal(action, method.Name);
+        Assert.Empty(method.GetParameters());
+    }
+
+    [Fact]
+    public async Task Delegated_admin_with_user_edit_permission_can_change_the_selected_role()
+    {
+        UserDto? saved = null;
+        var users = FakeProxy<IUserService>.Create((method, args) => method.Name switch
+        {
+            nameof(IUserService.FindAsyncDto) => Task.FromResult(new BaseResultDto<UserDto>(true,
+                new UserDto { Id = 25, Mobile = "09120000000", RoleId = 1 })),
+            nameof(IUserService.UpdateDto) => Save((UserDto)args![0]!),
+            _ => null
+        });
+        BaseResultDto Save(UserDto dto)
+        {
+            saved = dto;
+            return new BaseResultDto(true);
+        }
+        var current = FakeProxy<ICurrentUserHelper>.Create((_, _) =>
+            new CurrentUserDto { UserId = 9, RoleId = 2, IsSuperAdmin = false });
+        var controller = new UserController(users.Instance, current.Instance,
+            new ConfigurationBuilder().Build(), FakeProxy<IRoleService>.Create().Instance);
+        var input = new UserDto { Id = 25, Mobile = "09120000000", RoleId = 4 };
+
+        var result = Assert.IsType<OkObjectResult>(await controller.Put(input));
+
+        Assert.True(Assert.IsType<BaseResultDto>(result.Value).IsSuccess);
+        Assert.NotNull(saved);
+        Assert.Same(input, saved);
+        Assert.Equal(4, saved.RoleId);
+    }
+
+    [Fact]
+    public async Task Delegated_admin_with_user_create_permission_can_create_the_selected_staff_role()
+    {
+        UserDto? saved = null;
+        var users = FakeProxy<IUserService>.Create((method, args) =>
+        {
+            Assert.Equal(nameof(IUserService.InsertAsyncDto), method.Name);
+            saved = (UserDto)args![0]!;
+            return Task.FromResult(new BaseResultDto<UserDto>(true, saved));
+        });
+        var current = FakeProxy<ICurrentUserHelper>.Create((_, _) =>
+            new CurrentUserDto { UserId = 9, RoleId = 2, IsSuperAdmin = false });
+        var controller = new UserController(users.Instance, current.Instance,
+            new ConfigurationBuilder().Build(), FakeProxy<IRoleService>.Create().Instance);
+        var input = new UserDto { Mobile = "09120000000", RoleId = 4 };
+
+        var result = Assert.IsType<OkObjectResult>(await controller.Post(input));
+
+        Assert.True(Assert.IsType<BaseResultDto<UserDto>>(result.Value).IsSuccess);
+        Assert.NotNull(saved);
+        Assert.Same(input, saved);
+        Assert.Equal(4, saved.RoleId);
+    }
 }

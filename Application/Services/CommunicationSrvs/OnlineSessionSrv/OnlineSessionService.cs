@@ -143,6 +143,8 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                     return new BaseResultDto<OnlineSessionVDto>(false, Resource.Notification.AccessDenied, null);
 
                 var result = ToVDto(item);
+                result.RequiresProviderFirstMessage = item.ChannelId == (int)OnlineSessionChannelEnum.Chat &&
+                    !await _context.OnlineSessionMessages.AsNoTracking().AnyAsync(m => m.OnlineSessionId == item.Id && m.SenderUserId == item.InitiatorUserId);
                 result.InitiatorClinic = await FindClinicAsync(item.InitiatorUserId);
 
                 // پت‌های کاربر فقط برای نمایندهای که جلسه را با او شروع کرده لازم و مجاز است
@@ -217,7 +219,17 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                     .Take(20)
                     .ToListAsync();
 
-                return new BaseResultDto<List<OnlineSessionVDto>>(true, items.Select(ToVDto).ToList());
+                var ids = items.Select(s => s.Id).ToList();
+                var opened = await _context.OnlineSessionMessages.AsNoTracking()
+                    .Where(m => ids.Contains(m.OnlineSessionId) && m.SenderUserId == m.OnlineSession.InitiatorUserId)
+                    .Select(m => m.OnlineSessionId).Distinct().ToListAsync();
+                var list = items.Select(s =>
+                {
+                    var dto = ToVDto(s);
+                    dto.RequiresProviderFirstMessage = !opened.Contains(s.Id);
+                    return dto;
+                }).ToList();
+                return new BaseResultDto<List<OnlineSessionVDto>>(true, list);
             }
             catch (Exception ex)
             {
@@ -297,6 +309,11 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
 
                 if (!IsParticipant(session, current.UserId) || session.ChannelId != (int)OnlineSessionChannelEnum.Chat)
                     return new BaseResultDto<OnlineSessionMessageVDto>(false, Resource.Notification.AccessDenied, null);
+
+                if (current.UserId == session.TargetUserId &&
+                    !await _context.OnlineSessionMessages.AsNoTracking().AnyAsync(m => m.OnlineSessionId == session.Id && m.SenderUserId == session.InitiatorUserId))
+                    return new BaseResultDto<OnlineSessionMessageVDto>(false,
+                        Resource.Notification.ResourceManager.GetString("ConsultationWaitForProviderFirstMessage"), null);
 
                 var message = new OnlineSessionMessage
                 {

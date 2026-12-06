@@ -16,6 +16,8 @@ namespace Application.Services.Setting.SmsSrv
 {
     public class SmsService : ISmsService, IAdminRegistrationSmsDispatcher
     {
+        internal const string IncompleteCheckoutSuppressed = "INCOMPLETE_CHECKOUT_SMS_SUPPRESSED";
+
         private readonly IDataBaseContext _context;
         private readonly IPostCommitQueue _postCommit;
         public SmsService(IDataBaseContext _context, IPostCommitQueue postCommit = null)
@@ -61,7 +63,10 @@ namespace Application.Services.Setting.SmsSrv
         }
         public async Task SendSmsAsync(MessageTypeEnum smsType, string receptor, string body = null, string token1 = null, string token2 = null, string token3 = null, string token4 = null, string token5 = null, DateTime? sendDate = null)
         {
-            var smsSetting = await _context.SmsSettings.Include(s => s.SmsType).Include(s => s.SmsNumber).ThenInclude(s => s.SmsProvider).FirstOrDefaultAsync(s => s.SmsType.Label == smsType.ToString());
+            var label = smsType.ToString();
+            if (IsIncompleteCheckoutReminder(label)) return;
+
+            var smsSetting = await _context.SmsSettings.Include(s => s.SmsType).Include(s => s.SmsNumber).ThenInclude(s => s.SmsProvider).FirstOrDefaultAsync(s => s.SmsType.Label == label);
             if (smsSetting != null)
             {
                 var receptors = receptor.Split(',');
@@ -92,6 +97,15 @@ namespace Application.Services.Setting.SmsSrv
 
         private async Task SendSmsAsync(SmsSetting smsSetting, Sms sms)
         {
+            var label = smsSetting.SmsType.Label;
+            if (IsIncompleteCheckoutReminder(label) || !await CanSendPansionRegistrationAsync(label, sms))
+            {
+                sms.IsSend = true;
+                sms.Status = false;
+                sms.StatusText = IncompleteCheckoutSuppressed;
+                await _context.SaveChangesAsync();
+                return;
+            }
             if (await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.DeferAsync(_context, smsId: sms.Id))
             {
                 sms.SendDate = DateTime.Now.AddMinutes(15);
@@ -118,6 +132,24 @@ namespace Application.Services.Setting.SmsSrv
             {
                 await SendSingleKavenegarLookupAsync(smsSetting.SmsNumber, smsSetting.SmsType, sms);
             }
+        }
+
+        private static bool IsIncompleteCheckoutReminder(string label) => label is
+            nameof(MessageTypeEnum.PaymentFailedReminder) or nameof(MessageTypeEnum.UnpaidReserveReminder) or
+            nameof(MessageTypeEnum.ReserveFlowPaymentAdmin) or nameof(MessageTypeEnum.UserAbandonedCart);
+
+        private static bool UsesPansionPaymentReference(string label) => label is
+            nameof(MessageTypeEnum.PansionReserveForUser) or nameof(MessageTypeEnum.PansionReserveForPansion);
+
+        private async Task<bool> CanSendPansionRegistrationAsync(string label, Sms sms)
+        {
+            if (UsesPansionPaymentReference(label))
+                return long.TryParse(sms.Token5, out var id) && await _context.PansionReserves.AnyAsync(r => r.Id == id && r.IsReserved);
+
+            if (label == nameof(MessageTypeEnum.AdminNewPansionReserve))
+                return !string.IsNullOrWhiteSpace(sms.Token1) && await _context.PansionReserves.AnyAsync(r => r.ReserveCode == sms.Token1 && r.IsReserved);
+
+            return true;
         }
 
         private async Task SendSingleKavenegarAsync(SmsNumber smsNumber, Sms sms)
@@ -169,7 +201,8 @@ namespace Application.Services.Setting.SmsSrv
                 AddLookupToken(request, "token2", sms.Token2);
                 AddLookupToken(request, "token3", sms.Token3);
                 AddLookupToken(request, "token10", sms.Token4);
-                AddLookupToken(request, "token20", sms.Token5);
+                // Paid pansion registration uses Token5 as an internal reservation reference.
+                if (!UsesPansionPaymentReference(messageType.Label)) AddLookupToken(request, "token20", sms.Token5);
                 var response = await client.ExecuteAsync(request);
                 dynamic result = JsonConvert.DeserializeObject(response.Content);
                 sms.StatusText = response.Content;

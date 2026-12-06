@@ -89,7 +89,7 @@ namespace Application.Services.Order.ProductOrderSrv
         }
 
         // جمع‌های سفارش بعد از کم‌شدن آیتم: کد تخفیف به نسبت کاهش قیمت کاهش می‌یابد (تا برگشت پول بیشتر از واقعیت نشود)،
-        // هزینه‌ی ارسال و تخفیف ارسال باشگاه ثابت می‌ماند. فرمول PaymentPrice مثل سبد: (Price - Rebate) + Delivery - ClubDeliveryDiscount.
+        // هزینه ارسال و مجموع تخفیف ارسال ثبت‌شده (باشگاه و پاستیل) ثابت می‌ماند؛ کاهش کالا هزینه تازه‌ای ایجاد نمی‌کند.
         public static OrderRecalc RecalculateOrder(double oldPrice, double oldRebatePrice, double oldPaymentPrice, double deliveryPrice,
             double clubDeliveryDiscount, double newPrice, double newBasePrice)
         {

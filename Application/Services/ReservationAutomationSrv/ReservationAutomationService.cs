@@ -195,6 +195,7 @@ namespace Application.Services.ReservationAutomationSrv
             var count = 0;
             foreach (var channel in new[] { "sms", "push" })
             {
+                if (!ReservationAutomationGuard.AllowsChannel(scenario, channel)) continue;
                 if (await _db.ReservationAutomationDeliveries.AnyAsync(x => x.CaseId == item.Id && x.Stage == due && x.UserId == recipient && x.Channel == channel, ct)) continue;
                 // The initial provider acceptance notice is already sent synchronously by native notifiers.
                 if (scenario == "provider_accept" && due == 0) continue;

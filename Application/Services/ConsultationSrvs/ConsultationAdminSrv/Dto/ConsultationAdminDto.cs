@@ -13,6 +13,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
         public long? UserId { get; set; }
         public int? Status { get; set; }
         public int? ChannelId { get; set; }
+        public bool? NeedsAdminAction { get; set; }
         public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
     }
@@ -49,6 +50,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
         // true وقتی سهم کلینیک در یک تسویه آمده است
         public bool Permitted { get; set; }
         public int Status { get; set; }
+        public bool IsChatReservation { get; set; }
+        public int ChatReservationRevision { get; set; }
+        public bool NeedsAdminAction { get; set; }
+        public DateTime ServerNow { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? PaidDate { get; set; }
         public DateTime? StartDeadline { get; set; }

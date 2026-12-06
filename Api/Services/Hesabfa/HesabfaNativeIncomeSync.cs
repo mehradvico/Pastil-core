@@ -201,9 +201,10 @@ public sealed partial class HesabfaSyncService
         {
             var partner = source.Partner == 0 ? "" : await ContactAsync(source.PartnerKey
                 ?? throw new HesabfaException("ارائه‌دهندهٔ منبع تکمیل‌شده مشخص نیست."), storage, ct);
-            AddNative(_options.NativeGrossIncomeAccount, source.Partner + source.Delivery);
+            AddNative(_options.NativeGrossIncomeAccount, source.Partner + source.Delivery - source.DeliveryDiscount);
+            AddNative(_options.PromotionAccount, source.DeliveryDiscount + source.DeliveryCostAdjustment);
             AddNative(_options.ProviderAccount, -source.Partner, partner);
-            AddNative(_options.DeliveryAccount, -source.Delivery);
+            AddNative(_options.DeliveryAccount, -source.Delivery - source.DeliveryCostAdjustment);
         }
         if (rowsForSource.Sum(r => r.Signed) != 0) throw new HesabfaException("سند تخصیص رسید درآمد تراز نیست.");
         var document = NativeAllocationPayload(entry, rowsForSource, source.PaidAt.Date, remote.Currency);

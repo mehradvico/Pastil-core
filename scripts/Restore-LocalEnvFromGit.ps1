@@ -48,7 +48,6 @@ $configs = @{
     Api = Read-JsonFromGit 'Api/appsettings.json'
     Payment = Read-JsonFromGit 'Payment/appsettings.json'
     File = Read-JsonFromGit 'File/appsettings.json'
-    RealTime = Read-JsonFromGit 'RealTime/appsettings.json'
 }
 
 $lines = [System.Collections.Generic.List[string]]::new()
@@ -58,7 +57,6 @@ $migratedCount = 0
 $migratedCount += [int](Set-EnvironmentValue $lines 'PASTIL_API_CONNECTION' $configs.Api.connection)
 $migratedCount += [int](Set-EnvironmentValue $lines 'PASTIL_PAYMENT_CONNECTION' $configs.Payment.connection)
 $migratedCount += [int](Set-EnvironmentValue $lines 'PASTIL_FILE_CONNECTION' $configs.File.connection)
-$migratedCount += [int](Set-EnvironmentValue $lines 'PASTIL_REALTIME_CONNECTION' $configs.RealTime.connection)
 $migratedCount += [int](Set-EnvironmentValue $lines 'PASTIL_JWT_KEY' $configs.Api.JWtConfig.key)
 $migratedCount += [int](Set-EnvironmentValue $lines 'PASTIL_VAPID_PUBLIC_KEY' $configs.Api.VapidKeys.PublicKey)
 $migratedCount += [int](Set-EnvironmentValue $lines 'PASTIL_VAPID_PRIVATE_KEY' $configs.Api.VapidKeys.PrivateKey)

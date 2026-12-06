@@ -14,6 +14,10 @@ namespace Application.Services.FinanceSrvs.FinanceStoreSrv.Dto
         public double TotalSiteShare { get; set; }
         public double TotalGoodsPrice { get; set; }
         public double TotalDeliveryPrice { get; set; }
+        public double TotalPayableDeliveryPrice => FinanceProductOrders?.Sum(o => o.PayableDeliveryPrice) ?? 0;
+        public double TotalPastilDeliveryCost => FinanceProductOrders?.Sum(o => o.PastilDeliveryCost) ?? 0;
+        public int PendingPastilDeliveryCostCount => FinanceProductOrders?.Sum(o => o.PendingPastilDeliveryCostCount) ?? 0;
+        public double TotalSiteShareAfterCourierCost => FinanceProductOrders?.Sum(o => o.SiteShareAfterCourierCost) ?? 0;
         public double TotalCommissionAmount { get; set; }
         public double TotalNetCommissionAmount { get; set; }
         public int AccountingReviewRequiredCount { get; set; }

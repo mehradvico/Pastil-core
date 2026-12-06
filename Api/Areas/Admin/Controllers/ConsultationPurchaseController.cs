@@ -21,11 +21,14 @@ namespace Api.Areas.Admin.Controllers
     {
         private readonly IConsultationAdminService _service;
         private readonly IConsultationPurchaseService _purchaseService;
+        private readonly Application.Common.Interface.ICurrentUserHelper _currentUser;
 
-        public ConsultationPurchaseController(IConsultationAdminService service, IConsultationPurchaseService purchaseService)
+        public ConsultationPurchaseController(IConsultationAdminService service, IConsultationPurchaseService purchaseService,
+            Application.Common.Interface.ICurrentUserHelper currentUser)
         {
             _service = service;
             _purchaseService = purchaseService;
+            _currentUser = currentUser;
         }
 
         /// <summary>جستجوی خریدها (کلینیک، کاربر، وضعیت، روش، بازه‌ی تاریخ، متن)</summary>
@@ -45,6 +48,18 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseResultDto<ConsultationPurchaseAdminVDto>), 200)]
         public async Task<IActionResult> Get(long id)
             => Ok(await _service.GetPurchaseAsync(id));
+
+        /// <summary>جابه‌جایی یا تخصیص مجدد رزرو چت شروع‌نشده با مهلت یک‌ساعته جدید</summary>
+        [HttpPost("{id}/ReassignChat")]
+        [ProducesResponseType(typeof(BaseResultDto<ConsultationPurchaseAdminVDto>), 200)]
+        public async Task<IActionResult> ReassignChat(long id, [FromBody] ConsultationChatReassignDto dto)
+            => Ok(await _service.ReassignChatAsync(_currentUser.CurrentUser.UserId, id, dto));
+
+        /// <summary>تاریخچه جابه‌جایی رزرو چت توسط ادمین</summary>
+        [HttpGet("{id}/ChatTransfers")]
+        [ProducesResponseType(typeof(BaseResultDto<List<ConsultationChatTransferVDto>>), 200)]
+        public async Task<IActionResult> ChatTransfers(long id)
+            => Ok(await _service.GetChatTransfersAsync(id));
 
         /// <summary>پت(های) این مشاوره با پروفایل و سابقه‌ی پزشکی (فقط خواندن)</summary>
         [HttpGet("{id}/Pets")]

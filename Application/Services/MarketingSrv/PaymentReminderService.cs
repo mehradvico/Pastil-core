@@ -1,10 +1,8 @@
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
-using Application.Common.Enumerable.Message;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Order.CartSrv;
 using Application.Services.Order.PaymentSrv;
-using Application.Services.Setting.SmsSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Persistence.Interface;
@@ -18,27 +16,25 @@ namespace Application.Services.MarketingSrv
 {
     public interface IPaymentReminderService
     {
-        /// <summary>job هر ۵ دقیقه: پوش و پیامک «پرداخت ناموفق». تعداد پیام‌های فرستاده‌شده را برمی‌گرداند.</summary>
+        /// <summary>پوش پرداخت ناموفق.</summary>
         Task<int> SendFailedPaymentRemindersAsync(CancellationToken cancellationToken = default);
 
-        /// <summary>job هر ۵ دقیقه: پوش و پیامک «رزرو پرداخت‌نشده». تعداد پیام‌های فرستاده‌شده را برمی‌گرداند.</summary>
+        /// <summary>پوش رزرو پرداخت‌نشده.</summary>
         Task<int> SendUnpaidReserveRemindersAsync(CancellationToken cancellationToken = default);
     }
 
     // سفر ۲ سند اتوماسیون پیام: پرداخت ناموفق و رزرو پرداخت‌نشده. قواعد زمانی در PaymentReminderRules.
-    // ضدتکرار از روی همان ردیف‌های PushNotifications و Smses انجام می‌شود (بدون جدول جدید).
+    // ضدتکرار از روی ردیف‌های PushNotifications انجام می‌شود.
     public class PaymentReminderService : IPaymentReminderService
     {
         private readonly IDataBaseContext _context;
         private readonly IPushNotificationService _pushService;
-        private readonly ISmsService _smsService;
         private readonly ILogger<PaymentReminderService> _logger;
 
-        public PaymentReminderService(IDataBaseContext context, IPushNotificationService pushService, ISmsService smsService, ILogger<PaymentReminderService> logger)
+        public PaymentReminderService(IDataBaseContext context, IPushNotificationService pushService, ILogger<PaymentReminderService> logger)
         {
             _context = context;
             _pushService = pushService;
-            _smsService = smsService;
             _logger = logger;
         }
 
@@ -48,10 +44,7 @@ namespace Application.Services.MarketingSrv
 
         public async Task<int> SendFailedPaymentRemindersAsync(CancellationToken cancellationToken = default)
         {
-            var tehranNow = MarketingQuietHours.TehranNow();
-            var pushAllowed = MarketingQuietHours.IsPushAllowed(tehranNow);
-            var smsAllowed = MarketingQuietHours.IsSmsAllowed(tehranNow);
-            if (!pushAllowed && !smsAllowed)
+            if (!MarketingQuietHours.IsPushAllowed(MarketingQuietHours.TehranNow()))
                 return 0;
 
             var now = DateTime.Now;
@@ -71,34 +64,24 @@ namespace Application.Services.MarketingSrv
                 .Where(p => userIds.Contains(p.UserId) && p.IsSuccess == true && p.CreateDate >= from)
                 .Select(p => new { p.UserId, p.CreateDate })
                 .ToListAsync(cancellationToken);
-            var users = await LoadUsersAsync(userIds, cancellationToken);
+            var users = await LoadEligibleUserIdsAsync(userIds, cancellationToken);
             var pushes = await LoadPushesAsync(userIds, PushTypeEnum.PushPaymentFailed, from, cancellationToken);
-            var smses = await LoadSmsesAsync(users.Values.Select(u => u.Mobile), MessageTypeEnum.PaymentFailedReminder, now - PaymentReminderRules.SmsCooldown - PaymentReminderRules.FailedMaxAge, cancellationToken);
 
             var count = 0;
             foreach (var attempt in latest)
             {
                 if (attempt.IsSuccess == null && attempt.GatewayStatus == PaymentAttemptRules.VerifyingGatewayStatus)
                     continue;
-                if (!users.TryGetValue(attempt.UserId, out var user))
+                if (!users.Contains(attempt.UserId))
                     continue;
                 if (paidAfter.Any(p => p.UserId == attempt.UserId && p.CreateDate >= attempt.CreateDate))
                     continue;
 
-                var push = pushes.Where(p => p.UserId == attempt.UserId && p.CreateDate >= attempt.CreateDate).OrderBy(p => p.CreateDate).FirstOrDefault();
-                if (push == null)
-                {
-                    if (pushAllowed && PaymentReminderRules.IsFailedPushDue(attempt.IsSuccess, attempt.CreateDate, now) &&
-                        await TryPushAsync(PushTypeEnum.PushPaymentFailed, attempt.UserId, PaymentReminderRules.RetryPath(attempt.CallBackTypeLabel, attempt.CallBackId)))
-                        count++;
+                if (pushes.Any(p => p.UserId == attempt.UserId && p.CreateDate >= attempt.CreateDate))
                     continue;
-                }
 
-                if (!smsAllowed || !PaymentReminderRules.IsFailedSmsDue(attempt.CreateDate, push.CreateDate, now))
-                    continue;
-                if (smses.Any(s => s.Receptor == user.Mobile && (s.CreateDate >= attempt.CreateDate || now - s.CreateDate < PaymentReminderRules.SmsCooldown)))
-                    continue;
-                if (await TrySmsAsync(MessageTypeEnum.PaymentFailedReminder, user))
+                if (PaymentReminderRules.IsFailedPushDue(attempt.IsSuccess, attempt.CreateDate, now) &&
+                    await TryPushAsync(PushTypeEnum.PushPaymentFailed, attempt.UserId, PaymentReminderRules.RetryPath(attempt.CallBackTypeLabel, attempt.CallBackId)))
                     count++;
             }
             return count;
@@ -113,10 +96,7 @@ namespace Application.Services.MarketingSrv
 
         public async Task<int> SendUnpaidReserveRemindersAsync(CancellationToken cancellationToken = default)
         {
-            var tehranNow = MarketingQuietHours.TehranNow();
-            var pushAllowed = MarketingQuietHours.IsPushAllowed(tehranNow);
-            var smsAllowed = MarketingQuietHours.IsSmsAllowed(tehranNow);
-            if (!pushAllowed && !smsAllowed)
+            if (!MarketingQuietHours.IsPushAllowed(MarketingQuietHours.TehranNow()))
                 return 0;
 
             var now = DateTime.Now;
@@ -126,16 +106,11 @@ namespace Application.Services.MarketingSrv
                 return 0;
 
             var userIds = items.Select(i => i.UserId).Distinct().ToList();
-            var users = await LoadUsersAsync(userIds, cancellationToken);
+            var users = await LoadEligibleUserIdsAsync(userIds, cancellationToken);
             var reservePushes = await LoadPushesAsync(userIds, PushTypeEnum.PushUnpaidReserve, from, cancellationToken);
             var failedPushes = await LoadPushesAsync(userIds, PushTypeEnum.PushPaymentFailed, from, cancellationToken);
-            var smsFrom = now - PaymentReminderRules.SmsCooldown - PaymentReminderRules.UnpaidMaxAge;
-            var mobiles = users.Values.Select(u => u.Mobile).ToList();
-            var reserveSmses = await LoadSmsesAsync(mobiles, MessageTypeEnum.UnpaidReserveReminder, smsFrom, cancellationToken);
-            var failedSmses = await LoadSmsesAsync(mobiles, MessageTypeEnum.PaymentFailedReminder, smsFrom, cancellationToken);
 
             var count = 0;
-            var smsSentNow = new HashSet<long>();
             foreach (var item in items.OrderBy(i => i.CreateDate))
             {
                 if (await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.OwnsAsync(_context, item.Kind, item.Id, cancellationToken))
@@ -143,31 +118,17 @@ namespace Application.Services.MarketingSrv
                 var reminderStart = await PaymentReminderRules.UnpaidReminderStartAsync(_context, item.Kind, item.Id, item.CreateDate, cancellationToken);
                 if (!reminderStart.HasValue || now < reminderStart.Value)
                     continue;
-                if (!users.TryGetValue(item.UserId, out var user))
+                if (!users.Contains(item.UserId))
                     continue;
                 // کاربر بعد از ثبت این رزرو پیام «پرداخت ناموفق» گرفته: همان کافی است
                 if (failedPushes.Any(p => p.UserId == item.UserId && p.CreateDate >= item.CreateDate))
                     continue;
 
-                var push = reservePushes.FirstOrDefault(p => p.UserId == item.UserId && p.Key == item.Key);
-                if (push == null)
-                {
-                    if (pushAllowed && PaymentReminderRules.IsUnpaidPushDue(item.CreateDate, now) &&
-                        await TryPushAsync(PushTypeEnum.PushUnpaidReserve, item.UserId, item.Name, item.Path, item.Key))
-                        count++;
+                if (reservePushes.Any(p => p.UserId == item.UserId && p.Key == item.Key))
                     continue;
-                }
-
-                if (!smsAllowed || smsSentNow.Contains(item.UserId) || !PaymentReminderRules.IsUnpaidSmsDue(item.CreateDate, push.CreateDate, now))
-                    continue;
-                if (reserveSmses.Any(s => s.Receptor == user.Mobile && now - s.CreateDate < PaymentReminderRules.SmsCooldown) ||
-                    failedSmses.Any(s => s.Receptor == user.Mobile && s.CreateDate >= item.CreateDate))
-                    continue;
-                if (await TrySmsAsync(MessageTypeEnum.UnpaidReserveReminder, user))
-                {
-                    smsSentNow.Add(item.UserId);
+                if (PaymentReminderRules.IsUnpaidPushDue(item.CreateDate, now) &&
+                    await TryPushAsync(PushTypeEnum.PushUnpaidReserve, item.UserId, item.Name, item.Path, item.Key))
                     count++;
-                }
             }
             return count;
         }
@@ -229,13 +190,13 @@ namespace Application.Services.MarketingSrv
 
         // ---------------------------------------------------------------- کمکی‌ها
 
-        private async Task<Dictionary<long, (string Mobile, string FirstName)>> LoadUsersAsync(List<long> userIds, CancellationToken ct)
+        private async Task<HashSet<long>> LoadEligibleUserIdsAsync(List<long> userIds, CancellationToken ct)
         {
             var rows = await _context.Users.AsNoTracking()
                 .Where(u => userIds.Contains(u.Id) && !u.Deleted && !u.Locked && u.Mobile != null && u.Mobile != "")
-                .Select(u => new { u.Id, u.Mobile, u.FirstName })
+                .Select(u => u.Id)
                 .ToListAsync(ct);
-            return rows.ToDictionary(u => u.Id, u => (u.Mobile, u.FirstName));
+            return rows.ToHashSet();
         }
 
         private async Task<List<Sent>> LoadPushesAsync(List<long> userIds, PushTypeEnum type, DateTime from, CancellationToken ct)
@@ -246,19 +207,6 @@ namespace Application.Services.MarketingSrv
                 .Select(n => new { n.UserId, n.CreateDate, n.Token3 })
                 .ToListAsync(ct);
             return rows.Select(r => new Sent(r.UserId, r.CreateDate, r.Token3)).ToList();
-        }
-
-        private async Task<List<(string Receptor, DateTime CreateDate)>> LoadSmsesAsync(IEnumerable<string> mobiles, MessageTypeEnum type, DateTime from, CancellationToken ct)
-        {
-            var list = mobiles.Distinct().ToList();
-            if (list.Count == 0)
-                return new();
-            var label = type.ToString();
-            var rows = await _context.Smses.AsNoTracking()
-                .Where(s => list.Contains(s.Receptor) && s.SmsType.Label == label && s.CreateDate >= from)
-                .Select(s => new { s.Receptor, s.CreateDate })
-                .ToListAsync(ct);
-            return rows.Select(r => (r.Receptor, r.CreateDate)).ToList();
         }
 
         private async Task<bool> TryPushAsync(PushTypeEnum type, long userId, string token1, string token2 = null, string token3 = null)
@@ -275,19 +223,5 @@ namespace Application.Services.MarketingSrv
             }
         }
 
-        private async Task<bool> TrySmsAsync(MessageTypeEnum type, (string Mobile, string FirstName) user)
-        {
-            try
-            {
-                var name = AbandonedCartReminderRules.FirstNameOnly(user.FirstName) ?? Resource.Notification.AbandonedCartDefaultCustomerName;
-                await _smsService.SendSmsAsync(type, user.Mobile, token1: name);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "{SmsType} reminder SMS failed for {Mobile}.", type, user.Mobile);
-                return false;
-            }
-        }
     }
 }

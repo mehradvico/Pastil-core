@@ -26,6 +26,7 @@ namespace Entities.Entities
         public bool Changed { get; set; }
         public long? ClubFreeDeliveryBenefitId { get; set; }
         public double ClubDeliveryDiscount { get; set; }
+        public double PastilDeliveryDiscount { get; set; }
 
         public Rebate Rebate { get; set; }
         public User User { get; set; }

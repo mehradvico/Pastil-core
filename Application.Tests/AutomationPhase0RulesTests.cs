@@ -9,7 +9,7 @@ public class AutomationPhase0RulesTests
 {
     private static readonly DateTime Now = new(2026, 11, 15, 12, 0, 0); // شنبه
 
-    // ---------------- سبد رها شده: ۱ ساعت پوش، ۳ ساعت پوش، ۲۴ ساعت پیامک
+    // ---------------- پوش‌های سبد رهاشده
 
     [Fact]
     public void Cart_first_push_after_one_hour()
@@ -35,15 +35,6 @@ public class AutomationPhase0RulesTests
         Assert.Equal(0, AbandonedCartReminderRules.NextPush(Now.AddHours(-25), Now, 0, null));
     }
 
-    [Fact]
-    public void Cart_one_sms_after_24h_within_three_days()
-    {
-        Assert.False(AbandonedCartReminderRules.IsSmsDue(Now.AddHours(-23), Now, 0));
-        Assert.True(AbandonedCartReminderRules.IsSmsDue(Now.AddHours(-24), Now, 0));
-        Assert.False(AbandonedCartReminderRules.IsSmsDue(Now.AddHours(-30), Now, 1));
-        Assert.False(AbandonedCartReminderRules.IsSmsDue(Now.AddDays(-4), Now, 0));
-    }
-
     // ---------------- ساعت سکوت
 
     [Theory]
@@ -66,15 +57,6 @@ public class AutomationPhase0RulesTests
         Assert.True(MarketingQuietHours.IsSmsAllowed(friday.AddMinutes(30)));
     }
 
-    [Fact]
-    public void Cart_sms_only_between_10_and_19()
-    {
-        Assert.False(MarketingQuietHours.IsCartSmsAllowed(new DateTime(2026, 11, 15, 9, 30, 0)));
-        Assert.True(MarketingQuietHours.IsCartSmsAllowed(new DateTime(2026, 11, 15, 10, 0, 0)));
-        Assert.False(MarketingQuietHours.IsCartSmsAllowed(new DateTime(2026, 11, 15, 19, 0, 0)));
-        Assert.False(MarketingQuietHours.IsCartSmsAllowed(new DateTime(2026, 11, 20, 10, 30, 0))); // جمعه
-    }
-
     // ---------------- پرداخت ناموفق و رزرو پرداخت‌نشده
 
     [Fact]
@@ -90,20 +72,10 @@ public class AutomationPhase0RulesTests
     }
 
     [Fact]
-    public void Failed_payment_sms_one_hour_after_the_push()
-    {
-        Assert.False(PaymentReminderRules.IsFailedSmsDue(Now.AddHours(-2), Now.AddMinutes(-30), Now));
-        Assert.True(PaymentReminderRules.IsFailedSmsDue(Now.AddHours(-2), Now.AddHours(-1), Now));
-    }
-
-    [Fact]
-    public void Unpaid_reserve_push_30_minutes_sms_3_hours()
+    public void Unpaid_reserve_push_after_30_minutes()
     {
         Assert.False(PaymentReminderRules.IsUnpaidPushDue(Now.AddMinutes(-29), Now));
         Assert.True(PaymentReminderRules.IsUnpaidPushDue(Now.AddMinutes(-30), Now));
-        Assert.False(PaymentReminderRules.IsUnpaidSmsDue(Now.AddHours(-2), Now.AddHours(-1.5), Now));
-        Assert.True(PaymentReminderRules.IsUnpaidSmsDue(Now.AddHours(-3), Now.AddHours(-2.5), Now));
-        Assert.False(PaymentReminderRules.IsUnpaidSmsDue(Now.AddHours(-3), Now.AddHours(-1), Now)); // پوش دیر رفته
         Assert.False(PaymentReminderRules.IsUnpaidPushDue(Now.AddHours(-25), Now));
     }
 

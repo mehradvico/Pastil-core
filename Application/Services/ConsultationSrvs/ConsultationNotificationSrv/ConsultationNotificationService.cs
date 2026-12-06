@@ -4,6 +4,9 @@ using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Iface;
+using Application.Services.Setting.NoticeSrv;
+using Application.Services.Setting.NoticeSrv.Dto;
+using Application.Services.Setting.NoticeSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
@@ -25,11 +28,15 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
 
         private readonly IDataBaseContext _context;
         private readonly IPushNotificationService _push;
+        private readonly INoticeEventService _noticeEvents;
+        private const string ChatAgentPush = "PushConsultationChatReservedAgent";
+        private const string ChatUserPush = "PushConsultationChatReservedUser";
 
-        public ConsultationNotificationService(IDataBaseContext context, IPushNotificationService push)
+        public ConsultationNotificationService(IDataBaseContext context, IPushNotificationService push, INoticeEventService noticeEvents = null)
         {
             _context = context;
             _push = push;
+            _noticeEvents = noticeEvents;
         }
 
         // مقصد کلیک روی پوش (وب‌اپ): صفحه‌ی مشاوره‌های کاربر / مدیریت نماینده
@@ -46,6 +53,16 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
 
             var buyerName = FullName(purchase.User);
             var channelLabel = ChannelLabel(purchase.ChannelId);
+
+            if (purchase.IsChatReservation)
+            {
+                foreach (var agentId in await AgentUserIdsAsync(purchase))
+                    await SendChatReservationOnceAsync(ChatAgentPush, agentId, purchase, buyerName,
+                        purchase.ChatReservationRevision == 0 ? "رزرو چت جدید" : "رزرو چت به مرکز شما منتقل شد");
+                await SendChatReservationOnceAsync(ChatUserPush, purchase.UserId, purchase, VenueName(purchase),
+                    purchase.ChatReservationRevision == 0 ? "رزرو چت ثبت شد" : "رزرو چت شما جابه‌جا شد");
+                return;
+            }
 
             // رزرو ساعت‌دار: پوش «برای ساعت X رزرو شد» (نه «بیا ارتباط را برقرار کن»)
             if (purchase.ScheduledStart.HasValue)
@@ -134,7 +151,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
 
             // پرداخت‌شده‌ها که پوش «ثبت شد»ِ کاربرشان هنوز نرفته (اعلان لحظه‌ای هم به همین معیار dedupe می‌شود)
             var ids = await _context.ConsultationPurchases.AsNoTracking()
-                .Where(s => (s.Status == paid || s.Status == active) && s.PaidDate != null && s.PaidDate > since && s.PaidDate < settle &&
+                .Where(s => !s.IsChatReservation && (s.Status == paid || s.Status == active) && s.PaidDate != null && s.PaidDate > since && s.PaidDate < settle &&
                             !_context.PushNotifications.Any(n => n.UserId == s.UserId && n.Token2 == s.Id.ToString() &&
                                                                  n.PushPattern.PushTypeId == (s.ScheduledStart == null ? purchasedUserType : bookedUserType)))
                 .OrderBy(s => s.Id)
@@ -142,6 +159,13 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                 .Take(BatchSize)
                 .ToListAsync();
 
+            // هر دور انتقال کلید مستقل دارد؛ اعلان‌های قدیمی مانع خبرکردن مرکز جدید نمی‌شوند.
+            var chatIds = await _context.ConsultationPurchases.AsNoTracking()
+                .Where(s => s.IsChatReservation && (s.Status == paid || s.Status == active) && s.PaidDate != null && s.PaidDate < settle &&
+                    !_context.PushNotifications.Any(n => n.UserId == s.UserId && n.PushPattern.PushType.Label == ChatUserPush &&
+                        n.Token1 == s.Id.ToString() + ":" + s.ChatReservationRevision.ToString()))
+                .OrderBy(s => s.Id).Select(s => s.Id).Take(BatchSize).ToListAsync();
+            ids.AddRange(chatIds);
             foreach (var id in ids)
             {
                 try { await NotifyPurchasedAsync(id); } catch { /* اجرای بعدی دوباره تلاش می‌کند */ }
@@ -258,6 +282,68 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                 catch { /* اجرای بعدی دوباره تلاش می‌کند */ }
             }
             return notified;
+        }
+
+        public async Task<int> NotifyOverdueChatReservationsAsync()
+        {
+            if (_noticeEvents == null) return 0;
+            var now = DateTime.Now;
+            var label = NoticeTypeLabels.ConsultationChatResponseOverdue;
+            var paid = (int)ConsultationPurchaseStatusEnum.Paid;
+            var ids = await _context.ConsultationPurchases.AsNoTracking()
+                .Where(s => s.IsChatReservation && s.Status == paid && s.StartDeadline != null && s.StartDeadline <= now &&
+                    !_context.Notices.Any(n => n.DeduplicationKey == label + ":" + s.Id.ToString() + ":" + s.ChatReservationRevision.ToString()))
+                .OrderBy(s => s.StartDeadline).Select(s => s.Id).Take(BatchSize).ToListAsync();
+            var notified = 0;
+            foreach (var id in ids)
+            {
+                // خواندن دوباره زیر قفل تراکنش: لغو یا انتقال بین انتخاب batch و ثبت اعلان، هشدار اشتباه نمی‌سازد.
+                await using var transaction = _context.CurrentTransaction == null
+                    ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+                var purchase = await LoadAsync(id);
+                if (purchase == null || !ConsultationPurchaseSrv.ConsultationPurchaseRules.NeedsAdminAction(
+                    purchase.IsChatReservation, purchase.Status, purchase.StartDeadline, DateTime.Now)) continue;
+                var result = await _noticeEvents.CreateAsync(new NoticeCreateDto
+                {
+                    Label = label, ReferenceType = "ConsultationPurchase", ReferenceId = purchase.Id,
+                    DeduplicationKey = $"{label}:{purchase.Id}:{purchase.ChatReservationRevision}",
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["purchaseCode"] = purchase.PurchaseCode ?? purchase.Id.ToString(),
+                        ["venueName"] = VenueName(purchase),
+                        ["deadline"] = purchase.StartDeadline.Value.ToJalaliDateTime(),
+                        ["revision"] = purchase.ChatReservationRevision.ToString()
+                    }
+                });
+                if (!result.IsSuccess) throw new InvalidOperationException("Could not create overdue chat reservation notice.");
+                if (transaction != null) await transaction.CommitAsync();
+                notified++;
+            }
+            return notified;
+        }
+
+        private async Task SendChatReservationOnceAsync(string label, long userId, ConsultationPurchase purchase, string name, string title)
+        {
+            var key = $"{purchase.Id}:{purchase.ChatReservationRevision}";
+            var ownsTransaction = _context.CurrentTransaction == null;
+            long? notificationId;
+            await using (var transaction = ownsTransaction
+                ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted) : null)
+            {
+                // اعلان لحظه‌ای و job جبرانی می‌توانند همزمان اجرا شوند؛ check و insert زیر یک قفل مشترک‌اند.
+                await _context.AcquireTransactionLockAsync($"consultation-chat-push:{label}:{userId}:{key}");
+                if (await _context.PushNotifications.AsNoTracking().AnyAsync(n => n.UserId == userId && n.Token1 == key && n.PushPattern.PushType.Label == label)) return;
+                // Token1 کلید یکتا است؛ Tag فقط جایگزینی {0} را پشتیبانی می‌کند.
+                // sendDate باعث می‌شود تحویل شبکه داخل تراکنش انجام نشود.
+                await _push.SendPushAsync(label, userId, key, purchase.Id.ToString(),
+                    purchase.StartDeadline?.ToJalaliDateTime(), title, name, sendDate: DateTime.Now);
+                notificationId = await _context.PushNotifications.AsNoTracking()
+                    .Where(n => n.UserId == userId && n.Token1 == key && n.PushPattern.PushType.Label == label)
+                    .Select(n => (long?)n.Id).FirstOrDefaultAsync();
+                if (transaction != null) await transaction.CommitAsync();
+            }
+            // تحویل فوری پس از commit؛ در صورت قطع پروسه، صف پایدار SendPushGroup آن را تحویل می‌دهد.
+            if (ownsTransaction && notificationId.HasValue) await _push.DeliverAsync(notificationId.Value);
         }
 
         // ---- کمکی‌ها

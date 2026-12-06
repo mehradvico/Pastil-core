@@ -1,13 +1,10 @@
 ﻿using Application.Common.Helpers;
 using Application.Services.PastilAISrv.Provider;
 using Application.Services.ProductSrvs.ProductImageEnhanceSrv.Iface;
+using ImageMagick;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,13 +13,14 @@ using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using UploadGuards;
 
 namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv
 {
     // تصویر خام فروشنده → تصویر کاتالوگی: محصول جدا از پس‌زمینه، روی سفید خالص، وسط بوم مربع با
     // حاشیه‌ی یکسان. دو مرحله دارد و عمداً جدا نگه داشته شده‌اند:
     //   ۱) حذف پس‌زمینه با مدل تصویری (خروجی مدل بین دو فراخوانی یکسان نیست).
-    //   ۲) قاب‌بندی قطعی با ImageSharp — همین مرحله است که چند تصویر را «یک‌دست» می‌کند، نه مدل.
+    //   ۲) قاب‌بندی قطعی روی بوم سفید برای یک‌دست شدن تصاویر.
     // هیچ تصویری اینجا ذخیره نمی‌شود؛ ورودی و خروجی فقط در حافظه‌اند و آپلود واقعی کار اپ است.
     public class ProductImageEnhanceService : IProductImageEnhanceService
     {
@@ -202,16 +200,26 @@ namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv
 
         public static byte[] FrameOnWhiteCanvas(byte[] imageBytes, int outputSize, double paddingPercent)
         {
-            using var source = Image.Load<Rgba32>(imageBytes);
+            var format = DetectProviderImageFormat(imageBytes);
+            if (format == MagickFormat.Unknown)
+                throw new InvalidOperationException("Unsupported image format in provider output.");
+
+            var settings = new MagickReadSettings { Format = format, FrameCount = 1 };
+            var info = new MagickImageInfo(imageBytes, settings);
+            if (info.Width > 8000 || info.Height > 8000 || (long)info.Width * info.Height > 25_000_000)
+                throw new InvalidOperationException("Provider image exceeds the allowed dimensions.");
+
+            using var source = new MagickImage(imageBytes, settings);
 
             // خروجی مدل می‌تواند آلفا داشته باشد؛ اول روی سفید تخت می‌شود تا کادر بر اساس رنگ واقعی حساب شود.
-            source.Mutate(x => x.BackgroundColor(Color.White));
+            source.ColorSpace = ColorSpace.sRGB;
+            source.BackgroundColor = MagickColors.White;
+            source.Alpha(AlphaAction.Remove);
 
-            var bounds = FindSubjectBounds(source);
-            if (bounds == null)
+            var box = FindSubjectBounds(source);
+            if (box == null)
                 return null;
 
-            var box = bounds.Value;
             if ((double)box.Width * box.Height / ((double)source.Width * source.Height) < MinSubjectAreaRatio)
                 return null;
 
@@ -219,48 +227,58 @@ namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv
             var padding = Math.Clamp(paddingPercent, 0, 25) / 100.0;
             var inner = Math.Max(1, (int)Math.Round(canvasSize * (1 - 2 * padding)));
 
-            using var subject = source.Clone(x => x
-                .Crop(box)
-                // Max یعنی نسبت ابعاد حفظ شود و بلندترین ضلع دقیقاً inner شود — پس حاشیه‌ی واقعی
-                // همیشه حداقل paddingPercent است، برای تصویر عمودی و افقی یکسان.
-                .Resize(new ResizeOptions { Size = new Size(inner, inner), Mode = ResizeMode.Max }));
+            source.Crop(box);
+            source.ResetPage();
+            source.Resize((uint)inner, (uint)inner);
 
-            using var canvas = new Image<Rgba32>(canvasSize, canvasSize, Color.White);
-            var origin = new Point((canvasSize - subject.Width) / 2, (canvasSize - subject.Height) / 2);
-            canvas.Mutate(x => x.DrawImage(subject, origin, 1f));
-
-            using var output = new System.IO.MemoryStream();
-            canvas.Save(output, new PngEncoder());
-            return output.ToArray();
+            using var canvas = new MagickImage(MagickColors.White, (uint)canvasSize, (uint)canvasSize);
+            var left = (canvasSize - (int)source.Width) / 2;
+            var top = (canvasSize - (int)source.Height) / 2;
+            canvas.Composite(source, left, top, CompositeOperator.Over);
+            return canvas.ToByteArray(MagickFormat.Png);
         }
 
-        private static Rectangle? FindSubjectBounds(Image<Rgba32> image)
+        private static MagickFormat DetectProviderImageFormat(ReadOnlySpan<byte> bytes)
         {
-            int minX = image.Width, minY = image.Height, maxX = -1, maxY = -1;
+            if (UploadSignature.Matches(bytes, ".png"))
+                return MagickFormat.Png;
+            if (UploadSignature.Matches(bytes, ".jpg"))
+                return MagickFormat.Jpeg;
+            if (UploadSignature.Matches(bytes, ".webp"))
+                return MagickFormat.WebP;
+            if (UploadSignature.Matches(bytes, ".gif"))
+                return MagickFormat.Gif;
+            return MagickFormat.Unknown;
+        }
 
-            image.ProcessPixelRows(accessor =>
+        private static MagickGeometry FindSubjectBounds(MagickImage image)
+        {
+            var width = (int)image.Width;
+            var height = (int)image.Height;
+            int minX = width, minY = height, maxX = -1, maxY = -1;
+            using var pixels = image.GetPixels();
+            var rgb = pixels.ToByteArray(PixelMapping.RGB)
+                ?? throw new InvalidOperationException("Could not read provider image pixels.");
+
+            for (var y = 0; y < height; y++)
             {
-                for (var y = 0; y < accessor.Height; y++)
+                for (var x = 0; x < width; x++)
                 {
-                    var row = accessor.GetRowSpan(y);
-                    for (var x = 0; x < row.Length; x++)
-                    {
-                        ref var pixel = ref row[x];
-                        if (pixel.R >= WhiteThreshold && pixel.G >= WhiteThreshold && pixel.B >= WhiteThreshold)
-                            continue;
+                    var offset = (y * width + x) * 3;
+                    if (rgb[offset] >= WhiteThreshold && rgb[offset + 1] >= WhiteThreshold && rgb[offset + 2] >= WhiteThreshold)
+                        continue;
 
-                        if (x < minX) minX = x;
-                        if (x > maxX) maxX = x;
-                        if (y < minY) minY = y;
-                        if (y > maxY) maxY = y;
-                    }
+                    minX = Math.Min(x, minX);
+                    maxX = Math.Max(x, maxX);
+                    minY = Math.Min(y, minY);
+                    maxY = Math.Max(y, maxY);
                 }
-            });
+            }
 
             if (maxX < minX || maxY < minY)
                 return null;
 
-            return new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1);
+            return new MagickGeometry(minX, minY, (uint)(maxX - minX + 1), (uint)(maxY - minY + 1));
         }
 
         private static string Trim(string value)

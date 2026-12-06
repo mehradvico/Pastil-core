@@ -10,7 +10,6 @@
 PASTIL_API_CONNECTION=
 PASTIL_PAYMENT_CONNECTION=
 PASTIL_FILE_CONNECTION=
-PASTIL_REALTIME_CONNECTION=
 PASTIL_JWT_KEY=
 PASTIL_PASSWORD_PEPPER=
 PASTIL_VAPID_PUBLIC_KEY=
@@ -64,7 +63,7 @@ PASTIL_PASSWORD_PEPPER=GENERATED_RANDOM_VALUE
 
 ## اجرای محلی
 
-پروژه‌های `Api`، `Payment`، `File` و `RealTime` هنگام شروع فایل `.env` را از پوشه جاری یا پوشه‌های والد پیدا و بارگذاری می‌کنند. متغیر محیطی واقعی سیستم همیشه بر مقدار فایل `.env` اولویت دارد.
+پروژه‌های `Api`، `Payment` و `File` هنگام شروع فایل `.env` را از پوشه جاری یا پوشه‌های والد پیدا و بارگذاری می‌کنند. متغیر محیطی واقعی سیستم همیشه بر مقدار فایل `.env` اولویت دارد.
 
 ## استقرار روی سرور
 

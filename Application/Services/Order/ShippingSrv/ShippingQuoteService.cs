@@ -156,17 +156,18 @@ namespace Application.Services.Order.ShippingSrv
                     continue;
                 }
 
-                if (delivery.AllowPrepaid)
+                var freePastilCourier = PastilFreeDeliveryRules.Qualifies(cartStore.Price, cart.RebatePrice, delivery.ShippingProvider);
+                if (delivery.AllowPrepaid || freePastilCourier)
                     results.Add(await SaveQuoteAsync(cart, cartStore, delivery,
                         ShippingPaymentModeEnum.Prepaid, providerResult.Price,
                         providerResult.ExternalQuoteId, now, cancellationToken));
-                if (delivery.AllowReceiverPay)
+                if (delivery.AllowReceiverPay && !freePastilCourier)
                     results.Add(await SaveQuoteAsync(cart, cartStore, delivery,
                         ShippingPaymentModeEnum.ReceiverPays, providerResult.Price,
                         providerResult.ExternalQuoteId, now, cancellationToken));
 
-                // ارسال اکسپرس: فقط میاره، فقط فروشگاهی که فعالش کرده، فقط پیش‌پرداخت (اضافه‌ی اکسپرس باید همین حالا از مشتری گرفته شود)
-                if (delivery.ShippingProvider == ShippingProviderEnum.Miare && delivery.AllowPrepaid &&
+                // اکسپرس فقط میاره و پیش‌پرداخت است؛ در طرح ارسال رایگان، اضافه اکسپرس را هم پاستیل تأمین می‌کند.
+                if (delivery.ShippingProvider == ShippingProviderEnum.Miare && (delivery.AllowPrepaid || freePastilCourier) &&
                     await IsExpressAvailableAsync(cartStore, cart, now, cancellationToken))
                 {
                     var surcharge = await GetExpressSurchargeAsync(provider, cancellationToken);
@@ -246,12 +247,18 @@ namespace Application.Services.Order.ShippingSrv
                 return new BaseResultDto(false, Resource.Notification.ShippingQuoteExpiredRefetch);
             if (quote.CartStore?.Cart?.AddressId != quote.AddressId)
                 return new BaseResultDto(false, Resource.Notification.ShippingCartAddressChangedRefetchQuote);
+            if (quote.PaymentMode == ShippingPaymentModeEnum.ReceiverPays &&
+                PastilFreeDeliveryRules.Qualifies(quote.CartStore.Price, quote.CartStore.Cart.RebatePrice, quote.Provider))
+                return new BaseResultDto(false, Resource.Notification.ShippingQuoteExpiredFetchNew);
 
             var current = await _context.Deliveries.AsNoTracking().AvailableForStore(quote.CartStore, quote.Address)
                 .FirstOrDefaultAsync(item => item.Id == quote.DeliveryId, cancellationToken);
             if (current == null || current.ShippingProvider != quote.Provider ||
                 (quote.Provider == ShippingProviderEnum.Tipax && (!_options.Tipax.Enabled || !TipaxPaymentEnabled(current, quote.PaymentMode))))
                 return new BaseResultDto(false, Resource.Notification.ShippingSelectedMethodNoLongerActive);
+            if (quote.Provider == ShippingProviderEnum.Miare && quote.PaymentMode == ShippingPaymentModeEnum.Prepaid &&
+                !current.AllowPrepaid && !PastilFreeDeliveryRules.Qualifies(quote.CartStore.Price, quote.CartStore.Cart.RebatePrice, quote.Provider))
+                return new BaseResultDto(false, Resource.Notification.ShippingQuoteExpiredFetchNew);
             if (quote.Provider == ShippingProviderEnum.Tipax &&
                 (!TipaxAddressesValid(quote.CartStore.Store, quote.Address) ||
                  !TipaxShippingProvider.MatchesQuotedCities(quote.ExternalQuoteId, quote.CartStore.Store.CityId, quote.Address.CityId)))
@@ -318,6 +325,9 @@ namespace Application.Services.Order.ShippingSrv
                 .FirstOrDefaultAsync(item => item.Id == cartStore.DeliveryId.Value, cancellationToken);
             if (delivery == null)
                 return new BaseResultDto(false, Resource.Notification.ShippingSelectedMethodNoLongerActive);
+            if (delivery.ShippingProvider == ShippingProviderEnum.Miare && cartStore.ShippingPaymentMode == ShippingPaymentModeEnum.Prepaid &&
+                !delivery.AllowPrepaid && !PastilFreeDeliveryRules.Qualifies(cartStore.Price, cartStore.Cart.RebatePrice, delivery.ShippingProvider))
+                return new BaseResultDto(false, Resource.Notification.ShippingQuoteExpiredFetchNew);
             if (cartStore.ShippingProvider == ShippingProviderEnum.Tipax || delivery.ShippingProvider == ShippingProviderEnum.Tipax)
             {
                 if (!_options.Tipax.Enabled || cartStore.ShippingProvider != ShippingProviderEnum.Tipax ||
@@ -352,6 +362,9 @@ namespace Application.Services.Order.ShippingSrv
                     item.AddressId == addressId.Value && item.DeliveryId == delivery.Id &&
                     item.Status == ShippingQuoteStatusEnum.Selected, cancellationToken);
             if (quote == null || quote.ExpiresAtUtc <= DateTime.UtcNow)
+                return new BaseResultDto(false, Resource.Notification.ShippingQuoteExpiredFetchNew);
+            if (quote.PaymentMode == ShippingPaymentModeEnum.ReceiverPays &&
+                PastilFreeDeliveryRules.Qualifies(cartStore.Price, cartStore.Cart.RebatePrice, quote.Provider))
                 return new BaseResultDto(false, Resource.Notification.ShippingQuoteExpiredFetchNew);
             if (cartStore.ShippingQuotedPrice != quote.Price ||
                 cartStore.ShippingProvider != quote.Provider ||
@@ -479,6 +492,8 @@ namespace Application.Services.Order.ShippingSrv
             };
             await _context.ShippingQuotes.AddAsync(quote, cancellationToken);
 
+            var discount = PastilFreeDeliveryRules.Discount(cartStore.Price, cart.RebatePrice,
+                delivery.ShippingProvider, paymentMode, quote.Price);
             return new ShippingQuoteVDto
             {
                 QuoteToken = quote.Token,
@@ -487,7 +502,8 @@ namespace Application.Services.Order.ShippingSrv
                 Provider = delivery.ShippingProvider,
                 PaymentMode = paymentMode,
                 QuotedPrice = quote.Price,
-                PayableDeliveryPrice = paymentMode == ShippingPaymentModeEnum.Prepaid ? quote.Price : 0,
+                PayableDeliveryPrice = paymentMode == ShippingPaymentModeEnum.Prepaid ? quote.Price - discount : 0,
+                PastilDeliveryDiscount = discount,
                 PayAtDestination = paymentMode == ShippingPaymentModeEnum.ReceiverPays,
                 Currency = quote.Currency,
                 ExpiresAtUtc = quote.ExpiresAtUtc,

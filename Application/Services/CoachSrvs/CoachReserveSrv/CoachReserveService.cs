@@ -129,6 +129,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             var day = date.Date;
             var duration = set.DurationMinutes;
             var result = new CoachAvailabilityDto { Date = day, DurationMinutes = duration };
+            if (day < VenueBookingDates.EarliestBookingDay())
+                return new BaseResultDto<CoachAvailabilityDto>(true, result);
 
             var weekDay = CoachReserveRules.WeekDayNumber(day);
             var rows = await _context.CoachTimes.AsNoTracking()
@@ -162,8 +164,6 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 for (var offset = rowStart; offset + TimeSpan.FromMinutes(duration) <= rowEnd; offset += TimeSpan.FromMinutes(CoachReserveRules.SlotStepMinutes))
                 {
                     var start = day + offset;
-                    if (start < now + CoachReserveRules.MinLead)
-                        continue;
                     var end = start.AddMinutes(duration);
                     var overlapping = existing.Where(r => CoachReserveRules.Overlaps(r.DoDate, r.EndDate, start, end)).ToList();
                     var concurrent = CoachReserveRules.MaxConcurrency(overlapping.Select(r => (r.DoDate, r.EndDate)), start, end);
@@ -196,7 +196,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 return new BaseResultDto<CoachBoardingAvailabilityDto>(false, Resource.Notification.CoachReservePackageNotOffered, null);
 
             var stayDays = set.StayDays ?? 0;
-            var start = from.Date < DateTime.Today ? DateTime.Today : from.Date;
+            var earliestDay = VenueBookingDates.EarliestBookingDay();
+            var start = from.Date < earliestDay ? earliestDay : from.Date;
             var count = Math.Clamp(days, 1, 90);
             var end = start.AddDays(count);
             var capacity = package.BoardingCapacity;
@@ -281,8 +282,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                     return Fail(modeError);
 
                 var doDate = TrimToMinute(dto.DoDate);
-                if (doDate < now + CoachReserveRules.MinLead)
-                    return Fail(Resource.Notification.CoachReserveTimeInPast);
+                if (doDate.Date < VenueBookingDates.EarliestBookingDay())
+                    return Fail(Resource.Notification.VenueReserveBeforeEarliestDay);
 
                 var boarding = IsStay(dto.Mode, set);
                 int duration;

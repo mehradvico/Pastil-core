@@ -14,6 +14,7 @@ namespace Entities.Entities
         public long StoreId { get; set; }
         public long? DeliveryId { get; set; }
         public double DeliveryPrice { get; set; }
+        public double DeliveryDiscount { get; set; }
         public long? ShippingQuoteId { get; set; }
         public ShippingProviderEnum? ShippingProvider { get; set; }
         public ShippingPaymentModeEnum? ShippingPaymentMode { get; set; }

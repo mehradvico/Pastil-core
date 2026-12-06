@@ -873,6 +873,9 @@
   <data name="PushBroadcastNoActiveSubscription" xml:space="preserve">
     <value>هیچ دستگاه فعالی برای این مخاطب پیدا نشد، پس پوشی ارسال نشد. کاربر باید یک‌بار اپ را باز کند و اعلان‌ها را فعال کند.</value>
   </data>
+  <data name="PushBroadcastScheduleUnavailable" xml:space="preserve">
+    <value>الگوی ارسال خودکار پوش در سرور پیدا نشد یا غیرفعال است.</value>
+  </data>
   <data name="PushMessageAutoSendRequiresRecurrenceType" xml:space="preserve">
     <value>برای ارسال خودکار باید نوع تکرار (روزانه/هفتگی/ماهانه/سالانه) را مشخص کنید.</value>
   </data>
@@ -1918,6 +1921,15 @@
   <data name="GroomerReserveTimeInPast" xml:space="preserve">
     <value>زمان نوبت باید در آینده باشد.</value>
   </data>
+  <data name="VenueReserveBeforeEarliestDay" xml:space="preserve">
+    <value>رزرو از پس‌فردا به بعد امکان‌پذیر است.</value>
+  </data>
+  <data name="VenueReserveFromTomorrow" xml:space="preserve">
+    <value>رزرو از فردا به بعد امکان‌پذیر است.</value>
+  </data>
+  <data name="PansionDaycareMinimumLead" xml:space="preserve">
+    <value>ساعت شروع مهد باید دست‌کم دو ساعت بعد باشد.</value>
+  </data>
   <data name="GroomerReserveOutsideWorkingHours" xml:space="preserve">
     <value>زمان نوبت خارج از ساعت کاری آرایشگاه است.</value>
   </data>
@@ -2810,4 +2822,7 @@
     <value>شماره کارت و شماره شبا را وارد کنید.</value>
   </data>
   <data name="OnlineSessionMessageContentRequired" xml:space="preserve"><value>متن پیام یا فایل پیوست را وارد کنید.</value></data>
+  <data name="ConsultationFirstMessageRequired" xml:space="preserve"><value>برای شروع رزرو چت، متن اولین پیام را وارد کنید (حداکثر ۴۰۰۰ کاراکتر).</value></data>
+  <data name="ConsultationReservationChanged" xml:space="preserve"><value>وضعیت یا تخصیص این رزرو تغییر کرده است؛ فهرست را دوباره دریافت کنید.</value></data>
+  <data name="ConsultationWaitForProviderFirstMessage" xml:space="preserve"><value>لطفاً منتظر اولین پیام مربی یا کلینیک بمانید.</value></data>
 </root>

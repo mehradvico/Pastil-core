@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <!-- Ship only English/Persian satellite resources instead of ~50 unused languages. -->
     <SatelliteResourceLanguages>en;fa</SatelliteResourceLanguages>

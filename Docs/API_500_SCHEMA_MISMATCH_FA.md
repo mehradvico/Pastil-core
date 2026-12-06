@@ -29,7 +29,7 @@ ALTER TABLE dbo.Drivers ADD OnlineExpiresAtUtc datetime2 NULL;
 
 ```powershell
 # از پوشه backend، پس از build ابزار
- dotnet tools/ClubLoyaltyDb/bin/Debug/net9.0/ClubLoyaltyDb.dll schema-check
+ dotnet Tools/ClubLoyaltyDb/bin/Debug/net10.0/ClubLoyaltyDb.dll schema-check
 ```
 
 این دستور migration اجرا نمی‌کند، داده نمی‌نویسد و credential چاپ نمی‌کند. تفاوت گزارش‌شده باید با migration مشخص و بررسی‌شده رفع شود؛ ابزار اجازه اجرای کور همه migrationهای معلق را نمی‌دهد.

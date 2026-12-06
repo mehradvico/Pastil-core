@@ -42,7 +42,9 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 });
-builder.Services.AddDbContext<IDataBaseContext, DataBaseContext>(p => p.UseSqlServer(builder.Configuration["connection"], x => x.UseNetTopologySuite()));
+builder.Services.AddDbContext<IDataBaseContext, DataBaseContext>(options =>
+    options.UseSqlServer(builder.Configuration["connection"],
+        sql => sql.UseNetTopologySuite().UseParameterizedCollectionMode(ParameterTranslationMode.Parameter)));
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
 builder.Services.AddApplicationServices();

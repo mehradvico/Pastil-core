@@ -17,6 +17,13 @@ namespace Application.Services.FinanceSrvs.FinanceStoreSrv.Dto
         public double GoodsPrice { get; set; }
         /// <summary>هزینه مستقل ارسال پیش‌پرداخت؛ خارج از سهم خالص پاستیل. قیمت استعلام پس‌کرایه نیست.</summary>
         public double DeliveryPrice { get; set; }
+        public double DeliveryDiscount { get; set; }
+        public double PastilDeliveryDiscount { get; set; }
+        public double CourierCostAdjustment { get; set; }
+        public int PendingPastilDeliveryCostCount { get; set; }
+        public double PayableDeliveryPrice => Math.Max(0, DeliveryPrice - DeliveryDiscount);
+        public double PastilDeliveryCost => PastilDeliveryDiscount + CourierCostAdjustment;
+        public double SiteShareAfterCourierCost => SiteShare - CourierCostAdjustment;
         public double CommissionBase { get; set; }
         /// <summary>کمیسیون ناخالص کالا، استخراج‌شده از سهم ثبت‌شده (مبنای کالا منهای سهم فروشگاه).</summary>
         public double CommissionAmount { get; set; }

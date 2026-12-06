@@ -1,3 +1,4 @@
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable.Code;
 using Application.Services.CommonSrv.PushBroadcastSrv.Dto;
 using Application.Services.CommonSrv.PushBroadcastSrv.Iface;
@@ -49,10 +50,11 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 if (!IsDue(message, tehranNow, out var occurrence))
                     continue;
 
-                await _broadcastService.BroadcastAsync(new PushBroadcastDto { PushMessageId = message.Id, ScheduledDispatch = true });
+                var result = await _broadcastService.BroadcastAsync(new PushBroadcastDto { PushMessageId = message.Id, ScheduledOccurrence = occurrence });
+                if (result is not BaseResultDto<PushBroadcastVDto> { IsSuccess: true, Data: { Sent: > 0 } })
+                    continue;
 
                 message.LastSentDate = tehranNow;
-                _context.PushMessages.Update(message);
                 await _context.SaveChangesAsync(cancellationToken);
             }
         }

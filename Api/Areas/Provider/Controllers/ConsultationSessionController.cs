@@ -50,11 +50,12 @@ namespace Api.Areas.Provider.Controllers
         public async Task<IActionResult> Pets(long purchaseId)
             => Ok(await _service.GetPetProfilesAsync(_currentUserHelper.CurrentUser.UserId, purchaseId));
 
-        /// <summary>شروع مشاوره: پنجره‌ی ۳۰/۶۰ دقیقه‌ای از همین لحظه حساب می‌شود (فقط یک‌بار)</summary>
+        /// <summary>شروع مشاوره؛ رزرو چت جدید به متن اولین پیام و نسخه تخصیص نیاز دارد. زمان بسته از همین لحظه محاسبه می‌شود.</summary>
         [HttpPost("{purchaseId}/Start")]
         [ProducesResponseType(typeof(BaseResultDto<ConsultationSessionInfoVDto>), 200)]
-        public async Task<IActionResult> Start(long purchaseId)
-            => Ok(await _service.StartAsync(_currentUserHelper.CurrentUser.UserId, purchaseId));
+        public async Task<IActionResult> Start(long purchaseId,
+            [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ConsultationSessionStartDto dto = null)
+            => Ok(await _service.StartAsync(_currentUserHelper.CurrentUser.UserId, purchaseId, dto));
 
         /// <summary>تخصیص مشاوره‌ی شروع‌نشده به یک نماینده (فقط مالک). targetUserId=null ⇒ برداشتن تخصیص</summary>
         [HttpPost("{purchaseId}/Assign")]

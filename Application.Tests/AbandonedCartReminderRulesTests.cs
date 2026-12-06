@@ -19,7 +19,6 @@ public class AbandonedCartReminderRulesTests
     public void A_cart_older_than_the_safety_window_never_gets_a_reminder()
     {
         Assert.Equal(0, AbandonedCartReminderRules.NextPush(Now.AddDays(-4), Now, 0, null));
-        Assert.False(AbandonedCartReminderRules.IsSmsDue(Now.AddDays(-4), Now, 0));
     }
 
     [Fact]

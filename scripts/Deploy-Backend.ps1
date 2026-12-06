@@ -11,7 +11,7 @@
         1. dotnet restore  <Service>/<Service>.csproj
         2. dotnet publish  -c Release -o publish-<service>
         3. docker build    -f <Service>/Dockerfile.runtime -t pastil-new-pastil-<service>:latest .
-        4. docker save     -> pastil-<service>.tar
+        4. docker save     -> pastil-<service>.tar in a unique temporary directory
         5. scp             pastil-<service>.tar -> <remote>/<service>/
         6. ssh             docker load + docker compose up -d --no-deps --force-recreate <service>
 
@@ -51,8 +51,8 @@
     sidecar running.
 
 .PARAMETER SkipBuild
-    Reuse the existing local Docker image (Registry) or image tar (Scp)
-    instead of rebuilding. Useful to retry a failed transfer.
+    Reuse the existing local Docker image instead of rebuilding. SCP exports
+    that image again, or reuses a legacy tar when only the archive is available.
 
 .EXAMPLE
     .\scripts\Deploy-Backend.ps1
@@ -619,31 +619,31 @@ try {
     $deployed = @()
 
     foreach ($name in $targets) {
-        $meta    = $ServiceMap[$name]
-        $tarPath = Join-Path $BackendRoot $meta.Tar
+        $meta = $ServiceMap[$name]
+        $legacyTarPath = $null
 
         Write-Host ''
         Write-Host ("  --- {0} " -f $name.ToUpper()).PadRight(60, '-') -ForegroundColor Magenta
 
         if ($SkipBuild) {
             Write-Step "$name : build (skipped)"
-            if ($TransferMode -eq 'Scp') {
-                if (-not (Test-Path -LiteralPath $tarPath)) {
-                    Stop-WithError "-SkipBuild was passed but $tarPath does not exist."
-                }
-                Write-Warn ("Reusing existing {0}" -f $meta.Tar)
-            } else {
-                $imageProbe = Invoke-NativeCapture -Exe $dockerExe -Arguments @('image', 'inspect', $meta.Image)
-                if ($imageProbe.ExitCode -ne 0) {
-                    Stop-WithError "-SkipBuild was passed but local image $($meta.Image) does not exist."
-                }
+            $imageProbe = Invoke-NativeCapture -Exe $dockerExe -Arguments @('image', 'inspect', $meta.Image)
+            if ($imageProbe.ExitCode -eq 0) {
                 Write-Warn ("Reusing local image {0}" -f $meta.Image)
+            } elseif ($TransferMode -eq 'Scp') {
+                $legacyTarPath = Join-Path $BackendRoot $meta.Tar
+                if (-not (Test-Path -LiteralPath $legacyTarPath -PathType Leaf)) {
+                    Stop-WithError "-SkipBuild requires local image $($meta.Image) or $legacyTarPath."
+                }
+                Write-Warn ("Reusing existing archive {0}" -f $legacyTarPath)
+            } else {
+                Stop-WithError "-SkipBuild was passed but local image $($meta.Image) does not exist."
             }
         } else {
             Push-Location $BackendRoot
             try {
                 Write-Step "$name : dotnet restore"
-                # The containers are linux/amd64 (aspnet:9.0 built on this machine),
+                # The containers are linux/amd64,
                 # so publish for linux-x64 only: drops the win-*/osx native and
                 # runtime-specific assemblies that can never load there.
                 $code = Invoke-NativeStreaming -Exe $dotnetExe -Arguments @('restore', $meta.Project, '-r', 'linux-x64')
@@ -671,16 +671,6 @@ try {
                 if ($code -ne 0) { Stop-WithError "docker build failed for $name (exit code $code)" }
                 Write-Ok ("Image built: {0}" -f $meta.Image)
 
-                if ($TransferMode -eq 'Scp') {
-                    Write-Step "$name : docker save"
-                    if (Test-Path -LiteralPath $tarPath) {
-                        Remove-Item -LiteralPath $tarPath -Force
-                    }
-                    $code = Invoke-NativeStreaming -Exe $dockerExe -Arguments @('save', '-o', $meta.Tar, $meta.Image)
-                    if ($code -ne 0) { Stop-WithError "docker save failed for $name (exit code $code)" }
-                    $tarSizeMb = [math]::Round((Get-Item -LiteralPath $tarPath).Length / 1MB, 1)
-                    Write-Ok ("{0} written ({1} MB)" -f $meta.Tar, $tarSizeMb)
-                }
             } finally {
                 Pop-Location
             }
@@ -704,15 +694,38 @@ try {
             }
             Write-Ok 'Changed layers uploaded'
         } else {
-            Write-Step "$name : uploading image"
-            $tarSizeMb = [math]::Round((Get-Item -LiteralPath $tarPath).Length / 1MB, 1)
-            Write-Host ("      transferring {0} MB, this is usually the slow part..." -f $tarSizeMb) -ForegroundColor DarkGray
+            $archiveDirectory = $null
+            $tarPath = $legacyTarPath
+            try {
+                if (-not $tarPath) {
+                    Write-Step "$name : docker save"
+                    $archiveDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("pastil-image-{0}" -f [guid]::NewGuid().ToString('N'))
+                    [void][System.IO.Directory]::CreateDirectory($archiveDirectory)
+                    $tarPath = Join-Path $archiveDirectory $meta.Tar
+                    $code = Invoke-NativeStreaming -Exe $dockerExe -Arguments @('save', '-o', $tarPath, $meta.Image)
+                    if ($code -ne 0) { Stop-WithError "docker save failed for $name (exit code $code)" }
+                    Write-Ok ("{0} written" -f $meta.Tar)
+                }
 
-            $remoteTarget = "{0}@{1}:{2}/{3}/{4}" -f $ServerUser, $ServerHost, $RemoteDir, $meta.RemoteSub, $meta.Tar
-            $code = Invoke-NativeStreaming -Exe $pscpExe -Arguments @(
-                '-batch', '-pwfile', $pwFile, $tarPath, $remoteTarget)
-            if ($code -ne 0) { Stop-WithError "Upload failed for $name (exit code $code)" }
-            Write-Ok 'Upload complete'
+                Write-Step "$name : uploading image"
+                $tarSizeMb = [math]::Round((Get-Item -LiteralPath $tarPath).Length / 1MB, 1)
+                Write-Host ("      transferring {0} MB, this is usually the slow part..." -f $tarSizeMb) -ForegroundColor DarkGray
+
+                $remoteTarget = "{0}@{1}:{2}/{3}/{4}" -f $ServerUser, $ServerHost, $RemoteDir, $meta.RemoteSub, $meta.Tar
+                $code = Invoke-NativeStreaming -Exe $pscpExe -Arguments @(
+                    '-batch', '-pwfile', $pwFile, $tarPath, $remoteTarget)
+                if ($code -ne 0) { Stop-WithError "Upload failed for $name (exit code $code)" }
+                Write-Ok 'Upload complete'
+            } finally {
+                if ($archiveDirectory) {
+                    try {
+                        if ($tarPath) { [System.IO.File]::Delete($tarPath) }
+                        [System.IO.Directory]::Delete($archiveDirectory, $false)
+                    } catch {
+                        Write-Warn ("Could not remove temporary archive directory {0}: {1}" -f $archiveDirectory, $_.Exception.Message)
+                    }
+                }
+            }
         }
 
         Write-Step "$name : recreating container"

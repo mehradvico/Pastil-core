@@ -42,6 +42,7 @@ namespace Application.Services.Setting.NoticeSrv
         public const string VenueServiceSubmitted = "VenueService.Submitted";
         public const string ConsultationPackageSubmitted = "ConsultationPackage.Submitted";
         public const string ConsultationPackageUpdated = "ConsultationPackage.Updated";
+        public const string ConsultationChatResponseOverdue = "Consultation.ChatResponseOverdue";
         // فروشگاه برای یک محصول کاتالوگ تصویر پیشنهاد داد (ProductImageSuggestionService)
         public const string ProductImageSuggestionSubmitted = "ProductImageSuggestion.Submitted";
     }

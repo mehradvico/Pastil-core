@@ -46,6 +46,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv.Dto
         public double PaymentPrice { get; set; }
         public double WalletPrice { get; set; }
         public int Status { get; set; }
+        public bool IsChatReservation { get; set; }
+        public int ChatReservationRevision { get; set; }
+        public bool NeedsAdminAction { get; set; }
+        public bool RequiresProviderFirstMessage { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? PaidDate { get; set; }
         public DateTime? StartDeadline { get; set; }

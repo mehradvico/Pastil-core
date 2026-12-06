@@ -269,6 +269,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<OnlineSessionMessage> OnlineSessionMessages { get; set; }
         public DbSet<ConsultationPackage> ConsultationPackages { get; set; }
         public DbSet<ConsultationPurchase> ConsultationPurchases { get; set; }
+        public DbSet<ConsultationChatTransfer> ConsultationChatTransfers { get; set; }
         public DbSet<ConsultationPurchasePet> ConsultationPurchasePets { get; set; }
         public DbSet<ConsultationAvailability> ConsultationAvailabilities { get; set; }
         public DbSet<PetMicrochipRequest> PetMicrochipRequests { get; set; }
@@ -779,6 +780,12 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => new { item.ProviderId, item.ScheduledStart });
                 entity.HasIndex(item => new { item.ClinicId, item.ScheduledStart });
                 entity.HasIndex(item => new { item.CoachId, item.ScheduledStart });
+            });
+            modelBuilder.Entity<ConsultationChatTransfer>(entity =>
+            {
+                entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+                entity.HasIndex(x => new { x.ConsultationPurchaseId, x.Revision }).IsUnique();
+                entity.HasOne<ConsultationPurchase>().WithMany().HasForeignKey(x => x.ConsultationPurchaseId).OnDelete(DeleteBehavior.Restrict);
             });
             modelBuilder.Entity<SettlementConsultation>(entity =>
             {

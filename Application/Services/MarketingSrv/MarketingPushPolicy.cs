@@ -35,16 +35,21 @@ namespace Application.Services.MarketingSrv
             return WithinAllowance(contacts, now);
         }
 
-        public static async Task<PushNotification> ReserveScheduledBroadcastAsync(IDataBaseContext context, long userId, PushMessage message)
+        public static async Task<PushPattern> GetScheduledBroadcastPatternAsync(IDataBaseContext context)
         {
             var pattern = await context.PushPatterns.AsNoTracking().Where(p => p.PushType.Label == "PushAutomationBroadcastContact" && p.IsActive).FirstOrDefaultAsync();
             if (pattern == null || await context.PushSettings.AnyAsync(s => s.PushPatternId == pattern.Id && !s.IsEnabled)) return null;
+            return pattern;
+        }
+
+        public static async Task<PushNotification> ReserveScheduledBroadcastAsync(IDataBaseContext context, long userId, PushMessage message, PushPattern pattern, DateTime contactDate)
+        {
             var transaction = context.CurrentTransaction == null ? await context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted) : null;
             try
             {
                 await context.AcquireTransactionLockAsync("marketing-push:" + userId);
                 if (!await CanSendAsync(context, userId)) return null;
-                var key = MessageAutomationRules.EventPath("/", "broadcast:" + message.Id + ":" + MessageAutomationRules.DateKey(MarketingQuietHours.TehranNow()));
+                var key = MessageAutomationRules.EventPath("/", "broadcast:" + message.Id + ":" + MessageAutomationRules.DateKey(contactDate));
                 if (await context.PushNotifications.AnyAsync(n => n.UserId == userId && n.PushPatternId == pattern.Id && n.Token5 == key)) return null;
                 var contact = new PushNotification { UserId = userId, PushPatternId = pattern.Id, CreateDate = DateTime.Now, IsSend = true,
                     Status = false, StatusText = "SCHEDULED_BROADCAST_RESERVED", Title = message.Title, Body = message.Body, Url = message.Url, Tag = pattern.Tag, Token5 = key };

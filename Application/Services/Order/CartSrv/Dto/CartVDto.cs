@@ -30,6 +30,8 @@ namespace Application.Services.Order.CartSrv.Dto
         public double DeliveryPrice { get; set; }
         public long? ClubFreeDeliveryBenefitId { get; set; }
         public double ClubDeliveryDiscount { get; set; }
+        public double PastilDeliveryDiscount { get; set; }
+        public double PayableDeliveryPrice => System.Math.Max(0, DeliveryPrice - ClubDeliveryDiscount - PastilDeliveryDiscount);
         public bool Reserve { get; set; }
         public string ParentOrderId { get; set; }
 

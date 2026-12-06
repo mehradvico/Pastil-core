@@ -57,6 +57,7 @@ namespace Entities.Entities
         public bool Permitted { get; set; }
         public long? ClubFreeDeliveryBenefitId { get; set; }
         public double ClubDeliveryDiscount { get; set; }
+        public double PastilDeliveryDiscount { get; set; }
 
         public DateTime? ReserveDate { get; set; }
         // تحویل‌گیری: نهایی‌شدن سفارش دست خود «کاربر» است (نه فروشگاه/ادمین). null = هنوز پاسخ نداده؛ true = تحویل گرفتم (وضعیت سفارش همان لحظه «تحویل داده شد» می‌شود)؛

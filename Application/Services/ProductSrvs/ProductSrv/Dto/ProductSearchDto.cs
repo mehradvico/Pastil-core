@@ -22,6 +22,7 @@ namespace Application.Services.ProductSrv.Dto
             this.PriceFrom = dto.PriceFrom;
             this.PriceTo = dto.PriceTo;
             this.InStock = dto.InStock;
+            this.PrioritizeInStockPictures = dto.Available == true && !dto.IsAdmin && dto.PrioritizeInStockPictures;
             this.Status = dto.Status;
             this.Type = dto.Type;
             this.Distance = dto.Distance;
@@ -55,6 +56,7 @@ namespace Application.Services.ProductSrv.Dto
         public double? PriceFrom { get; set; }
         public double? PriceTo { get; set; }
         public bool? InStock { get; set; }
+        public bool PrioritizeInStockPictures { get; set; }
         public long? StoreId { get; set; }
         public long? CreateStoreId { get; set; }
 

@@ -13,6 +13,7 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public ShippingPaymentModeEnum PaymentMode { get; set; }
         public double QuotedPrice { get; set; }
         public double PayableDeliveryPrice { get; set; }
+        public double PastilDeliveryDiscount { get; set; }
         public bool PayAtDestination { get; set; }
         public string Currency { get; set; }
         public DateTime ExpiresAtUtc { get; set; }

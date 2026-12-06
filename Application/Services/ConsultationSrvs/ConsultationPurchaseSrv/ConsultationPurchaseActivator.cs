@@ -76,8 +76,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             purchase.PaymentId = paymentId;
             purchase.Status = (int)ConsultationPurchaseStatusEnum.Paid;
             purchase.PaidDate = now;
-            // رزرو ساعت‌دار: مهلت = ساعت رزرو + ۱۵ دقیقه (بعدش لغو خودکار و بازپرداخت)؛ خرید فوری: ۲۴ ساعت بعد از پرداخت
-            purchase.StartDeadline = purchase.ScheduledStart.HasValue
+            // رزرو چت جدید: ۶۰ دقیقه تا اولین پیام، سپس رسیدگی ادمین؛ بقیه: قواعد قبلی ساعت‌دار/فوری.
+            purchase.StartDeadline = purchase.IsChatReservation ? now + ConsultationRules.ChatResponseDeadline : purchase.ScheduledStart.HasValue
                 ? ConsultationBookingSrv.ConsultationBookingRules.StartDeadline(purchase.ScheduledStart.Value)
                 : ConsultationPurchaseRules.ComputeStartDeadline(now);
             // درصد کارمزد همان لحظه‌ی خرید از پکیج کپی شده؛ پیش‌فرض ۰٪ ⇒ کل مبلغ سهم کلینیک

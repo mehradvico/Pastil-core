@@ -895,6 +895,12 @@
         <member name="M:Api.Areas.Admin.Controllers.ConsultationPurchaseController.Get(System.Int64)">
             <summary>جزئیات یک خرید</summary>
         </member>
+        <member name="M:Api.Areas.Admin.Controllers.ConsultationPurchaseController.ReassignChat(System.Int64,Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto.ConsultationChatReassignDto)">
+            <summary>جابه‌جایی یا تخصیص مجدد رزرو چت شروع‌نشده با مهلت یک‌ساعته جدید</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.ConsultationPurchaseController.ChatTransfers(System.Int64)">
+            <summary>تاریخچه جابه‌جایی رزرو چت توسط ادمین</summary>
+        </member>
         <member name="M:Api.Areas.Admin.Controllers.ConsultationPurchaseController.Pets(System.Int64)">
             <summary>پت(های) این مشاوره با پروفایل و سابقه‌ی پزشکی (فقط خواندن)</summary>
         </member>
@@ -4402,8 +4408,8 @@
             Explanation:<br/>
             <code>
             ○ Match if at the beginning of the string.<br/>
-            ○ Match a character in the set [0-9A-Za-z].<br/>
-            ○ Match a character in the set [-.0-9A-Z_a-z] atomically at most 127 times.<br/>
+            ○ Match an ASCII letter or digit.<br/>
+            ○ Match a character in the set [\-.0-9A-Z_a-z] atomically at most 127 times.<br/>
             ○ Match if at the end of the string or if before an ending newline.<br/>
             </code>
             </remarks>
@@ -5180,7 +5186,7 @@
         <member name="M:Api.Areas.Admin.Controllers.UserController.Get">
             <summary>
             نام نقش‌ها برای نمایش و فیلتر کاربران؛ تابع همان مجوز User/Get است.
-            مدیریت نقش‌ها و تغییر نقش کاربر همچنان فقط در اختیار ادمین اصلی است.
+            انتخاب نقش در فرم ساخت/ویرایش از مجوز همان عملیات User/Post یا User/Put پیروی می‌کند.
             </summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.UserController.Post(Application.Services.Dto.UserDto)">
@@ -5192,6 +5198,12 @@
             <summary>
             ویرایش آیتم
             </summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.UserController.Put">
+            <summary>فهرست نقش‌های فرم ویرایش کاربر با همان مجوز User/Put، بدون نیاز به User/Get یا Role/Get</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.UserController.Post">
+            <summary>فهرست نقش‌های فرم ساخت کاربر با همان مجوز User/Post، بدون نیاز به User/Get یا Role/Get</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.UserController.ResetOtpTryCount(System.Int64)">
             <summary>صفر کردن شمارندهٔ درخواست کد پیامکی با مجوز ویرایش کاربر</summary>
@@ -8436,8 +8448,8 @@
         <member name="M:Api.Areas.Provider.Controllers.ConsultationSessionController.Pets(System.Int64)">
             <summary>پروفایل کامل و سابقه‌ی پزشکی پت(های) این مشاوره (سوابق، مراجعات کلینیک، مشاوره‌های قبلی)</summary>
         </member>
-        <member name="M:Api.Areas.Provider.Controllers.ConsultationSessionController.Start(System.Int64)">
-            <summary>شروع مشاوره: پنجره‌ی ۳۰/۶۰ دقیقه‌ای از همین لحظه حساب می‌شود (فقط یک‌بار)</summary>
+        <member name="M:Api.Areas.Provider.Controllers.ConsultationSessionController.Start(System.Int64,Application.Services.ConsultationSrvs.ConsultationSessionSrv.Dto.ConsultationSessionStartDto)">
+            <summary>شروع مشاوره؛ رزرو چت جدید به متن اولین پیام و نسخه تخصیص نیاز دارد. زمان بسته از همین لحظه محاسبه می‌شود.</summary>
         </member>
         <member name="M:Api.Areas.Provider.Controllers.ConsultationSessionController.Assign(System.Int64,System.Nullable{System.Int64})">
             <summary>تخصیص مشاوره‌ی شروع‌نشده به یک نماینده (فقط مالک). targetUserId=null ⇒ برداشتن تخصیص</summary>
@@ -11130,6 +11142,11 @@
         </member>
         <member name="M:Api.Services.VenueHistory.VenueHistoryBulkInterceptor.#ctor(Microsoft.AspNetCore.Http.IHttpContextAccessor)">
             <summary>Only observes bulk-command metadata and affected rows; SQL and parameters are never retained.</summary>
+        </member>
+        <member name="T:Program">
+            <summary>
+            Auto-generated public partial Program class for top-level statement apps.
+            </summary>
         </member>
         <member name="T:System.Text.RegularExpressions.Generated.ContainerNameRegex_0">
             <summary>Custom <see cref="T:System.Text.RegularExpressions.Regex"/>-derived type for the ContainerNameRegex method.</summary>

@@ -8,7 +8,7 @@ namespace Application.Services.Order.CartSrv.Iface
         /// <summary>job هر ۱۰ دقیقه: پوش اول (۱ ساعت) و دوم (۳ ساعت) سبد رهاشده، بیرون از ساعت سکوت. تعداد ارسال‌شده را برمی‌گرداند.</summary>
         Task<int> SendPushRemindersAsync(CancellationToken cancellationToken = default);
 
-        /// <summary>job هر ۱۰ دقیقه: پیامک ۲۴ ساعت بعد (الگوی کاوه‌نگار UserAbandonedCart)، فقط ۱۰ تا ۱۹. تعداد ارسال‌شده را برمی‌گرداند.</summary>
+        /// <summary>سازگاری با فراخوانی‌های قدیمی Hangfire.</summary>
         Task<int> SendSmsRemindersAsync(CancellationToken cancellationToken = default);
     }
 }

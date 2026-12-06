@@ -14,7 +14,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv.Iface
         Task<BaseResultDto<List<ConsultationPetProfileVDto>>> GetPetProfilesAsync(long agentUserId, long purchaseId);
 
         // «شروع» مشاوره توسط نماینده: Paid → Active (اتمی)، پنجره‌ی زمانی از همین لحظه، ساخت جلسه‌ی آنلاین
-        Task<BaseResultDto<ConsultationSessionInfoVDto>> StartAsync(long agentUserId, long purchaseId);
+        Task<BaseResultDto<ConsultationSessionInfoVDto>> StartAsync(long agentUserId, long purchaseId, ConsultationSessionStartDto dto = null);
 
         // ورود دوباره‌ی نماینده‌ی شروع‌کننده (یا مالک) به مشاوره‌ی جاری در پنجره
         Task<BaseResultDto<ConsultationSessionInfoVDto>> EnterAsync(long agentUserId, long purchaseId);

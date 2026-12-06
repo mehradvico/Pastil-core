@@ -4,6 +4,14 @@ using System.Collections.Generic;
 
 namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv.Dto
 {
+    public class ConsultationSessionStartDto
+    {
+        // الزامی برای رزرو چت جدید؛ همراه ساخت جلسه در همان تراکنش ذخیره می‌شود.
+        public string FirstMessage { get; set; }
+        // نسخه‌ای که نماینده در فهرست دیده؛ جلوگیری از شروع رزرو منتقل‌شده با صفحه قدیمی.
+        public int? ChatReservationRevision { get; set; }
+    }
+
     // یک خرید در صف/جریان برای نماینده («مشاوره‌های من»)
     public class ConsultationAgentItemVDto
     {
@@ -19,6 +27,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv.Dto
         public int ChannelId { get; set; }
         public int DurationMinutes { get; set; }
         public int Status { get; set; }
+        public bool IsChatReservation { get; set; }
+        public int ChatReservationRevision { get; set; }
+        public bool NeedsAdminAction { get; set; }
+        public bool RequiresProviderFirstMessage { get; set; }
         public DateTime? PaidDate { get; set; }
         public DateTime? StartDeadline { get; set; }
         // رزرو ساعت‌دار: ساعت رزرو کاربر (خرید فوری: null). نماینده از ۱۰ دقیقه قبل از آن می‌تواند «شروع» را بزند.

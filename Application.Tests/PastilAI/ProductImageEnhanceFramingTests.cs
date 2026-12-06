@@ -1,47 +1,43 @@
 using Application.Services.ProductSrvs.ProductImageEnhanceSrv;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Drawing.Processing;
-using SixLabors.ImageSharp.Processing;
+using ImageMagick;
 using Xunit;
 
 namespace Application.Tests.PastilAI;
 
 public class ProductImageEnhanceFramingTests
 {
-    private static byte[] Render(Image<Rgba32> image)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Off_center_subject_is_cropped_centered_and_padded_on_a_square_white_canvas(bool transparent)
     {
-        using var stream = new MemoryStream();
-        image.SaveAsPng(stream);
-        return stream.ToArray();
-    }
+        using var source = new MagickImage(transparent ? MagickColors.Transparent : MagickColors.White, 400, 300);
+        using var subject = new MagickImage(MagickColors.Red, 100, 60);
+        source.Composite(subject, 20, 10, CompositeOperator.Over);
 
-    [Fact]
-    public void Off_center_subject_is_cropped_centered_and_padded_on_a_square_white_canvas()
-    {
-        // محصول ساختگی: یک مستطیل قرمز گوشه‌ی بالا-چپ یک تصویر سفیدِ غیرمربع
-        using var source = new Image<Rgba32>(400, 300, Color.White);
-        source.Mutate(x => x.Fill(Color.Red, new RectangleF(20, 10, 100, 60)));
-
-        var output = ProductImageEnhanceService.FrameOnWhiteCanvas(Render(source), outputSize: 1024, paddingPercent: 7);
+        var output = ProductImageEnhanceService.FrameOnWhiteCanvas(source.ToByteArray(MagickFormat.Png), outputSize: 1024, paddingPercent: 7);
 
         Assert.NotNull(output);
-        using var framed = Image.Load<Rgba32>(output);
-        Assert.Equal(1024, framed.Width);
-        Assert.Equal(1024, framed.Height);
+        using var framed = new MagickImage(output, MagickFormat.Png);
+        Assert.Equal(1024u, framed.Width);
+        Assert.Equal(1024u, framed.Height);
+        using var pixels = framed.GetPixels();
+        var rgba = pixels.ToByteArray("RGBA")!;
 
-        // حاشیه باید سفید و دست‌نخورده بماند
-        Assert.Equal(new Rgba32(255, 255, 255, 255), framed[2, 2]);
-        Assert.Equal(new Rgba32(255, 255, 255, 255), framed[1021, 1021]);
+        byte[] PixelAt(int x, int y)
+        {
+            var offset = (y * 1024 + x) * 4;
+            return rgba[offset..(offset + 4)];
+        }
 
-        // محصول باید وسط بوم باشد
-        Assert.Equal(new Rgba32(255, 0, 0, 255), framed[512, 512]);
+        Assert.Equal(new byte[] { 255, 255, 255, 255 }, PixelAt(2, 2));
+        Assert.Equal(new byte[] { 255, 255, 255, 255 }, PixelAt(1021, 1021));
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, PixelAt(512, 512));
 
-        // و پهنایش نباید از بوم منهای حاشیه‌ی ۷٪ بیشتر شود (۱۰۲۴ - ۲×۷۱ ≈ ۸۸۲)
         var left = 0;
-        while (left < framed.Width && framed[left, 512].R >= 245 && framed[left, 512].G >= 245) left++;
-        var right = framed.Width - 1;
-        while (right > 0 && framed[right, 512].R >= 245 && framed[right, 512].G >= 245) right--;
+        while (left < 1024 && PixelAt(left, 512)[1] >= 245) left++;
+        var right = 1023;
+        while (right > left && PixelAt(right, 512)[1] >= 245) right--;
         Assert.InRange(right - left + 1, 1, 884);
         Assert.InRange(left, 60, 500);
     }
@@ -49,8 +45,8 @@ public class ProductImageEnhanceFramingTests
     [Fact]
     public void A_blank_white_image_is_reported_as_having_no_subject()
     {
-        using var source = new Image<Rgba32>(300, 300, Color.White);
+        using var source = new MagickImage(MagickColors.White, 300, 300);
 
-        Assert.Null(ProductImageEnhanceService.FrameOnWhiteCanvas(Render(source), outputSize: 1024, paddingPercent: 7));
+        Assert.Null(ProductImageEnhanceService.FrameOnWhiteCanvas(source.ToByteArray(MagickFormat.Png), outputSize: 1024, paddingPercent: 7));
     }
 }

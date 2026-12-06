@@ -411,7 +411,10 @@ builder.Services.AddScoped<Api.Services.VenueHistory.VenueHistorySaveInterceptor
 builder.Services.AddScoped<Api.Services.VenueHistory.VenueHistoryBulkInterceptor>();
 builder.Services.AddDbContext<IDataBaseContext, DataBaseContext>((services, p) => p.UseSqlServer(
     builder.Configuration["connection"],
-    x => x.UseNetTopologySuite().MigrationsAssembly(typeof(DataBaseContext).Assembly.FullName))
+    sql => sql.UseNetTopologySuite()
+        // Keep EF 9's single JSON parameter for collection filters such as ID lists.
+        .UseParameterizedCollectionMode(ParameterTranslationMode.Parameter)
+        .MigrationsAssembly(typeof(DataBaseContext).Assembly.FullName))
     .AddInterceptors(services.GetRequiredService<Api.Services.VenueHistory.VenueHistorySaveInterceptor>(),
         services.GetRequiredService<Api.Services.VenueHistory.VenueHistoryBulkInterceptor>()));
 builder.Services.AddHealthChecks()
@@ -603,6 +606,8 @@ recurringJobManager.AddOrUpdate<Application.Services.ConsultationSrvs.Consultati
 recurringJobManager.AddOrUpdate<Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Iface.IConsultationNotificationService>(
     "ConsultationNotifyUnclaimed", x => x.NotifyUnclaimedAsync(), Cron.Minutely);
 recurringJobManager.AddOrUpdate<Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Iface.IConsultationNotificationService>(
+    "ConsultationOverdueChatReservations", x => x.NotifyOverdueChatReservationsAsync(), Cron.Minutely);
+recurringJobManager.AddOrUpdate<Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Iface.IConsultationNotificationService>(
     "ConsultationBookingReminders", x => x.NotifyBookingRemindersAsync(), Cron.Minutely);
 // پرداخت زرین‌پالی که کاربر در درگاه انجام داد ولی callbackش نرسید (بستن صفحه/قطع اینترنت): verify و اعمال (۱۰ تا ۲۹ دقیقه بعد از شروع)
 recurringJobManager.AddOrUpdate<Application.Services.Order.PaymentSrv.Iface.IPaymentService>(
@@ -638,12 +643,8 @@ recurringJobManager.AddOrUpdate<Application.Services.Order.CartSrv.Iface.IAbando
     service => service.SendPushRemindersAsync(CancellationToken.None),
     "*/10 * * * *",
     new RecurringJobOptions { TimeZone = tehranTimeZone });
-recurringJobManager.AddOrUpdate<Application.Services.Order.CartSrv.Iface.IAbandonedCartReminderService>(
-    "AbandonedCartSms",
-    service => service.SendSmsRemindersAsync(CancellationToken.None),
-    "*/10 * * * *",
-    new RecurringJobOptions { TimeZone = tehranTimeZone });
-// یادآوری پرداخت ناموفق و رزرو پرداخت‌نشده (پوش + پیامک، با ساعت سکوت) — PaymentReminderService
+recurringJobManager.RemoveIfExists("AbandonedCartSms");
+// پوش پرداخت ناموفق و رزرو پرداخت‌نشده، با ساعت سکوت.
 recurringJobManager.AddOrUpdate<Application.Services.MarketingSrv.IPaymentReminderService>(
     "FailedPaymentReminder",
     service => service.SendFailedPaymentRemindersAsync(CancellationToken.None),

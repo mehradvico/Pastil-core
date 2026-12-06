@@ -31,6 +31,8 @@ namespace Application.Common.Enumerable
         };
         // مهلت شروع نماینده بعد از پرداخت؛ بعد از آن لغو خودکار و بازپرداخت
         public static readonly System.TimeSpan StartDeadlineAfterPayment = System.TimeSpan.FromHours(24);
+        public const int ChatResponseDeadlineMinutes = 60;
+        public static readonly System.TimeSpan ChatResponseDeadline = System.TimeSpan.FromMinutes(ChatResponseDeadlineMinutes);
 
         // ---- پکیج «قابل رزرو» (کاربر ساعت انتخاب می‌کند). طراحی: backend/Docs/ONLINE_CONSULTATION_BOOKING_FA.md
         // شروع هر اسلات روی این شبکه‌ی دقیقه‌ای می‌نشیند (مثلاً ۱۶:۰۰، ۱۶:۱۵، …)

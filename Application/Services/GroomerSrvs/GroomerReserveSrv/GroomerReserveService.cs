@@ -102,6 +102,8 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             var day = date.Date;
             var duration = set.DurationMinutes;
             var result = new GroomerAvailabilityDto { Date = day, DurationMinutes = duration };
+            if (day < VenueBookingDates.EarliestBookingDay())
+                return new BaseResultDto<GroomerAvailabilityDto>(true, result);
 
             var weekDay = GroomerReserveRules.WeekDayNumber(day);
             var rows = await _context.GroomerTimes.AsNoTracking()
@@ -128,8 +130,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 for (var offset = rowStart; offset + TimeSpan.FromMinutes(duration) <= rowEnd; offset += TimeSpan.FromMinutes(GroomerReserveRules.SlotStepMinutes))
                 {
                     var start = day + offset;
-                    if (start < now + GroomerReserveRules.MinLead)
-                        continue;
                     var end = start.AddMinutes(duration);
                     var overlapping = existing.Where(r => GroomerReserveRules.Overlaps(r.DoDate, r.EndDate, start, end)).ToList();
                     var concurrent = GroomerReserveRules.MaxConcurrency(overlapping.Select(r => (r.DoDate, r.EndDate)), start, end);
@@ -186,8 +186,8 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                     return Fail(modeError);
 
                 var doDate = new DateTime(dto.DoDate.Year, dto.DoDate.Month, dto.DoDate.Day, dto.DoDate.Hour, dto.DoDate.Minute, 0);
-                if (doDate < now + GroomerReserveRules.MinLead)
-                    return Fail(Resource.Notification.GroomerReserveTimeInPast);
+                if (doDate.Date < VenueBookingDates.EarliestBookingDay())
+                    return Fail(Resource.Notification.VenueReserveBeforeEarliestDay);
                 var duration = set.DurationMinutes;
                 var endDate = doDate.AddMinutes(duration);
                 if (endDate.Date != doDate.Date)

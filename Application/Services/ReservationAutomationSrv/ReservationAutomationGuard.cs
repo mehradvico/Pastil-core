@@ -10,6 +10,8 @@ namespace Application.Services.ReservationAutomationSrv
 {
     public static class ReservationAutomationGuard
     {
+        internal static bool AllowsChannel(string scenario, string channel) => scenario != "payment" || channel != "sms";
+
         // Queue uniqueness is insufficient when two dispatchers read the same unsent row.
         // Persist the claim before I/O. SMS outcomes are never blindly retried; push's existing
         // explicit retry state advances AttemptCount and permits one claimant for that attempt.
@@ -97,8 +99,8 @@ namespace Application.Services.ReservationAutomationSrv
             if (delivery == null) return true;
             if (!await db.Users.AnyAsync(x => x.Id == delivery.UserId && !x.Deleted && !x.Locked, ct)) return false;
             var c = await db.ReservationAutomationCases.AsNoTracking().SingleOrDefaultAsync(x => x.Id == delivery.CaseId, ct);
+            if (c == null || !AllowsChannel(c.Scenario, delivery.Channel)) return false;
             var settings = await db.ReservationAutomationSettings.AsNoTracking().SingleOrDefaultAsync(ct);
-            if (c == null) return false;
             var completionReceipt = c.Kind == "coach" && c.Scenario == "customer_complete" && delivery.Stage == 0;
             var receiptSms = delivery.Label == "CoachReserveFinalAmount" && completionReceipt && smsId.HasValue;
             if ((c.ClosedAt != null && !receiptSms) || (delivery.Stage == 3 && c.AcknowledgedAt != null)) return false;

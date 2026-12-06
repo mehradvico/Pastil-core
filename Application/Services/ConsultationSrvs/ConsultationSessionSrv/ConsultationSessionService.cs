@@ -136,6 +136,10 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                     ChannelId = s.ChannelId,
                     DurationMinutes = s.DurationMinutes,
                     Status = s.Status,
+                    IsChatReservation = s.IsChatReservation,
+                    ChatReservationRevision = s.ChatReservationRevision,
+                    NeedsAdminAction = ConsultationPurchaseRules.NeedsAdminAction(s.IsChatReservation, s.Status, s.StartDeadline, now),
+                    RequiresProviderFirstMessage = s.IsChatReservation && s.Status == paid,
                     PaidDate = s.PaidDate,
                     StartDeadline = s.StartDeadline,
                     ScheduledStart = s.ScheduledStart,
@@ -150,9 +154,11 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                     AgentUserId = s.AgentUserId,
                     AgentName = s.AgentUserId.HasValue && agentNames.TryGetValue(s.AgentUserId.Value, out var an) ? an : null,
                     // تخصیص‌یافته به دیگری ⇒ فقط او یا مالک «شروع» را می‌بیند
-                    CanStart = ConsultationPurchaseRules.CanStart(s.Status, s.StartDeadline, now, s.ScheduledStart) &&
+                    CanStart = (s.IsChatReservation ? ConsultationPurchaseRules.CanStartChatReservation(s.Status, s.StartDeadline, now)
+                               : ConsultationPurchaseRules.CanStart(s.Status, s.StartDeadline, now, s.ScheduledStart)) &&
                                (!s.AgentUserId.HasValue || s.AgentUserId == agentUserId || owned.Contains(s)),
-                    CanAssign = s.Status == paid && owned.Contains(s) && ConsultationPurchaseRules.CanStart(s.Status, s.StartDeadline, now),
+                    CanAssign = owned.Contains(s) && (s.IsChatReservation ? ConsultationPurchaseRules.CanStartChatReservation(s.Status, s.StartDeadline, now)
+                                : ConsultationPurchaseRules.CanStart(s.Status, s.StartDeadline, now)),
                     AssignableAgents = s.Status == paid && ConsultationOwner.Of(s) is { } rowOwner && assignable.TryGetValue(rowOwner, out var al) ? al : null,
                     CanEnter = ConsultationPurchaseRules.CanAgentEnter(s.Status, s.ExpireDate, now, s.AgentUserId, agentUserId, owned.Contains(s)),
                     HasSelectedPets = selectedPets.ContainsKey(s.Id),
@@ -169,10 +175,14 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
             }
         }
 
-        public async Task<BaseResultDto<ConsultationSessionInfoVDto>> StartAsync(long agentUserId, long purchaseId)
+        public async Task<BaseResultDto<ConsultationSessionInfoVDto>> StartAsync(long agentUserId, long purchaseId, ConsultationSessionStartDto dto = null)
         {
             try
             {
+                // خواندن خرید و مجوزها نیز داخل تراکنش است تا انتقال/لغو/شروع همزمان بر داده قدیمی تکیه نکند.
+                await using var transaction = _context.CurrentTransaction == null
+                    ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+                    : null;
                 var purchase = await _context.ConsultationPurchases.AsNoTracking()
                     .Include(s => s.User)
                     .FirstOrDefaultAsync(s => s.Id == purchaseId);
@@ -181,6 +191,17 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
 
                 if (!(await AgentOwnersAsync(agentUserId)).Contains(purchase))
                     return Fail(Resource.Notification.AccessDenied);
+
+                var firstMessage = dto?.FirstMessage?.Trim();
+                if (purchase.IsChatReservation)
+                {
+                    if (agentUserId == purchase.UserId)
+                        return Fail(Resource.Notification.AccessDenied);
+                    if (string.IsNullOrWhiteSpace(firstMessage) || firstMessage.Length > 4000)
+                        return Fail(Resource.Notification.ResourceManager.GetString("ConsultationFirstMessageRequired"));
+                    if (dto?.ChatReservationRevision != purchase.ChatReservationRevision)
+                        return Fail(Resource.Notification.ResourceManager.GetString("ConsultationReservationChanged"));
+                }
 
                 // تخصیص‌یافته به نماینده‌ی دیگر: فقط او یا مالک می‌تواند شروع کند
                 if (purchase.Status == (int)ConsultationPurchaseStatusEnum.Paid && purchase.AgentUserId.HasValue &&
@@ -192,7 +213,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                     return Fail(Resource.Notification.ConsultationAlreadyStarted);
                 if (purchase.Status != (int)ConsultationPurchaseStatusEnum.Paid)
                     return Fail(Resource.Notification.InvalidData);
-                if (!ConsultationPurchaseRules.CanStart(purchase.Status, purchase.StartDeadline, now))
+                if (!(purchase.IsChatReservation ? ConsultationPurchaseRules.CanStartChatReservation(purchase.Status, purchase.StartDeadline, now)
+                    : ConsultationPurchaseRules.CanStart(purchase.Status, purchase.StartDeadline, now)))
                     return Fail(Resource.Notification.ConsultationStartDeadlinePassed);
                 // رزرو ساعت‌دار: قبل از ۱۰ دقیقه مانده به ساعت رزرو شروع نمی‌شود (کاربر هنوز منتظر ساعت خودش است)
                 if (!Application.Services.ConsultationSrvs.ConsultationBookingSrv.ConsultationBookingRules.IsStartAllowed(purchase.ScheduledStart, now))
@@ -201,10 +223,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 var expire = ConsultationPurchaseRules.ComputeExpireDate(now, purchase.DurationMinutes);
 
                 // تراکنش یکپارچه: جلسه‌ی آنلاین + گذار اتمی خرید. اگر همزمان نماینده‌ی دیگری یا لغو کاربر برنده شد، هیچ جلسه‌ای باقی نمی‌ماند.
-                await using var transaction = _context.CurrentTransaction == null
-                    ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
-                    : null;
-
                 var session = new OnlineSession
                 {
                     InitiatorUserId = agentUserId,
@@ -217,9 +235,22 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 await _context.OnlineSessions.AddAsync(session);
                 await _context.SaveChangesAsync();
 
+                if (purchase.IsChatReservation)
+                {
+                    await _context.OnlineSessionMessages.AddAsync(new OnlineSessionMessage
+                    {
+                        OnlineSessionId = session.Id,
+                        SenderUserId = agentUserId,
+                        Content = firstMessage,
+                        CreateDate = now
+                    });
+                    await _context.SaveChangesAsync();
+                }
+
                 var paid = (int)ConsultationPurchaseStatusEnum.Paid;
                 var affected = await _context.ConsultationPurchases
-                    .Where(s => s.Id == purchase.Id && s.Status == paid && (s.StartDeadline == null || s.StartDeadline >= now))
+                    .Where(s => s.Id == purchase.Id && s.Status == paid && s.ChatReservationRevision == purchase.ChatReservationRevision &&
+                        (s.IsChatReservation ? s.StartDeadline > now : s.StartDeadline == null || s.StartDeadline >= now))
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(s => s.Status, (int)ConsultationPurchaseStatusEnum.Active)
                         .SetProperty(s => s.AgentUserId, (long?)agentUserId)
@@ -257,7 +288,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                     return FailBool(Resource.Notification.AccessDenied);
 
                 var now = DateTime.Now;
-                if (!ConsultationPurchaseRules.CanStart(purchase.Status, purchase.StartDeadline, now))
+                if (!(purchase.IsChatReservation ? ConsultationPurchaseRules.CanStartChatReservation(purchase.Status, purchase.StartDeadline, now)
+                    : ConsultationPurchaseRules.CanStart(purchase.Status, purchase.StartDeadline, now)))
                     return FailBool(Resource.Notification.PleaseChangeTheStatus);
 
                 if (targetUserId.HasValue)
@@ -269,7 +301,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
 
                 var paid = (int)ConsultationPurchaseStatusEnum.Paid;
                 var affected = await _context.ConsultationPurchases
-                    .Where(s => s.Id == purchaseId && s.Status == paid)
+                    .Where(s => s.Id == purchaseId && s.Status == paid && s.ChatReservationRevision == purchase.ChatReservationRevision &&
+                        (!s.IsChatReservation || s.StartDeadline > now))
                     .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.AgentUserId, targetUserId));
                 if (affected == 0)
                     return FailBool(Resource.Notification.ConsultationAlreadyStarted);

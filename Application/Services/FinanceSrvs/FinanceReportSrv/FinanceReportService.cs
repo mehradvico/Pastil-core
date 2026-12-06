@@ -71,7 +71,8 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
 
                 // سهم سایت هر منبع (از ستون‌های SiteShare ثبت‌شده‌ی رکوردهای معتبر)
 
-                var orders = _context.ProductOrders.AsNoTracking().Where(o => !o.Deleted && o.IsPaid);
+                var orders = _context.ProductOrders.AsNoTracking().Where(o => !o.Deleted && o.IsPaid &&
+                    o.ProductOrderStateId != (long)ProductOrderStateEnum.ProductOrderState_Canceled);
 
                 var pansions = _context.PansionReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel && r.StatusId == (long)Common.Enumerable.Code.PansionReserveStatusEnum.PansionReserveState_Complete);
                 var schools = _context.SchoolReserves.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel && r.StatusId == (long)Common.Enumerable.Code.SchoolReserveStatusEnum.Complete);
@@ -104,6 +105,7 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 var orderDelivery = await _context.ProductOrderStores.AsNoTracking()
                     .Where(s => !s.Deleted && financialOrderIds.Contains(s.ProductOrderId))
                     .SumAsync(s => (double?)s.DeliveryPrice) ?? 0;
+                // DeliveryPrice remains the full courier obligation; subsidies reduce only Pastil's share.
                 var siteShare = new Dictionary<string, double>
                 {
                     ["ProductOrder"] = (await orders.SumAsync(x => (double?)x.SiteShare) ?? 0) - orderDelivery,
@@ -117,6 +119,9 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 };
 
                 var rows = new List<SourceRow>();
+                var deliveryDiscount = await orders.SumAsync(x => (double?)(x.ClubDeliveryDiscount + x.PastilDeliveryDiscount)) ?? 0;
+                var pastilDeliveryDiscount = await orders.SumAsync(x => (double?)x.PastilDeliveryDiscount) ?? 0;
+                var courierCosts = await PastilDeliveryFinance.ReadAsync(_context, financialOrderIds);
                 foreach (var key in SourceKeys)
                 {
                     gateway.TryGetValue(key, out var g);
@@ -134,6 +139,11 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                         Received = received,
                         SiteShare = site,
                         DeliveryPrice = key == "ProductOrder" ? orderDelivery : 0,
+                        DeliveryDiscount = key == "ProductOrder" ? deliveryDiscount : 0,
+                        PastilDeliveryDiscount = key == "ProductOrder" ? pastilDeliveryDiscount : 0,
+                        PastilDeliveryCost = key == "ProductOrder" ? courierCosts.Cost : 0,
+                        CourierCostAdjustment = key == "ProductOrder" ? courierCosts.CostAdjustment : 0,
+                        PendingPastilDeliveryCostCount = key == "ProductOrder" ? courierCosts.PendingCount : 0,
                         PartnerShare = new[] { "ClinicReserve", "CoachReserve", "GroomerReserve", "PansionReserve", "SchoolReserve" }.Contains(key)
                             ? ProviderReserveSettlement(received, site) : PartnerShare(received - (key == "ProductOrder" ? orderDelivery : 0), site)
                     });
@@ -143,7 +153,8 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 var refunded = await wallets.Where(w => w.IsIncrease && w.PaymentId == null).SumAsync(w => (double?)w.Amount) ?? 0;
                 var topUps = gateway.TryGetValue(PaymentCallbackTypeEnum.Wallet.ToString(), out var t) ? t.Amount : 0;
 
-                return new BaseResultDto<Summary>(true, Build(rows, refunded, topUps));
+                var cancelledCourierCost = await PastilDeliveryFinance.CancelledCostAsync(_context, from, to);
+                return new BaseResultDto<Summary>(true, Build(rows, refunded, topUps, cancelledCourierCost));
             }
             catch (Exception ex)
             {

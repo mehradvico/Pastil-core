@@ -170,6 +170,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             }
 
             await OrdersAsync(result, day, to, ct);
+            await CancelledCourierCostsAsync(result, day, to, ct);
             await VenueAsync(result, "ClinicReserve", "clinic", _db.ClinicReserves.AsNoTracking()
                 .Where(x => x.IsReserved && !x.IsCancel && x.Status == 2 && !testClinics.Contains(x.Id.ToString()))
                 .Select(x => new Sale { Id = x.Id, Date = x.DoneDate ?? x.CreateDate, UserId = x.BookerId,
@@ -230,7 +231,8 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             foreach (var trip in trips)
                 SaleLines(result, "Trip:" + trip.Id, "Trip", trip.UserId,
                     trip.DriverId.HasValue ? "driver:" + trip.DriverId.Value : null,
-                    trip.PaymentPrice, trip.SiteShare, trip.DriverShare);
+                    trip.PaymentPrice, trip.SiteShare, trip.DriverShare,
+                    deliveryDiscount: trip.PaymentPrice == 0 && trip.SiteShare < 0 ? Money(-trip.SiteShare) : 0);
 
             var ai = await _db.PastilAiSubscriptions.AsNoTracking()
                 .Where(x => x.ClubRewardRedemptionId == null && x.PaymentId != null && x.Payment.IsSuccess == true
@@ -311,6 +313,27 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             }
         }
 
+        private async Task CancelledCourierCostsAsync(HesabfaDayPreviewDto result, DateTime day, DateTime to, CancellationToken ct)
+        {
+            var tests = TestIds("ProductOrder");
+            var rows = await _db.Shipments.AsNoTracking().Where(s => s.Provider == Entities.Entities.ShippingField.ShippingProviderEnum.Miare &&
+                s.ProviderCost > 0 && s.ProductOrderStore.DeliveryDiscount > 0 && s.ProductOrderStore.ProductOrder.PastilDeliveryDiscount > 0 &&
+                s.ProductOrderStore.ProductOrder.IsPaid && !tests.Contains(s.ProductOrderStore.ProductOrderId) &&
+                (s.ProductOrderStore.ProductOrder.Deleted || s.ProductOrderStore.ProductOrder.ProductOrderStateId == (long)ProductOrderStateEnum.ProductOrderState_Canceled) &&
+                (s.ProductOrderStore.ProductOrder.CancelledDate ?? s.ProductOrderStore.ProductOrder.CreateDate) >= day &&
+                (s.ProductOrderStore.ProductOrder.CancelledDate ?? s.ProductOrderStore.ProductOrder.CreateDate) < to)
+                .OrderBy(s => s.Id).Take(_options.MaxRowsPerDay + 1).Select(s => new { s.Id, s.ProviderCost }).ToListAsync(ct);
+            CheckCount(rows.Count);
+            foreach (var row in rows)
+            {
+                var source = "SponsoredCourierCost:" + row.Id;
+                var cost = Money(row.ProviderCost.Value / 10d);
+                Add(result, _options.PromotionAccount, cost, source);
+                Add(result, _options.DeliveryAccount, -cost, source);
+                result.SourceCount++;
+            }
+        }
+
         private async Task OrdersAsync(HesabfaDayPreviewDto result, DateTime day, DateTime to, CancellationToken ct)
         {
             var testOrders = TestIds("ProductOrder");
@@ -321,7 +344,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                     && x.ProductOrderStateId != (long)ProductOrderStateEnum.ProductOrderState_Canceled
                     && (x.UserReceivedDate ?? x.CreateDate) >= day && (x.UserReceivedDate ?? x.CreateDate) < to)
                 .OrderBy(x => x.Id).Take(_options.MaxRowsPerDay + 1)
-                .Select(x => new { x.Id, x.UserId, x.PaymentPrice, x.SiteShare, x.StoreShare,
+                .Select(x => new { x.Id, x.UserId, x.PaymentPrice, x.SiteShare, x.StoreShare, x.PastilDeliveryDiscount,
                     PaidAt = _db.Payments.Where(p => p.CallBackTypeLabel == "ProductOrder" && p.CallBackId == x.Id
                         && p.UserId == x.UserId && (p.IsSuccess == true || p.GatewayStatus == "REFUNDED_TO_WALLET"
                             || p.GatewayStatus == "REFUND_PENDING_ADMIN" || p.GatewayStatus == "REFUND_REJECTED_ADMIN")
@@ -332,19 +355,24 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             {
                 if (_nativeIncomeSources.Contains("ProductOrder:" + order.Id) || InNativeScope(order.PaidAt)) continue;
                 var stores = await _db.ProductOrderStores.AsNoTracking().Where(x => !x.Deleted && x.ProductOrderId == order.Id)
-                    .Select(x => new { x.StoreId, x.Store.ProviderId, x.DeliveryPrice }).ToListAsync(ct);
+                    .Select(x => new { x.StoreId, x.Store.ProviderId, x.DeliveryPrice, x.DeliveryDiscount,
+                        ProviderCost = x.Shipment != null && x.Shipment.Provider == Entities.Entities.ShippingField.ShippingProviderEnum.Miare
+                            ? x.Shipment.ProviderCost : null }).ToListAsync(ct);
                 var partners = stores.Select(x => x.ProviderId.HasValue ? Provider(x.ProviderId.Value) : "store:" + x.StoreId).Distinct().ToList();
                 if (partners.Count != 1 && order.StoreShare != 0)
                     throw new HesabfaException("سهم تفکیکی ارائه‌دهندگان سفارش " + order.Id + " ثبت نشده؛ تخصیص حدسی انجام نمی‌شود.");
                 var delivery = stores.Sum(x => Money(x.DeliveryPrice));
                 var source = "ProductOrder:" + order.Id;
+                var costAdjustment = order.PastilDeliveryDiscount > 0 ? stores.Where(s => s.DeliveryDiscount > 0 && s.ProviderCost.HasValue)
+                    .Sum(s => Money(s.ProviderCost.Value / 10d) - Money(s.DeliveryPrice)) : 0;
                 SaleLines(result, source, "ProductOrder", order.UserId, partners.SingleOrDefault(),
-                    order.PaymentPrice, (double)(Money(order.SiteShare) - delivery), order.StoreShare, delivery);
+                    order.PaymentPrice, (double)(Money(order.SiteShare) - delivery), order.StoreShare, delivery,
+                    Money(order.PastilDeliveryDiscount), costAdjustment);
             }
         }
 
         private void SaleLines(HesabfaDayPreviewDto result, string source, string service, long userId, string partner,
-            double paid, double site, double provider, decimal delivery = 0)
+            double paid, double site, double provider, decimal delivery = 0, decimal deliveryDiscount = 0, decimal deliveryCostAdjustment = 0)
         {
             if (_nativeIncomeSources.Contains(source)) return;
             var customer = Money(paid);
@@ -357,8 +385,9 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             // Derive the debit from rounded shares to preserve exact double-entry balance.
             Add(result, _options.CustomerAccount, siteAmount + partnerAmount + delivery, source, User(userId));
             Add(result, _options.ProviderAccount, -partnerAmount, source, partner);
-            Add(result, _options.RevenueAccount, -siteAmount, source, service: service);
-            Add(result, _options.DeliveryAccount, -delivery, source);
+            Add(result, _options.RevenueAccount, -siteAmount - deliveryDiscount, source, service: service);
+            Add(result, _options.PromotionAccount, deliveryDiscount + deliveryCostAdjustment, source);
+            Add(result, _options.DeliveryAccount, -delivery - deliveryCostAdjustment, source);
             result.SourceCount++;
         }
 

@@ -88,7 +88,7 @@ namespace Application.Services.Order.ShippingSrv
                     PaymentMode = store.ShippingPaymentMode ?? ShippingPaymentModeEnum.Prepaid,
                     Status = ShipmentStatusEnum.Preparing,
                     QuotedPrice = store.ShippingQuotedPrice,
-                    ChargedPrice = store.DeliveryPrice,
+                    ChargedPrice = PastilFreeDeliveryRules.Payable(store.DeliveryPrice, store.DeliveryDiscount),
                     CreatedAtUtc = now
                 });
             }
@@ -137,7 +137,7 @@ namespace Application.Services.Order.ShippingSrv
                     PaymentMode = orderStore.ShippingPaymentMode ?? ShippingPaymentModeEnum.Prepaid,
                     Status = ShipmentStatusEnum.Pending,
                     QuotedPrice = orderStore.ShippingQuotedPrice,
-                    ChargedPrice = orderStore.DeliveryPrice,
+                    ChargedPrice = PastilFreeDeliveryRules.Payable(orderStore.DeliveryPrice, orderStore.DeliveryDiscount),
                     CreatedAtUtc = DateTime.UtcNow
                 };
                 await _context.Shipments.AddAsync(shipment, cancellationToken);
@@ -247,7 +247,7 @@ namespace Application.Services.Order.ShippingSrv
                 PaymentMode = orderStore.ShippingPaymentMode ?? ShippingPaymentModeEnum.Prepaid,
                 Status = ShipmentStatusEnum.AwaitingSellerConfirm,
                 QuotedPrice = orderStore.ShippingQuotedPrice,
-                ChargedPrice = orderStore.DeliveryPrice,
+                ChargedPrice = PastilFreeDeliveryRules.Payable(orderStore.DeliveryPrice, orderStore.DeliveryDiscount),
                 CreatedAtUtc = nowUtc,
                 SlotStartUtc = start,
                 SlotEndUtc = end,
@@ -309,7 +309,7 @@ namespace Application.Services.Order.ShippingSrv
                 PaymentMode = orderStore.ShippingPaymentMode ?? ShippingPaymentModeEnum.Prepaid,
                 Status = ShipmentStatusEnum.AwaitingSellerConfirm,
                 QuotedPrice = orderStore.ShippingQuotedPrice,
-                ChargedPrice = orderStore.DeliveryPrice,
+                ChargedPrice = PastilFreeDeliveryRules.Payable(orderStore.DeliveryPrice, orderStore.DeliveryDiscount),
                 CreatedAtUtc = nowUtc,
                 SlotStartUtc = nowUtc,
                 SlotEndUtc = ShippingExpressRules.PromiseEnd(nowUtc, express.DeliveryMaxHours),
@@ -639,6 +639,9 @@ namespace Application.Services.Order.ShippingSrv
                 Status = (int)row.Shipment.Status,
                 StatusKey = row.Shipment.Status.ToString(),
                 IsExpress = row.Shipment.IsExpress,
+                QuotedPrice = row.Shipment.QuotedPrice,
+                ChargedPrice = row.Shipment.ChargedPrice,
+                ProviderCostToman = row.Shipment.ProviderCost / 10d,
                 FailureReason = row.Shipment.FailureReason,
                 TrackingCode = row.Shipment.TrackingCode,
                 CorrelationId = row.Shipment.TipaxCorrelationId,
@@ -1221,6 +1224,14 @@ namespace Application.Services.Order.ShippingSrv
         private async Task ApplyMiareStateAsync(Shipment shipment, string state, JsonElement root, CancellationToken cancellationToken)
         {
             var nowUtc = DateTime.UtcNow;
+            // A repeated final event may supply/correct the cost without repeating lifecycle side effects.
+            if (state == "delivered" &&
+                MiareAmountRules.TryReadProviderCostRial(root, _options.Miare.AmountUnit, out var providerCost) &&
+                shipment.ProviderCost != providerCost)
+            {
+                shipment.ProviderCost = providerCost;
+                await _context.SaveChangesAsync(cancellationToken);
+            }
             switch (state)
             {
                 case "assign_queue":
@@ -1238,10 +1249,6 @@ namespace Application.Services.Order.ShippingSrv
                         break;
                     shipment.Status = ShipmentStatusEnum.Delivered;
                     shipment.DeliveredAtUtc = nowUtc;
-                    // «delivery_cost» هزینه‌ی واقعی سفر نزد میاره است (نه مبلغ دریافتی از مشتری) و در ProviderCost به «ریال» ذخیره می‌شود.
-                    // مبلغ خام میاره طبق قرارداد فعلی تومان است؛ ProviderCost به ریال ذخیره می‌شود.
-                    if (root.TryGetProperty("delivery_cost", out var costProp) && costProp.ValueKind == JsonValueKind.Number)
-                        shipment.ProviderCost = MiareAmountRules.ToRial(costProp.GetDouble(), _options.Miare.AmountUnit);
                     var missedPickup = shipment.ShippedNotifiedAtUtc == null;
                     shipment.ShippedNotifiedAtUtc ??= nowUtc; // پس از تحویل، پیام «در راه است» دیگر نباید ارسال شود
                     await _context.SaveChangesAsync(cancellationToken);

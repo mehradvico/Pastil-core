@@ -242,7 +242,7 @@ namespace Application.Services.Order.ProductOrderSrv
                         store.PaymentPrice = store.Price + store.DeliveryPrice;
                     }
                     var recalculated = ProductOrderAdjustmentRules.RecalculateOrder(
-                        order.Price, order.RebatePrice, order.PaymentPrice, order.DeliveryPrice, order.ClubDeliveryDiscount,
+                        order.Price, order.RebatePrice, order.PaymentPrice, order.DeliveryPrice, order.ClubDeliveryDiscount + order.PastilDeliveryDiscount,
                         order.ProductOrderStores.Sum(store => store.Price), order.ProductOrderStores.Sum(store => store.BasePrice));
                     order.Price = recalculated.Price;
                     order.BasePrice = recalculated.BasePrice;

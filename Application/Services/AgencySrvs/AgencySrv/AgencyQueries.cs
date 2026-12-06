@@ -57,6 +57,9 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 Name = s.Name,
                 Phone = s.Mobile ?? s.Phone,
                 ProviderId = s.ProviderId,
+                ProviderUserId = s.Provider != null ? s.Provider.UserId : null,
+                ProviderCreatedAt = s.Provider != null ? s.Provider.CreateDate : null,
+                BranchCreatedAt = s.CreateDate,
                 Active = s.Active,
                 Approved = s.Approved,
                 ActivationValue = s.ApprovalValue,
@@ -74,6 +77,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 CityName = s.City.Name,
                 StateName = s.City.State.Name,
                 NeighborhoodName = null,
+                AddressValue = s.Address,
                 PictureUrl = s.Picture == null ? null : s.Picture.Url + "/" + s.Picture.Name,
                 IconUrl = s.Icon == null ? null : s.Icon.Url + "/" + s.Icon.Name,
             });
@@ -113,6 +117,9 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 Name = g.Name,
                 Phone = g.Phone,
                 ProviderId = g.ProviderId,
+                ProviderUserId = g.Provider != null ? g.Provider.UserId : null,
+                ProviderCreatedAt = g.Provider != null ? g.Provider.CreateDate : null,
+                BranchCreatedAt = g.CreateDate,
                 Active = g.Active,
                 Approved = g.Approved,
                 ActivationValue = g.ActivationValue,
@@ -128,6 +135,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 CityName = g.City.Name,
                 StateName = g.City.State.Name,
                 NeighborhoodName = g.Neighborhood.Name,
+                AddressValue = g.AddressValue,
                 PictureUrl = g.Picture == null ? null : g.Picture.Url + "/" + g.Picture.Name,
                 IconUrl = g.Icon == null ? null : g.Icon.Url + "/" + g.Icon.Name,
             });
@@ -168,6 +176,9 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 Name = g.Name,
                 Phone = g.Phone,
                 ProviderId = g.ProviderId,
+                ProviderUserId = g.Provider != null ? g.Provider.UserId : null,
+                ProviderCreatedAt = g.Provider != null ? g.Provider.CreateDate : null,
+                BranchCreatedAt = g.CreateDate,
                 Active = g.Active,
                 Approved = g.Approved,
                 ActivationValue = g.ActivationValue,
@@ -183,6 +194,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 CityName = g.City.Name,
                 StateName = g.City.State.Name,
                 NeighborhoodName = g.Neighborhood.Name,
+                AddressValue = g.AddressValue,
                 PictureUrl = g.Picture == null ? null : g.Picture.Url + "/" + g.Picture.Name,
                 IconUrl = g.Icon == null ? null : g.Icon.Url + "/" + g.Icon.Name,
             });
@@ -222,6 +234,9 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 Name = g.Name,
                 Phone = g.Phone,
                 ProviderId = g.ProviderId,
+                ProviderUserId = g.Provider != null ? g.Provider.UserId : null,
+                ProviderCreatedAt = g.Provider != null ? g.Provider.CreateDate : null,
+                BranchCreatedAt = g.CreateDate,
                 Active = g.Active,
                 Approved = g.Approved,
                 ActivationValue = g.ActivationValue,
@@ -237,6 +252,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 CityName = g.City.Name,
                 StateName = g.City.State.Name,
                 NeighborhoodName = g.Neighborhood.Name,
+                AddressValue = g.AddressValue,
                 PictureUrl = g.Picture == null ? null : g.Picture.Url + "/" + g.Picture.Name,
                 IconUrl = g.Icon == null ? null : g.Icon.Url + "/" + g.Icon.Name,
             });
@@ -268,6 +284,9 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 Name = p.Name,
                 Phone = p.Provider != null ? p.Provider.User.Mobile : null,
                 ProviderId = p.ProviderId,
+                ProviderUserId = p.Provider != null ? p.Provider.UserId : null,
+                ProviderCreatedAt = p.Provider != null ? p.Provider.CreateDate : null,
+                BranchCreatedAt = null,
                 Active = p.Active,
                 Approved = p.Approve,
                 ActivationValue = p.ApprovalValue,
@@ -283,14 +302,17 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 CityName = p.City.Name,
                 StateName = p.City.State.Name,
                 NeighborhoodName = null,
+                AddressValue = p.AddressValue,
                 PictureUrl = p.Picture == null ? null : p.Picture.Url + "/" + p.Picture.Name,
                 IconUrl = null,
             });
         }
 
-        public static IQueryable<AgencyRow> Schools(IDataBaseContext context, AgencyInputDto input)
+        public static IQueryable<AgencyRow> Schools(IDataBaseContext context, AgencyInputDto input, bool websiteOnly = false)
         {
             var model = context.Schools.Where(p => !p.Deleted);
+            if (websiteOnly)
+                model = model.Where(p => p.ShowToSite);
 
             if (!string.IsNullOrWhiteSpace(input.Q))
             {
@@ -313,6 +335,9 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 Name = p.Name,
                 Phone = p.Provider != null ? p.Provider.User.Mobile : null,
                 ProviderId = p.ProviderId,
+                ProviderUserId = p.Provider != null ? p.Provider.UserId : null,
+                ProviderCreatedAt = p.Provider != null ? p.Provider.CreateDate : null,
+                BranchCreatedAt = null,
                 Active = p.Active,
                 Approved = p.Approve,
                 ActivationValue = p.ApprovalValue,
@@ -328,6 +353,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 CityName = p.City.Name,
                 StateName = p.City.State.Name,
                 NeighborhoodName = null,
+                AddressValue = p.AddressValue,
                 PictureUrl = p.Picture == null ? null : p.Picture.Url + "/" + p.Picture.Name,
                 IconUrl = null,
             });

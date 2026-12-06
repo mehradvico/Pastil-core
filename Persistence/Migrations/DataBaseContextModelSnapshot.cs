@@ -841,6 +841,9 @@ namespace Persistence.Migrations
                     b.Property<double>("ClubDeliveryDiscount")
                         .HasColumnType("float");
 
+                    b.Property<double>("PastilDeliveryDiscount")
+                        .HasColumnType("float");
+
                     b.Property<long?>("ClubFreeDeliveryBenefitId")
                         .HasColumnType("bigint");
 
@@ -958,6 +961,9 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<double>("DeliveryPrice")
+                        .HasColumnType("float");
+
+                    b.Property<double>("DeliveryDiscount")
                         .HasColumnType("float");
 
                     b.Property<double>("Discount")
@@ -3595,8 +3601,32 @@ namespace Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Entities.Entities.ConsultationChatTransfer", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<long>("ConsultationPurchaseId").HasColumnType("bigint");
+                    b.Property<int>("Revision").HasColumnType("int");
+                    b.Property<long>("SourcePackageId").HasColumnType("bigint");
+                    b.Property<long>("TargetPackageId").HasColumnType("bigint");
+                    b.Property<long?>("SourceAgentUserId").HasColumnType("bigint");
+                    b.Property<long?>("TargetAgentUserId").HasColumnType("bigint");
+                    b.Property<long>("AdminUserId").HasColumnType("bigint");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<DateTime>("CreateDate").HasColumnType("datetime2");
+                    b.Property<DateTime?>("PreviousDeadline").HasColumnType("datetime2");
+                    b.Property<DateTime>("StartDeadline").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("ConsultationPurchaseId", "Revision").IsUnique();
+                    b.ToTable("ConsultationChatTransfers");
+                    b.HasOne("Entities.Entities.ConsultationPurchase", null).WithMany()
+                        .HasForeignKey("ConsultationPurchaseId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
             modelBuilder.Entity("Entities.Entities.ConsultationPurchase", b =>
                 {
+                    b.Property<bool>("IsChatReservation").HasColumnType("bit");
+                    b.Property<int>("ChatReservationRevision").HasColumnType("int");
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -9033,6 +9063,9 @@ namespace Persistence.Migrations
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("VenuePetResanDraft")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<double>("WalletAmount")
                         .HasColumnType("float");
 
@@ -10253,6 +10286,9 @@ namespace Persistence.Migrations
                     b.Property<double>("ClubDeliveryDiscount")
                         .HasColumnType("float");
 
+                    b.Property<double>("PastilDeliveryDiscount")
+                        .HasColumnType("float");
+
                     b.Property<long?>("ClubFreeDeliveryBenefitId")
                         .HasColumnType("bigint");
 
@@ -10465,6 +10501,9 @@ namespace Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<double>("DeliveryPrice")
+                        .HasColumnType("float");
+
+                    b.Property<double>("DeliveryDiscount")
                         .HasColumnType("float");
 
                     b.Property<string>("Description")

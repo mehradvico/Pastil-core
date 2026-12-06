@@ -46,7 +46,8 @@ async Task<int> CheckSchema()
     var actual = (await Rows("SELECT SCHEMA_NAME(o.schema_id) SchemaName,o.name ObjectName,c.name ColumnName FROM sys.objects o JOIN sys.columns c ON c.object_id=o.object_id WHERE o.type IN('U','V')"))
         .Select(r => $"{r["SchemaName"]}.{r["ObjectName"]}.{r["ColumnName"]}").ToHashSet(StringComparer.OrdinalIgnoreCase);
     var options = new DbContextOptionsBuilder<Persistence.Context.DataBaseContext>()
-        .UseSqlServer(builder.ConnectionString, sql => sql.UseNetTopologySuite()).Options;
+        .UseSqlServer(builder.ConnectionString,
+            sql => sql.UseNetTopologySuite().UseParameterizedCollectionMode(ParameterTranslationMode.Parameter)).Options;
     using var context = new Persistence.Context.DataBaseContext(options);
     var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach (var entity in context.Model.GetEntityTypes())

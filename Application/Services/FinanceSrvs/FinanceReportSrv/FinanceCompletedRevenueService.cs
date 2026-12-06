@@ -17,6 +17,13 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
         public double GrossAmount { get; set; }
         public double SiteShare { get; set; }
         public double DeliveryPrice { get; set; }
+        public double DeliveryDiscount { get; set; }
+        public double PastilDeliveryDiscount { get; set; }
+        public double PastilDeliveryCost { get; set; }
+        public double CourierCostAdjustment { get; set; }
+        public int PendingPastilDeliveryCostCount { get; set; }
+        public double PayableDeliveryPrice => System.Math.Max(0, DeliveryPrice - DeliveryDiscount);
+        public double SiteShareAfterCourierCost => SiteShare - CourierCostAdjustment;
     }
 
     public sealed class CompletedRevenueSummaryDto
@@ -26,6 +33,11 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
         public double TotalGrossAmount { get; set; }
         public double TotalSiteShare { get; set; }
         public double TotalDeliveryPrice { get; set; }
+        public double TotalPayableDeliveryPrice => Sources.Sum(x => x.PayableDeliveryPrice);
+        public double TotalPastilDeliveryDiscount => Sources.Sum(x => x.PastilDeliveryDiscount);
+        public double TotalPastilDeliveryCost => Sources.Sum(x => x.PastilDeliveryCost);
+        public int PendingPastilDeliveryCostCount => Sources.Sum(x => x.PendingPastilDeliveryCostCount);
+        public double TotalSiteShareAfterCourierCost => Sources.Sum(x => x.SiteShareAfterCourierCost);
     }
 
     public sealed class FinanceCompletedRevenueService
@@ -53,6 +65,13 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     .Where(s => !s.Deleted && orderIds.Contains(s.ProductOrderId))
                     .SumAsync(s => (double?)s.DeliveryPrice, ct) ?? 0;
                 orderRow.SiteShare -= orderRow.DeliveryPrice;
+                var sponsoredOrders = _context.ProductOrders.AsNoTracking().Where(o => orderIds.Contains(o.Id));
+                orderRow.DeliveryDiscount = await sponsoredOrders.SumAsync(o => (double?)(o.PastilDeliveryDiscount + o.ClubDeliveryDiscount), ct) ?? 0;
+                orderRow.PastilDeliveryDiscount = await sponsoredOrders.SumAsync(o => (double?)o.PastilDeliveryDiscount, ct) ?? 0;
+                var courierCosts = await PastilDeliveryFinance.ReadAsync(_context, orderIds, ct);
+                orderRow.PastilDeliveryCost = courierCosts.Cost;
+                orderRow.CourierCostAdjustment = courierCosts.CostAdjustment;
+                orderRow.PendingPastilDeliveryCostCount = courierCosts.PendingCount;
                 sources.Add(orderRow);
                 sources.Add(await AggregateAsync("ClinicReserve", CompletedRevenueQueries.Clinics(_context.ClinicReserves.AsNoTracking()), from, to, ct));
                 sources.Add(await AggregateAsync("GroomerReserve", CompletedRevenueQueries.Groomers(_context.GroomerReserves.AsNoTracking()), from, to, ct));

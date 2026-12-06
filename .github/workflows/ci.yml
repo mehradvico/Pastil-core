@@ -1,4 +1,4 @@
-name: Backend CI
+﻿name: Backend CI
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.404
 
       - name: Restore
         run: dotnet restore Pastil.sln
@@ -29,4 +29,4 @@ jobs:
         run: dotnet build Pastil.sln --configuration Release --no-restore
 
       - name: Application tests
-        run: dotnet test Application.Tests/Application.Tests.csproj --configuration Release --no-restore --logger "console;verbosity=normal"
+        run: dotnet test Application.Tests/Application.Tests.csproj --configuration Release --no-build --logger "console;verbosity=normal"

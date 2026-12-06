@@ -16,6 +16,7 @@ using Application.Services.Order.ProductOrderSrv.Dto;
 using Application.Services.Order.ProductOrderSrv.Iface;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.Order.ShippingSrv.Iface;
+using Application.Services.Order.ShippingSrv;
 using Application.Services.ProductSrvs.ProductItemSrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Application.Services.Setting.CodeSrv.Iface;
@@ -28,7 +29,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using ZarinPal.Class;
 
 namespace Application.Services.Order.CartSrv
 {
@@ -235,9 +235,12 @@ namespace Application.Services.Order.CartSrv
                     cart.Price = cartStore.Price;
                     cart.Discount = cartStore.Discount;
                     cart.DeliveryPrice = cartStore.DeliveryPrice;
+                    cart.PastilDeliveryDiscount = PastilFreeDeliveryRules.Discount(cart.Price, cart.RebatePrice,
+                        cartStore.ShippingProvider, cartStore.ShippingPaymentMode, cartStore.DeliveryPrice);
                     await ApplyClubFreeDeliveryAsync(cart, cartStore);
+                    cartStore.DeliveryDiscount = cart.PastilDeliveryDiscount + cart.ClubDeliveryDiscount;
                     cart.PaymentPrice = Math.Max(0,
-                        (cart.Price - cart.RebatePrice) + cart.DeliveryPrice - cart.ClubDeliveryDiscount);
+                        (cart.Price - cart.RebatePrice) + cart.DeliveryPrice - cartStore.DeliveryDiscount);
                     cart.ItemCount = cart.CartStores.Count();
                     _context.Carts.Update(cart);
                     await _context.SaveChangesAsync();
@@ -384,6 +387,7 @@ namespace Application.Services.Order.CartSrv
                 cartStore.ShippingPaymentMode = null;
                 cartStore.ShippingQuotedPrice = 0;
                 cartStore.DeliveryPrice = 0;
+                cartStore.DeliveryDiscount = 0;
             }
             _context.Carts.Update(cart);
             await _context.SaveChangesAsync();
@@ -516,11 +520,15 @@ namespace Application.Services.Order.CartSrv
                 cart.AddressId = null;
                 cart.DeliveryId = null;
                 cart.DeliveryPrice = 0;
+                cart.PastilDeliveryDiscount = 0;
+                cart.ClubDeliveryDiscount = 0;
+                cart.ClubFreeDeliveryBenefitId = null;
                 _context.Carts.Update(cart);
                 foreach (var s in cart.CartStores)
                 {
                     s.Delivery = null;
                     s.DeliveryPrice = 0;
+                    s.DeliveryDiscount = 0;
                     s.ShippingQuoteId = null;
                     s.ShippingSlotId = null;
                     s.ShippingSlotDate = null;
@@ -552,6 +560,9 @@ namespace Application.Services.Order.CartSrv
             cart.Delivery = null;
             cart.DeliveryId = null;
             cart.DeliveryPrice = 0;
+            cart.PastilDeliveryDiscount = 0;
+            cart.ClubDeliveryDiscount = 0;
+            cart.ClubFreeDeliveryBenefitId = null;
             _context.Carts.Update(cart);
             await _context.SaveChangesAsync();
         }
@@ -743,7 +754,7 @@ namespace Application.Services.Order.CartSrv
         {
             cart.ClubFreeDeliveryBenefitId = null;
             cart.ClubDeliveryDiscount = 0;
-            if (!cart.UserId.HasValue || cartStore.DeliveryPrice <= 0)
+            if (!cart.UserId.HasValue || cartStore.DeliveryPrice <= 0 || cart.PastilDeliveryDiscount > 0)
                 return;
 
             var cityId = cart.Address?.CityId ?? (cart.AddressId.HasValue

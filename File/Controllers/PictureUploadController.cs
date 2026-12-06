@@ -1,18 +1,13 @@
-﻿using AngleSharp.Dom;
-using Application.Common.Dto.Result;
+﻿using Application.Common.Dto.Result;
 using Application.Common.Storage;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.Filing.PictureSrv.Iface;
+using ImageMagick;
+using ImageMagick.Formats;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Bmp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.Processing;
+using UploadGuards;
 
 
 namespace File.Controllers
@@ -22,6 +17,13 @@ namespace File.Controllers
     [Authorize]
     public class PictureUploadController : ControllerBase
     {
+        private static readonly IReadOnlyDictionary<string, int> ThumbnailWidths = new Dictionary<string, int>
+        {
+            ["lg"] = 900,
+            ["md"] = 500,
+            ["sm"] = 300
+        };
+
         private readonly IPictureService pictureService;
         private readonly IObjectStorageService objectStorageService;
         public PictureUploadController(IPictureService pictureService, IObjectStorageService objectStorageService)
@@ -53,47 +55,29 @@ namespace File.Controllers
         [RequestFormLimits(MultipartBodyLengthLimit = 15 * 1024 * 1024)]
         public async Task<IActionResult> Post(IFormFile PictureFile)
         {
-            const int maxWidth = 8000;
-            const int maxHeight = 8000;
-            const long maxPixels = 25_000_000;
-
-            var sizes = new Dictionary<string, int>
-            {
-                ["lg"] = 900,
-                ["md"] = 500,
-                ["sm"] = 300
-            };
-
-            string[] allowPicExtensions = { ".jpg", ".jpeg", ".png", ".webp" };
             string[] allowVideoExtensions = { ".mp4", ".webm", ".ogg" };
 
             if (PictureFile == null || PictureFile.Length <= 0)
                 return Ok(new BaseResultDto(false, Resource.Notification.Unsuccess));
 
             var now = DateTime.Now;
-            var extension = Path.GetExtension(PictureFile.FileName)?.ToLower();
-
-            if (string.IsNullOrWhiteSpace(extension) ||
-                !(allowPicExtensions.Contains(extension) || allowVideoExtensions.Contains(extension)))
+            var extension = Path.GetExtension(PictureFile.FileName)?.ToLowerInvariant() ?? string.Empty;
+            var imageFormat = GetPictureFormat(extension);
+            var isVideo = allowVideoExtensions.Contains(extension);
+            if (!isVideo && imageFormat == MagickFormat.Unknown)
                 return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
 
-            if (allowVideoExtensions.Contains(extension))
-            {
-                await using var signatureStream = PictureFile.OpenReadStream();
-                if (!await UploadGuards.UploadSignature.MatchesExtensionAsync(signatureStream, extension, HttpContext.RequestAborted))
-                    return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
-            }
+            await using var upload = PictureFile.OpenReadStream();
+            if (!await UploadSignature.MatchesExtensionAsync(upload, extension, HttpContext.RequestAborted))
+                return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
 
             var originalName = Path.GetFileName(PictureFile.FileName);
             var guid = Guid.NewGuid().ToString("N");
             var relativeDir = string.Join('/', "Media", now.Year.ToString(), now.Month.ToString(), now.Day.ToString());
 
-            if (allowVideoExtensions.Contains(extension))
+            if (isVideo)
             {
-                await using (var vs = PictureFile.OpenReadStream())
-                {
-                    await SaveAsync(relativeDir, guid + extension, vs, PictureFile.ContentType, HttpContext.RequestAborted);
-                }
+                await SaveAsync(relativeDir, guid + extension, upload, PictureFile.ContentType, HttpContext.RequestAborted);
 
                 var dtoVideo = new PictureDto
                 {
@@ -111,50 +95,28 @@ namespace File.Controllers
                 return Ok(vr);
             }
 
-            await using var headerStream = PictureFile.OpenReadStream();
-            var info = await Image.IdentifyAsync(headerStream);
-            if (info == null)
-                return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
-
-            if (info.Width > maxWidth || info.Height > maxHeight)
-                return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
-
-            if ((long)info.Width * info.Height > maxPixels)
-                return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
-
-            await using var imageStream = PictureFile.OpenReadStream();
-            using var image = await SixLabors.ImageSharp.Image.LoadAsync(imageStream);
-
-            bool hasAlpha = image.PixelType.AlphaRepresentation != SixLabors.ImageSharp.PixelFormats.PixelAlphaRepresentation.None;
-
-            var encoder = hasAlpha
-                ? new SixLabors.ImageSharp.Formats.Webp.WebpEncoder { FileFormat = SixLabors.ImageSharp.Formats.Webp.WebpFileFormatType.Lossless }
-                : new SixLabors.ImageSharp.Formats.Webp.WebpEncoder { Quality = 85 };
-
+            using var images = new MagickImageCollection();
             using var mainBuffer = new MemoryStream();
-            await image.SaveAsync(mainBuffer, encoder);
+            try
+            {
+                if (!ReadPictures(upload, imageFormat, images))
+                    return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
+
+                EncodePictures(images, mainBuffer, MagickFormat.WebP);
+            }
+            catch (MagickException)
+            {
+                return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
+            }
+
             var mainSize = mainBuffer.Length;
             await SaveAsync(relativeDir, guid + ".webp", mainBuffer, "image/webp", HttpContext.RequestAborted);
-
-            foreach (var s in sizes)
+            foreach (var (size, width) in ThumbnailWidths)
             {
-                int width, height;
-                if (image.Width <= s.Value)
-                {
-                    width = image.Width;
-                    height = image.Height;
-                }
-                else
-                {
-                    width = s.Value;
-                    var ratio = image.Height / (float)image.Width;
-                    height = (int)(s.Value * ratio);
-                }
-
-                using var clone = image.Clone(x => x.Resize(width, height));
+                HttpContext.RequestAborted.ThrowIfCancellationRequested();
                 using var thumbBuffer = new MemoryStream();
-                await clone.SaveAsync(thumbBuffer, encoder);
-                await SaveAsync(relativeDir, $"{guid}-{s.Key}.webp", thumbBuffer, "image/webp", HttpContext.RequestAborted);
+                EncodeThumbnail(images, thumbBuffer, MagickFormat.WebP, width);
+                await SaveAsync(relativeDir, $"{guid}-{size}.webp", thumbBuffer, "image/webp", HttpContext.RequestAborted);
             }
 
             var dto = new PictureDto
@@ -174,73 +136,119 @@ namespace File.Controllers
         }
 
 
+        private static MagickFormat GetPictureFormat(string extension) => extension?.ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => MagickFormat.Jpeg,
+            ".png" => MagickFormat.Png,
+            ".webp" => MagickFormat.WebP,
+            _ => MagickFormat.Unknown
+        };
+
+        private static bool ReadPictures(Stream stream, MagickFormat format, MagickImageCollection images)
+        {
+            const uint maxDimension = 8000;
+            const long maxPixels = 25_000_000;
+            const long maxAnimationPixels = 100_000_000;
+            var settings = new MagickReadSettings { Format = format };
+
+            images.Ping(stream, settings);
+            if (images.Count == 0)
+                return false;
+
+            uint canvasWidth = 0;
+            uint canvasHeight = 0;
+            foreach (var frame in images)
+            {
+                canvasWidth = Math.Max(canvasWidth, Math.Max(frame.Width, frame.Page.Width));
+                canvasHeight = Math.Max(canvasHeight, Math.Max(frame.Height, frame.Page.Height));
+            }
+
+            if (canvasWidth > maxDimension || canvasHeight > maxDimension)
+                return false;
+
+            var canvasPixels = (long)canvasWidth * canvasHeight;
+            if (canvasPixels == 0 || canvasPixels > maxPixels || canvasPixels * images.Count > maxAnimationPixels)
+                return false;
+
+            stream.Position = 0;
+            images.Read(stream, settings);
+            if (images.Count > 1)
+                images.Coalesce();
+
+            return images.Count > 0;
+        }
+
+        private static void EncodePictures(MagickImageCollection images, Stream output, MagickFormat format)
+        {
+            foreach (var frame in images)
+                frame.Quality = 85;
+
+            if (format == MagickFormat.WebP)
+                images.Write(output, new WebPWriteDefines { Lossless = images.Any(frame => frame.HasAlpha) });
+            else
+                images.Write(output, format);
+        }
+
+        private static void EncodeThumbnail(MagickImageCollection images, Stream output, MagickFormat format, int maxWidth)
+        {
+            using var thumbnail = new MagickImageCollection();
+            foreach (var original in images)
+            {
+                var frame = original.Clone();
+                thumbnail.Add(frame);
+                if (frame.Width > maxWidth)
+                {
+                    var height = (uint)Math.Max(1, (long)maxWidth * frame.Height / frame.Width);
+                    frame.Resize(new MagickGeometry((uint)maxWidth, height) { IgnoreAspectRatio = true });
+                    frame.ResetPage();
+                }
+            }
+
+            EncodePictures(thumbnail, output, format);
+        }
+
         [HttpPut]
         [Authorize(Policy = "AdminOnly")]
-        public IActionResult Put()
+        public async Task<IActionResult> Put()
         {
             try
             {
-                var dic = new Dictionary<string, int>();
-                dic.Add("lg", 900);
-                dic.Add("md", 500);
-                dic.Add("sm", 300);
-                const int quality = 85;
-                var allPictures = pictureService.GetAll();
-                foreach (var pic in allPictures)
+                foreach (var pic in pictureService.GetAll())
                 {
+                    var format = GetPictureFormat(pic.Extension);
+                    if (format == MagickFormat.Unknown)
+                        continue;
 
-                    if (pic.Extension.ToLower() == ".jpg" || pic.Extension.ToLower() == ".jpeg" || pic.Extension.ToLower() == ".png" || pic.Extension.ToLower() == ".webp")
-                        foreach (var item in dic)
-                        {
-                            IImageEncoder encoder = new JpegEncoder { Quality = quality };
-                            if (pic.Extension.ToLower() == ".jpg" || pic.Extension.ToLower() == ".jpeg")
-                                encoder = new JpegEncoder { Quality = quality };
-                            else if (pic.Extension.ToLower() == ".webp")
-                                encoder = new WebpEncoder { Quality = quality };
-                            else if (pic.Extension.ToLower() == ".png")
-                                encoder = new PngEncoder { CompressionLevel = PngCompressionLevel.Level9 };
-                            var path = Path.Combine(pic.Url.Replace("/", "\\") + "\\" + pic.Name);
-                            path = "wwwroot" + path;
-                            if (System.IO.File.Exists(path))
-                                using (var image = SixLabors.ImageSharp.Image.Load(Path.Combine(path)))
-                                {
-                                    int height, width;
-                                    if (image.Width <= item.Value)
-                                    {
-                                        width = image.Width;
-                                        height = image.Height;
-                                    }
-                                    else
-                                    {
-                                        width = item.Value;
-                                        var a = image.Height / (float)image.Width;
-                                        height = (int)(item.Value * a);
-                                    }
-                                    var picname = pic.Name.Split('.')[0] + "-" + item.Key + pic.Extension;
+                    var directory = Path.Combine("wwwroot", pic.Url.TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar));
+                    var path = Path.Combine(directory, pic.Name);
+                    if (!System.IO.File.Exists(path))
+                        continue;
 
-                                    image.Mutate(x => x.Resize(width, height));
-                                    var newPath = Path.Combine("wwwroot", pic.Url.Replace("/", "\\") + "\\" + picname);
-                                    newPath = "wwwroot" + newPath;
+                    await using var source = System.IO.File.OpenRead(path);
+                    if (!await UploadSignature.MatchesExtensionAsync(source, pic.Extension, HttpContext.RequestAborted))
+                        continue;
 
-                                    if (System.IO.File.Exists(newPath))
-                                    {
-                                        System.IO.File.Delete(newPath);
-                                    }
-                                    image.Save(newPath,
-                                    encoder);
-                                }
-                        }
+                    using var images = new MagickImageCollection();
+                    if (!ReadPictures(source, format, images))
+                        continue;
+
+                    foreach (var (size, width) in ThumbnailWidths)
+                    {
+                        var thumbnailName = $"{Path.GetFileNameWithoutExtension(pic.Name)}-{size}{pic.Extension}";
+                        using var output = new MemoryStream();
+                        EncodeThumbnail(images, output, format, width);
+                        await using var destination = System.IO.File.Create(Path.Combine(directory, thumbnailName));
+                        output.Position = 0;
+                        await output.CopyToAsync(destination, HttpContext.RequestAborted);
+                    }
                 }
+
                 return Ok();
             }
             catch
             {
                 return Ok(new BaseResultDto(isSuccess: false, val: Resource.Notification.Unsuccess));
-
             }
-
-
         }
-
     }
 }

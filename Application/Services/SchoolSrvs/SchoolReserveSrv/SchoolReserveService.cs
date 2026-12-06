@@ -165,7 +165,7 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                         return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.SchoolCoursePrerequisiteRequired, dto);
                 }
 
-                var enrollment = await SchoolCourseRules.EnrollmentAsync(_context, course.Id, DateTime.Now);
+                var enrollment = await SchoolCourseRules.EnrollmentAsync(_context, course.Id, VenueBookingDates.TehranNow());
 
                 var existing = await _context.SchoolReserves.AsTracking().FirstOrDefaultAsync(r =>
                     r.SchoolCourseId == dto.SchoolCourseId && r.UserPetId == dto.UserPetId && !r.IsCancel);

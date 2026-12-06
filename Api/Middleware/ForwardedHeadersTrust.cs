@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
-using AspNetIPNetwork = Microsoft.AspNetCore.HttpOverrides.IPNetwork;
+using IPNetwork = System.Net.IPNetwork;
 
 namespace Api.Middleware
 {
@@ -31,7 +31,7 @@ namespace Api.Middleware
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.ForwardLimit = 1;
-            options.KnownNetworks.Clear();
+            options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
 
             if (configuration.GetValue<bool>("ForwardedHeaders:TrustAnyProxy"))
@@ -46,14 +46,14 @@ namespace Api.Middleware
             {
                 if (TryParseNetwork(network, out var parsed))
                 {
-                    options.KnownNetworks.Add(parsed);
+                    options.KnownIPNetworks.Add(parsed);
                 }
             }
         }
 
-        private static bool TryParseNetwork(string value, out AspNetIPNetwork network)
+        private static bool TryParseNetwork(string value, out IPNetwork network)
         {
-            network = default!;
+            network = default;
             if (string.IsNullOrWhiteSpace(value))
             {
                 return false;
@@ -72,7 +72,17 @@ namespace Api.Middleware
                 return false;
             }
 
-            network = new AspNetIPNetwork(prefix, prefixLength);
+            // Normalize host bits accepted by the previous IPNetwork implementation.
+            var addressBytes = prefix.GetAddressBytes();
+            var completeBytes = prefixLength / 8;
+            var remainingBits = prefixLength % 8;
+            if (remainingBits != 0)
+            {
+                addressBytes[completeBytes] &= (byte)(0xff << (8 - remainingBits));
+                completeBytes++;
+            }
+            Array.Clear(addressBytes, completeBytes, addressBytes.Length - completeBytes);
+            network = new IPNetwork(new IPAddress(addressBytes), prefixLength);
             return true;
         }
     }

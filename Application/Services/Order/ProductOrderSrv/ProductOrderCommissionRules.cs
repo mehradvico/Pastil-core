@@ -143,7 +143,7 @@ namespace Application.Services.Order.ProductOrderSrv
                 throw Invalid("درصد تأمین تخفیف پاستیل و فروشگاه معتبر نیست.");
             var siteCoupon = Math.Min(coupon, Math.Round(coupon * sitePercent / 100m, 0, MidpointRounding.AwayFromZero));
             var storeCoupon = coupon - siteCoupon;
-            var deliveryDiscount = Nonnegative(order.ClubDeliveryDiscount);
+            var deliveryDiscount = Nonnegative(order.ClubDeliveryDiscount) + Nonnegative(order.PastilDeliveryDiscount);
             if (deliveryDiscount > delivery)
                 throw Invalid("تخفیف ارسال از هزینه ثبت‌شده ارسال بیشتر است.");
 

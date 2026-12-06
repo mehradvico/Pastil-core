@@ -1682,6 +1682,15 @@ namespace Resource {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The scheduled push template is missing or disabled.
+        /// </summary>
+        public static string PushBroadcastScheduleUnavailable {
+            get {
+                return ResourceManager.GetString("PushBroadcastScheduleUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Auto-send requires a recurrence type (daily/weekly/monthly/yearly)..
         /// </summary>
         public static string PushMessageAutoSendRequiresRecurrenceType {
@@ -5407,6 +5416,24 @@ namespace Resource {
         public static string GroomerReserveTimeInPast {
             get {
                 return ResourceManager.GetString("GroomerReserveTimeInPast", resourceCulture);
+            }
+        }
+
+        public static string VenueReserveBeforeEarliestDay {
+            get {
+                return ResourceManager.GetString("VenueReserveBeforeEarliestDay", resourceCulture);
+            }
+        }
+
+        public static string VenueReserveFromTomorrow {
+            get {
+                return ResourceManager.GetString("VenueReserveFromTomorrow", resourceCulture);
+            }
+        }
+
+        public static string PansionDaycareMinimumLead {
+            get {
+                return ResourceManager.GetString("PansionDaycareMinimumLead", resourceCulture);
             }
         }
 

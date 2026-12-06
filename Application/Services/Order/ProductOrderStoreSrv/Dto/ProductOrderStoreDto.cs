@@ -16,6 +16,8 @@ namespace Application.Services.Order.ProductOrderStoreSrv.Dto
         public bool Edited { get; set; }
         public long? DeliveryId { get; set; }
         public double DeliveryPrice { get; set; }
+        public double DeliveryDiscount { get; set; }
+        public double CustomerPaymentPrice => System.Math.Max(0, PaymentPrice - DeliveryDiscount);
         public long? ShippingQuoteId { get; set; }
         public long? ShippingSlotId { get; set; }
         public System.DateTime? ShippingSlotDate { get; set; }

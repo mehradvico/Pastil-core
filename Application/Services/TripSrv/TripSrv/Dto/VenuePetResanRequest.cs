@@ -1,0 +1,26 @@
+using Application.Common.Dto.LocationPoint;
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+namespace Application.Services.TripSrv.TripSrv.Dto;
+
+public record VenuePetResanRequest
+{
+    public PointDto Origin { get; init; }
+    public PointDto Destination { get; init; }
+    public string FromAddress { get; init; }
+    public string ToAddress { get; init; }
+    public int ScheduledLeadMinutes { get; init; }
+    public bool OwnerRidesAlong { get; init; }
+    public string DropOffTime { get; init; }
+    public List<long> TripOptionIds { get; init; }
+}
+
+public record VenuePetResanDraft(
+    VenuePetResanRequest Request, DateTime AppointmentAt, DateTime DepartureAt, long UserPetId, double Price,
+    double WalletPrice = 0, bool PlatformFunded = false)
+{
+    [JsonIgnore]
+    public double PayablePrice => PlatformFunded ? 0 : Price;
+}

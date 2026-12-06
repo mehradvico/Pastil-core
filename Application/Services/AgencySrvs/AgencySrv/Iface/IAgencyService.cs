@@ -1,5 +1,6 @@
 using Application.Services.AgencySrvs.AgencySrv.Dto;
-using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Application.Services.AgencySrvs.AgencySrv.Iface
@@ -8,5 +9,6 @@ namespace Application.Services.AgencySrvs.AgencySrv.Iface
     public interface IAgencyService
     {
         Task<AgencySearchVDto> SearchAsync(AgencyInputDto input);
+        Task<IReadOnlyList<AgencyShowcaseVDto>> GetShowcaseAsync(int pageSize, CancellationToken cancellationToken);
     }
 }

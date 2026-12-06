@@ -432,6 +432,7 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
             // همه‌ی فروشگاه‌هایی که این کالا را «قابل‌فروش» دارند (نه فقط ارزان‌ترین)، به ترتیب قیمت از کم به زیاد
             var items = await _context.ProductItems.AsNoTracking()
                 .Include(s => s.Store).ThenInclude(s => s.Type)
+                .Include(s => s.Store).ThenInclude(s => s.Picture)
                 .Include(s => s.VarietyItem).Include(s => s.VarietyItem2)
                 .Where(s => s.ProductId == productId && s.Active && s.SystemActive && !s.Deleted && s.Store.Active && !s.Store.Deleted)
                 .OrderBy(s => s.Price).ThenBy(s => s.Id)

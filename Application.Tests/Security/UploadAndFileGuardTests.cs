@@ -6,7 +6,7 @@ namespace Application.Tests.Security;
 
 public class UploadAndFileGuardTests
 {
-    // ---------- امضای فایل (File/Security/UploadSignature.cs) ----------
+    // امضای فایل
 
     private static readonly byte[] Jpeg = { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F' };
     private static readonly byte[] Png = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0 };

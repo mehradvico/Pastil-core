@@ -80,6 +80,15 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
 
         public static DateTime ComputeStartDeadline(DateTime paidDate) => paidDate + ConsultationRules.StartDeadlineAfterPayment;
 
+        public static bool IsChatReservation(int channelId, long? clinicId, long? coachId) =>
+            channelId == (int)OnlineSessionChannelEnum.Chat && (clinicId.HasValue || coachId.HasValue);
+
+        public static bool NeedsAdminAction(bool isChatReservation, int status, DateTime? deadline, DateTime now) =>
+            isChatReservation && S(status) == ConsultationPurchaseStatusEnum.Paid && deadline.HasValue && now >= deadline.Value;
+
+        public static bool CanStartChatReservation(int status, DateTime? deadline, DateTime now) =>
+            S(status) == ConsultationPurchaseStatusEnum.Paid && deadline.HasValue && now < deadline.Value;
+
         // بازپرداخت = مبلغی که کاربر واقعاً پرداخته (بعد از تخفیف: هم درگاه هم کیف پول)؛ تخفیف قابل‌برگشت نیست
         public static double RefundAmount(double paymentPrice) => Math.Max(0, paymentPrice);
 

@@ -24,7 +24,7 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
                 .Sum(i => (i.BasePrice > 0 ? i.BasePrice : i.Price) * i.Count));
             var commission = stores.Sum(s => s.ProductOrderItems.Where(i => !i.Deleted && i.Count > 0)
                 .Sum(i => Commission((i.BasePrice > 0 ? i.BasePrice : i.Price) * i.Count, s.Store.CommissionPercent)));
-            var discount = order.PastilFundedAmount + PastilCoupon(order.Rebate, order.RebatePrice) + order.ClubDeliveryDiscount;
+            var discount = order.PastilFundedAmount + PastilCoupon(order.Rebate, order.RebatePrice) + order.ClubDeliveryDiscount + order.PastilDeliveryDiscount;
             return (gross, commission, discount, Math.Max(0, order.Price - order.RebatePrice));
         }
     }

@@ -33,6 +33,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto
     // نمای عمومی برای کاربر: فقط پکیج‌های فعال با قیمت مثبت
     public class ConsultationPackagePublicVDto
     {
+        // رزرو صف چت مستقل از آنلاین‌بودن؛ Bookable خروجی در این حالت false است.
+        public bool IsChatReservation { get; set; }
+        public int? ResponseDeadlineMinutes { get; set; }
         /// <summary>Server-managed row modification time for cache revalidation.</summary>
         public System.DateTime? UpdateDate { get; set; }
 

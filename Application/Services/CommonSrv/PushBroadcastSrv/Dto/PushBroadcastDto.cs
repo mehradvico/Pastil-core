@@ -9,8 +9,8 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv.Dto
     public class PushBroadcastDto
     {
         public long PushMessageId { get; set; }
-        // Set by the scheduler so one-time scheduled campaigns share the marketing allowance too.
+        // Keep the same contact key if the scheduler revisits an occurrence after midnight.
         [System.Text.Json.Serialization.JsonIgnore]
-        public bool ScheduledDispatch { get; internal set; }
+        public DateTime? ScheduledOccurrence { get; internal set; }
     }
 }

@@ -36,6 +36,7 @@ namespace Entities.Entities
         public double GrossAmount { get; set; }
         public double RebateAmount { get; set; }
         public double WalletAmount { get; set; }
+        public string VenuePetResanDraft { get; set; }
         public DateTime? AppliedDate { get; set; }
         public PastilAiSubscription PastilAiSubscription { get; set; }
         public Merchant Merchant { get; set; }
