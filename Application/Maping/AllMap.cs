@@ -192,7 +192,8 @@ namespace Application.Maping
             CreateMap<BankCard, BankCardVDto>();
             CreateMap<UserBankCard, UserBankCardDto>();
             CreateMap<UserBankCardDto, UserBankCard>().ForMember(x => x.CreateDate, y => y.Ignore()).ForMember(x => x.LastUpdateDate, y => y.Ignore()).ForMember(x => x.Approved, y => y.Ignore()).ForMember(x => x.AdminDetail, y => y.Ignore());
-            CreateMap<UserBankCard, UserBankCardApproveDto>().ReverseMap();
+            CreateMap<UserBankCard, UserBankCardApproveDto>()
+                .ForMember(d => d.CardDetails, o => o.Ignore()).ReverseMap();
             CreateMap<UserBankCard, UserBankCardVDto>()
                 .ForMember(d => d.CanEdit, o => o.MapFrom(c => c.CreateDate == c.LastUpdateDate ||
                     (c.User != null && c.User.Provider != null && !c.User.Provider.Deleted)));

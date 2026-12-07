@@ -1,6 +1,7 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Service;
+using Application.Services.Order.ShippingSrv.Iface;
 using Application.Services.ProductSrvs.ProductItemSrv.Dto;
 using Application.Services.ProductSrvs.ProductItemSrv.Iface;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
@@ -28,13 +29,15 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
         private readonly IProductService _productService;
         private readonly IProductStockAlertService _productStockAlertService;
         private readonly ILogger<ProductItemService> _logger;
-        public ProductItemService(IDataBaseContext _context, IMapper mapper, IProductService productService, IProductStockAlertService productStockAlertService, ILogger<ProductItemService> logger) : base(_context, mapper)
+        private readonly IStoreWorkingHourService _workingHourService;
+        public ProductItemService(IDataBaseContext _context, IMapper mapper, IProductService productService, IProductStockAlertService productStockAlertService, ILogger<ProductItemService> logger, IStoreWorkingHourService workingHourService) : base(_context, mapper)
         {
             this._context = _context;
             this.mapper = mapper;
             this._productService = productService;
             this._productStockAlertService = productStockAlertService;
             this._logger = logger;
+            _workingHourService = workingHourService;
         }
 
         public ProductItemSearchDto SearchDto(ProductItemInputDto dto)
@@ -412,8 +415,11 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                         }
                     }
                     var selected = await productItems.Where(s => s.VarietyItemId == result.VarietyItem1Id && s.VarietyItem2Id == result.VarietyItem2Id).ToListAsync();
+                    var expressItemIds = await GetExpressProductItemIdsAsync(selected);
                     result.ProductItems = mapper.Map<List<ProductItemShowVDto>>(selected);
-                    result.Offers = BuildOffers(selected, storeId);
+                    foreach (var item in result.ProductItems.Where(item => item.Store != null))
+                        item.Store.ExpressShippingEnabled = expressItemIds.Contains(item.Id);
+                    result.Offers = BuildOffers(selected, storeId, expressItemIds);
                     result.PreferredStoreId = result.Offers.FirstOrDefault(o => o.IsPreferred)?.StoreId;
                     return new BaseResultDto<ProductItemVariety2VDto>(true, result);
                 }
@@ -439,34 +445,55 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 .ToListAsync();
 
             var result = mapper.Map<ProductItemForProductDto>(product);
+            var expressItemIds = await GetExpressProductItemIdsAsync(items);
             result.ProductItems = mapper.Map<List<ProductItemForProductVDto>>(items);
-            result.Offers = BuildOffers(items, storeId);
+            foreach (var item in result.ProductItems.Where(item => item.Store != null))
+                item.Store.ExpressShippingEnabled = expressItemIds.Contains(item.Id);
+            result.Offers = BuildOffers(items, storeId, expressItemIds);
             result.PreferredStoreId = result.Offers.FirstOrDefault(o => o.IsPreferred)?.StoreId;
             return new BaseResultDto<ProductItemForProductDto>(true, result);
         }
 
+        private async Task<HashSet<long>> GetExpressProductItemIdsAsync(List<ProductItem> items)
+        {
+            var candidates = items.Where(item => item.Active && item.Quantity > 0 && item.Price > 0 && item.Store?.ExpressShippingEnabled == true).ToList();
+            if (candidates.Count == 0)
+                return new HashSet<long>();
+
+            var storeIds = candidates.Select(item => item.StoreId).Distinct().ToList();
+            var expressStoreIds = (await _workingHourService.ExpressAvailableStoreIds(DateTime.UtcNow)
+                .Where(storeId => storeIds.Contains(storeId)).ToListAsync()).ToHashSet();
+            return candidates.Where(item => expressStoreIds.Contains(item.StoreId)).Select(item => item.Id).ToHashSet();
+        }
+
         /// <summary>هر فروشگاه ارزان‌ترین آیتمِ موجودش؛ فروشگاه‌ها از کم‌قیمت به پرقیمت (قیمت مساوی ⇒ شناسه‌ی فروشگاه).</summary>
-        private List<ProductStoreOfferVDto> BuildOffers(IEnumerable<ProductItem> items, long? preferredStoreId)
+        private List<ProductStoreOfferVDto> BuildOffers(IEnumerable<ProductItem> items, long? preferredStoreId, HashSet<long> expressItemIds)
         {
             return items
                 .Where(i => i.Price > 0 && i.Quantity > 0)
                 .GroupBy(i => i.StoreId)
                 .Select(g => g.OrderBy(i => i.Price).ThenBy(i => i.Id).First())
                 .OrderBy(i => i.Price).ThenBy(i => i.StoreId)
-                .Select(i => new ProductStoreOfferVDto
+                .Select(i =>
                 {
-                    UpdateDate = i.UpdateDate,
-                    StoreId = i.StoreId,
-                    Store = mapper.Map<Application.Services.ProductSrvs.StoreSrv.Dto.StoreMinVDto>(i.Store),
-                    ProductItemId = i.Id,
-                    Price = i.Price,
-                    BasePrice = i.BasePrice,
-                    DiscountPercent = i.DiscountPercent,
-                    Quantity = i.Quantity,
-                    ExpiryRange = i.ExpiryRange,
-                    ConditionStatus = i.ConditionStatus,
-                    ConditionDescription = i.ConditionDescription,
-                    IsPreferred = preferredStoreId.HasValue && i.StoreId == preferredStoreId.Value,
+                    var store = mapper.Map<Application.Services.ProductSrvs.StoreSrv.Dto.StoreMinVDto>(i.Store);
+                    if (store != null)
+                        store.ExpressShippingEnabled = expressItemIds.Contains(i.Id);
+                    return new ProductStoreOfferVDto
+                    {
+                        UpdateDate = i.UpdateDate,
+                        StoreId = i.StoreId,
+                        Store = store,
+                        ProductItemId = i.Id,
+                        Price = i.Price,
+                        BasePrice = i.BasePrice,
+                        DiscountPercent = i.DiscountPercent,
+                        Quantity = i.Quantity,
+                        ExpiryRange = i.ExpiryRange,
+                        ConditionStatus = i.ConditionStatus,
+                        ConditionDescription = i.ConditionDescription,
+                        IsPreferred = preferredStoreId.HasValue && i.StoreId == preferredStoreId.Value,
+                    };
                 })
                 .ToList();
         }

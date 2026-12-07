@@ -31,7 +31,8 @@ namespace Api.Controllers
         /// <returns></returns>
         /// 
         [HttpGet("{id}")]
-        [ProducesResponseType(typeof(BaseResultDto<ProductItemVarietyVDto>), 200)]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        [ProducesResponseType(typeof(BaseResultDto<ProductItemVariety2VDto>), 200)]
         public async Task<IActionResult> Get(long id, long? varietyItem1Id, long? varietyItem2Id, [FromQuery] long? storeId = null)
         {
             var ProductItem = await ProductItemService.GetVariety2Async(id, varietyItem1Id, varietyItem2Id, storeId);

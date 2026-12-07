@@ -1,12 +1,15 @@
+using Application.Services.Order.ShippingSrv;
 using Application.Services.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductItemSrv;
 using Application.Services.ProductSrvs.ProductSrv;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Tests.Clinic;
 using Entities.Entities;
+using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using System.Reflection;
 using Xunit;
 
@@ -52,10 +55,14 @@ public class ProductStoreOffersTests : IClassFixture<ClinicLocalDbFixture>
         return new World(product.Id, cheap.Id, mid.Id, pricey.Id, stockout.Id, inactive.Id);
     }
 
-    private ProductItemService ItemService() => new(_fixture.NewContext(), _fixture.Mapper,
-        Stub<Application.Services.ProductSrvs.ProductSrv.Iface.IProductService>(),
-        Stub<Application.Services.ProductSrvs.ProductStockAlertSrv.Iface.IProductStockAlertService>(),
-        NullLogger<ProductItemService>.Instance);
+    private ProductItemService ItemService()
+    {
+        var context = _fixture.NewContext();
+        return new(context, _fixture.Mapper,
+            Stub<Application.Services.ProductSrvs.ProductSrv.Iface.IProductService>(),
+            Stub<Application.Services.ProductSrvs.ProductStockAlertSrv.Iface.IProductStockAlertService>(),
+            NullLogger<ProductItemService>.Instance, new StoreWorkingHourService(context, Options.Create(new ShippingOptions())));
+    }
 
     [Fact]
     public async Task Product_detail_lists_every_selling_store_cheapest_first_and_prefers_the_store_user_came_from()
@@ -88,13 +95,64 @@ public class ProductStoreOffersTests : IClassFixture<ClinicLocalDbFixture>
         Assert.False((await ItemService().GetForProductVDto(long.MaxValue)).IsSuccess);
     }
 
-    private ProductService ProductSvc() => new(_fixture.NewContext(),
-        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string> { ["connection"] = "Server=.;Database=none" }).Build(),
-        _fixture.Mapper,
-        Stub<Application.Services.CategorySrv.Iface.ICategoryService>(),
-        Stub<Application.Services.ProductSrvs.ProductCategorySrv.Iface.IProductCategoryService>(),
-        Stub<Application.Services.ProductSrvs.ProductPictureSrv.Iface.IProductPictureService>(),
-        Stub<Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService>());
+    private ProductService ProductSvc()
+    {
+        var context = _fixture.NewContext();
+        return new(context,
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string> { ["connection"] = "Server=.;Database=none" }).Build(),
+            _fixture.Mapper,
+            Stub<Application.Services.CategorySrv.Iface.ICategoryService>(),
+            Stub<Application.Services.ProductSrvs.ProductCategorySrv.Iface.IProductCategoryService>(),
+            Stub<Application.Services.ProductSrvs.ProductPictureSrv.Iface.IProductPictureService>(),
+            Stub<Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService>(),
+            new StoreWorkingHourService(context, Options.Create(new ShippingOptions())));
+    }
+
+    [Fact]
+    public async Task Express_follows_shifted_store_hours_flags_and_closures()
+    {
+        if (!_fixture.Available) return;
+        var world = Seed();
+        await using var context = _fixture.NewContext();
+        var storeIds = new[] { world.CheapStore, world.MidStore, world.InactiveStore };
+        await context.Stores.Where(s => storeIds.Contains(s.Id))
+            .ExecuteUpdateAsync(update => update.SetProperty(s => s.ExpressShippingEnabled, true));
+        context.StoreWorkingHours.AddRange(
+            new StoreWorkingHour { StoreId = world.CheapStore, DayOfWeek = DayOfWeek.Saturday, OpenTime = TimeSpan.FromHours(9), CloseTime = TimeSpan.FromHours(21) },
+            new StoreWorkingHour { StoreId = world.CheapStore, DayOfWeek = DayOfWeek.Sunday, OpenTime = TimeSpan.FromMinutes(30), CloseTime = TimeSpan.FromHours(8) });
+        await context.SaveChangesAsync();
+
+        var saturday = new DateTime(2026, 10, 10);
+        var options = new ShippingOptions();
+        var service = new StoreWorkingHourService(context, Options.Create(options));
+        Task<bool> IsAvailable(long id, int hour, int minute) => service
+            .ExpressAvailableStoreIds(ShippingSlotRules.ToUtc(saturday, new TimeSpan(hour, minute, 0)))
+            .ContainsAsync(id);
+
+        Assert.False(await IsAvailable(world.CheapStore, 7, 59));
+        Assert.True(await IsAvailable(world.CheapStore, 8, 0));
+        Assert.True(await IsAvailable(world.CheapStore, 19, 59));
+        Assert.False(await IsAvailable(world.CheapStore, 20, 0));
+        Assert.False(await IsAvailable(world.CheapStore, 23, 29));
+        Assert.True(await IsAvailable(world.CheapStore, 23, 30));
+        Assert.False(await IsAvailable(world.MidStore, 8, 0)); // بدون برنامه، بازهٔ پیش‌فرض
+        Assert.True(await IsAvailable(world.MidStore, 9, 0));
+        Assert.False(await IsAvailable(world.MidStore, 20, 0));
+        Assert.False(await IsAvailable(world.PriceyStore, 9, 0)); // کلید فروشگاه خاموش
+        Assert.False(await IsAvailable(world.InactiveStore, 9, 0));
+        var mondayAtNine = ShippingSlotRules.ToUtc(saturday.AddDays(2), TimeSpan.FromHours(9));
+        Assert.False(await service.ExpressAvailableStoreIds(mondayAtNine).ContainsAsync(world.CheapStore));
+
+        context.StoreClosedDates.Add(new StoreClosedDate { StoreId = world.CheapStore, Date = saturday.AddDays(1) });
+        await context.SaveChangesAsync();
+        Assert.False(await IsAvailable(world.CheapStore, 23, 30));
+        context.StoreClosedDates.Add(new StoreClosedDate { StoreId = world.CheapStore, Date = saturday });
+        await context.SaveChangesAsync();
+        Assert.False(await IsAvailable(world.CheapStore, 8, 0));
+
+        options.Express.Enabled = false;
+        Assert.False(await IsAvailable(world.MidStore, 9, 0));
+    }
 
     [Fact]
     public void Store_page_shows_the_stores_own_price_and_sorts_by_it_only_when_asked()

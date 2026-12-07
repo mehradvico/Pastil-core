@@ -79,21 +79,23 @@ namespace Application.Services.Setting.NoticeSrv
             if (destination == null)
                 return TimeSpan.FromMinutes(5);
             var text = string.IsNullOrEmpty(title) ? message : string.IsNullOrEmpty(message) ? title : title + "\n\n" + message;
-            var linkText = "\n\nمشاهده در پنل:\n" + BuildPanelUrl(navigationUrl);
             var importanceText = importance switch
             {
                 NoticeImportance.Critical => "🔴 بحرانی\n\n",
                 NoticeImportance.Important => "🟠 مهم\n\n",
                 _ => "🟢 عادی\n\n"
             };
+            const string linkText = "مشاهده در پنل";
+            var prefix = importanceText + text + "\n\n";
+            var links = new[] { new TelegramTextEntity("text_link", prefix.Length, linkText.Length, BuildPanelUrl(navigationUrl)) };
 
             // Persisted titles/messages are limited to 200/1000 characters and the panel URL to 2000.
             await _gate.WaitAsync(ct);
             try
             {
                 using var client = _clients.CreateClient(HttpClientName);
-                return await SendOnceAsync(client, destination, importanceText + text + linkText,
-                    noticeId.ToString(CultureInfo.InvariantCulture), null, TimeSpan.FromMinutes(2), ct);
+                return await SendOnceAsync(client, destination, prefix + linkText,
+                    noticeId.ToString(CultureInfo.InvariantCulture), links, TimeSpan.FromMinutes(2), ct);
             }
             finally
             {

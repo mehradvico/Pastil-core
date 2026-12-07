@@ -29,6 +29,7 @@ namespace Api.Controllers
         /// <returns></returns>
         /// 
         [HttpGet("{id}")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [ProducesResponseType(typeof(BaseResultDto<ProductItemForProductDto>), 200)]
         public async Task<IActionResult> Get(long id, [FromQuery] long? storeId = null)
         {

@@ -152,7 +152,9 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
             }
         }
 
-        public override BaseResultDto UpdateDto(UserBankCardDto dto)
+        public override BaseResultDto UpdateDto(UserBankCardDto dto) => UpdateCardDetails(dto, approve: false);
+
+        private BaseResultDto UpdateCardDetails(UserBankCardDto dto, bool approve, DateTime? reviewedVersion = null)
         {
             try
             {
@@ -160,13 +162,16 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                 if (!modelCheker.IsSuccess)
                     return modelCheker;
 
-                var isAdmin = _currentUser.CurrentUser.RoleEnum == RoleEnum.Admin.ToString();
                 var item = _context.UserBankCards.AsNoTracking().FirstOrDefault(x => x.Id == dto.Id && !x.Deleted);
 
                 if (item == null)
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.NothingFound);
 
-                if (!isAdmin)
+                if (reviewedVersion.HasValue && item.LastUpdateDate != reviewedVersion.Value)
+                    return new BaseResultDto(false, "مشخصات کارت تغییر کرده است. فهرست کارت‌ها را به‌روز کنید و مشخصات جدید را بررسی کنید.");
+
+                // The approval action already verified the reviewer's admin permission for this request.
+                if (!approve && _currentUser.CurrentUser.RoleEnum != RoleEnum.Admin.ToString())
                 {
                     if (item.UserId != _currentUser.CurrentUser.UserId)
                         return new BaseResultDto(isSuccess: false, val: Resource.Notification.AccessDenied);
@@ -236,7 +241,7 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                         .SetProperty(c => c.BankCardId, finalBankCardId)
                         .SetProperty(c => c.ShebaNumber, shebaToStore)
                         .SetProperty(c => c.LastUpdateDate, updatedAt)
-                        .SetProperty(c => c.Approved, false)
+                        .SetProperty(c => c.Approved, approve)
                         .SetProperty(c => c.AdminDetail, (string)null));
                 if (updated == 0)
                     return new BaseResultDto(false, "اطلاعات کارت تغییر کرده است. کارت را دوباره باز کنید.");
@@ -263,6 +268,22 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                 var modelCheker = ModelHelper<UserBankCardApproveDto>.ModelErrors(dto);
                 if (!modelCheker.IsSuccess)
                     return modelCheker;
+
+                if (dto.CardDetails != null)
+                {
+                    if (!dto.Approved || !dto.LastUpdateDate.HasValue)
+                        return new BaseResultDto(false, Resource.Notification.InvalidData);
+                    if (string.IsNullOrWhiteSpace(dto.CardDetails.CardNumber))
+                        return new BaseResultDto(false, Resource.Notification.PleaseEnterCardNumber);
+
+                    return UpdateCardDetails(new UserBankCardDto
+                    {
+                        Id = dto.Id,
+                        CardNumber = dto.CardDetails.CardNumber,
+                        ShebaNumber = dto.CardDetails.ShebaNumber,
+                        CardHolderName = dto.CardDetails.CardHolderName
+                    }, approve: true, reviewedVersion: dto.LastUpdateDate);
+                }
 
                 if (!dto.Approved && string.IsNullOrWhiteSpace(dto.AdminDetail))
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.PleaseEnterTheAdminDetail);

@@ -54,6 +54,48 @@ public class ProviderBankCardTests(CoachLocalDbFixture fixture) : IClassFixture<
         Assert.False((await admin.UpdateUserBankCardApproveAsyncDto(reviewed)).IsSuccess);
     }
 
+    [Fact]
+    public async Task ReviewSavesAndApprovesExactlyTheVersionThatWasOpened()
+    {
+        var seed = fixture.Seed();
+        using var db = fixture.NewContext();
+        var version = DateTime.Today.AddDays(-1);
+        var card = new UserBankCard
+        {
+            UserId = seed.OwnerUserId,
+            BankCard = new BankCard { BankName = "Test", CardPrefix = "999998" },
+            CardHolderName = "Original owner", CardNumber = "9999980000000001",
+            CreateDate = version, LastUpdateDate = version, Approved = false, AdminDetail = "Previous review"
+        };
+        db.UserBankCards.Add(card);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var reviewer = Service(db, seed.OtherUserId, "FinanceReviewer");
+        var review = new UserBankCardApproveDto
+        {
+            Id = card.Id, Approved = true, LastUpdateDate = version.AddDays(-1),
+            CardDetails = new UserBankCardReviewDetailsDto
+            {
+                CardHolderName = "Verified owner", CardNumber = card.CardNumber, ShebaNumber = "IR000000000000000000000001"
+            }
+        };
+
+        Assert.False((await reviewer.UpdateUserBankCardApproveAsyncDto(review)).IsSuccess);
+        var before = (await reviewer.FindAsyncVDto(card.Id)).Data;
+        Assert.Equal("Original owner", before.CardHolderName);
+        Assert.False(before.Approved);
+
+        review.LastUpdateDate = version;
+        Assert.True((await reviewer.UpdateUserBankCardApproveAsyncDto(review)).IsSuccess);
+        var after = (await reviewer.FindAsyncVDto(card.Id)).Data;
+        Assert.Equal(review.CardDetails.CardHolderName, after.CardHolderName);
+        Assert.Equal(review.CardDetails.ShebaNumber, after.ShebaNumber);
+        Assert.True(after.Approved);
+        Assert.Null(after.AdminDetail);
+        Assert.False((await reviewer.UpdateUserBankCardApproveAsyncDto(review)).IsSuccess);
+    }
+
     private UserBankCardService Service(DataBaseContext db, long userId, string role = "User")
     {
         var user = new CurrentUserDto { UserId = userId, RoleEnum = role };

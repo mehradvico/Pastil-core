@@ -729,6 +729,17 @@ namespace Application.Services.Order.PaymentSrv
             {
                 await _context.AcquireTransactionLockAsync($"reserve-edit:{venueKind}:{payment.CallBackId}");
             }
+            if (payment.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.ProductOrder) &&
+                (payment.CallBackId ?? payment.ProductOrderId) is { Length: > 0 } orderId)
+            {
+                // Take an update lock before reading either the payment or the order. Two callbacks
+                // for this order must not both take shared locks and then try to upgrade them.
+                await _context.ProductOrders
+                    .FromSqlInterpolated($"SELECT * FROM ProductOrders WITH (UPDLOCK, ROWLOCK) WHERE Id = {orderId}")
+                    .AsNoTracking()
+                    .Select(order => order.Id)
+                    .SingleOrDefaultAsync();
+            }
             // The callback path already tracked this entity before entering the
             // transaction. Reload it under Serializable isolation so a duplicate
             // callback cannot apply a stale, already-applied payment a second time.

@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Setting.NoticeSrv.Iface
 {
-    public sealed record TelegramTextEntity(string Type, int Offset, int Length);
+    public sealed record TelegramTextEntity(string Type, int Offset, int Length, string Url = null);
 
     public interface ITelegramNoticeService
     {

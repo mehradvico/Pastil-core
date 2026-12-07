@@ -65,19 +65,17 @@ namespace Application.Services.Setting.NoticeSrv
             var duplicate = await NoticeQuery().FirstOrDefaultAsync(x => x.DeduplicationKey == deduplicationKey);
             if (duplicate != null)
                 return new BaseResultDto<NoticeDto>(true, _mapper.Map<NoticeDto>(duplicate));
-            var display = metadata;
             var noticeText = noticeType.Title + " " + noticeType.Name;
-            if (dto.ReferenceId is long id && (noticeText.Contains("{referenceId}", StringComparison.OrdinalIgnoreCase) ||
+            var reserveCode = dto.ReferenceId is long id && (NoticeDisplayText.RegistrationVenue(noticeType.Label) != null ||
+                noticeText.Contains("{referenceId}", StringComparison.OrdinalIgnoreCase) ||
                 noticeText.Contains("{reserveId}", StringComparison.OrdinalIgnoreCase) ||
-                noticeText.Contains("{reserveCode}", StringComparison.OrdinalIgnoreCase)))
-            {
-                var code = await ReservationPublicCode.ForDisplayAsync(_context, dto.ReferenceType, id);
-                if (code != null)
-                    display = new Dictionary<string, string>(metadata, StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["referenceId"] = code, ["reserveId"] = code, ["reserveCode"] = code
-                    };
-            }
+                noticeText.Contains("{reserveCode}", StringComparison.OrdinalIgnoreCase))
+                ? await ReservationPublicCode.ForDisplayAsync(_context, dto.ReferenceType, id) : null;
+            var actor = NoticeDisplayText.UsesActorName(noticeType.Label) && dto.ActorUserId is long actorId
+                ? await _context.Users.AsNoTracking().Where(user => user.Id == actorId)
+                    .Select(user => new { user.FirstName, user.LastName, user.IsProvider }).FirstOrDefaultAsync()
+                : null;
+            var actorName = actor == null ? null : $"{actor.FirstName} {actor.LastName}".Trim();
             var now = DateTime.UtcNow;
             var notice = new Notice
             {
@@ -85,8 +83,8 @@ namespace Application.Services.Setting.NoticeSrv
                 ActorUserId = dto.ActorUserId,
                 ReferenceType = string.IsNullOrWhiteSpace(dto.ReferenceType) ? dto.Label : dto.ReferenceType.Trim(),
                 ReferenceId = dto.ReferenceId,
-                Title = Render(noticeType.Title, display),
-                Message = Render(noticeType.Name, display),
+                Title = NoticeDisplayText.Render(noticeType.Title, metadata, reserveCode),
+                Message = NoticeDisplayText.RenderMessage(noticeType.Label, noticeType.Name, metadata, reserveCode, actorName, actor?.IsProvider == true),
                 NavigationUrl = NoticeNavigationResolver.Resolve(
                     Render(noticeType.NavigationTemplate, metadata),
                     noticeType.Label,

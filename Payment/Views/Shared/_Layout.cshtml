@@ -1,11 +1,15 @@
 ﻿
+@{
+    var theme = ViewData["PaymentTheme"] as string ?? "system";
+}
 <!DOCTYPE html>
 
-<html>
+<html lang="fa" dir="rtl" data-theme="@theme">
 <head>
     <meta name="viewport" content="width=device-width" />
     <title>@ViewBag.Title</title>
     <meta charset="utf-8">
+    <meta name="color-scheme" content="@(theme == "system" ? "dark light" : theme)" />
     <meta name="viewport" content="initial-scale=1, width=device-width" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <link href="~/Assets/Payment/css/bootstrap.min.css" rel="stylesheet" />

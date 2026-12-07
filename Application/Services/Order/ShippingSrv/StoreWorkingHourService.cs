@@ -3,6 +3,7 @@ using Application.Services.Order.ShippingSrv.Dto;
 using Application.Services.Order.ShippingSrv.Iface;
 using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Persistence.Interface;
 using System;
 using System.Collections.Generic;
@@ -12,14 +13,16 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Order.ShippingSrv
 {
-    // ساعت کاری هفتگی هر فروشگاه؛ خارج از آن «ارسال اکسپرس» به مشتری ارائه/پذیرفته نمی‌شود
+    // ساعت کاری هفتگی و بازهٔ پذیرش سفارش اکسپرس هر فروشگاه
     public class StoreWorkingHourService : IStoreWorkingHourService
     {
         private readonly IDataBaseContext _context;
+        private readonly ShippingExpressOptions _express;
 
-        public StoreWorkingHourService(IDataBaseContext context)
+        public StoreWorkingHourService(IDataBaseContext context, IOptions<ShippingOptions> options)
         {
             _context = context;
+            _express = options.Value.Express;
         }
 
         public async Task<BaseResultDto<List<StoreWorkingHourDto>>> GetAsync(long storeId, CancellationToken cancellationToken = default)
@@ -68,19 +71,33 @@ namespace Application.Services.Order.ShippingSrv
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
-        public async Task<bool> IsOpenAsync(long storeId, DateTime nowUtc, CancellationToken cancellationToken = default)
+        public IQueryable<long> ExpressAvailableStoreIds(DateTime nowUtc)
         {
-            var today = ShippingSlotRules.ToTehran(nowUtc).Date;
-            if (await _context.StoreClosedDates.AsNoTracking()
-                .AnyAsync(item => item.StoreId == storeId && item.Date == today, cancellationToken))
-                return false;
-            var hours = await _context.StoreWorkingHours.AsNoTracking()
-                .Where(item => item.StoreId == storeId)
-                .Select(item => new { item.DayOfWeek, item.OpenTime, item.CloseTime })
-                .ToListAsync(cancellationToken);
-            return ShippingExpressRules.IsStoreOpen(
-                nowUtc,
-                hours.Select(item => (item.DayOfWeek, item.OpenTime, item.CloseTime)).ToList());
+            var stores = _context.Stores.AsNoTracking();
+            if (!_express.Enabled)
+                return stores.Where(store => false).Select(store => store.Id);
+
+            var local = ShippingSlotRules.ToTehran(nowUtc);
+            // مقایسهٔ یک ساعت جلوتر معادل بازهٔ [شروع − ۱ ساعت، پایان − ۱ ساعت) است و پیش‌گشایشِ شب قبل را هم پوشش می‌دهد.
+            var workingTime = local.AddHours(1);
+            var today = local.Date;
+            var workingDate = workingTime.Date;
+            var day = workingTime.DayOfWeek;
+            var timeOfDay = workingTime.TimeOfDay;
+            var allowFallback = ShippingExpressRules.IsOpen(nowUtc, _express.OpenTime, _express.CloseTime);
+
+            var closedDates = _context.StoreClosedDates.AsNoTracking();
+            var weeklyHours = _context.StoreWorkingHours.AsNoTracking();
+            var scheduled = weeklyHours.Where(hour => hour.DayOfWeek == day && hour.OpenTime <= timeOfDay && timeOfDay < hour.CloseTime);
+            if (workingDate != today)
+                scheduled = scheduled.Where(hour => !closedDates.Any(date => date.StoreId == hour.StoreId && date.Date == workingDate));
+
+            return stores
+                .Where(store => store.Active && !store.Deleted && store.ExpressShippingEnabled
+                    && !closedDates.Any(date => date.StoreId == store.Id && date.Date == today)
+                    && (scheduled.Any(hour => hour.StoreId == store.Id)
+                        || (allowFallback && !weeklyHours.Any(hour => hour.StoreId == store.Id))))
+                .Select(store => store.Id);
         }
     }
 }

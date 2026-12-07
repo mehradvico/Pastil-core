@@ -70,7 +70,7 @@ namespace Application.Services.Order.ProductOrderSrv
                 Metadata = new Dictionary<string, string>
                 {
                     { "userName", data.UserFullName }, { "orderId", data.OrderId }, { "mobile", data.UserMobile },
-                    { "storeNames", string.IsNullOrWhiteSpace(data.StoreNamesText) ? "پاستیل" : data.StoreNamesText }
+                    { "orderCode", data.OrderCode }, { "storeNames", data.StoreNamesText }
                 }
             }), data);
 

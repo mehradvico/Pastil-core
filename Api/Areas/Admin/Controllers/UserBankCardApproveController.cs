@@ -23,7 +23,7 @@ namespace Api.Areas.Admin.Controllers
             this.UserBankCardService = UserBankCardService;
         }
         /// <summary>
-        /// تایید آیتم
+        /// تأیید یا رد کارت. اطلاعات اصلاح‌شده می‌تواند هم‌زمان با تأیید ذخیره شود.
         /// </summary>
         /// <returns></returns>
         [HttpPut]

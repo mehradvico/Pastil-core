@@ -47,7 +47,7 @@ namespace Api.Controllers
         /// <param name="productId">محصول مبدأ</param>
         /// <param name="take">تعداد (پیش‌فرض ۱۲، حداکثر ۲۴)</param>
         [HttpGet("Similar")]
-        [CustomOutputCache(CacheTypeEnum.ProductSearch)]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [ProducesResponseType(typeof(ProductSimilarVDto), 200)]
         public async Task<IActionResult> Similar([FromQuery] long productId, [FromQuery] int take = 12)
         {
@@ -60,7 +60,7 @@ namespace Api.Controllers
         /// <param name="productId">محصول مبدأ</param>
         /// <param name="take">تعداد (پیش‌فرض ۸، حداکثر ۲۴)</param>
         [HttpGet("BoughtTogether")]
-        [CustomOutputCache(CacheTypeEnum.ProductRelated)]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [ProducesResponseType(typeof(ProductSimilarVDto), 200)]
         public async Task<IActionResult> BoughtTogether([FromQuery] long productId, [FromQuery] int take = 8)
         {
@@ -71,7 +71,7 @@ namespace Api.Controllers
         /// جستجو
         /// </summary>
         [HttpGet]
-        [CustomOutputCache(CacheTypeEnum.ProductSearch)]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [ProducesResponseType(typeof(ProductSearchDto), 200)]
         public IActionResult Get([FromQuery] ProductInputDto dto)
         {

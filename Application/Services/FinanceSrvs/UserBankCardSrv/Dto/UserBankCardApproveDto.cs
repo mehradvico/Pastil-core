@@ -12,5 +12,13 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv.Dto
         public bool Approved { get; set; }
         public DateTime? LastUpdateDate { get; set; }
         public string AdminDetail { get; set; }
+        public UserBankCardReviewDetailsDto CardDetails { get; set; }
+    }
+
+    public sealed class UserBankCardReviewDetailsDto
+    {
+        public string CardNumber { get; set; }
+        public string ShebaNumber { get; set; }
+        public string CardHolderName { get; set; }
     }
 }

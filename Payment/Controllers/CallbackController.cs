@@ -31,6 +31,12 @@ namespace Payment.Controllers
         {
             Response.Headers["Referrer-Policy"]="no-referrer";
             Response.Headers["Cache-Control"]="no-store";
+            ViewData["PaymentTheme"] = Request.Cookies["pastil-payment-theme"] switch
+            {
+                "light" => "light",
+                "dark" => "dark",
+                _ => "system"
+            };
             try
             {
                 var payment = await _paymentService.CallbackPayment(id, callbackToken);

@@ -50,6 +50,7 @@ namespace Api.Areas.EndUser.Controllers
         /// <param name="storeId">فروشگاهی که مشتری الان از آن ادامه می‌دهد: فقط اقلام همان فروشگاه نامزدکننده‌اند و فقط کالاهای موجودِ همان فروشگاه پیشنهاد می‌شوند</param>
         /// <param name="take">تعداد (پیش‌فرض ۶، حداکثر ۱۲)</param>
         [HttpGet("Suggestions")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [ProducesResponseType(typeof(CartSuggestionsVDto), 200)]
         public async Task<IActionResult> Suggestions([FromQuery] string uniqueId, [FromQuery] long? storeId, [FromQuery] int take = 6)
         {

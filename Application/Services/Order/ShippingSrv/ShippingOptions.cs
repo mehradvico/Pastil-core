@@ -47,7 +47,7 @@ namespace Application.Services.Order.ShippingSrv
         public bool UseBoost { get; set; }
         /// <summary>سطح boost دلخواه (فقط وقتی UseBoost=true)؛ اگر وجود نداشت نزدیک‌ترین سطح پایین‌تر</summary>
         public int BoostLevel { get; set; } = 3;
-        /// <summary>ساعت کاری اکسپرس (به وقت تهران): خارج از آن گزینه‌ی اکسپرس نمایش/پذیرفته نمی‌شود</summary>
+        /// <summary>بازهٔ پیش‌فرض پذیرش اکسپرس (تهران) برای فروشگاهی که برنامهٔ هفتگی ثبت نکرده است.</summary>
         public string OpenTime { get; set; } = "09:00";
         public string CloseTime { get; set; } = "20:00";
         /// <summary>

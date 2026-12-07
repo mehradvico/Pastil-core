@@ -5,6 +5,7 @@ using Application.Common.Helpers;
 using Application.Services.CategorySrv.Iface;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 using Application.Services.Filing.PictureSrv.Dto;
+using Application.Services.Order.ShippingSrv.Iface;
 using Application.Services.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductCategorySrv.Iface;
 using Application.Services.ProductSrvs.ProductPictureSrv.Iface;
@@ -34,6 +35,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
         private readonly ICategoryService _categoryService;
         private readonly IProductCategoryService _productCategoryService;
         private readonly IProductPictureService _productPictureService;
+        private readonly IStoreWorkingHourService _workingHourService;
         // سقف کلیدواژه‌های یکتا در جست‌وجوی دسته‌ای؛ هر کلیدواژه یک پاس رشته‌ای روی کل جدول است.
         private const int MaxBatchSearchTerms = 40;
 
@@ -41,7 +43,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
         private readonly Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService _searchVocabulary;
 
-        public ProductService(IDataBaseContext _context, IConfiguration config, IMapper mapper, ICategoryService categoryService, IProductCategoryService productCategoryService, IProductPictureService productPictureService, Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService searchVocabulary)
+        public ProductService(IDataBaseContext _context, IConfiguration config, IMapper mapper, ICategoryService categoryService, IProductCategoryService productCategoryService, IProductPictureService productPictureService, Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService searchVocabulary, IStoreWorkingHourService workingHourService)
         {
             this._searchVocabulary = searchVocabulary;
             this._context = _context;
@@ -49,6 +51,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             this._categoryService = categoryService;
             this._productCategoryService = productCategoryService;
             this._productPictureService = productPictureService;
+            _workingHourService = workingHourService;
             this.connectionString = config.GetValue<string>(
             "connection");
         }
@@ -311,7 +314,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 result.IgnoredWords = searchPlan.IgnoredWords.Count > 0 ? searchPlan.IgnoredWords.ToArray() : null;
             }
             if (baseSearchDto.ApplyStorePrice) ApplyStorePrices(result.List, baseSearchDto.StoreId);
-            MarkExpressShipping(result.List);
+            MarkExpressShipping(result.List, baseSearchDto.StoreId);
             MarkSellerStores(result.List);
             if (baseSearchDto.StoreId.HasValue && !baseSearchDto.ApplyStorePrice)
             {
@@ -375,7 +378,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return (source, pool);
         }
 
-        private async Task<ProductSimilarVDto> LoadRelationResultAsync(List<long> ids)
+        private async Task<ProductSimilarVDto> LoadRelationResultAsync(List<long> ids, long? storeId = null)
         {
             var result = new ProductSimilarVDto();
             if (ids.Count == 0) return result;
@@ -385,7 +388,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var byId = entities.ToDictionary(e => e.Id);
             var ordered = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
             var list = mapper.Map<List<ProductVDto>>(ordered);
-            MarkExpressShipping(list);
+            MarkExpressShipping(list, storeId);
             MarkSellerStores(list);
             result.List = list;
             result.TotalCount = list.Count;
@@ -495,7 +498,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var picks = ProductRelationEngine.CartSuggestions(cart, pool, coPurchase, take, cartAll);
             if (picks.Count == 0) return empty;
 
-            var loaded = await LoadRelationResultAsync(picks.Select(x => x.ProductId).ToList());
+            var loaded = await LoadRelationResultAsync(picks.Select(x => x.ProductId).ToList(), storeId);
             var cartNames = cart.ToDictionary(c => c.Id, c => c.Name);
             var kindByProduct = picks.ToDictionary(x => x.ProductId);
             var result = new CartSuggestionsVDto { List = loaded.List, TotalCount = loaded.TotalCount };
@@ -584,14 +587,16 @@ namespace Application.Services.ProductSrvs.ProductSrv
         }
 
         // نشان «ارسال اکسپرس»: با یک کوئری برای کل صفحه (نه به‌ازای هر محصول)
-        private void MarkExpressShipping(List<ProductVDto> list)
+        private void MarkExpressShipping(List<ProductVDto> list, long? storeId)
         {
             if (list == null || list.Count == 0)
                 return;
             var ids = list.Select(item => item.Id).ToList();
+            var expressStoreIds = _workingHourService.ExpressAvailableStoreIds(DateTime.UtcNow);
             var express = _context.ProductItems.AsNoTracking()
                 .Where(item => ids.Contains(item.ProductId) && item.Active && item.SystemActive && !item.Deleted && item.Quantity > 0
-                               && item.Store.ExpressShippingEnabled && item.Store.Active && !item.Store.Deleted)
+                               && item.Price > 0 && (storeId == null || storeId <= 0 || item.StoreId == storeId)
+                               && expressStoreIds.Contains(item.StoreId))
                 .Select(item => item.ProductId)
                 .Distinct()
                 .ToHashSet();

@@ -12,7 +12,7 @@ namespace Application.Services.ProductSrvs.StoreSrv.Dto
         public int MaxDiscountPercent { get; set; }
         public double RateAvg { get; set; }
         public int RateCount { get; set; }
-        /// <summary>این فروشگاه ارسال اکسپرس (۲ تا ۳ ساعت کاری) دارد؛ برای نشان «ارسال اکسپرس» روی محصول.</summary>
+        /// <summary>در پاسخ عرضهٔ عمومی محصول، مجوز لحظه‌ای نشان اکسپرس برای همین عرضه.</summary>
         public bool ExpressShippingEnabled { get; set; }
         public PictureVDto Picture { get; set; }
     }

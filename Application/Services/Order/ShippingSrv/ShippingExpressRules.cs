@@ -11,26 +11,13 @@ namespace Application.Services.Order.ShippingSrv
     // برنگردد، یک مبلغ ثابت پاستیل (پیش‌فرض ۱۰۰٬۰۰۰ تومان) اضافه می‌شود.
     public static class ShippingExpressRules
     {
-        private static readonly TimeZoneInfo Tehran = TimeZoneInfo.FindSystemTimeZoneById(
-            OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
-
-        // ساعت کاری اکسپرس (به وقت تهران): بازه‌ی [open, close). مقدار نامعتبر = بازه‌ی پیش‌فرض ۰۹:۰۰ تا ۲۰:۰۰
+        // بازهٔ پیش‌فرض پذیرش اکسپرس برای فروشگاه بدون برنامهٔ هفتگی، به وقت تهران
         public static bool IsOpen(DateTime nowUtc, string open, string close)
         {
             if (!ShippingSlotRules.TryParseTime(open, out var from)) from = TimeSpan.FromHours(9);
             if (!ShippingSlotRules.TryParseTime(close, out var to)) to = TimeSpan.FromHours(20);
-            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), Tehran).TimeOfDay;
+            var local = ShippingSlotRules.ToTehran(nowUtc).TimeOfDay;
             return to > from ? local >= from && local < to : local >= from || local < to;
-        }
-
-        // ساعت کاری خودِ فروشگاه (به وقت تهران، بازه‌ی [open, close) برای هر روز). بدون هیچ ردیف = بدون محدودیت؛
-        // با ردیف: روزی که ردیف ندارد تعطیل است.
-        public static bool IsStoreOpen(DateTime nowUtc, IReadOnlyCollection<(DayOfWeek Day, TimeSpan Open, TimeSpan Close)> hours)
-        {
-            if (hours == null || hours.Count == 0)
-                return true;
-            var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), Tehran);
-            return hours.Any(item => item.Day == local.DayOfWeek && local.TimeOfDay >= item.Open && local.TimeOfDay < item.Close);
         }
 
         // سطح boost: همان سطح تنظیم‌شده؛ اگر نبود بالاترین سطح کمتر از آن؛ اگر آن هم نبود کمترین سطح موجود؛ بدون سطح = null

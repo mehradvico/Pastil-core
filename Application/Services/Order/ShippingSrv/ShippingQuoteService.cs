@@ -168,7 +168,7 @@ namespace Application.Services.Order.ShippingSrv
 
                 // اکسپرس فقط میاره و پیش‌پرداخت است؛ در طرح ارسال رایگان، اضافه اکسپرس را هم پاستیل تأمین می‌کند.
                 if (delivery.ShippingProvider == ShippingProviderEnum.Miare && (delivery.AllowPrepaid || freePastilCourier) &&
-                    await IsExpressAvailableAsync(cartStore, cart, now, cancellationToken))
+                    await IsExpressAvailableAsync(cartStore, cart, cancellationToken))
                 {
                     var surcharge = await GetExpressSurchargeAsync(provider, cancellationToken);
                     results.Add(await SaveQuoteAsync(cart, cartStore, delivery,
@@ -266,16 +266,8 @@ namespace Application.Services.Order.ShippingSrv
 
             // ارسال با میاره بدون روز و بازه‌ی معتبر انتخاب نمی‌شود؛ روش‌های دیگر (پست و ...) زمان‌بندی ندارند
             var requiresSlot = quote.Provider == ShippingProviderEnum.Miare && !quote.IsExpress;
-            if (quote.IsExpress)
-            {
-                // اکسپرس بدون روز/بازه است؛ ولی فقط در ساعت کاری و برای فروشگاهِ فعال‌کننده پذیرفته می‌شود
-                var expressStore = await _context.Stores.AsNoTracking()
-                    .FirstOrDefaultAsync(item => item.Id == quote.CartStore.StoreId, cancellationToken);
-                if (!ShippingExpressRules.IsOpen(DateTime.UtcNow, _options.Express.OpenTime, _options.Express.CloseTime) ||
-                    !_options.Express.Enabled || expressStore?.ExpressShippingEnabled != true ||
-                    !await _workingHourService.IsOpenAsync(expressStore.Id, DateTime.UtcNow, cancellationToken))
-                    return new BaseResultDto(false, Resource.Notification.ShippingExpressNotAvailable);
-            }
+            if (quote.IsExpress && !await IsExpressStoreAvailableAsync(quote.CartStore.StoreId, cancellationToken))
+                return new BaseResultDto(false, Resource.Notification.ShippingExpressNotAvailable);
             if (requiresSlot)
             {
                 if (!slotId.HasValue || !slotDate.HasValue)
@@ -338,10 +330,7 @@ namespace Application.Services.Order.ShippingSrv
                 return new BaseResultDto(true);
             if (delivery.ShippingProvider == ShippingProviderEnum.Miare && cartStore.ShippingIsExpress)
             {
-                // اکسپرس: بدون بازه؛ ولی هنوز باید فعال و در ساعت کاری باشد
-                if (!_options.Express.Enabled || cartStore.Store?.ExpressShippingEnabled != true ||
-                    !ShippingExpressRules.IsOpen(DateTime.UtcNow, _options.Express.OpenTime, _options.Express.CloseTime) ||
-                    !await _workingHourService.IsOpenAsync(cartStore.StoreId, DateTime.UtcNow, cancellationToken))
+                if (!await IsExpressStoreAvailableAsync(cartStore.StoreId, cancellationToken))
                     return new BaseResultDto(false, Resource.Notification.ShippingExpressNotAvailable);
             }
             else if (delivery.ShippingProvider == ShippingProviderEnum.Miare)
@@ -382,21 +371,20 @@ namespace Application.Services.Order.ShippingSrv
                 : new BaseResultDto(false, Resource.Notification.ShippingCartAmountInvalid);
         }
 
-        // اکسپرس: فعال بودن کلی + فروشگاه + ساعت کاری کلی + ساعت کاری خود فروشگاه + فاصله‌ی مجاز (فروشگاه/آدرس باید مختصات داشته باشند)
-        private async Task<bool> IsExpressAvailableAsync(CartStore cartStore, Cart cart, DateTime nowUtc, CancellationToken cancellationToken)
+        private Task<bool> IsExpressStoreAvailableAsync(long storeId, CancellationToken cancellationToken) =>
+            _workingHourService.ExpressAvailableStoreIds(DateTime.UtcNow).ContainsAsync(storeId, cancellationToken);
+
+        // استعلام اکسپرس علاوه بر مجوز لحظه‌ای فروشگاه، به مختصات و فاصلهٔ مجاز نیاز دارد.
+        private async Task<bool> IsExpressAvailableAsync(CartStore cartStore, Cart cart, CancellationToken cancellationToken)
         {
-            if (!_options.Express.Enabled || cartStore.Store?.ExpressShippingEnabled != true)
-                return false;
-            if (!ShippingExpressRules.IsOpen(nowUtc, _options.Express.OpenTime, _options.Express.CloseTime))
-                return false;
-            if (cartStore.Store.Location == null || cart.Address?.Location == null)
+            if (cartStore.Store?.Location == null || cart.Address?.Location == null)
                 return false;
             var distanceKm = ShippingGeoRules.DistanceKm(
                 cartStore.Store.Location.Y, cartStore.Store.Location.X,
                 cart.Address.Location.Y, cart.Address.Location.X);
             if (!ShippingExpressRules.IsWithinDistance(distanceKm, _options.Express.MaxDistanceKm))
                 return false;
-            return await _workingHourService.IsOpenAsync(cartStore.StoreId, nowUtc, cancellationToken);
+            return await IsExpressStoreAvailableAsync(cartStore.StoreId, cancellationToken);
         }
 
         // اضافه‌ی اکسپرس = مبلغ سطح boost میاره (طبق GET /boost-levels/)؛ اگر Boost/سطحی نبود، مبلغ ثابت پاستیل

@@ -5125,7 +5125,7 @@
         </member>
         <member name="M:Api.Areas.Admin.Controllers.UserBankCardApproveController.Put(Application.Services.FinanceSrvs.UserBankCardSrv.Dto.UserBankCardApproveDto)">
             <summary>
-            تایید آیتم
+            تأیید یا رد کارت. اطلاعات اصلاح‌شده می‌تواند هم‌زمان با تأیید ذخیره شود.
             </summary>
             <returns></returns>
         </member>

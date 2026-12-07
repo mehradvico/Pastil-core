@@ -3,6 +3,7 @@ using Entities.Entities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Net;
+using System.Text.Json;
 using Xunit;
 
 namespace Application.Tests.Notice;
@@ -26,6 +27,13 @@ public class TelegramNoticeDeliveryTests
         Assert.Null(await Send());
         Assert.Equal(2, relay.Payloads.Count);
         Assert.Equal(relay.Payloads[0], relay.Payloads[1]);
+        using var document = JsonDocument.Parse(relay.Payloads[0]);
+        var text = document.RootElement.GetProperty("text").GetString()!;
+        var link = Assert.Single(document.RootElement.GetProperty("entities").EnumerateArray());
+        Assert.DoesNotContain("detail-1", text);
+        Assert.Equal("text_link", link.GetProperty("type").GetString());
+        Assert.Equal("https://panel.pastil.pet/admin/groomerreserve/detail-1", link.GetProperty("url").GetString());
+        Assert.Equal("مشاهده در پنل", text.Substring(link.GetProperty("offset").GetInt32(), link.GetProperty("length").GetInt32()));
     }
 
     [Fact]
