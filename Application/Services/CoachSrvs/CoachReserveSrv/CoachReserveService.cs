@@ -11,6 +11,7 @@ using Application.Services.ReserveRescheduleSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
 using Application.Services.Order.PaymentSrv;
+using Application.Services.Order.RebateSrv;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
@@ -381,6 +382,14 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 reserve.ReserveCode = PaymentCodeGenerator.Create(
                     PaymentCallbackTypeEnum.CoachReserve, now, await _context.GetNextBusinessCodeNumberAsync());
 
+                var promotion = await new VenueServiceDiscounts(_context).FindAutomaticAsync(
+                    ClubRewardTargetTypeEnum.Coach, reserve.CoachId,
+                    reserve.Items.Select(item => (item.CoachServiceId, item.CoachServicePackageId, item.OnlineAmount)));
+                reserve.RebateId = promotion.Id;
+                reserve.ServiceRebateQuoted = promotion.Id.HasValue;
+                reserve.RebatePrice = promotion.Amount;
+                reserve.PaymentPrice = CoachReserveRules.PaymentAfterRebate(online, promotion.Amount);
+
                 await _context.CoachReserves.AddAsync(reserve);
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
@@ -642,6 +651,9 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         {
             if (string.IsNullOrWhiteSpace(rebateCode))
                 return new BaseResultDto(false, Resource.Notification.Unsuccess);
+            await using var transaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+            await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{id}");
             var reserve = await _context.CoachReserves.AsTracking()
                 .Include(r => r.CoachService)
                 .FirstOrDefaultAsync(r => r.Id == id && r.BookerId == bookerId && !r.IsReserved && !r.IsCancel);
@@ -665,16 +677,22 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
 
             // پایه‌ی تخفیف همان OnlineAmount سرور است؛ تخفیف از مبلغ آنلاین کم می‌شود نه از باقی‌مانده‌ی حضوری.
             reserve.RebateId = rebate.Data.Id;
+            reserve.ServiceRebateQuoted = VenueServiceDiscounts.IsScoped(rebate.Data.ScopeType);
             reserve.RebatePrice = Math.Min(rebate.Data.FinalPrice, reserve.OnlineAmount);
             reserve.PaymentPrice = CoachReserveRules.PaymentAfterRebate(reserve.OnlineAmount, reserve.RebatePrice);
             if (reserve.FromWallet)
                 reserve.WalletPrice = reserve.PaymentPrice;
             await _context.SaveChangesAsync();
+            if (transaction != null)
+                await transaction.CommitAsync();
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
         public async Task<BaseResultDto> ClearRebateAsync(long id, long bookerId)
         {
+            await using var transaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+            await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{id}");
             var reserve = await _context.CoachReserves.AsTracking()
                 .FirstOrDefaultAsync(r => r.Id == id && r.BookerId == bookerId && !r.IsReserved && !r.IsCancel);
             if (reserve == null || !reserve.RebateId.HasValue)
@@ -683,16 +701,22 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             if (locked != null)
                 return locked;
             reserve.RebateId = null;
+            reserve.ServiceRebateQuoted = false;
             reserve.RebatePrice = 0;
             reserve.PaymentPrice = reserve.OnlineAmount;
             if (reserve.FromWallet)
                 reserve.WalletPrice = reserve.PaymentPrice;
             await _context.SaveChangesAsync();
+            if (transaction != null)
+                await transaction.CommitAsync();
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
         public async Task<BaseResultDto> SetWalletAsync(long id, bool fromWallet, long bookerId)
         {
+            await using var transaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+            await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{id}");
             var reserve = await _context.CoachReserves.AsTracking()
                 .FirstOrDefaultAsync(r => r.Id == id && r.BookerId == bookerId);
             if (reserve == null)
@@ -707,6 +731,8 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             reserve.FromWallet = fromWallet;
             reserve.WalletPrice = fromWallet ? reserve.PaymentPrice : 0;
             await _context.SaveChangesAsync();
+            if (transaction != null)
+                await transaction.CommitAsync();
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
@@ -760,9 +786,16 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                     return new BaseResultDto(false, slot.Error);
 
                 await ApplyCommissionAsync(reserve);
+                var loyalty = Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Venue(
+                    reserve.Rebate, reserve.OnlineAmount, reserve.CommissionPercent, reserve.SiteShare, reserve.RebatePrice, reserve.ServiceRebateQuoted);
                 await _clubPoints.CapturePaymentAsync(reserve.BookerId, ClubPointSourceTypeEnum.CoachReservation, reserve.Id.ToString(),
-                    reserve.OnlineAmount, Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Commission(reserve.OnlineAmount, reserve.CommissionPercent),
-                    Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.PastilCoupon(reserve.Rebate, reserve.RebatePrice), reserve.PaymentPrice);
+                    reserve.OnlineAmount, loyalty.Commission, loyalty.PastilDiscount, reserve.PaymentPrice);
+
+                if (!fromWallet)
+                {
+                    reserve.FromWallet = false;
+                    reserve.WalletPrice = 0;
+                }
 
                 if (fromWallet && reserve.FromWallet && reserve.WalletPrice > 0)
                 {
@@ -958,6 +991,29 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         {
             var items = await _context.CoachReserveItems.AsTracking()
                 .Where(i => i.CoachReserveId == reserve.Id).OrderBy(i => i.Id).ToListAsync();
+            if (reserve.ServiceRebateQuoted && VenueFundedRebateRules.IsFundedBy(reserve.Rebate, ClubRewardTargetTypeEnum.Coach, reserve.CoachId) &&
+                VenueServiceDiscounts.IsScoped(reserve.Rebate))
+            {
+                // Gateway and manual payments retain the funding shares saved with the payment attempt.
+                if (reserve.PaymentPrice > 0 && Math.Abs(reserve.ProviderShare + reserve.SiteShare - reserve.PaymentPrice) < 0.01)
+                    return;
+
+                var lines = new VenueServiceDiscounts(_context).Lines(reserve, items);
+                var netShares = VenueServiceDiscounts.Allocate(reserve.Rebate, lines, reserve.RebatePrice);
+                for (var index = 0; index < items.Count; index++)
+                {
+                    items[index].CommissionPercent = lines[index].CommissionPercent;
+                    items[index].ProviderShare = netShares[index].Provider;
+                    items[index].SiteShare = netShares[index].Site;
+                }
+                reserve.ProviderShare = netShares.Sum(share => share.Provider);
+                reserve.SiteShare = netShares.Sum(share => share.Site);
+                reserve.CommissionPercent = reserve.PaymentPrice > 0
+                    ? Math.Round((decimal)reserve.SiteShare * 100m / (decimal)reserve.PaymentPrice, 2)
+                    : lines[0].CommissionPercent;
+                return;
+            }
+
             var coachPercent = reserve.Coach.CommissionPercent;
             var servicePercents = await _context.CoachServices.AsNoTracking()
                 .Where(s => items.Select(i => i.CoachServiceId).Contains(s.Id))
@@ -1269,6 +1325,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 FromWallet = r.FromWallet,
                 WalletPrice = r.WalletPrice,
                 RebateId = r.RebateId,
+                IsAutomaticDiscount = r.Rebate != null && r.Rebate.IsAutomatic,
                 RebatePrice = r.RebatePrice,
                 PaymentPrice = r.PaymentPrice,
                 Status = r.Status,

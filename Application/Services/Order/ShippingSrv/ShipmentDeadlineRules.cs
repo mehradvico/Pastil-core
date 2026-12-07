@@ -15,9 +15,9 @@ namespace Application.Services.Order.ShippingSrv
 
         // منتظر فروشنده، در حال آماده‌سازی (بازه‌ای)، یا مرسوله‌ای که فقط به‌خاطر پایان مهلت فروشنده ناموفق شده (احیا می‌شود)
         public static bool CanExtend(ShipmentStatusEnum status, string failureReason) =>
-            status == ShipmentStatusEnum.AwaitingSellerConfirm ||
-            status == ShipmentStatusEnum.Preparing ||
-            (status == ShipmentStatusEnum.Failed && string.Equals(failureReason, SellerConfirmExpiredReason, StringComparison.Ordinal));
+            failureReason != ShipmentLifecycleRules.ScheduledCourierDispatchPending &&
+            (status == ShipmentStatusEnum.AwaitingSellerConfirm || status == ShipmentStatusEnum.Preparing ||
+             (status == ShipmentStatusEnum.Failed && string.Equals(failureReason, SellerConfirmExpiredReason, StringComparison.Ordinal)));
 
         // مهلت جدید: از دیرترِ «مهلت فعلی» و «الان» + دقیقه‌ها (مهلتِ گذشته از الان حساب می‌شود)
         public static DateTime NewDeadline(DateTime? current, DateTime nowUtc, int minutes) =>

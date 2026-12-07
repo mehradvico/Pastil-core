@@ -3743,7 +3743,7 @@
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ProviderFinanceController.GetPending(System.Int64,Entities.Entities.SettlementKindEnum)">
             <summary>
-            ریز ردیف‌های تسویه‌نشده‌ی یک استخر (kind: 1 نمایندگی‌ها، 2 فروشگاه‌ها) - پیش‌نمایش ثبت تسویه
+            پیش‌نمایش تسویهٔ یک بخش یا کل حساب ارائه‌دهنده (kind=9).
             </summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ProviderFinanceController.GetTransactions(System.Int64,Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto.ProviderTransactionInputDto)">
@@ -4203,6 +4203,9 @@
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ReservationCancellationController.Approve(System.String,System.Int64,Application.Services.ReservationCancellationSrv.CancellationDecision,System.Threading.CancellationToken)">
             <summary>تأیید لغو رزرو</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.ReservationCancellationController.NoShow(System.String,System.Int64,Application.Services.ReservationCancellationSrv.CancellationReason,System.Threading.CancellationToken)">
+            <summary>لغو رزرو بابت عدم حضور مشتری، بدون استرداد و ارسال اعلان</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ReservationCancellationController.Reject(System.String,System.Int64,Application.Services.ReservationCancellationSrv.CancellationDecision,System.Threading.CancellationToken)">
             <summary>رد درخواست لغو و ثبت دلیل</summary>
@@ -9522,7 +9525,7 @@
         </member>
         <member name="M:Api.Areas.Seller.Controllers.ShipmentController.GetAwaiting(System.Threading.CancellationToken)">
             <summary>
-            سفارش‌های این فروشگاه که منتظر اقدام فروشنده‌اند: Step=1 تأیید سفارش، Step=2 «آماده تحویل به پیک» (با مهلت‌ها)
+            سفارش‌های منتظر تأیید فروشگاه و سفارش‌های پذیرفته‌شده در حال آماده‌سازی.
             </summary>
         </member>
         <member name="M:Api.Areas.Seller.Controllers.ShipmentController.GetTracking(System.Int64,System.Threading.CancellationToken)">
@@ -9533,13 +9536,12 @@
         </member>
         <member name="M:Api.Areas.Seller.Controllers.ShipmentController.Confirm(Application.Services.Order.ShippingSrv.Dto.ShipmentConfirmDto,System.Threading.CancellationToken)">
             <summary>
-            تأیید سفارش و درخواست پیک میاره در یک عملیات. موفقیت فقط پس از ثبت سفر میاره برمی‌گردد.
+            پذیرش سفارش بازه‌ای برای درخواست خودکار پیک، یا تأیید و درخواست فوری پیک اکسپرس.
             </summary>
         </member>
         <member name="M:Api.Areas.Seller.Controllers.ShipmentController.Ready(Application.Services.Order.ShippingSrv.Dto.ShipmentConfirmDto,System.Threading.CancellationToken)">
             <summary>
-            مسیر سازگاری برای کلاینت‌های قدیمی و تلاش مجدد درخواست پیک.
-            این وضعیت برای مشتری نمایش داده نمی‌شود.
+            مسیر سازگار با نسخه‌های قدیمی اپ. همان رفتار Confirm را دارد.
             </summary>
         </member>
         <member name="T:Api.Areas.Seller.Controllers.StoreCommentController">

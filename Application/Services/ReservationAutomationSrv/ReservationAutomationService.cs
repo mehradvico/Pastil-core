@@ -141,6 +141,9 @@ namespace Application.Services.ReservationAutomationSrv
             // Re-read under the same source lock used by operational actions; delivery is separately guarded.
             var current = await _source.FindAsync(r.Kind, r.ReserveId, ct);
             if (current == null || current.Revision != r.Revision) return 0;
+            if (current.IsCancelled && scenario is not ("dispute" or "notice.dispute_received" or "notice.resolved_customer") &&
+                await _db.Set<ReservationNoShow>().AnyAsync(x => x.Kind == current.Kind && x.ReserveId == current.ReserveId, ct))
+                return 0;
             if (!await _db.ReservationAutomationSettings.AnyAsync(x => x.Enabled, ct)) return 0;
             if (rule != null)
             {

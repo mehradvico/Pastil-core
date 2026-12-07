@@ -21,13 +21,13 @@ namespace Application.Services.Order.ShippingSrv.Iface
             string productOrderId,
             CancellationToken cancellationToken = default);
 
-        // مرحله‌ی ۱ فروشنده: سفارش را تأیید می‌کند (در حال آماده‌سازی). سفر میاره هنوز ساخته نمی‌شود.
+        // تأیید بازه‌ای برای درخواست خودکار صف می‌شود. تأیید اکسپرس پیک را همان لحظه درخواست می‌کند.
         Task<BaseResultDto> ConfirmBySellerAsync(
             long storeId,
             long productOrderStoreId,
             CancellationToken cancellationToken = default);
 
-        // مرحله‌ی ۲ فروشنده: «آماده تحویل به پیک»؛ همین لحظه سفر میاره با pickup.deadline مناسب بازه‌ی مشتری ساخته می‌شود.
+        // مسیر سازگار با اپ‌های قبلی برای همان اقدام تأیید.
         Task<BaseResultDto> MarkReadyBySellerAsync(
             long storeId,
             long productOrderStoreId,
@@ -51,6 +51,8 @@ namespace Application.Services.Order.ShippingSrv.Iface
 
         // job (هر ۵ دقیقه): یادآوری ۱۵ دقیقه مانده به مهلت و شکست مرسوله‌ی تأییدنشده؛ تعداد مرسوله‌ی منقضی را برمی‌گرداند
         Task<int> ProcessUnconfirmedAsync(CancellationToken cancellationToken = default);
+
+        Task ProcessScheduledCourierActionsAsync(CancellationToken cancellationToken = default);
 
         // مشتری بعد از «تحویل شدن» با میاره «تحویل نگرفتم» زد: به ادمین اطلاع می‌دهد (فرصت گزارش به میاره ۳ ساعت)
         Task ReportNotReceivedAsync(

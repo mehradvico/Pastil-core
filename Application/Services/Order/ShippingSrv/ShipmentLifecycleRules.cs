@@ -8,6 +8,10 @@ namespace Application.Services.Order.ShippingSrv
     // قواعد خالص چرخه‌ی عمر مرسوله‌ی میاره. طراحی: backend/Docs/MIARE_SHIPPING_LIFECYCLE_FA.md
     public static class ShipmentLifecycleRules
     {
+        public const string ScheduledCourierDispatchPrefix = "ScheduledCourierDispatch";
+        public const string ScheduledCourierDispatchPending = ScheduledCourierDispatchPrefix + "Pending";
+        public const string ScheduledCourierDispatchRejected = ScheduledCourierDispatchPrefix + "Rejected: ";
+
         /// <summary>بعد از «تحویل شد» تا این مدت مشتری می‌تواند «تحویل نگرفتم» بزند (میاره بعد از ۳ ساعت گزارش مشکل نمی‌پذیرد).</summary>
         public static readonly TimeSpan DisputeWindow = TimeSpan.FromHours(3);
 

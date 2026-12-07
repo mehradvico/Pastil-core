@@ -47,6 +47,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public string RebateCode { get; set; }
         public double Discount { get; set; }
         public double PaymentPrice { get; set; }
+        public bool PlatformFunded { get; set; }
         public long? RebateId { get; set; }
         public double RebatePrice { get; set; }
         public bool FromWallet { get; set; }
@@ -58,7 +59,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public long? SchoolReserveId { get; set; }
         public long? GroomerReserveId { get; set; }
         public long? CoachReserveId { get; set; }
-        /// <summary>هزینه‌ی این سفر همراه پرداخت خودِ رزرو گرفته می‌شود (پرداخت جدا ندارد).</summary>
+        /// <summary>سفر همراه پرداخت رزرو فعال می‌شود.</summary>
         public bool PaidWithReserve { get; set; }
         public int? ScheduledLeadMinutes { get; set; }
         public DateTime? ScheduledDepartureAt { get; set; }

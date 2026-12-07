@@ -33,7 +33,7 @@ namespace Api.Areas.Seller.Controllers
         /// آپلود نهایی همان مسیر همیشگی MissingProduct/{id}/picture است.
         /// </summary>
         [HttpPost("Enhance")]
-        [EnableRateLimiting("AiProductMatch")]
+        [EnableRateLimiting("ProductImageEnhance")]
         [RequestSizeLimit(10 * 1024 * 1024)]
         [RequestFormLimits(MultipartBodyLengthLimit = 10 * 1024 * 1024)]
         [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK)]

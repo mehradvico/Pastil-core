@@ -1,3 +1,4 @@
+using Application.Services.Order.RebateSrv;
 using Entities.Entities.CommonField;
 using NetTopologySuite.Geometries;
 using System;
@@ -43,10 +44,12 @@ internal record TransferPlan(DateTime? Start, DateTime? End, double Price, doubl
     decimal GrossSitePercent = 0)
 {
     public IReadOnlyList<TransferSession> Sessions { get; init; } = Array.Empty<TransferSession>();
+    public IReadOnlyList<VenueServiceDiscounts.Line> ServiceLines { get; init; }
 }
 internal sealed record TransferDiscount(long? Id, double Amount, decimal? SiteFundedPercent)
 {
     public static readonly TransferDiscount None = new(null, 0, null);
+    public IReadOnlyList<(double Provider, double Site)> ItemShares { get; init; }
 
     public (double Provider, double Site) Split(double price, decimal percent)
     {

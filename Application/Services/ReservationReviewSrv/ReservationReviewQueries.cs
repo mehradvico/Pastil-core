@@ -97,7 +97,14 @@ namespace Application.Services.ReservationReviewSrv
                 };
                 if (title != null) Event($"reschedule-result-{c.Id}", "reschedule", title, detail, outcome.At);
             }
-            Event("cancelled", "cancel", "رزرو لغو شد", Property(reserve, "CancelDetail") as string, Property(reserve, "CancelDate"));
+            var noShow = await _context.Set<ReservationNoShow>().AsNoTracking()
+                .SingleOrDefaultAsync(r => r.Kind == kind && r.ReserveId == id, ct);
+            if (noShow == null)
+                Event("cancelled", "cancel", "رزرو لغو شد", Property(reserve, "CancelDetail") as string, Property(reserve, "CancelDate"));
+            else
+                Event("cancelled", "cancel", "رزرو بابت عدم حضور مشتری لغو شد",
+                    $"{noShow.Reason} · ثبت‌کننده: ادمین #{noShow.AdminUserId} · مبلغ نگه‌داشته‌شده در حساب پاستیل",
+                    noShow.DecidedAt, noShow.RetainedAmount);
             Event("completed", "complete", "رزرو تکمیل شد", Property(reserve, "CompleteDetail") as string, Property(reserve, "DoneDate"), Property(reserve, "FinalAmount") as double?);
             Event("debt", "debt", "بدهی تسویه شد", null, Property(reserve, "DebtPaidDate"));
             var requests = await _context.ReservationRefundRequests.AsNoTracking().Where(r => r.Kind == kind && r.ReserveId == id)

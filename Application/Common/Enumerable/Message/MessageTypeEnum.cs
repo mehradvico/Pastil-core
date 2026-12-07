@@ -89,9 +89,9 @@ namespace Application.Common.Enumerable.Message
         PaymentFailedReminder = 77,
         // پیامک رزرو پرداخت‌نشده، ۳ ساعت بعد (الگوی کاوه‌نگار UnpaidReserveReminder؛ %token = نام کاربر)
         UnpaidReserveReminder = 78,
-        // ارسال با میاره (بازه‌ای/اکسپرس): پیامک رسمی به فروشگاه برای سفارش جدید در انتظار تأیید، و یادآوری مهلت پاسخ‌گویی
-        // (%token = شماره سفارش، %token2 = مهلت مثل «ساعت 10:00» یا «فردا ساعت 10:00»؛ متن‌ها: backend/Docs/MIARE_SHIPPING_SLOTS_FA.md)
+        // سفارش بازه‌ای جدید؛ %token کد سفارش، %token2 زمان درخواست خودکار پیک و %token3 شماره گیرندهٔ بسته.
         ProductOrderSlotStore = 79,
+        // یادآوری مهلت پاسخ‌گویی؛ %token کد سفارش و %token2 مهلت.
         ProductOrderSellerReminderStore = 80,
         // سفارش بازه‌ای در حال آماده‌سازی: «موعد ارسال رسید؛ آماده کنید و تحویل پیک را بزنید» و ۳۰ دقیقه بعد «فقط تا … وقت دارید»
         // (%token = شماره سفارش، %token2 = مهلت «آماده تحویل به پیک»؛ متن‌ها: backend/Docs/MIARE_SHIPPING_SLOTS_FA.md)
@@ -108,6 +108,7 @@ namespace Application.Common.Enumerable.Message
         AdminNewSchoolReserve = 89,
         AdminNewGroomerReserve = 90,
         AdminNewPetResanTrip = 91,
+        ProductOrderScheduledConfirmStore = 92,
         // Only genuinely new reservation SMS templates; original IDs preserved.
         // Only genuinely new reservation SMS templates; original IDs preserved.
         ReserveFlowProviderAcceptAdmin = 1002,

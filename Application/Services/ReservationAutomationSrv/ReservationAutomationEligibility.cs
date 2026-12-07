@@ -10,7 +10,12 @@ namespace Application.Services.ReservationAutomationSrv
 {
     public static class ReservationAutomationEligibility
     {
-        public static bool RequiresProviderReadiness(string kind) => kind != "clinic";
+        public static bool RequiresProviderReadiness(ReservationAutomationSnapshot reservation) => reservation.Kind switch
+        {
+            "clinic" => false,
+            "coach" or "groomer" or "pansion" => reservation.Decision != 2,
+            _ => true
+        };
 
         public static async Task<ReservationAutomationFact> ReadFactAsync(IDataBaseContext db, ReservationAutomationSnapshot r, CancellationToken ct)
         {
@@ -48,7 +53,7 @@ namespace Application.Services.ReservationAutomationSrv
                     if (r.IsPaid || r.IsCancelled || r.DoneAt != null || !(r.StartAt > DateTime.Now)) return null;
                     return await MarketingSrv.PaymentReminderRules.UnpaidReminderStartAsync(db, r.Kind, r.ReserveId, r.CreatedAt, ct);
                 case "provider_ready":
-                    if (!RequiresProviderReadiness(r.Kind) || !active || !accepted || f?.ReadyAt != null || f?.StartedAt != null || r.NativeStartedAt != null || !r.StartAt.HasValue || DateTime.Now >= r.StartAt) return null;
+                    if (!RequiresProviderReadiness(r) || !active || !accepted || f?.ReadyAt != null || f?.StartedAt != null || r.NativeStartedAt != null || !r.StartAt.HasValue || DateTime.Now >= r.StartAt) return null;
                     var readyAt = r.StartAt.Value.AddHours(-2);
                     var acceptedAt = r.DecisionAt ?? r.PaidAt ?? r.CreatedAt;
                     return readyAt < acceptedAt ? acceptedAt : readyAt;

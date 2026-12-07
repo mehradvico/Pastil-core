@@ -16,10 +16,6 @@ namespace Application.Services.TripSrv.TripSrv
     {
         private const long Canceled = (long)TripStatusEnum.TripStatus_Canceled;
 
-        internal static bool IsPlatformFunded(Trip trip) =>
-            (trip.ClinicReserveId.HasValue || trip.CoachReserveId.HasValue || trip.GroomerReserveId.HasValue) &&
-            trip.Price > 0 && trip.PaymentPrice == 0 && trip.Discount == trip.Price;
-
         internal static void ApplyPlatformFunding(Trip trip)
         {
             trip.Discount = trip.Price;
@@ -77,7 +73,8 @@ namespace Application.Services.TripSrv.TripSrv
             var petPickedUp = (int)TripProgressStageEnum.PetPickedUp;
             var trip = await context.Trips.AsTracking()
                 .Where(ReserveMatch(type, reserveId))
-                .Where(t => (t.TripStatusId == requested || t.TripStatusId == accepted) && t.ProgressStageId < petPickedUp)
+                .Where(t => (t.TripStatusId == requested || t.TripStatusId == accepted) && t.ProgressStageId < petPickedUp &&
+                    (!t.RoundTrip || !t.IsReturnLeg))
                 .OrderByDescending(t => t.Id)
                 .FirstOrDefaultAsync();
             if (trip == null)
@@ -124,7 +121,7 @@ namespace Application.Services.TripSrv.TripSrv
                         TripId = t.Id,
                         Price = t.Price,
                         PaymentPrice = t.PaymentPrice,
-                        PlatformFunded = IsPlatformFunded(t),
+                        PlatformFunded = t.PlatformFunded,
                         IsPaid = t.IsPaid,
                         PaidWithReserve = t.PaidWithReserve,
                         ScheduledDepartureAt = t.ScheduledDepartureAt,

@@ -118,6 +118,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
         public string Name { get; set; }
         public string Mobile { get; set; }
         public bool Active { get; set; }
+        public double PaidOut { get; set; }
         public ProviderPoolSummaryVDto ConsultationPool { get; set; }
         public ProviderPoolSummaryVDto StorePool { get; set; }
         public ProviderPoolSummaryVDto GroomerPool { get; set; }
@@ -209,6 +210,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
         public double PaymentPrice { get; set; }
         public double SiteShare { get; set; }
         public double ProviderShare { get; set; }
+        public double Credit { get; set; }
+        public double Debt { get; set; }
         public int NotReceivedCount { get; set; }
         public List<ProviderPendingBreakdownVDto> Breakdown { get; set; } = new List<ProviderPendingBreakdownVDto>();
         public List<ProviderPendingItemVDto> Items { get; set; } = new List<ProviderPendingItemVDto>();

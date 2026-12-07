@@ -1,18 +1,32 @@
 using Application.Common.Dto.Result;
+using Application.Common.Enumerable.Code;
+using Application.Common.Helpers;
 using Application.Common.PostCommit;
+using Application.Services.ClinicSrvs;
 using Application.Services.ClinicSrvs.ClinicReserveSrv;
 using Application.Services.ClinicSrvs.ClinicReserveSrv.Iface;
+using Application.Services.CoachSrvs;
 using Application.Services.CoachSrvs.CoachReserveSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
 using Application.Services.GroomerSrvs.GroomerReserveSrv;
 using Application.Services.GroomerSrvs.GroomerReserveSrv.Iface;
 using Application.Services.PansionSrvs.PansionReserveSrv;
 using Application.Services.PansionSrvs.PansionReserveSrv.Iface;
+using Application.Services.ReservationReviewSrv;
+using Application.Services.ReservationTransferSrv;
+using Application.Services.ReserveRescheduleSrv;
+using Application.Services.SchoolSrvs.SchoolCourseSrv;
 using Application.Services.SchoolSrvs.SchoolReserveSrv.Dto;
 using Application.Services.SchoolSrvs.SchoolReserveSrv.Iface;
 using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Entities.Entities;
+using Entities.Entities.ClinicField;
+using Entities.Entities.CoachField;
+using Entities.Entities.CommonField;
+using Entities.Entities.GroomerField;
+using Entities.Entities.PansionField;
+using Entities.Entities.SchoolField;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
 using System;
@@ -117,6 +131,109 @@ public sealed class ReservationCancellationService(IDataBaseContext db, INoticeE
         if (!result.IsSuccess) return result;
         return new BaseResultDto<ReservationCancellationRequest>(true, await db.ReservationCancellationRequests.AsNoTracking()
             .SingleAsync(r => r.Id == request.Id, ct));
+    }
+
+    public async Task<BaseResultDto> CancelForNoShowAsync(string kind, long id, long admin, string reason, CancellationToken ct)
+    {
+        reason = reason?.Trim();
+        if (!ReservationRefundService.ValidKind(kind) || id <= 0 || admin <= 0)
+            return new(false, Resource.Notification.InvalidData);
+        if (string.IsNullOrEmpty(reason) || reason.Length > 1000)
+            return new(false, "دلیل ثبت عدم حضور باید بین ۱ تا ۱۰۰۰ نویسه باشد.");
+
+        await using var tx = await db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await ReservationCancellationCases.LockAsync(db, kind, id, ct);
+        var noShows = db.Set<ReservationNoShow>();
+        if (await noShows.AnyAsync(r => r.Kind == kind && r.ReserveId == id, ct))
+            return new(true);
+
+        IVenueCompletableReserve reserve = kind switch
+        {
+            "clinic" => await db.ClinicReserves.AsTracking().SingleOrDefaultAsync(r => r.Id == id, ct),
+            "coach" => await db.CoachReserves.AsTracking().SingleOrDefaultAsync(r => r.Id == id, ct),
+            "groomer" => await db.GroomerReserves.AsTracking().SingleOrDefaultAsync(r => r.Id == id, ct),
+            "pansion" => await db.PansionReserves.AsTracking().SingleOrDefaultAsync(r => r.Id == id, ct),
+            "school" => await db.SchoolReserves.AsTracking().Include(r => r.SchoolCourse).SingleOrDefaultAsync(r => r.Id == id, ct),
+            _ => null
+        };
+        if (reserve == null) return new(false, Resource.Notification.NothingFound);
+
+        (long venueId, DateTime? start, double paid, DateTime createdAt) = reserve switch
+        {
+            ClinicReserve r => (r.ClinicId, r.DoDate, r.PaymentPrice, r.CreateDate),
+            CoachReserve r => (r.CoachId, r.DoDate, r.PaymentPrice, r.CreateDate),
+            GroomerReserve r => (r.GroomerId, r.DoDate, r.PaymentPrice, r.CreateDate),
+            PansionReserve r => (r.PansionId, PansionReserveService.ReserveStartAt(r), r.PaymentPrice, r.CreateDate),
+            SchoolReserve r => (r.SchoolCourse?.SchoolId ?? 0, r.ScheduledAt, r.PaymentPrice, r.CreateDate),
+            _ => throw new InvalidOperationException()
+        };
+        if (reserve.OwnerDecision is not (0 or 2) || reserve.FinalCommissionApplied ||
+            !await ReservationCancellationCases.EligibleAsync(db, kind, id, venueId, false, ct))
+            return new(false, "عدم حضور برای رزرو پرداخت‌شده و تأییدشده‌ای ثبت می‌شود که لغو، شروع، تکمیل یا تسویه نشده باشد.");
+
+        var appointmentNow = VenueBookingDates.TehranNow();
+        var appointmentPassed = start.HasValue ? start.Value > DateTime.MinValue && start.Value <= appointmentNow :
+            reserve is SchoolReserve schoolReserve && await SchoolCourseRules.HasStartedAsync(db, schoolReserve.SchoolCourseId, appointmentNow);
+        if (!appointmentPassed)
+            return new(false, "ثبت عدم حضور فقط پس از رسیدن زمان شروع نوبت امکان‌پذیر است.");
+
+        if (await db.ReservationRefundRequests.AnyAsync(r => r.Kind == kind && r.ReserveId == id && r.Status == "pending"
+                && !r.SourceKey.StartsWith("PaymentRefund:"), ct))
+            return new(false, "ابتدا درخواست استرداد باز این رزرو را تعیین تکلیف کنید.");
+        if (await db.Set<ReservationTransferSettlement>().AnyAsync(r => r.Kind == kind && r.ReserveId == id &&
+                r.CashReceivedBy != null && r.ReceivedAmount > 0, ct))
+            return new(false, "برای این رزرو دریافت حضوری ثبت شده است و لغو بابت عدم حضور نیاز به بررسی مالی دارد.");
+
+        var finance = await new TransferSettlementService(db).QuoteAsync(kind, id, paid, 0, ct);
+        if (finance.PaymentPending) return new(false, TransferSettlementService.BankCheck);
+        if (!double.IsFinite(finance.NetPaid)) return new(false, Resource.Notification.InvalidData);
+
+        var now = DateTime.Now;
+        var cancelDetail = $"عدم حضور مشتری — {reason}";
+        reserve.IsCancel = true;
+        reserve.ProviderShare = 0;
+        reserve.SiteShare = finance.NetPaid;
+        switch (reserve)
+        {
+            case ClinicReserve r:
+                r.CancelDate = now; r.CancelDetail = cancelDetail; r.CancelledByBooker = false;
+                await ClinicReserveReminders.RemoveAsync(db, id);
+                break;
+            case CoachReserve r:
+                r.CancelDate = now; r.CancelDetail = cancelDetail; r.CancelledByBooker = false;
+                await CoachReserveReminders.RemoveAsync(db, id);
+                break;
+            case GroomerReserve r:
+                r.CancelDate = now; r.CancelDetail = cancelDetail; r.CancelledByBooker = false;
+                break;
+            case PansionReserve r:
+                r.CancelDate = now; r.CancelDetail = cancelDetail;
+                break;
+            case SchoolReserve r:
+                r.CancelDate = now; r.CancelDetail = cancelDetail;
+                r.StatusId = (int)SchoolReserveStatusEnum.Cancelled;
+                break;
+        }
+
+        await ReservationCancellationCases.Open(db, kind, id).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.Status, "cancelled").SetProperty(r => r.DecidedAt, now)
+            .SetProperty(r => r.DecidedByUserId, admin).SetProperty(r => r.DecisionReason, cancelDetail), ct);
+        var proposal = await db.ReservationTimeChanges.AsTracking().SingleOrDefaultAsync(r => r.Kind == kind && r.ReserveId == id &&
+            r.Status == ReservationTimeChanges.Pending, ct);
+        if (proposal != null)
+            await new ReservationTimeChanges(db).InvalidateAsync(proposal, ReservationTimeChanges.Expired, now, ct);
+
+        await db.ReservationAutomationCases.Where(r => r.Kind == kind && r.ReserveId == id && r.ClosedAt == null &&
+                r.Scenario != "dispute" && r.Scenario != "notice.dispute_received" && r.Scenario != "notice.resolved_customer")
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ClosedAt, now), ct);
+        noShows.Add(new ReservationNoShow
+        {
+            Kind = kind, ReserveId = id, ReserveCreatedAt = createdAt, AdminUserId = admin,
+            DecidedAt = now, Reason = reason, RetainedAmount = finance.NetPaid
+        });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return new(true, "رزرو بابت عدم حضور مشتری لغو شد.");
     }
 
     private async Task<BaseResultDto> RejectAsync(string kind, long id, long requestId, long admin, string reason, CancellationToken ct)

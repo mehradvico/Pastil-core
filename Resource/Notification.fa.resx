@@ -1567,6 +1567,9 @@
   <data name="ShipmentConfirmedSuccessfully" xml:space="preserve">
     <value>آماده‌سازی تأیید شد و پیک پاستیل درخواست شد.</value>
   </data>
+  <data name="ShipmentScheduledOrderConfirmed" xml:space="preserve">
+    <value>سفارش تأیید شد. پاستیل در زمان مقرر پیک را خودکار درخواست می‌کند.</value>
+  </data>
   <data name="ShipmentCourierRequestFailed" xml:space="preserve">
     <value>درخواست پیک انجام نشد؛ دوباره تلاش کنید یا با پشتیبانی تماس بگیرید.</value>
   </data>
@@ -1691,7 +1694,10 @@
     <value>مرکز در مهلت مقرر به رزرو پاسخ نداد.</value>
   </data>
   <data name="SessionEndedSignInAgain" xml:space="preserve">
-    <value>نشست شما پایان یافته است (خروج یا ورود از دستگاه دیگر)؛ دوباره وارد شوید.</value>
+    <value>نشست شما پایان یافته است؛ دوباره وارد شوید.</value>
+  </data>
+  <data name="RefreshOperationSuperseded" xml:space="preserve">
+    <value>این درخواست تمدید با درخواست جدیدتری جایگزین شده است.</value>
   </data>
   <data name="ShippingExpressNotAvailable" xml:space="preserve">
     <value>ارسال اکسپرس در حال حاضر در دسترس نیست (خارج از ساعت کاری یا غیرفعال است). ارسال با انتخاب روز را انتخاب کنید.</value>

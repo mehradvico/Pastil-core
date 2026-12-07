@@ -6,6 +6,7 @@ namespace Entities.Entities
         Specialty = 2,
         Daycare = 3,
         Boarding = 4,
-        Course = 5
+        Course = 5,
+        Package = 6
     }
 }

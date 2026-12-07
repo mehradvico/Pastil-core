@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,6 +41,13 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
         public double TotalSiteShareAfterCourierCost => Sources.Sum(x => x.SiteShareAfterCourierCost);
     }
 
+    public sealed class CompletedRevenueDayDto
+    {
+        public string Date { get; set; }
+        public double GrossAmount { get; set; }
+        public double SiteShareAfterCourierCost { get; set; }
+    }
+
     public sealed class FinanceCompletedRevenueService
     {
         private readonly IDataBaseContext _context;
@@ -73,14 +81,8 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 orderRow.CourierCostAdjustment = courierCosts.CostAdjustment;
                 orderRow.PendingPastilDeliveryCostCount = courierCosts.PendingCount;
                 sources.Add(orderRow);
-                sources.Add(await AggregateAsync("ClinicReserve", CompletedRevenueQueries.Clinics(_context.ClinicReserves.AsNoTracking()), from, to, ct));
-                sources.Add(await AggregateAsync("GroomerReserve", CompletedRevenueQueries.Groomers(_context.GroomerReserves.AsNoTracking()), from, to, ct));
-                sources.Add(await AggregateAsync("CoachReserve", CompletedRevenueQueries.Coaches(_context.CoachReserves.AsNoTracking()), from, to, ct));
-                sources.Add(await AggregateAsync("PansionReserve", CompletedRevenueQueries.Pansions(_context.PansionReserves.AsNoTracking()), from, to, ct));
-                sources.Add(await AggregateAsync("SchoolReserve", CompletedRevenueQueries.Schools(_context.SchoolReserves.AsNoTracking()), from, to, ct));
-                sources.Add(await AggregateAsync("ConsultationPurchase", CompletedRevenueQueries.Consultations(_context.ConsultationPurchases.AsNoTracking()), from, to, ct));
-                sources.Add(await AggregateAsync("Trip", CompletedRevenueQueries.Trips(_context.Trips.AsNoTracking()), from, to, ct));
-                sources.Add(await AggregateAsync("PastilAI", CompletedRevenueQueries.Ai(_context.PastilAiSubscriptions.AsNoTracking()), from, to, ct));
+                foreach (var (source, facts) in ServiceFacts())
+                    sources.Add(await AggregateAsync(source, facts, from, to, ct));
                 return new(true, new CompletedRevenueSummaryDto { Sources = sources,
                     TotalCompletedCount = sources.Sum(x => x.CompletedCount),
                     TotalGrossAmount = sources.Sum(x => x.GrossAmount), TotalSiteShare = sources.Sum(x => x.SiteShare),
@@ -90,6 +92,86 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             catch (Exception ex)
             {
                 return new(false, ExceptionResultHelper.ToClientMessage(ex), null);
+            }
+        }
+
+        public async Task<BaseResultDto<List<CompletedRevenueDayDto>>> GetTrendAsync(int days, CancellationToken ct = default)
+        {
+            if (days is not (7 or 30 or 90))
+                return new(false, "بازهٔ نمودار باید ۷، ۳۰ یا ۹۰ روز باشد.", null);
+
+            try
+            {
+                var to = VenueBookingDates.TehranNow().Date.AddDays(1);
+                var from = to.AddDays(-days);
+                var daily = Enumerable.Range(0, days).Select(index => new CompletedRevenueDayDto
+                {
+                    Date = from.AddDays(index).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                }).ToList();
+                var orders = CompletedRevenueQueries.InPeriod(
+                    CompletedRevenueQueries.Orders(_context.ProductOrders.AsNoTracking()), from, to);
+                await AddTrendFactsAsync(orders, daily, from, ct);
+
+                // The dashboard's existing totals cover these eight categories (including ProductOrder).
+                foreach (var (source, facts) in ServiceFacts())
+                {
+                    if (source != "ConsultationPurchase")
+                        await AddTrendFactsAsync(CompletedRevenueQueries.InPeriod(facts, from, to), daily, from, ct);
+                }
+
+                var deliveryPrices = await (
+                    from store in _context.ProductOrderStores.AsNoTracking()
+                    where !store.Deleted
+                    join order in orders on store.ProductOrderId equals order.OrderId
+                    group store.DeliveryPrice by order.CompletedAt.Date into day
+                    select new { Date = day.Key, Amount = day.Sum() }).ToListAsync(ct);
+                var costAdjustments = await (
+                    from cost in PastilDeliveryFinance.QueryStoreCosts(_context)
+                    join order in orders on cost.OrderId equals order.OrderId
+                    group cost.CostAdjustment by order.CompletedAt.Date into day
+                    select new { Date = day.Key, Amount = day.Sum() }).ToListAsync(ct);
+
+                foreach (var row in deliveryPrices)
+                    daily[(row.Date - from).Days].SiteShareAfterCourierCost -= row.Amount;
+                foreach (var row in costAdjustments)
+                    daily[(row.Date - from).Days].SiteShareAfterCourierCost -= row.Amount;
+
+                return new(true, daily);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                return new(false, ExceptionResultHelper.ToClientMessage(ex), null);
+            }
+        }
+
+        private IEnumerable<(string Source, IQueryable<CompletedRevenueFact> Facts)> ServiceFacts()
+        {
+            yield return ("ClinicReserve", CompletedRevenueQueries.Clinics(_context.ClinicReserves.AsNoTracking()));
+            yield return ("GroomerReserve", CompletedRevenueQueries.Groomers(_context.GroomerReserves.AsNoTracking()));
+            yield return ("CoachReserve", CompletedRevenueQueries.Coaches(_context.CoachReserves.AsNoTracking()));
+            yield return ("PansionReserve", CompletedRevenueQueries.Pansions(_context.PansionReserves.AsNoTracking()));
+            yield return ("SchoolReserve", CompletedRevenueQueries.Schools(_context.SchoolReserves.AsNoTracking()));
+            yield return ("ConsultationPurchase", CompletedRevenueQueries.Consultations(_context.ConsultationPurchases.AsNoTracking()));
+            yield return ("Trip", CompletedRevenueQueries.Trips(_context.Trips.AsNoTracking()));
+            yield return ("PastilAI", CompletedRevenueQueries.Ai(_context.PastilAiSubscriptions.AsNoTracking()));
+        }
+
+        private static async Task AddTrendFactsAsync(IQueryable<CompletedRevenueFact> facts,
+            List<CompletedRevenueDayDto> daily, DateTime from, CancellationToken ct)
+        {
+            var rows = await facts.GroupBy(fact => fact.CompletedAt.Date).Select(day => new
+            {
+                Date = day.Key,
+                GrossAmount = day.Sum(fact => fact.GrossAmount),
+                SiteShare = day.Sum(fact => fact.SiteShare),
+            }).ToListAsync(ct);
+
+            foreach (var row in rows)
+            {
+                var target = daily[(row.Date - from).Days];
+                target.GrossAmount += row.GrossAmount;
+                target.SiteShareAfterCourierCost += row.SiteShare;
             }
         }
 

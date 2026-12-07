@@ -15,6 +15,7 @@ namespace Entities.Entities
         public DateTime StartDatetime { get; set; }
         public DateTime EndDatetime { get; set; }
         public bool IsPriceRebate { get; set; }
+        public bool IsAutomatic { get; set; }
         public bool Active { get; set; }
         public bool Deleted { get; set; }
         public int UseCount { get; set; }

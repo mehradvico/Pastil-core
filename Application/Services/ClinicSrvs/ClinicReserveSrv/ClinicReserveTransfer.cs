@@ -1,4 +1,5 @@
 using Application.Common.Helpers;
+using Application.Services.Order.RebateSrv;
 using Application.Services.ReservationTransferSrv;
 using Application.Services.ClinicSrvs.ClinicReserveSrv.Dto;
 using Entities.Entities.ClinicField;
@@ -60,6 +61,9 @@ public partial class ClinicReserveService
         var parts = items.Select(i => (Weight: i.OnlineAmount, Percent: i.CommissionPercent)).ToList();
         var grossSite = ClinicReserveRules.AllocateCommission(online, parts).Sum(s => s.Site);
 
+        var serviceLines = items.Select((item, index) => new VenueServiceDiscounts.Line(item.ClinicServiceId,
+            set.Packages[index].AssistanceId, item.ClinicServicePackageId, item.OnlineAmount, item.CommissionPercent)).ToList();
+
         async Task Apply(TransferDiscount rebate)
         {
             var old = r.Items.Where(i => i.Status != 3).ToList();
@@ -89,9 +93,10 @@ public partial class ClinicReserveService
             r.PaymentPrice = online - rebate.Amount;
             r.RebatePrice = rebate.Amount;
             r.RebateId = rebate.Id;
-            var shares = rebate.SiteFundedPercent.HasValue
+            r.ServiceRebateQuoted = rebate.ItemShares != null;
+            var shares = rebate.ItemShares ?? (rebate.SiteFundedPercent.HasValue
                 ? VenueFundedRebateRules.Allocate(ClinicReserveRules.AllocateCommission(online, parts), rebate.Amount, rebate.SiteFundedPercent.Value)
-                : ClinicReserveRules.AllocateCommission(r.PaymentPrice, parts);
+                : ClinicReserveRules.AllocateCommission(r.PaymentPrice, parts));
             for (var i = 0; i < items.Count; i++)
             {
                 items[i].ProviderShare = shares[i].Provider;
@@ -106,6 +111,6 @@ public partial class ClinicReserveService
         var packages = items.Select((i, n) => new TransferPackage(i.ClinicServicePackageId,
             labels[i.ClinicServicePackageId].Name, set.Packages[n].AssistanceId, i.PackagePrice)).ToList();
         return new TransferPlan(start, end, price, online, slot.Available, primary.ClinicServiceId, primary.AssistanceId,
-            packages, Apply, online > 0 ? (decimal)grossSite * 100m / (decimal)online : 0);
+            packages, Apply, online > 0 ? (decimal)grossSite * 100m / (decimal)online : 0) { ServiceLines = serviceLines };
     }
 }

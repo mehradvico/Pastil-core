@@ -1,3 +1,4 @@
+using Entities.Entities.ShippingField;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,6 +46,18 @@ namespace Application.Services.Order.ShippingSrv
         // که در نیم‌ساعت آخرش سرور ساخت سفر را رد می‌کند.
         public static DateTime ReadyDeadline(DateTime slotEndUtc, int minDeliveryMinutes) =>
             LatestPickup(slotEndUtc, minDeliveryMinutes).AddMinutes(-MinPickupFromNowMinutes);
+
+        public static DateTime? CourierRequestOpensAtUtc(
+            ShippingProviderEnum provider, bool isExpress, DateTime? slotStartUtc) =>
+            provider == ShippingProviderEnum.Miare && !isExpress && slotStartUtc.HasValue
+                ? DateTime.SpecifyKind(slotStartUtc.Value, DateTimeKind.Utc)
+                : null;
+
+        public static DateTime? ScheduledCourierDeadlineUtc(ShippingProviderEnum provider, bool isExpress,
+            DateTime? slotEndUtc, DateTime? readyDeadlineUtc, int minDeliveryMinutes) =>
+            provider == ShippingProviderEnum.Miare && !isExpress && slotEndUtc.HasValue
+                ? DateTime.SpecifyKind(readyDeadlineUtc ?? ReadyDeadline(slotEndUtc.Value, minDeliveryMinutes), DateTimeKind.Utc)
+                : null;
 
         // مهلت تأیید فروشنده: min(مدت تأیید از لحظه‌ی پرداخت (فقط در «ساعت کاری فروشگاه»)، مهلت «آماده تحویل» - ۵ دقیقه)
         // storeHours خالی = فروشگاه بدون ساعت کاری ثبت‌شده = همیشه باز (مثل قبل: پرداخت + confirmMinutes).
@@ -129,16 +142,18 @@ namespace Application.Services.Order.ShippingSrv
 
         // بازه‌ی تحویل فقط برای فروشگاهی قابل ارائه است که ساعت کاری‌اش با آن بازه هم‌پوشانی دارد و پیک بتواند داخل ساعت کاری کالا را بگیرد:
         // - بازه با ساعت باز بودن همان روز هم‌پوشانی داشته باشد (فروشگاه ۱۰ تا ۱۷ ← بازه‌ی ۱۷ تا ۲۱ نه، ۹ تا ۱۳ بله)؛
-        // - ساعت تحویل به پیک = بیشینه‌ی (شروع بازه − PickupLead، ساعت بازشدن) هنوز قبل از بسته‌شدن و نه دیرتر از «پایان بازه − MinDelivery» باشد.
+        // - درخواست از شروع بازه ثبت می‌شود. زمان گرفتن کالا حداقل ۳۰ دقیقه بعد است و باید پیش از بسته‌شدن فروشگاه جا شود.
         // بدون هیچ ردیف ساعت کاری = بدون محدودیت؛ با ردیف: روزی که ردیف ندارد تعطیل است (مثل IsStoreOpen).
         public static bool IsWithinStoreHours(
-            DayOfWeek day, TimeSpan slotStart, TimeSpan slotEnd, int pickupLeadMinutes, int minDeliveryMinutes,
+            DayOfWeek day, TimeSpan slotStart, TimeSpan slotEnd, int minDeliveryMinutes,
             IReadOnlyCollection<(DayOfWeek Day, TimeSpan Open, TimeSpan Close)> storeHours)
         {
+            var idealPickup = slotStart + TimeSpan.FromMinutes(MinPickupFromNowMinutes);
+            var latestPickup = slotEnd - TimeSpan.FromMinutes(Math.Max(0, minDeliveryMinutes));
+            if (idealPickup >= latestPickup)
+                return false;
             if (storeHours == null || storeHours.Count == 0)
                 return true;
-            var idealPickup = slotStart - TimeSpan.FromMinutes(Math.Max(0, pickupLeadMinutes));
-            var latestPickup = slotEnd - TimeSpan.FromMinutes(Math.Max(0, minDeliveryMinutes));
             foreach (var interval in storeHours.Where(item => item.Day == day && item.Close > item.Open))
             {
                 if (interval.Open >= slotEnd || interval.Close <= slotStart)

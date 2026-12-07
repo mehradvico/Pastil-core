@@ -18,6 +18,28 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
 
     public static class PastilDeliveryFinance
     {
+        internal sealed class StoreCost
+        {
+            public string OrderId { get; set; }
+            public double CostAdjustment { get; set; }
+            public double Cost { get; set; }
+            public bool Pending { get; set; }
+        }
+
+        internal static IQueryable<StoreCost> QueryStoreCosts(IDataBaseContext db) =>
+            db.ProductOrderStores.AsNoTracking()
+                .Where(s => !s.Deleted && s.ProductOrder.PastilDeliveryDiscount > 0 &&
+                    s.DeliveryDiscount > 0 && s.ShippingProvider == ShippingProviderEnum.Miare)
+                .Select(s => new StoreCost
+                {
+                    OrderId = s.ProductOrderId,
+                    CostAdjustment = s.Shipment != null && s.Shipment.ProviderCost.HasValue
+                        ? s.Shipment.ProviderCost.Value / 10d - s.DeliveryPrice : 0,
+                    Cost = s.Shipment != null && s.Shipment.ProviderCost.HasValue
+                        ? s.Shipment.ProviderCost.Value / 10d : s.DeliveryPrice,
+                    Pending = s.Shipment == null || !s.Shipment.ProviderCost.HasValue,
+                });
+
         public static async Task<double> CancelledCostAsync(IDataBaseContext db, System.DateTime? from, System.DateTime? to,
             CancellationToken ct = default)
         {
@@ -30,16 +52,13 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
         }
 
         public static async Task<PastilDeliveryCosts> ReadAsync(IDataBaseContext db, IQueryable<string> orderIds,
-            CancellationToken ct = default) => await db.ProductOrderStores.AsNoTracking()
-            .Where(s => !s.Deleted && orderIds.Contains(s.ProductOrderId) && s.ProductOrder.PastilDeliveryDiscount > 0 &&
-                s.DeliveryDiscount > 0 && s.ShippingProvider == ShippingProviderEnum.Miare)
+            CancellationToken ct = default) => await QueryStoreCosts(db)
+            .Where(s => orderIds.Contains(s.OrderId))
             .GroupBy(s => 1).Select(g => new PastilDeliveryCosts
             {
-                CostAdjustment = g.Sum(s => s.Shipment != null && s.Shipment.ProviderCost.HasValue
-                    ? s.Shipment.ProviderCost.Value / 10d - s.DeliveryPrice : 0),
-                Cost = g.Sum(s => s.Shipment != null && s.Shipment.ProviderCost.HasValue
-                    ? s.Shipment.ProviderCost.Value / 10d : s.DeliveryPrice),
-                PendingCount = g.Count(s => s.Shipment == null || !s.Shipment.ProviderCost.HasValue)
+                CostAdjustment = g.Sum(s => s.CostAdjustment),
+                Cost = g.Sum(s => s.Cost),
+                PendingCount = g.Count(s => s.Pending)
             }).SingleOrDefaultAsync(ct) ?? new PastilDeliveryCosts();
     }
 }

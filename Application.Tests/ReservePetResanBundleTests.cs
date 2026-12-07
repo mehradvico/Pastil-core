@@ -6,6 +6,7 @@ using Entities.Entities;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Xunit;
 
 namespace Application.Tests
@@ -28,6 +29,52 @@ namespace Application.Tests
         public void Payable_falls_back_to_price_when_no_payment_price()
         {
             Assert.Equal(120_000, new LinkedPetResanTripVDto { Price = 120_000 }.Payable());
+        }
+
+        [Fact]
+        public void Platform_funded_trip_keeps_its_fare_with_zero_customer_payable()
+        {
+            var trip = new Trip { ClinicReserveId = 1, Price = 300_000, Discount = 300_000, PaymentPrice = 0 };
+            var summary = new LinkedPetResanTripVDto { Price = trip.Price, PlatformFunded = trip.PlatformFunded };
+
+            Assert.True(summary.PlatformFunded);
+            Assert.Equal(300_000, summary.Price);
+            Assert.Equal(0, summary.Payable());
+        }
+
+        [Fact]
+        public void Checkout_keeps_the_quoted_trip_type_and_fare()
+        {
+            var earlierSnapshot = JsonSerializer.Serialize(new
+            {
+                Request = new VenuePetResanRequest(),
+                AppointmentAt = new System.DateTime(2026, 12, 7, 12, 0, 0),
+                DepartureAt = new System.DateTime(2026, 12, 7, 11, 0, 0),
+                UserPetId = 1L,
+                Price = 300_000d,
+                WalletPrice = 0d,
+                PlatformFunded = true
+            });
+            var earlierCheckout = JsonSerializer.Deserialize<VenuePetResanDraft>(earlierSnapshot);
+            var roundTripCheckout = earlierCheckout with { Price = 450_000, RoundTrip = true };
+            var restored = JsonSerializer.Deserialize<VenuePetResanDraft>(JsonSerializer.Serialize(roundTripCheckout));
+
+            Assert.False(earlierCheckout.RoundTrip);
+            Assert.Equal(earlierSnapshot, JsonSerializer.Serialize(earlierCheckout));
+            Assert.True(restored.RoundTrip);
+            Assert.Equal(450_000, restored.Price);
+            Assert.Equal(0, restored.PayablePrice);
+            Assert.Equal(0, restored.WalletPrice);
+
+            var oneWayCheckout = earlierCheckout with { Request = earlierCheckout.Request with { RoundTrip = false } };
+            var oneWaySnapshot = JsonSerializer.Serialize(oneWayCheckout);
+            var restoredOneWay = JsonSerializer.Deserialize<VenuePetResanDraft>(oneWaySnapshot);
+
+            Assert.Null(earlierCheckout.Request.RoundTrip);
+            Assert.Equal(false, restoredOneWay.Request.RoundTrip);
+            Assert.False(restoredOneWay.RoundTrip);
+            Assert.Equal(300_000, restoredOneWay.Price);
+            Assert.Equal(0, restoredOneWay.PayablePrice);
         }
 
         [Theory]

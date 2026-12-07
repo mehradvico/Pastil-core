@@ -1,10 +1,13 @@
+using Application.Common.Enumerable.Code;
 using Application.Services.ClinicSrvs.ClinicCatalogSrv;
 using Application.Services.ClinicSrvs.ClinicCatalogSrv.Dto;
 using Application.Services.ClinicSrvs.ClinicReserveItemSrv;
 using Application.Services.ClinicSrvs.ClinicReserveItemSrv.Dto;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
+using Application.Services.Order.RebateSrv;
 using Application.Services.TripSrv.TripSrv.Iface;
 using Entities.Entities;
+using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -62,6 +65,64 @@ public class ClinicReserveItemTests : IClassFixture<ClinicLocalDbFixture>
         using var context = _fixture.NewContext();
         await context.ClinicReserves.Where(r => r.Id == reserveId)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.DoDate, DateTime.Now.AddMinutes(-1)));
+    }
+
+    [Theory]
+    [InlineData(VenueRebateScopeEnum.Service, true)]
+    [InlineData(VenueRebateScopeEnum.Package, true)]
+    [InlineData(VenueRebateScopeEnum.Package, false)]
+    public async Task Cancel_DiscountedPackage_RefundsOnlyWhatWasPaidForIt(VenueRebateScopeEnum scope, bool paid)
+    {
+        if (!_fixture.Available) return;
+
+        var world = await BuildWorldAsync(_fixture);
+        var second = await AddPackageAsync(world, "Discounted", 400_000, 100_000);
+        using var context = _fixture.NewContext();
+        var serviceId = await context.ClinicServicePackages.Where(package => package.Id == second)
+            .Select(package => package.ClinicServiceId).SingleAsync();
+        var label = RebateTypeLabels.ClinicReserve;
+        var rebate = new Rebate
+        {
+            Name = "Service discount", CodeValue = Guid.NewGuid().ToString("N"),
+            Type = await context.Codes.FirstOrDefaultAsync(code => code.Label == label) ?? new Code { Name = label, Label = label },
+            TargetType = ClubRewardTargetTypeEnum.Clinic, TargetId = world.ClinicId,
+            ScopeType = scope, ScopeId = scope == VenueRebateScopeEnum.Package ? second : serviceId,
+            PriceValue = 25, SiteFundedPercent = 0, ProviderFundedPercent = 100,
+            Active = true, StartDatetime = DateTime.Today, EndDatetime = DateTime.Today,
+            UseCount = 5, MaxUsePerUser = 1
+        };
+        context.Rebate.Add(rebate);
+        await context.SaveChangesAsync();
+        var rebates = new RebateService(context, _fixture.Mapper);
+        var reservations = NewReserveService(_fixture, rebate: rebates);
+        var input = Input(world, Tomorrow(10));
+        input.ExtraPackageIds.Add(second);
+        var created = await reservations.CreateAsync(input, world.BookerId);
+        Assert.True(created.IsSuccess);
+        Assert.True((await reservations.SetRebateCodeAsync(created.Data.Id, rebate.CodeValue, world.BookerId)).IsSuccess);
+        if (paid)
+        {
+            await PayAsync(_fixture, created.Data.Id);
+            await OpenCompletionAsync(created.Data.Id);
+        }
+
+        var cancellation = await NewService(out _, out _).SetStatusAsync(created.Data.Id, second,
+            new ClinicReserveItemStatusDto { Status = (int)ClinicReserveItemStatusEnum.Cancelled, Reason = "Package cancelled" },
+            world.Seed.OwnerUserId, true);
+        Assert.True(cancellation.IsSuccess);
+        Assert.Equal(paid ? 75_000 : 0, cancellation.Data.RefundAmount);
+
+        using var verify = _fixture.NewContext();
+        var reserve = await verify.ClinicReserves.AsNoTracking().SingleAsync(row => row.Id == created.Data.Id);
+        Assert.Equal(200_000, reserve.PaymentPrice);
+        Assert.Equal(0, reserve.RebatePrice);
+        if (paid)
+            Assert.Equal(200_000, reserve.ProviderShare + reserve.SiteShare);
+        else
+        {
+            Assert.Null(reserve.RebateId);
+            Assert.False(reserve.ServiceRebateQuoted);
+        }
     }
 
     [Fact]

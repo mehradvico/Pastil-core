@@ -61,7 +61,7 @@ namespace Application.Common.Security
             if (e.Name == "RefreshTokenTheft")
             {
                 Add(alerts, "theft:" + e.UserId, TimeSpan.FromMinutes(15),
-                    $"سرقت/استفاده‌ی مجدد از refresh token کاربر {e.UserId} تشخیص داده شد و نشست‌ها باطل شد ({e.Detail}).");
+                    $"درخواست تمدید کاربر {e.UserId} از دستگاه یا کلید ناسازگار رد شد ({e.Detail}).");
             }
 
             if (e.IsFailure && AuthFlows.Contains(e.Name))

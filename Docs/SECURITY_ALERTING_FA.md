@@ -9,7 +9,7 @@
 
 | قاعده | آستانه | dedupe |
 | --- | --- | --- |
-| سرقت/استفاده‌ی مجدد refresh token (`RefreshTokenTheft`) | هر رخداد | ۱۵ دقیقه برای هر کاربر |
+| رد تمدید با شناسهٔ دستگاه پنل یا کلید نصب ناسازگار (`RefreshTokenTheft`) | هر رخداد | ۱۵ دقیقه برای هر کاربر |
 | تلاش ناموفق ورود/رمز/OTP/تغییر موبایل از یک IP | ≥ ۱۰ در ۵ دقیقه | ۳۰ دقیقه برای هر IP |
 | قفل موقت رمز یک حساب (`password_throttled`) | هر رخداد | ۳۰ دقیقه برای هر کاربر |
 | پاسخ‌های 403/429 از یک IP | ≥ ۱۰۰ در ۵ دقیقه | ۳۰ دقیقه برای هر IP |
@@ -38,7 +38,7 @@ PASTIL_SECURITY_ALERT_TELEGRAM_CHAT_ID=<شناسه گروه/کاربر>
 # ≥ ۱۰ ورود ناموفق در ۵ دقیقه (هر IP جدا)
 sum by (ip) (count_over_time({service_name="pastil-api"} |= "SecurityEvent SignIn failure" | regexp `Ip=(?P<ip>\S+)` [5m])) >= 10
 
-# هر سرقت refresh token
+# رد تمدید برای شناسهٔ دستگاه یا کلید نصب ناسازگار
 count_over_time({service_name="pastil-api"} |= "SecurityEvent RefreshTokenTheft" [5m]) > 0
 
 # نوشتن ادمین خارج از ساعت کاری (بعد از تنظیم timezone در Grafana)

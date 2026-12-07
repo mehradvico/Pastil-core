@@ -24,7 +24,7 @@ public class SecurityAlertRulesTests
     public void Refresh_token_theft_alerts_immediately_and_is_deduplicated_per_user()
     {
         var (rules, clock) = Create();
-        var theft = Fail("RefreshTokenTheft", "1.1.1.1", 42, "reuse_outside_grace");
+        var theft = Fail("RefreshTokenTheft", "1.1.1.1", 42, "panel_device_mismatch");
 
         Assert.Single(rules.Evaluate(theft));
         Assert.Empty(rules.Evaluate(theft));

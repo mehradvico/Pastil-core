@@ -437,7 +437,7 @@ namespace Application.Services.UserSrv
             var tokenIsDeleted = userToken.Deleted == true;
             if (tokenIsDeleted && userToken.TokenExp >= DateTime.UtcNow)
             {
-                var graceStart = DateTime.UtcNow - Application.Services.Accounting.UserTokenSrv.TokenRotationPolicy.GracePeriod;
+                var graceStart = DateTime.UtcNow - TokenRotationPolicy.AccessGracePeriod;
                 tokenIsDeleted = !await _context.UserTokens.AnyAsync(t =>
                     t.RotatedFromTokenId == userToken.Id && !t.Deleted && t.CreateDate >= graceStart);
             }
@@ -580,7 +580,7 @@ namespace Application.Services.UserSrv
                 isPanelLogin,
                 isPanelLogin ? user.RememberMe : true,
                 deviceId: user.DeviceId,
-                revokeOnlySameClientKind: true,
+                preserveExistingSessions: true,
                 installationKeyHash: installationKeyHash);
             if (!tokenResult.IsSuccess) return tokenResult;
             _audit.Success("SignIn", item.Id, user.Mobile, isPanelLogin ? "panel" : "client");

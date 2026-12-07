@@ -265,8 +265,14 @@ namespace Application.Services.Order.ShippingSrv.Provider
                     return await client.ExecuteAsync(restRequest, cancellationToken);
                 }
 
+                static bool WasRejected(RestResponse response)
+                {
+                    var status = (int)response.StatusCode;
+                    return status >= 400 && status < 500 && status != 408 && status != 409;
+                }
+
                 var response = await SendAsync();
-                if (boostRequested && !response.IsSuccessful &&
+                if (boostRequested && WasRejected(response) &&
                     (response.Content ?? string.Empty).Contains("boost", StringComparison.OrdinalIgnoreCase))
                 {
                     // سفر اکسپرس نباید به‌خاطر boost گیر کند؛ بدون boost دوباره می‌سازیم (پیک با اولویت عادی)
@@ -281,16 +287,19 @@ namespace Application.Services.Order.ShippingSrv.Provider
                 var usedDeadline = request.PickupDeadlineUtc ?? DateTime.UtcNow.AddMinutes(30);
                 foreach (var retryLeadMinutes in new[] { 45, 60 })
                 {
-                    if (response.IsSuccessful || !IsDeadlineTooSoon(response.Content))
+                    if (!WasRejected(response) || !IsDeadlineTooSoon(response.Content))
                         break;
-                    usedDeadline = DateTime.UtcNow.AddMinutes(retryLeadMinutes);
+                    var retryDeadline = DateTime.UtcNow.AddMinutes(retryLeadMinutes);
+                    if (request.LatestPickupDeadlineUtc.HasValue && retryDeadline > request.LatestPickupDeadlineUtc.Value)
+                        break;
+                    usedDeadline = retryDeadline;
                     _logger.LogWarning("Miare rejected pickup deadline (deadline_too_soon); retrying with now + {Lead} minutes.", retryLeadMinutes);
                     body.Pickup.Deadline = FormatDeadline(usedDeadline);
                     response = await SendAsync();
                 }
 
                 // تصویر فروشگاه (مثلاً webp/آدرس غیرقابل‌دسترس) ممکن است رد شود؛ یک‌بار با تصویر پیش‌فرض دوباره می‌سازیم تا سفر گیر نکند
-                if (!response.IsSuccessful &&
+                if (WasRejected(response) &&
                     !string.IsNullOrWhiteSpace(request.PickupImageUrl) &&
                     !string.Equals(body.Pickup.Image, providerOptions.DefaultPickupImageUrl, StringComparison.Ordinal) &&
                     (response.Content ?? string.Empty).Contains("image", StringComparison.OrdinalIgnoreCase))
@@ -307,7 +316,11 @@ namespace Application.Services.Order.ShippingSrv.Provider
                     // «Miare request failed.» می‌دید. حالا کد HTTP و بدنه‌ی پاسخ (بدون درخواست/کلید) در Shipment.FailureReason و لاگ می‌آید.
                     var reason = DescribeFailure(response);
                     _logger.LogWarning("Miare create trip failed for bill {BillNumber}. {Reason}", body.Courses[0].BillNumber, reason);
-                    return new ShippingProviderShipmentResult { IsSuccess = false, ErrorMessage = reason };
+                    return new ShippingProviderShipmentResult
+                    {
+                        ErrorMessage = reason,
+                        OutcomeUnknown = !WasRejected(response)
+                    };
                 }
 
                 using var doc = JsonDocument.Parse(response.Content);
@@ -321,7 +334,7 @@ namespace Application.Services.Order.ShippingSrv.Provider
                 if (string.IsNullOrWhiteSpace(tripId))
                     return new ShippingProviderShipmentResult
                     {
-                        IsSuccess = false,
+                        OutcomeUnknown = true,
                         ErrorMessage = "Miare response did not include a trip id."
                     };
 
@@ -340,7 +353,7 @@ namespace Application.Services.Order.ShippingSrv.Provider
                 _logger.LogError(exception, "Miare create trip threw for bill {BillNumber}.", request.BillNumber);
                 return new ShippingProviderShipmentResult
                 {
-                    IsSuccess = false,
+                    OutcomeUnknown = true,
                     ErrorMessage = $"{exception.GetType().Name}: {exception.Message}"
                 };
             }

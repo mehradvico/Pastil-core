@@ -32,6 +32,7 @@ namespace Application.Services.Order.ShippingSrv.Provider
 
         /// <summary>ساعتی که پیک باید به فروشگاه برسد (UTC)؛ میاره: pickup.deadline.</summary>
         public System.DateTime? PickupDeadlineUtc { get; set; }
+        public System.DateTime? LatestPickupDeadlineUtc { get; set; }
 
         /// <summary>کد ۵ رقمی تحویل (PoD)؛ پیک بدون این کد از مشتری نمی‌تواند تحویل را ثبت کند.</summary>
         public string DeliveryCode { get; set; }

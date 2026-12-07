@@ -47,7 +47,7 @@ namespace Application.Common.Security
                 var context = _httpContextAccessor?.HttpContext;
                 _logger.Log(
                     level,
-                    "SecurityEvent {Event} {Outcome} User={UserId} Subject={Subject} Ip={Ip} Method={Method} Path={Path} Detail={Detail}",
+                    "SecurityEvent {Event} {Outcome} User={UserId} Subject={Subject} Ip={Ip} Method={Method} Path={Path} Detail={Detail} OccurredAtUtc={OccurredAtUtc}",
                     eventName,
                     outcome,
                     userId,
@@ -55,7 +55,8 @@ namespace Application.Common.Security
                     context?.Connection?.RemoteIpAddress?.ToString(),
                     context?.Request?.Method,
                     context?.Request?.Path.Value,
-                    detail);
+                    detail,
+                    DateTimeOffset.UtcNow);
 
                 _alerts?.Observe(new SecurityEvent
                 {

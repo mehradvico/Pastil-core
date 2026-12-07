@@ -16,6 +16,12 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
     /// </summary>
     public static class SettlementSources
     {
+        internal static IReadOnlyList<SettlementKindEnum> ActivityKinds { get; } = System.Array.AsReadOnly(new[]
+        {
+            SettlementKindEnum.Store, SettlementKindEnum.Groomer, SettlementKindEnum.Clinic, SettlementKindEnum.Coach,
+            SettlementKindEnum.School, SettlementKindEnum.Pansion, SettlementKindEnum.Consultation,
+        });
+
         /// <summary>
         /// رزرو پانسیون/مهد: پرداخت‌شده، لغونشده، «تکمیل‌شده» و تأییدشده توسط مرکز (یا بدون نیاز به تأیید).
         /// رزروی که هنوز منتظر تأیید است ممکن است رد/منقضی شود و پولش به کیف پول برگردد؛ پس وارد استخر تسویه نمی‌شود.

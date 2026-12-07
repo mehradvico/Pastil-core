@@ -571,9 +571,15 @@ namespace Application.Services.TripSrv.TripSrv
 
         public async Task<BaseResultDto<TripVDto>> GetDriverCurrentTrip(long driverId)
         {
+            var now = DateTime.Now;
             var item = await _context.Trips.Include(s => s.TripStop).Include(s => s.TripOptions).Include(s => s.UserPet).ThenInclude(s => s.User)
                 .Include(s => s.DriverStatus).Include(s => s.TripStatus).Include(s => s.Driver).ThenInclude(t => t.ProfilePicture)
-                .FirstOrDefaultAsync(s => s.DriverId == driverId && s.IsOnline && (s.TripStatusId == (long)TripStatusEnum.TripStatus_Requested || s.TripStatusId == (long)TripStatusEnum.TripStatus_Accepted) && s.DriverStatusId != (long)DriverRequestStatusEnum.DriverRequestStatus_Rejected);
+                .Where(s => !s.RoundTrip || !s.IsReturnLeg || !s.ScheduledDepartureAt.HasValue || s.ScheduledDepartureAt <= now)
+                .Where(s => s.DriverId == driverId && s.IsOnline && (s.TripStatusId == (long)TripStatusEnum.TripStatus_Requested || s.TripStatusId == (long)TripStatusEnum.TripStatus_Accepted) && s.DriverStatusId != (long)DriverRequestStatusEnum.DriverRequestStatus_Rejected)
+                .OrderBy(s => s.TripStartDateTime.HasValue && s.TripStartDateTime > now)
+                .ThenBy(s => s.TripStartDateTime)
+                .ThenBy(s => s.Id)
+                .FirstOrDefaultAsync();
             if (item != null)
             {
                 var current = mapper.Map<TripVDto>(item);
@@ -1222,7 +1228,10 @@ namespace Application.Services.TripSrv.TripSrv
                             System.Linq.Expressions.Expression.Property(reserveMatch.Parameters[0], nameof(Trip.TripStatusId)))),
                     reserveMatch.Parameters);
 
-                var tripId = await _context.Trips.AsNoTracking().Where(predicate).Select(t => (long?)t.Id).FirstOrDefaultAsync();
+                // لغو رزرو پس از تحویل پت به مرکز نباید مسیر برگشت را ببندد.
+                var tripId = await _context.Trips.AsNoTracking().Where(predicate)
+                    .Where(t => !t.RoundTrip || !t.IsReturnLeg)
+                    .Select(t => (long?)t.Id).FirstOrDefaultAsync();
                 if (!tripId.HasValue)
                     return;
 
@@ -1251,7 +1260,7 @@ namespace Application.Services.TripSrv.TripSrv
             var total = trip.PaymentPrice > 0 ? trip.PaymentPrice : trip.Price;
             var siteShare = Math.Round(total * (double)(percent ?? 0m) / 100d);
             trip.DriverShare = total - siteShare;
-            trip.SiteShare = LinkedPetResanTripHelper.IsPlatformFunded(trip) ? -trip.DriverShare : siteShare;
+            trip.SiteShare = trip.PlatformFunded ? -trip.DriverShare : siteShare;
         }
 
         /// <summary>تکمیل دستی سفر توسط ادمین (فقط سفر پذیرفته‌شده‌ی دارای راننده).</summary>
@@ -1264,9 +1273,13 @@ namespace Application.Services.TripSrv.TripSrv
             if (trip.TripStatusId != (long)TripStatusEnum.TripStatus_Accepted || !trip.DriverId.HasValue)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null);
 
+            var now = DateTime.Now;
+            if (trip.PlatformFunded && trip.RoundTrip && (!trip.IsReturnLeg || trip.ScheduledDepartureAt > now))
+                return new BaseResultDto<TripVDto>(false, "سفر رفت‌وبرگشت پس از شروع مسیر برگشت قابل تکمیل است.", null);
+
             trip.TripStatusId = (long)TripStatusEnum.TripStatus_Compeleted;
             trip.ProgressStageId = (int)TripProgressStageEnum.ArrivedDestination;
-            trip.ProgressUpdateDate = DateTime.Now;
+            trip.ProgressUpdateDate = now;
             await ApplyDriverCommissionAsync(trip);
             _context.Trips.Update(trip);
             await _context.SaveChangesAsync();
@@ -1411,6 +1424,9 @@ namespace Application.Services.TripSrv.TripSrv
             {
                 return new BaseResultDto<TripSetWalletDto>(false, Resource.Notification.NothingFound, dto);
             }
+            if (item.PlatformFunded)
+                return new BaseResultDto(true, Resource.Notification.Success);
+
             var financialLock = await GuardFinancialChangeAsync(item.Id);
             if (financialLock != null)
                 return financialLock;
@@ -1778,7 +1794,7 @@ namespace Application.Services.TripSrv.TripSrv
             if (trip.TripStatusId != (long)TripStatusEnum.TripStatus_Accepted)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null);
 
-            if (trip.ProgressStageId >= (int)TripProgressStageEnum.PetPickedUp)
+            if ((trip.RoundTrip && trip.IsReturnLeg) || trip.ProgressStageId >= (int)TripProgressStageEnum.PetPickedUp)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.TripCannotBeCanceledByDriverAfterPetPickup, null);
 
             var reasonValid = await _context.Codes.Include(c => c.CodeGroup)
@@ -1848,7 +1864,7 @@ namespace Application.Services.TripSrv.TripSrv
             if (trip.TripStatusId == (long)TripStatusEnum.TripStatus_Compeleted || trip.TripStatusId == (long)TripStatusEnum.TripStatus_Canceled)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null);
 
-            if (trip.ProgressStageId >= (int)TripProgressStageEnum.PetPickedUp)
+            if ((trip.RoundTrip && trip.IsReturnLeg) || trip.ProgressStageId >= (int)TripProgressStageEnum.PetPickedUp)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.TripCannotBeCanceledAfterPetPickup, null);
 
             var reasonValid = await _context.Codes.Include(c => c.CodeGroup)
@@ -1918,6 +1934,10 @@ namespace Application.Services.TripSrv.TripSrv
             if (trip.TripStatusId != (long)TripStatusEnum.TripStatus_Accepted)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.TripNotInStatusToChangeStage, null);
 
+            var now = DateTime.Now;
+            if (trip.PlatformFunded && trip.RoundTrip && trip.IsReturnLeg && trip.ScheduledDepartureAt > now)
+                return new BaseResultDto<TripVDto>(false, "زمان شروع مسیر برگشت هنوز نرسیده است.", null);
+
             var currentIndex = Array.IndexOf(ProgressOrder, (TripProgressStageEnum)trip.ProgressStageId);
             var targetIndex = Array.IndexOf(ProgressOrder, targetStage);
 
@@ -1925,7 +1945,7 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.TripRequestedStageNotInAllowedSequence, null);
 
             trip.ProgressStageId = (int)targetStage;
-            trip.ProgressUpdateDate = DateTime.Now;
+            trip.ProgressUpdateDate = now;
 
             var isFinalArrival = true;
 
@@ -1933,8 +1953,17 @@ namespace Application.Services.TripSrv.TripSrv
             {
                 // سفر رفت‌وبرگشت: پایان مسیر رفت — مسیر برگشت با مبدا/مقصد جابه‌جا‌شده دوباره شروع می‌شود.
                 (trip.Origin, trip.Destination) = (trip.Destination, trip.Origin);
+                (trip.FromAddress, trip.ToAddress) = (trip.ToAddress, trip.FromAddress);
                 trip.IsReturnLeg = true;
                 trip.ProgressStageId = (int)TripProgressStageEnum.EnRouteOrigin;
+                if (trip.PlatformFunded)
+                {
+                    var plannedDeparture = await VenueReturnDepartureAsync(trip);
+                    var returnDeparture = plannedDeparture is DateTime scheduled && scheduled > now ? scheduled : now;
+                    trip.ScheduledDepartureAt = returnDeparture;
+                    trip.TripStartDateTime = returnDeparture;
+                    trip.DriverReminderSentDate = null;
+                }
                 isFinalArrival = false;
             }
 
@@ -1977,6 +2006,25 @@ namespace Application.Services.TripSrv.TripSrv
             if (trip.PetResanServiceScheduleId.HasValue && trip.TripStatusId == (long)TripStatusEnum.TripStatus_Compeleted)
                 await CreateNextServiceOccurrenceAsync(trip.Id);
             return await FindAsyncVDto(trip.Id);
+        }
+
+        private async Task<DateTime?> VenueReturnDepartureAsync(Trip trip)
+        {
+            if (trip.ClinicReserveId is long clinicReserveId)
+                return await _context.ClinicReserves.Where(r => r.Id == clinicReserveId)
+                    .Select(r => (DateTime?)r.EndDate).FirstOrDefaultAsync();
+
+            if (trip.GroomerReserveId is long groomerReserveId)
+                return await _context.GroomerReserves.Where(r => r.Id == groomerReserveId)
+                    .Select(r => (DateTime?)r.EndDate).FirstOrDefaultAsync();
+
+            var coachReserve = await _context.CoachReserves.Where(r => r.Id == trip.CoachReserveId)
+                .Select(r => new { r.DoDate, r.EndDate, r.StayDays }).FirstOrDefaultAsync();
+            if (coachReserve is { StayDays: > 0 } && coachReserve.DoDate.TimeOfDay == TimeSpan.Zero &&
+                trip.ScheduledDepartureAt is DateTime outbound && trip.ScheduledLeadMinutes is int leadMinutes)
+                return coachReserve.EndDate.Date.Add(outbound.AddMinutes(leadMinutes).TimeOfDay);
+
+            return coachReserve?.EndDate;
         }
 
         /// <summary>
@@ -2421,7 +2469,7 @@ namespace Application.Services.TripSrv.TripSrv
             return await CreateVenueLinkedTripAsync(
                 PaymentCallbackTypeEnum.ClinicReserve, reserve.Id, userId, reserve.DoDate, petIds,
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
-                trip => trip.ClinicReserveId = reserve.Id);
+                trip => trip.ClinicReserveId = reserve.Id, dto.RoundTrip);
         }
 
         /// <summary>سفرِ پت‌رسانِ متصل به یک رزرو کلینیک مشخص (برای نمایش وضعیت راننده به کاربر).</summary>
@@ -2464,7 +2512,7 @@ namespace Application.Services.TripSrv.TripSrv
                 PaymentCallbackTypeEnum.GroomerReserve, reserve.Id, userId, reserve.DoDate,
                 new List<long> { reserve.UserPetId },
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
-                trip => trip.GroomerReserveId = reserve.Id);
+                trip => trip.GroomerReserveId = reserve.Id, dto.RoundTrip);
         }
 
         /// <summary>
@@ -2491,7 +2539,7 @@ namespace Application.Services.TripSrv.TripSrv
                 PaymentCallbackTypeEnum.CoachReserve, reserve.Id, userId, reserve.DoDate,
                 new List<long> { reserve.UserPetId },
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
-                trip => trip.CoachReserveId = reserve.Id, dto.DropOffTime);
+                trip => trip.CoachReserveId = reserve.Id, dto.RoundTrip, dto.DropOffTime);
         }
 
         public async Task<BaseResultDto<TripVDto>> GetTripForCoachReservationAsync(long coachReserveId, long userId)
@@ -2528,7 +2576,8 @@ namespace Application.Services.TripSrv.TripSrv
         private async Task<BaseResultDto<TripDto>> CreateVenueLinkedTripAsync(
             PaymentCallbackTypeEnum type, long reserveId, long userId, DateTime appointmentAt, List<long> userPetIds,
             Application.Common.Dto.LocationPoint.PointDto origin, Application.Common.Dto.LocationPoint.PointDto destination,
-            string fromAddress, string toAddress, int leadMinutes, bool ownerRidesAlong, List<long> tripOptionIds, Action<Trip> link, string dropOffTime = null)
+            string fromAddress, string toAddress, int leadMinutes, bool ownerRidesAlong, List<long> tripOptionIds, Action<Trip> link,
+            bool? roundTrip, string dropOffTime = null)
         {
             var quote = await QuoteVenueTripAsync(type, reserveId, userId, userPetIds, appointmentAt, new VenuePetResanRequest
             {
@@ -2538,6 +2587,7 @@ namespace Application.Services.TripSrv.TripSrv
                 ToAddress = toAddress,
                 ScheduledLeadMinutes = leadMinutes,
                 OwnerRidesAlong = ownerRidesAlong,
+                RoundTrip = roundTrip,
                 DropOffTime = dropOffTime,
                 TripOptionIds = tripOptionIds
             });
@@ -2586,6 +2636,8 @@ namespace Application.Services.TripSrv.TripSrv
             if (!await VenueTripOptionsAvailableAsync(optionIds))
                 return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.InvalidData, null);
 
+            // Older clients omit this field and retain the round-trip behavior of the previous release.
+            var roundTrip = request.RoundTrip ?? true;
             double price;
             try
             {
@@ -2596,6 +2648,7 @@ namespace Application.Services.TripSrv.TripSrv
                     FromAddress = request.FromAddress,
                     ToAddress = request.ToAddress,
                     TripStartDateTime = departureAt,
+                    RoundTrip = roundTrip,
                     UserPetIds = userPetIds,
                     TripOptionIds = optionIds
                 });
@@ -2610,7 +2663,7 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.FinalPriceIsNotAvailable, null);
 
             return new BaseResultDto<VenuePetResanDraft>(true,
-                new VenuePetResanDraft(request, appointmentAt, departureAt, userPetIds[0], price, PlatformFunded: true));
+                new VenuePetResanDraft(request, appointmentAt, departureAt, userPetIds[0], price, PlatformFunded: true, RoundTrip: roundTrip));
         }
 
         public async Task<BaseResultDto<long>> CreatePaidVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId, VenuePetResanDraft draft)
@@ -2694,6 +2747,7 @@ namespace Application.Services.TripSrv.TripSrv
                 ScheduledLeadMinutes = request.ScheduledLeadMinutes,
                 ScheduledDepartureAt = draft.DepartureAt,
                 OwnerRidesAlong = request.OwnerRidesAlong,
+                RoundTrip = draft.RoundTrip,
                 ScheduledDispatched = false,
                 PaidWithReserve = paidWithReserve,
                 IsPaid = paidWithReserve || draft.PlatformFunded,

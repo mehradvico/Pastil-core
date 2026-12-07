@@ -45,26 +45,34 @@ namespace Application.Services.Accounting.PetBreedBreedSrv
             if (baseSearchDto.PetId.HasValue && baseSearchDto.PetId.Value > 0)
                 model = model.Where(s => s.PetId == baseSearchDto.PetId.Value);
 
+            if (!string.IsNullOrWhiteSpace(baseSearchDto.Q))
+            {
+                var search = baseSearchDto.Q.Trim().ToLowerInvariant().Replace("ي", "ی").Replace("ك", "ک");
+                model = model.Where(s =>
+                    (s.Name ?? "").ToLower().Replace("ي", "ی").Replace("ك", "ک").Contains(search) ||
+                    (s.Label ?? "").ToLower().Replace("ي", "ی").Replace("ك", "ک").Contains(search));
+            }
+
             switch (baseSearchDto.SortBy)
             {
-                case Common.Enumerable.SortEnum.New:
-                    model = model.OrderByDescending(s => s.Id);
-                    break;
-
                 case Common.Enumerable.SortEnum.Old:
                     model = model.OrderBy(s => s.Id);
                     break;
 
                 case Common.Enumerable.SortEnum.Name:
-                    model = model.OrderByDescending(s => s.Name);
+                    model = model.OrderByDescending(s => s.Name).ThenByDescending(s => s.Id);
                     break;
 
                 case Common.Enumerable.SortEnum.MorePriority:
-                    model = model.OrderBy(s => s.Priority);
+                    model = model.OrderBy(s => s.Priority).ThenByDescending(s => s.Id);
                     break;
 
                 case Common.Enumerable.SortEnum.LessPriority:
-                    model = model.OrderByDescending(s => s.Priority);
+                    model = model.OrderByDescending(s => s.Priority).ThenByDescending(s => s.Id);
+                    break;
+
+                default:
+                    model = model.OrderByDescending(s => s.Id);
                     break;
             }
 

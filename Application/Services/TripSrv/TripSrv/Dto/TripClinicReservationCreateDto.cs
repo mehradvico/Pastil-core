@@ -17,6 +17,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         /// <summary>فاصله‌ی زمانی حرکت راننده قبل از زمان نوبت — فقط ۶۰ یا ۱۲۰ دقیقه.</summary>
         public int ScheduledLeadMinutes { get; set; }
         public bool OwnerRidesAlong { get; set; }
+        public bool? RoundTrip { get; set; }
         public List<long> UserPetIds { get; set; } = new List<long>();
         public List<long> TripOptionIds { get; set; } = new List<long>();
     }

@@ -632,6 +632,14 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(r => new { r.Kind, r.ReserveId, r.Id });
                 entity.HasIndex(r => new { r.Status, r.CreatedAt });
             });
+            modelBuilder.Entity<ReservationNoShow>(entity =>
+            {
+                entity.ToTable("ReservationNoShows");
+                entity.HasKey(r => new { r.Kind, r.ReserveId });
+                entity.Property(r => r.Kind).HasMaxLength(16);
+                entity.Property(r => r.Reason).IsRequired().HasMaxLength(1000);
+                entity.HasIndex(r => r.ReserveCreatedAt);
+            });
             modelBuilder.Entity<ReservationRefundRequest>(entity =>
             {
                 entity.Property(x => x.Kind).IsRequired().HasMaxLength(16);

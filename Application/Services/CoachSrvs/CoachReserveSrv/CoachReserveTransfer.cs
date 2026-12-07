@@ -1,4 +1,5 @@
 using Application.Common.Helpers;
+using Application.Services.Order.RebateSrv;
 using Application.Services.ReservationTransferSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
 using Entities.Entities.CoachField;
@@ -80,6 +81,9 @@ public partial class CoachReserveService
         var parts = items.Select(i => (Weight: i.OnlineAmount, Percent: i.CommissionPercent)).ToList();
         var grossSite = CoachReserveRules.AllocateCommission(online, parts).Sum(s => s.Site);
 
+        var serviceLines = items.Select((item, index) => new VenueServiceDiscounts.Line(item.CoachServiceId,
+            set.Packages[index].AssistanceId, item.CoachServicePackageId, item.OnlineAmount, item.CommissionPercent)).ToList();
+
         async Task Apply(TransferDiscount rebate)
         {
             var old = r.Items.ToList();
@@ -109,6 +113,7 @@ public partial class CoachReserveService
             r.PaymentPrice = online - rebate.Amount;
             r.RebatePrice = rebate.Amount;
             r.RebateId = rebate.Id;
+            r.ServiceRebateQuoted = rebate.ItemShares != null;
             r.SessionCount = set.SessionCount;
             r.StayDays = set.StayDays;
             r.DailyPrice = boarding ? set.Packages.Sum(p => p.DailyPrice ?? 0) : null;
@@ -116,9 +121,9 @@ public partial class CoachReserveService
                 await _context.CoachTrainingSessions.Where(s => s.CoachReserveId == r.Id && s.SessionNumber == session.Number)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.ScheduledAt, session.To)
                         .SetProperty(x => x.UpdatedAtUtc, DateTime.UtcNow), ct);
-            var shares = rebate.SiteFundedPercent.HasValue
+            var shares = rebate.ItemShares ?? (rebate.SiteFundedPercent.HasValue
                 ? VenueFundedRebateRules.Allocate(CoachReserveRules.AllocateCommission(online, parts), rebate.Amount, rebate.SiteFundedPercent.Value)
-                : CoachReserveRules.AllocateCommission(r.PaymentPrice, parts);
+                : CoachReserveRules.AllocateCommission(r.PaymentPrice, parts));
             for (var i = 0; i < items.Count; i++)
             {
                 items[i].ProviderShare = shares[i].Provider;
@@ -133,6 +138,6 @@ public partial class CoachReserveService
         var packages = items.Select((i, n) => new TransferPackage(i.CoachServicePackageId,
             labels[i.CoachServicePackageId].Name, set.Packages[n].AssistanceId, i.PackagePrice)).ToList();
         return new TransferPlan(start, end, price, online, slot.Available, primary.CoachServiceId, primary.AssistanceId,
-            packages, Apply, online > 0 ? (decimal)grossSite * 100m / (decimal)online : 0) { Sessions = movedSessions };
+            packages, Apply, online > 0 ? (decimal)grossSite * 100m / (decimal)online : 0) { Sessions = movedSessions, ServiceLines = serviceLines };
     }
 }

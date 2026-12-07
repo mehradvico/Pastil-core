@@ -24,7 +24,8 @@ public sealed class SessionError : BaseResultDto
     public SessionError(string code, string message = null) : base(false, message ?? code switch
     {
         AccessExpired or Expired or Window => Resource.Notification.TokenExpired,
-        Revoked or Superseded => Resource.Notification.SessionEndedSignInAgain,
+        Revoked => Resource.Notification.SessionEndedSignInAgain,
+        Superseded => Resource.Notification.RefreshOperationSuperseded,
         Account => Resource.Notification.TheUserAccountIsBlocked,
         Permission => Resource.Notification.AccessDenied,
         Input or Conflict => Resource.Notification.InvalidData,

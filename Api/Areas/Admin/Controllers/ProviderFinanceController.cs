@@ -44,7 +44,7 @@ namespace Api.Areas.Admin.Controllers
         }
 
         /// <summary>
-        /// ریز ردیف‌های تسویه‌نشده‌ی یک استخر (kind: 1 نمایندگی‌ها، 2 فروشگاه‌ها) - پیش‌نمایش ثبت تسویه
+        /// پیش‌نمایش تسویهٔ یک بخش یا کل حساب ارائه‌دهنده (kind=9).
         /// </summary>
         [HttpGet("{providerId}/pending")]
         [ProducesResponseType(typeof(BaseResultDto<ProviderPendingVDto>), 200)]
@@ -57,7 +57,7 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseResultDto<ProviderTransactionSearchVDto>), 200)]
         public async Task<IActionResult> GetTransactions([FromRoute] SettlementKindEnum kind, [FromRoute] long venueId, [FromQuery] ProviderTransactionInputDto input)
         {
-            if (!Enum.IsDefined(kind) || kind == SettlementKindEnum.Consultation)
+            if (!Enum.IsDefined(kind) || kind is SettlementKindEnum.Consultation or SettlementKindEnum.ProviderNet)
                 return BadRequest();
             input.VenueId = venueId;
             return Ok(await _service.GetVenueTransactionsAsync(kind, venueId, input));
@@ -68,7 +68,7 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseResultDto<ProviderTransactionSearchVDto>), 200)]
         public async Task<IActionResult> GetTransactions(long providerId, [FromQuery] ProviderTransactionInputDto input)
         {
-            if (input.Kind.HasValue && !Enum.IsDefined(typeof(SettlementKindEnum), input.Kind.Value))
+            if (input.Kind.HasValue && (!Enum.IsDefined(input.Kind.Value) || input.Kind.Value == SettlementKindEnum.ProviderNet))
                 return BadRequest();
             if (input.VenueId.HasValue && !input.Kind.HasValue)
                 return BadRequest();

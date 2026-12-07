@@ -35,7 +35,7 @@ namespace Api.Areas.Seller.Controllers
         public async Task<IActionResult> Get(long id)
         {
             var role = await SettlementService.FindAsyncDto(id);
-            if (role.IsSuccess && !await SettlementService.BelongsToVenueAsync(id, Entities.Entities.SettlementKindEnum.Store, _currentuser.CurrentUser.StoreId))
+            if (role.IsSuccess && !await SettlementService.BelongsToVenueAsync(id, Entities.Entities.SettlementKindEnum.Store, _currentuser.CurrentUser.StoreId, _currentuser.CurrentUser.UserId))
                 return Ok(new BaseResultDto<SettlementDto>(false, Resource.Notification.AccessDenied, default!));
             return Ok(role);
         }
@@ -50,7 +50,7 @@ namespace Api.Areas.Seller.Controllers
         {
             // StoreId کاربر جاری ۰ است اگر فروشگاه نداشته باشد؛ ۰ یعنی «هیچ فروشگاهی».
             var storeId = _currentuser.CurrentUser.StoreId > 0 ? _currentuser.CurrentUser.StoreId : (long?)null;
-            var searchDto = await SettlementService.SearchForVenueAsync(dto, Entities.Entities.SettlementKindEnum.Store, storeId);
+            var searchDto = await SettlementService.SearchForVenueAsync(dto, Entities.Entities.SettlementKindEnum.Store, storeId, _currentuser.CurrentUser.UserId);
             return Ok(searchDto);
         }
     }

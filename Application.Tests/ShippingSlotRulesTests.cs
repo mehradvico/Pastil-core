@@ -1,4 +1,5 @@
 using Application.Services.Order.ShippingSrv;
+using Entities.Entities.ShippingField;
 using System;
 using System.Linq;
 using Xunit;
@@ -10,6 +11,38 @@ public class ShippingSlotRulesTests
     // ۱۴۰۵/۰۷/۱۳ ≈ 2026-10-05، ساعت ۱۰:۰۰ به وقت تهران (UTC+3:30 در این تاریخ؛ ایران DST ندارد)
     private static readonly DateTime NowUtc = new(2026, 10, 5, 6, 30, 0, DateTimeKind.Utc);
     private static readonly DateTime Today = new(2026, 10, 5);
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(13)]
+    public void Scheduled_courier_requests_open_at_the_start_of_the_delivery_slot(int start)
+    {
+        var tomorrow = Today.AddDays(1);
+        var slotStart = DateTime.SpecifyKind(ShippingSlotRules.ToUtc(tomorrow, TimeSpan.FromHours(start)), DateTimeKind.Unspecified);
+
+        var result = ShippingSlotRules.CourierRequestOpensAtUtc(ShippingProviderEnum.Miare, false, slotStart);
+
+        Assert.Equal(ShippingSlotRules.ToUtc(tomorrow, TimeSpan.FromHours(start)), result);
+        Assert.Equal(DateTimeKind.Utc, result.Value.Kind);
+    }
+
+    [Theory]
+    [InlineData(ShippingProviderEnum.Miare, true, true)]
+    [InlineData(ShippingProviderEnum.Miare, false, false)]
+    [InlineData(ShippingProviderEnum.Tipax, false, true)]
+    public void Other_shipping_flows_have_no_scheduled_courier_gate(ShippingProviderEnum provider, bool isExpress, bool hasSlot)
+    {
+        Assert.Null(ShippingSlotRules.CourierRequestOpensAtUtc(provider, isExpress, hasSlot ? NowUtc : null));
+    }
+
+    [Fact]
+    public void Scheduled_confirmation_deadline_uses_the_delivery_slot_for_legacy_orders()
+    {
+        var tomorrow = Today.AddDays(1);
+        var slotEnd = ShippingSlotRules.ToUtc(tomorrow, TimeSpan.FromHours(13));
+        var deadline = ShippingSlotRules.ScheduledCourierDeadlineUtc(ShippingProviderEnum.Miare, false, slotEnd, null, 60);
+        Assert.Equal(ShippingSlotRules.ToUtc(tomorrow, new TimeSpan(11, 30, 0)), deadline);
+    }
 
     [Fact]
     public void Tehran_local_times_convert_to_utc_without_dst()
@@ -129,12 +162,12 @@ public class ShippingSlotRulesTests
         .Select(day => (day, TimeSpan.FromHours(10), TimeSpan.FromHours(17))).ToArray();
 
     private static bool Offered(int startHour, int endHour, (DayOfWeek, TimeSpan, TimeSpan)[] hours, DayOfWeek day = DayOfWeek.Monday)
-        => ShippingSlotRules.IsWithinStoreHours(day, TimeSpan.FromHours(startHour), TimeSpan.FromHours(endHour), 30, 60, hours);
+        => ShippingSlotRules.IsWithinStoreHours(day, TimeSpan.FromHours(startHour), TimeSpan.FromHours(endHour), 60, hours);
 
     [Fact]
     public void A_store_open_10_to_17_does_not_offer_the_evening_slot()
     {
-        Assert.True(Offered(9, 13, EveryDay10To17));    // هم‌پوشانی دارد؛ پیک ۱۰:۰۰ می‌آید و تا ۱۲:۰۰ وقت دارد
+        Assert.True(Offered(10, 13, EveryDay10To17));
         Assert.True(Offered(13, 17, EveryDay10To17));
         Assert.False(Offered(17, 21, EveryDay10To17));  // بعد از بسته‌شدن
         Assert.False(Offered(19, 23, EveryDay10To17));
@@ -146,6 +179,13 @@ public class ShippingSlotRulesTests
     {
         Assert.True(Offered(9, 11, EveryDay10To17));    // پیک ۱۰:۰۰ = آخرین ساعت تحویل (۱۱ − ۱) ← مرز
         Assert.False(Offered(9, 10, EveryDay10To17));   // بازه‌ی ۹ تا ۱۰: تا پیک بیاید بازه تمام شده
+    }
+
+    [Fact]
+    public void A_store_that_closes_before_pickup_can_arrive_does_not_offer_the_slot()
+    {
+        var hours = new[] { (DayOfWeek.Monday, TimeSpan.FromHours(9), new TimeSpan(10, 30, 0)) };
+        Assert.False(Offered(10, 13, hours));
     }
 
     [Fact]

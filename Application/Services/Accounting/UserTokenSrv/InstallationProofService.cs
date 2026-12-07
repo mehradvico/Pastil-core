@@ -22,7 +22,7 @@ public sealed class InstallationProofService(IDataBaseContext db, RefreshRecover
         WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     public static string InputHash(RefreshTokenDto input) => Digest(string.Join("\n",
-        Digest(input.Token), Digest(input.RefreshToken), input.IsAdmin ? "1" : "0",
+        Digest(string.IsNullOrWhiteSpace(input.Token) ? string.Empty : input.Token), Digest(input.RefreshToken), input.IsAdmin ? "1" : "0",
         input.DeviceId == null ? "-" : Digest(input.DeviceId)));
 
     private sealed record Verified(string KeyHash, Guid Id, long IssuedAt);

@@ -3,15 +3,15 @@ using System;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.Serialization;
 
+#nullable enable
+
 namespace Application.Services.Order.RebateSrv.Dto
 {
     public class RebateDto : Name_FieldDto
     {
 
         [Display(Name = nameof(Resource.Field.Code), ResourceType = typeof(Resource.Field))]
-        [Required(ErrorMessageResourceType = typeof(Resource.Pattern),
- ErrorMessageResourceName = nameof(Resource.Pattern.PleaseInsertT1))]
-        public string CodeValue { get; set; }
+        public string? CodeValue { get; set; }
         [Display(Name = nameof(Resource.Field.PriceValue), ResourceType = typeof(Resource.Field))]
         [Required(ErrorMessageResourceType = typeof(Resource.Pattern),
  ErrorMessageResourceName = nameof(Resource.Pattern.PleaseInsertT1))]
@@ -20,6 +20,7 @@ namespace Application.Services.Order.RebateSrv.Dto
         public DateTime StartDatetime { get; set; }
         public DateTime EndDatetime { get; set; }
         public bool IsPriceRebate { get; set; }
+        public bool IsAutomatic { get; set; }
         public bool Active { get; set; }
         [Display(Name = nameof(Resource.Field.UseCount), ResourceType = typeof(Resource.Field))]
         [Required(ErrorMessageResourceType = typeof(Resource.Pattern),

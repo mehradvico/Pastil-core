@@ -117,18 +117,35 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
         private static string HashRefresh(string value) =>
             value.StartsWith("p1.", StringComparison.Ordinal) ? "p1:" + value.Tosha256Hash() : value.Tosha256Hash();
 
-        private async Task<UserToken> LocateAsync(RefreshTokenDto input)
+        private Task<UserToken> LocateAsync(string refreshToken)
         {
-            var access = input.Token.Tosha256Hash();
-            var refresh = HashRefresh(input.RefreshToken);
-            return await _context.UserTokens.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.RefreshTokenHash == refresh && x.TokenHash == access);
+            var refresh = HashRefresh(refreshToken);
+            return _context.UserTokens.AsNoTracking().FirstOrDefaultAsync(x => x.RefreshTokenHash == refresh);
         }
 
         public async Task<BaseResultDto> RefreshTokenAsync(RefreshTokenDto input, string installationKeyHash = null, Guid? operation = null)
         {
-            var match = await LocateAsync(input);
-            var inputHash = InstallationProofService.InputHash(input);
+            long? userId = null;
+            try
+            {
+                var match = await LocateAsync(input.RefreshToken);
+                userId = match?.UserId;
+                var result = await RotateAsync(input, match, installationKeyHash, operation);
+                if (result is SessionError error)
+                    _audit.Failure("RefreshToken", userId, detail: error.ErrorCode);
+                return result;
+            }
+            catch (Exception)
+            {
+                _audit.Failure("RefreshToken", userId, detail: SessionError.Temporary);
+                throw;
+            }
+        }
+
+        private async Task<BaseResultDto> RotateAsync(RefreshTokenDto input, UserToken match,
+            string installationKeyHash, Guid? operation)
+        {
+            var inputHash = operation.HasValue ? InstallationProofService.InputHash(input) : null;
             await using var tx = await _context.BeginTransactionAsync(IsolationLevel.RepeatableRead);
             if (operation.HasValue && installationKeyHash != null)
             {
@@ -150,77 +167,70 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             }
             if (match == null) return new SessionError(SessionError.Token);
 
-            var source = await _context.UserTokens.AsTracking().Include(x => x.User).ThenInclude(u => u.Role)
+            var source = await _context.UserTokens.IgnoreQueryFilters().AsTracking().Include(x => x.User).ThenInclude(u => u.Role)
                 .SingleOrDefaultAsync(x => x.Id == match.Id);
             if (source == null) return new SessionError(SessionError.Token);
             if (source.InstallationKeyHash != installationKeyHash || (source.InstallationKeyHash != null) != operation.HasValue)
             {
-                _audit.Failure("InstallationProof", detail: "session_key_mismatch");
+                if (source.InstallationKeyHash != null && installationKeyHash != null)
+                    _audit.Failure("RefreshTokenTheft", source.UserId, detail: "installation_key_mismatch");
                 return new SessionError(SessionError.Proof);
             }
+            if (!string.IsNullOrWhiteSpace(input.Token) && source.TokenHash != input.Token.Tosha256Hash())
+                return new SessionError(SessionError.Token);
             if (source.User == null || source.User.Deleted || source.User.Locked)
                 return new SessionError(SessionError.Account);
-
-            if (source.Deleted && source.InstallationKeyHash != null)
-                return await RecoverAsync(source, operation.Value);
+            if (!PanelSessionDevice.Matches(source.DeviceName, input.DeviceId))
+            {
+                if (!string.IsNullOrWhiteSpace(input.DeviceId))
+                    _audit.Failure("RefreshTokenTheft", source.UserId, detail: "panel_device_mismatch");
+                return new SessionError(SessionError.Proof);
+            }
+            if (source.Deleted)
+                return operation.HasValue ? await RecoverAsync(source, operation.Value) : await RecoverLegacyAsync(source);
 
             if (source.RefreshTokenExp <= DateTime.UtcNow)
                 return new SessionError(SessionError.Expired);
-            if (source.Deleted)
-            {
-                var cutoff = DateTime.UtcNow - TokenRotationPolicy.GracePeriod;
-                var children = _context.UserTokens.Where(x => x.RotatedFromTokenId == source.Id);
-                if (!await children.AnyAsync(x => !x.Deleted && x.RefreshTokenExp > DateTime.UtcNow))
-                {
-                    // A signed-out chain must never be resurrected by the legacy grace path.
-                    if (source.SessionId == null || !await _context.UserTokens.AnyAsync(x =>
-                        x.SessionId == source.SessionId && !x.Deleted && x.RefreshTokenExp > DateTime.UtcNow))
-                        return new SessionError(SessionError.Revoked);
-                }
-                var outcome = RefreshReuseRules.Classify(await children.AnyAsync(),
-                    await children.AnyAsync(x => !x.Deleted && x.CreateDate >= cutoff && x.RefreshTokenExp > DateTime.UtcNow),
-                    PanelSessionDevice.Matches(source.DeviceName, input.DeviceId), PanelSessionDevice.IsPanelSession(source.DeviceName));
-                if (outcome == RefreshReuseOutcome.SessionEnded) return new SessionError(SessionError.Revoked);
-                if (outcome == RefreshReuseOutcome.TheftRevokeAll)
-                {
-                    await _context.UserTokens.Where(x => x.UserId == source.UserId && !x.Deleted)
-                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.Deleted, true));
-                    await tx.CommitAsync();
-                    _audit.Failure("RefreshTokenTheft", source.UserId, detail: "legacy_reuse");
-                    return new SessionError(SessionError.Revoked, Resource.Notification.SessionRevokedTokenReuseDetected);
-                }
-            }
-            else if (!PanelSessionDevice.Matches(source.DeviceName, input.DeviceId))
-            {
-                if (installationKeyHash != null) return new SessionError(SessionError.Proof);
-                await RevokePanelSessionsAsync(source.UserId);
-                await tx.CommitAsync();
-                _audit.Failure("RefreshTokenTheft", source.UserId, detail: "legacy_panel_device_mismatch");
-                return new SessionError(SessionError.Revoked);
-            }
 
             var panel = PanelSessionDevice.IsPanelSession(source.DeviceName) || (installationKeyHash == null && input.IsAdmin);
             source.Deleted = true;
             source.SessionId ??= Guid.NewGuid();
             var next = Issue(source.User, panel, !panel || WasRemembered(source, source.User), null,
                 source.Id, source.DeviceName, source.SessionId.Value, installationKeyHash);
-            if (operation.HasValue)
+            source.RefreshOperationId = operation;
+            source.RefreshInputHash = inputHash;
+            source.RecoverUntilUtc = DateTime.UtcNow + (operation.HasValue
+                ? TimeSpan.FromHours(RefreshRecoveryProtection.WindowHours)
+                : TokenRotationPolicy.RefreshGracePeriod);
+            source.EncryptedReplacement = recovery.Seal(source, next);
+            if (operation.HasValue && source.RotatedFromTokenId.HasValue)
             {
-                source.RefreshOperationId = operation;
-                source.RefreshInputHash = inputHash;
-                source.RecoverUntilUtc = DateTime.UtcNow.AddHours(RefreshRecoveryProtection.WindowHours);
-                source.EncryptedReplacement = recovery.Seal(source, next);
-                if (source.RotatedFromTokenId.HasValue)
-                {
-                    // The predecessor can never be recovered again. Keep only its operation identity.
-                    await _context.UserTokens.Where(x => x.Id == source.RotatedFromTokenId)
-                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.EncryptedReplacement, (string)null)
-                            .SetProperty(x => x.RecoverUntilUtc, (DateTime?)null));
-                }
-                await _context.SaveChangesAsync();
+                // Keep the operation identity for subsequent DPoP retries.
+                await _context.UserTokens.Where(x => x.Id == source.RotatedFromTokenId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.EncryptedReplacement, (string)null)
+                        .SetProperty(x => x.RecoverUntilUtc, (DateTime?)null));
             }
+            await _context.SaveChangesAsync();
             await tx.CommitAsync();
             return new BaseResultDto<UserTokenDto>(true, next);
+        }
+
+        private async Task<BaseResultDto> RecoverLegacyAsync(UserToken source)
+        {
+            if (source.SessionId == null) return new SessionError(SessionError.Revoked);
+            var current = await _context.UserTokens.Where(x => x.UserId == source.UserId &&
+                    x.SessionId == source.SessionId && !x.Deleted)
+                .OrderByDescending(x => x.Id).Select(x => new { x.RotatedFromTokenId, x.RefreshTokenExp })
+                .FirstOrDefaultAsync();
+            if (current == null) return new SessionError(SessionError.Revoked);
+
+            var now = DateTime.UtcNow;
+            if (current.RefreshTokenExp <= now) return new SessionError(SessionError.Expired);
+            if (!source.RecoverUntilUtc.HasValue || source.RecoverUntilUtc.Value <= now)
+                return new SessionError(SessionError.Revoked);
+            if (current.RotatedFromTokenId != source.Id) return new SessionError(SessionError.Superseded);
+
+            return new BaseResultDto<UserTokenDto>(true, recovery.Open(source));
         }
 
         private async Task<BaseResultDto> RecoverAsync(UserToken source, Guid operation)
@@ -279,41 +289,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
         {
             var nonPersistent = GetNonPersistentRefreshMinutes(user);
             return (token.RefreshTokenExp - token.CreateDate).TotalMinutes > nonPersistent + 1;
-        }
-
-        // کارمند پذیرفته‌شده‌ی ارائه‌دهنده (ProviderUser) یا پرسنل پذیرفته‌شده‌ی کلینیک/مربی/آرایشگاه/مرکز.
-        private async Task<bool> IsPartnerAsync(long userId)
-        {
-            if (await _context.Providers.AnyAsync(p => p.UserId == userId && !p.Deleted && p.Active && p.Approved))
-                return true;
-
-            if (await _context.Clinics.AnyAsync(c => c.OwnerId == userId && !c.Deleted)
-                || await _context.Coaches.AnyAsync(c => c.OwnerId == userId && !c.Deleted)
-                || await _context.Groomers.AnyAsync(c => c.OwnerId == userId && !c.Deleted)
-                || await _context.Stores.AnyAsync(s => !s.Deleted && (s.Users.Any(u => u.Id == userId) || (s.ProviderId != null && !s.Provider.Deleted && s.Provider.UserId == userId)))
-                || await _context.Pansions.AnyAsync(p => !p.Deleted && p.ProviderId != null && !p.Provider.Deleted && p.Provider.UserId == userId)
-                || await _context.Schools.AnyAsync(s => !s.Deleted && s.ProviderId != null && !s.Provider.Deleted && s.Provider.UserId == userId))
-                return true;
-
-            if (await _context.ProviderUsers.AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true
-                    && !u.Provider.Deleted && u.Provider.Active))
-                return true;
-            if (await _context.ClinicUsers.AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true))
-                return true;
-            if (await _context.CoachUsers.AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true))
-                return true;
-            if (await _context.GroomerUsers.AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true))
-                return true;
-
-            return false;
-        }
-
-        private async Task RevokePanelSessionsAsync(long userId)
-        {
-            await _context.UserTokens
-                .Where(x => x.UserId == userId && !x.Deleted && x.DeviceName != null && x.DeviceName.StartsWith(PanelSessionDevice.Prefix))
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(token => token.Deleted, true));
         }
 
         private int GetRefreshExpirationMinutes(
@@ -375,10 +350,22 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
         public async Task<BaseResultDto> SignOutBoundAsync(RefreshTokenDto pair, string installationKeyHash)
         {
             if (installationKeyHash == null) return new SessionError(SessionError.Proof);
-            return await CloseSessionAsync(await LocateAsync(pair), installationKeyHash);
+            var row = await LocateAsync(pair.RefreshToken);
+            if (row == null || row.TokenHash != pair.Token.Tosha256Hash()) return new SessionError(SessionError.Token);
+            return await CloseSessionAsync(row, installationKeyHash);
         }
 
-        private async Task<BaseResultDto> CloseSessionAsync(UserToken row, string installationKeyHash)
+        public async Task<BaseResultDto> SignOutWithRefreshAsync(RefreshTokenDto input)
+        {
+            var row = await LocateAsync(input.RefreshToken);
+            if (row == null || (!string.IsNullOrWhiteSpace(input.Token) && row.TokenHash != input.Token.Tosha256Hash()))
+                return new SessionError(SessionError.Token);
+            if (!PanelSessionDevice.Matches(row.DeviceName, input.DeviceId))
+                return new SessionError(SessionError.Proof);
+            return await CloseSessionAsync(row, null, requireLiveRefresh: true);
+        }
+
+        private async Task<BaseResultDto> CloseSessionAsync(UserToken row, string installationKeyHash, bool requireLiveRefresh = false)
         {
             if (row == null) return new SessionError(SessionError.Token);
             if (installationKeyHash != row.InstallationKeyHash)
@@ -386,8 +373,20 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             await using var tx = await _context.BeginTransactionAsync(IsolationLevel.ReadCommitted);
             await _context.AcquireTransactionLockAsync($"user-session:{row.UserId}");
             // Reread after the lock: a concurrent first rotation may just have assigned a legacy family.
-            var session = await _context.UserTokens.Where(x => x.Id == row.Id).Select(x => x.SessionId).FirstOrDefaultAsync();
+            var source = await _context.UserTokens.Where(x => x.Id == row.Id)
+                .Select(x => new { x.SessionId, x.Deleted, x.RefreshTokenExp, x.RecoverUntilUtc }).SingleOrDefaultAsync();
+            if (source == null) return new SessionError(SessionError.Token);
+            var session = source.SessionId;
             var family = _context.UserTokens.Where(x => x.UserId == row.UserId && (x.Id == row.Id || (session != null && x.SessionId == session)));
+            if (requireLiveRefresh)
+            {
+                var now = DateTime.UtcNow;
+                if (!source.Deleted && source.RefreshTokenExp <= now)
+                    return new SessionError(SessionError.Expired);
+                if (source.Deleted && (!source.RecoverUntilUtc.HasValue || source.RecoverUntilUtc.Value <= now ||
+                    !await family.AnyAsync(x => x.RotatedFromTokenId == row.Id && !x.Deleted && x.RefreshTokenExp > now)))
+                    return new SessionError(SessionError.Revoked);
+            }
             await family.Where(x => !x.Deleted || x.EncryptedReplacement != null)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Deleted, true).SetProperty(x => x.EncryptedReplacement, (string)null));
             await tx.CommitAsync();
@@ -400,7 +399,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             bool isAdmin = false,
             bool rememberMe = false,
             string deviceId = null,
-            bool revokeOnlySameClientKind = false,
+            bool preserveExistingSessions = false,
             string installationKeyHash = null)
         {
             await using var transaction = await _context.BeginTransactionAsync(
@@ -409,45 +408,12 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             if (!await _context.Users.AnyAsync(x => x.Id == user.Id && !x.Locked && !x.Deleted))
                 return new SessionError(SessionError.Account);
 
-            // ادمین در پنل و کلاینت عادی مجموعاً سه نشست دارد. سایر کاربران همچنان فقط نشست‌های هم‌نوع را می‌بندند.
-            // مسیرهای حساس (ریست رمز، تغییر موبایل...) همچنان revokeOnlySameClientKind=false و همه را می‌بندند.
-            var revocable = _context.UserTokens.Where(x => x.UserId == user.Id && !x.Deleted);
-            if (revokeOnlySameClientKind)
+            if (!preserveExistingSessions)
             {
-                // نقش‌های تفویض‌شده‌ی دارای دسترسی Admin نیز حساب ادمین محسوب می‌شوند.
-                var isAdminAccount = user.RoleId == (long)RoleEnum.Admin ||
-                    (user.Role?.Permissions?.Any(p => !p.Deleted && p.Area == "Admin") == true);
-                if (!isAdminAccount)
-                    revocable = isAdmin
-                        ? revocable.Where(x => x.DeviceName != null && x.DeviceName.StartsWith(PanelSessionDevice.Prefix))
-                        : revocable.Where(x => x.DeviceName == null || !x.DeviceName.StartsWith(PanelSessionDevice.Prefix));
-
-                // تازه‌ترین نشست‌های زنده می‌مانند؛ برای ادمین شمارش پنل و کلاینت مشترک است.
-                var keep = SessionLimitRules.SessionsToKeepOnSignIn(
-                    configuration[SessionLimitRules.ConfigKey],
-                    isAdmin,
-                    !isAdminAccount && !isAdmin && await IsPartnerAsync(user.Id),
-                    isAdminAccount);
-                if (keep > 0)
-                {
-                    var now = DateTime.UtcNow;
-                    var keptIds = await revocable
-                        .Where(x => x.RefreshTokenExp > now)
-                        .OrderByDescending(x => x.CreateDate)
-                        .ThenByDescending(x => x.Id)
-                        .Select(x => x.Id)
-                        .Take(keep)
-                        .ToListAsync();
-                    if (keptIds.Count > 0)
-                    {
-                        revocable = revocable.Where(x => !keptIds.Contains(x.Id));
-                        _audit.Success(isAdminAccount ? "SignIn.AdminMultiSession" : "SignIn.ProviderOwnerMultiSession",
-                            user.Id, detail: "kept=" + keptIds.Count);
-                    }
-                }
+                await _context.UserTokens.Where(x => x.UserId == user.Id && (!x.Deleted || x.EncryptedReplacement != null))
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Deleted, true)
+                        .SetProperty(x => x.EncryptedReplacement, (string)null));
             }
-            await revocable.ExecuteUpdateAsync(setters => setters
-                .SetProperty(token => token.Deleted, true));
 
             var newToken = Issue(user, isAdmin, rememberMe, null, null,
                 isAdmin ? PanelSessionDevice.BuildName(deviceId) : null, Guid.NewGuid(), installationKeyHash);

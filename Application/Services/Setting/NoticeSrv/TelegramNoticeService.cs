@@ -125,6 +125,26 @@ namespace Application.Services.Setting.NoticeSrv
             }
         }
 
+        public async Task<TimeSpan?> SendFeedMilestoneAsync(long milestone, string text, IReadOnlyList<TelegramTextEntity> entities, CancellationToken ct)
+        {
+            var destination = GetDestination();
+            if (destination == null)
+                return TimeSpan.FromMinutes(5);
+
+            await _gate.WaitAsync(ct);
+            try
+            {
+                using var client = _clients.CreateClient(HttpClientName);
+                var messageKey = "user-milestone-" + milestone.ToString(CultureInfo.InvariantCulture);
+                return await SendOnceAsync(client, destination, text, messageKey, entities, TimeSpan.FromMinutes(2), ct,
+                    retryWhenDeliveryIsUnknown: false);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
         private static string BuildPanelUrl(string navigationUrl)
         {
             var panel = new Uri("https://panel.pastil.pet");
@@ -141,7 +161,7 @@ namespace Application.Services.Setting.NoticeSrv
         }
 
         private async Task<TimeSpan?> SendOnceAsync(HttpClient client, Destination destination, string text, string messageKey,
-            IReadOnlyList<TelegramTextEntity> entities, TimeSpan retryDelay, CancellationToken ct)
+            IReadOnlyList<TelegramTextEntity> entities, TimeSpan retryDelay, CancellationToken ct, bool retryWhenDeliveryIsUnknown = true)
         {
             var direct = destination.RelaySecret == null;
             var payload = JsonSerializer.Serialize(new
@@ -181,14 +201,17 @@ namespace Application.Services.Setting.NoticeSrv
                         return TimeSpan.FromSeconds(Math.Max(1, seconds));
                     return retryDelay;
                 }
-                return (int)response.StatusCode < 500 ? TimeSpan.FromHours(1) : retryDelay;
+                var status = (int)response.StatusCode;
+                if (!retryWhenDeliveryIsUnknown && (status == 408 || status >= 500))
+                    return null;
+                return status < 500 ? TimeSpan.FromHours(1) : retryDelay;
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException || ex is JsonException)
             {
                 ct.ThrowIfCancellationRequested();
                 // Avoid logging the request URL or exception message, which may contain the bot token.
                 _logger.LogWarning("Telegram message {MessageKey} failed ({ExceptionType})", messageKey, ex.GetType().Name);
-                return retryDelay;
+                return retryWhenDeliveryIsUnknown ? retryDelay : null;
             }
         }
     }

@@ -10,6 +10,32 @@ namespace Application.Tests.Security;
 public class RefreshRecoveryProtectionTests
 {
     [Fact]
+    public void Legacy_receipt_is_available_on_another_replica_without_DPoP_enrollment()
+    {
+        var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        settings["JWtConfig:key"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var source = new UserToken { Id = 12, SessionId = Guid.NewGuid(), RecoverUntilUtc = DateTime.UtcNow.AddSeconds(60) };
+        var issued = new UserTokenDto { Token = "legacy-access", RefreshToken = "legacy-refresh" };
+
+        source.EncryptedReplacement = new RefreshRecoveryProtection(settings).Seal(source, issued);
+        var recovered = new RefreshRecoveryProtection(settings).Open(source);
+
+        Assert.Equal(issued.Token, recovered.Token);
+        Assert.Equal(issued.RefreshToken, recovered.RefreshToken);
+        Assert.DoesNotContain(issued.RefreshToken, source.EncryptedReplacement);
+        source.SessionId = Guid.NewGuid();
+        Assert.ThrowsAny<CryptographicException>(() => new RefreshRecoveryProtection(settings).Open(source));
+    }
+
+    [Fact]
+    public void Omitted_access_token_has_the_same_proof_hash_as_an_empty_access_token()
+    {
+        var missing = new RefreshTokenDto { RefreshToken = "refresh" };
+        var empty = new RefreshTokenDto { Token = "", RefreshToken = "refresh" };
+        Assert.Equal(InstallationProofService.InputHash(empty), InstallationProofService.InputHash(missing));
+    }
+
+    [Fact]
     public void Another_replica_can_recover_the_original_pair_and_expiries_after_key_rotation()
     {
         var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();

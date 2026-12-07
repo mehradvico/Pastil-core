@@ -117,6 +117,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv.Dto
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }
         public long? RebateId { get; set; }
+        public bool IsAutomaticDiscount { get; set; }
         public double RebatePrice { get; set; }
         public double PaymentPrice { get; set; }
         public int Status { get; set; }

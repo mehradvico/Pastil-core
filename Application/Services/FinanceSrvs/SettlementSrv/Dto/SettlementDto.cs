@@ -11,7 +11,7 @@ namespace Application.Services.FinanceSrvs.SettlementSrv.Dto
     {
         /// <summary>ارائه‌دهنده‌ی دریافت‌کننده؛ در ثبت تسویه‌ی جدید الزامی است.</summary>
         public long? ProviderId { get; set; }
-        /// <summary>استخر تسویه: Store=2، Groomer=3، Clinic=4، Coach=5، School=6، Pansion=7، Consultation=8. مقدار ۱ بازنشسته است.</summary>
+        /// <summary>ProviderNet=9 برای ثبت تسویهٔ تجمیعی. نوع بخش برای ثبت قدیمیِ تک‌بخشی پشتیبانی می‌شود.</summary>
         public Entities.Entities.SettlementKindEnum? Kind { get; set; }
         /// <summary>منسوخ: ثبت تسویه با StoreId پذیرفته نمی‌شود؛ فقط برای خواندن ردیف‌های قدیمی.</summary>
         public long? StoreId { get; set; }

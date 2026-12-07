@@ -1523,6 +1523,9 @@ namespace Persistence.Migrations
                     b.Property<double>("ProviderShare")
                         .HasColumnType("float");
 
+                    b.Property<bool>("ServiceRebateQuoted")
+                        .HasColumnType("bit");
+
                     b.Property<long?>("RebateId")
                         .HasColumnType("bigint");
 
@@ -2642,6 +2645,9 @@ namespace Persistence.Migrations
 
                     b.Property<double>("ProviderShare")
                         .HasColumnType("float");
+
+                    b.Property<bool>("ServiceRebateQuoted")
+                        .HasColumnType("bit");
 
                     b.Property<long?>("RebateId")
                         .HasColumnType("bigint");
@@ -5366,6 +5372,9 @@ namespace Persistence.Migrations
 
                     b.Property<double>("ProviderShare")
                         .HasColumnType("float");
+
+                    b.Property<bool>("ServiceRebateQuoted")
+                        .HasColumnType("bit");
 
                     b.Property<long?>("RebateId")
                         .HasColumnType("bigint");
@@ -11512,6 +11521,9 @@ namespace Persistence.Migrations
                     b.Property<DateTime>("EndDatetime")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("IsAutomatic")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsPriceRebate")
                         .HasColumnType("bit");
 
@@ -11737,6 +11749,20 @@ namespace Persistence.Migrations
                         .HasForeignKey("Entities.Entities.ReservationTransferSettlement", "TransferId").OnDelete(DeleteBehavior.NoAction).IsRequired();
                     b.HasOne("Entities.Entities.Payment", null).WithMany().HasForeignKey("PaymentId").OnDelete(DeleteBehavior.NoAction);
                     b.HasOne("Entities.Entities.Settlement", null).WithMany().HasForeignKey("CashSettlementId").OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReservationNoShow", b =>
+                {
+                    b.Property<string>("Kind").HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<long>("ReserveId").HasColumnType("bigint");
+                    b.Property<DateTime>("ReserveCreatedAt").HasColumnType("datetime2");
+                    b.Property<long>("AdminUserId").HasColumnType("bigint");
+                    b.Property<DateTime>("DecidedAt").HasColumnType("datetime2");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<double>("RetainedAmount").HasColumnType("float");
+                    b.HasKey("Kind", "ReserveId");
+                    b.HasIndex("ReserveCreatedAt");
+                    b.ToTable("ReservationNoShows");
                 });
 
             modelBuilder.Entity("Entities.Entities.ReservationRefundRequest", b =>

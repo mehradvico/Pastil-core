@@ -2,6 +2,7 @@ using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
+using Application.Services.Order.RebateSrv;
 using Application.Services.ClinicSrvs.ClinicReserveItemSrv.Dto;
 using Application.Services.ClinicSrvs.ClinicReserveItemSrv.Iface;
 using Application.Services.ClinicSrvs.ClinicReserveSrv;
@@ -162,9 +163,10 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                 {
                     var isLast = activeBefore.Count == 1;
                     var totalWeight = activeBefore.Sum(i => i.OnlineAmount);
-                    var reduction = reserve.IsReserved
-                        ? ClinicReserveItemRules.RefundShare(reserve.PaymentPrice, item.OnlineAmount, totalWeight, isLast)
-                        : 0;
+                    var scoped = VenueServiceDiscounts.IsScoped(reserve.Rebate);
+                    var reduction = !reserve.IsReserved ? 0 : scoped && reserve.ServiceRebateQuoted && !isLast
+                        ? item.ProviderShare + item.SiteShare
+                        : ClinicReserveItemRules.RefundShare(reserve.PaymentPrice, item.OnlineAmount, totalWeight, isLast);
                     var settlement = new Application.Services.ReservationTransferSrv.TransferSettlementService(_context);
                     refund = !reserve.IsReserved ? 0 : isLast
                         ? await settlement.CancellationBaseAsync("clinic", reserve.Id, reserve.PaymentPrice, true)
@@ -181,6 +183,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                     reserve.WalletPrice = Math.Min(reserve.WalletPrice, reserve.PaymentPrice);
                     if (reserve.IsReserved)
                         RecalculateCommission(reserve, rows);
+                    else if (scoped)
+                        RepriceScopedRebate(reserve, activeBefore.Where(row => row != item));
 
                     if (isLast)
                     {
@@ -316,6 +320,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                     reserve.PaymentPrice += online;
                     if (reserve.FromWallet)
                         reserve.WalletPrice += online;
+                    if (VenueServiceDiscounts.IsScoped(reserve.Rebate))
+                        RepriceScopedRebate(reserve, active.Concat(new[] { item }));
                 }
 
                 await _context.SaveChangesAsync();
@@ -329,13 +335,24 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
             }
         }
 
+        private void RepriceScopedRebate(ClinicReserve reserve, IEnumerable<ClinicReserveItem> items)
+        {
+            var lines = new VenueServiceDiscounts(_context).Lines(reserve, items);
+            var quote = VenueServiceDiscounts.Requote(reserve.Rebate, lines);
+            reserve.RebateId = quote.Id;
+            reserve.ServiceRebateQuoted = quote.Id.HasValue;
+            reserve.RebatePrice = quote.Amount;
+            reserve.PaymentPrice = ClinicReserveRules.PaymentAfterRebate(reserve.OnlineAmount, quote.Amount);
+            reserve.WalletPrice = reserve.FromWallet ? reserve.PaymentPrice : 0;
+        }
+
         // ---------------------------------------------------------------- کمکی‌ها
 
         private Task<ClinicReserve> LoadAsync(long id, bool tracking)
         {
             var query = _context.ClinicReserves.AsQueryable();
             query = tracking ? query.AsTracking() : query.AsNoTracking();
-            return query.Include(r => r.Clinic).Include(r => r.Items).FirstOrDefaultAsync(r => r.Id == id);
+            return query.Include(r => r.Clinic).Include(r => r.Rebate).Include(r => r.Items).FirstOrDefaultAsync(r => r.Id == id);
         }
 
         private Task<bool> HasActivePaymentAsync(long reserveId) =>

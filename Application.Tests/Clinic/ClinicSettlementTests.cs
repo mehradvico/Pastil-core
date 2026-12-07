@@ -1,4 +1,5 @@
-using Application.Services.FinanceSrvs.FinanceStoreSrv.Iface;
+using Application.Common.Enumerable;
+using Application.Services.FinanceSrvs.FinanceStoreSrv;
 using Application.Services.FinanceSrvs.SettlementSrv;
 using Application.Services.FinanceSrvs.SettlementSrv.Dto;
 using Application.Services.FinanceSrvs.UserBankCardSrv.Iface;
@@ -21,13 +22,15 @@ public class ClinicSettlementTests : IClassFixture<ClinicLocalDbFixture>
 
     private SettlementService NewSettlement() => new(_fixture.NewContext(), _fixture.Mapper);
 
-    private ProviderFinanceService NewFinance() => new(
-        _fixture.NewContext(),
-        FakeProxy<IFinanceStoreService>.Create().Instance,
-        FakeProxy<IUserBankCardService>.Create((method, _) =>
-            method.Name == nameof(IUserBankCardService.Search)
-                ? System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(method.ReturnType) // نتیجه‌ی خالی (List = null)
-                : null).Instance);
+    private ProviderFinanceService NewFinance()
+    {
+        var context = _fixture.NewContext();
+        return new ProviderFinanceService(context, new FinanceStoreService(context),
+            FakeProxy<IUserBankCardService>.Create((method, _) =>
+                method.Name == nameof(IUserBankCardService.Search)
+                    ? System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(method.ReturnType) // نتیجه‌ی خالی (List = null)
+                    : null).Instance);
+    }
 
     private async Task<Settlement> LoadSettlementAsync(long id)
     {
@@ -199,6 +202,80 @@ public class ClinicSettlementTests : IClassFixture<ClinicLocalDbFixture>
         Assert.Equal(1, row.ClinicCount);
         Assert.Equal(0, row.ClinicUnsettled);
         Assert.Equal(360_000, row.PaidOut);
+    }
+
+    [Fact]
+    public async Task CombinedSettlement_CarriesClinicDebtAndDeductsItFromLaterStoreOrders()
+    {
+        if (!_fixture.Available) return;
+        var world = await BuildWorldAsync(_fixture);
+        var reserveId = await ReserveAsync(world, Tomorrow(10), complete: true);
+        var providerId = world.Seed.ProviderId;
+        var cardId = await AddCardAsync(world.Seed.OwnerUserId);
+        using var context = _fixture.NewContext();
+        await context.ClinicReserves.Where(r => r.Id == reserveId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ProviderShare, -421_944d));
+        await context.Clinics.Where(c => c.Id == world.ClinicId)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Deleted, true));
+
+        var delivered = (long)ProductOrderStatusEnum.ProductOrderStatus_Delivered;
+        await context.Database.ExecuteSqlRawAsync(
+            "IF NOT EXISTS (SELECT 1 FROM Codes WHERE Id = {0}) BEGIN SET IDENTITY_INSERT Codes ON; " +
+            "INSERT INTO Codes (Id, Label, Value, CodeGroupId, Priority, Active, Name) VALUES ({0}, {1}, {1}, 1, 1, 1, {1}); SET IDENTITY_INSERT Codes OFF; END",
+            delivered, nameof(ProductOrderStatusEnum.ProductOrderStatus_Delivered));
+
+        var store = new Store { Name = "Settlement shop", ReferralCode = Guid.NewGuid().ToString("N")[..8],
+            ProviderId = providerId, CityId = world.Seed.CityId, Active = true };
+        context.Stores.Add(store);
+        await context.SaveChangesAsync();
+
+        async Task AddOrderAsync(double credit)
+        {
+            var id = Guid.NewGuid().ToString("N");
+            context.ProductOrders.Add(new ProductOrder
+            {
+                Id = id, OrderCode = id, UserId = world.BookerId, CreateDate = DateTime.Now,
+                ProductOrderStatusId = delivered, ProductOrderStateId = (long)ProductOrderStateEnum.ProductOrderState_Normal,
+                IsPaid = true, UserReceived = true, PaymentPrice = credit, StoreShare = credit,
+                ProductOrderStores = new List<ProductOrderStore> { new() { StoreId = store.Id, PaymentPrice = credit } },
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var dto = new SettlementDto { ProviderId = providerId, Kind = SettlementKindEnum.ProviderNet,
+            UserBankCardId = cardId, TrackingCode = "combined-receipt" };
+
+        await AddOrderAsync(100_000);
+        var debt = await NewFinance().GetPendingAsync(providerId, SettlementKindEnum.ProviderNet);
+        Assert.True(debt.IsSuccess);
+        Assert.Equal(-321_944d, debt.Data.ProviderShare);
+        dto.PreviewToken = debt.Data.PreviewToken;
+        Assert.False((await NewSettlement().InsertAsyncDto(dto)).IsSuccess);
+        Assert.False((await NewSettlement().InsertAsyncDto(new SettlementDto { ProviderId = providerId,
+            Kind = SettlementKindEnum.Store, UserBankCardId = cardId })).IsSuccess);
+
+        await AddOrderAsync(500_000);
+        Assert.False((await NewSettlement().InsertAsyncDto(dto)).IsSuccess);
+        var preview = await NewFinance().GetPendingAsync(providerId, SettlementKindEnum.ProviderNet);
+        Assert.True(preview.IsSuccess);
+        Assert.Equal(600_000d, preview.Data.Credit);
+        Assert.Equal(421_944d, preview.Data.Debt);
+        Assert.Equal(178_056d, preview.Data.ProviderShare);
+        dto.PreviewToken = preview.Data.PreviewToken;
+
+        var result = await NewSettlement().InsertAsyncDto(dto);
+        Assert.True(result.IsSuccess);
+        var receipt = await LoadSettlementAsync(result.Data.Id);
+        Assert.Equal(SettlementKindEnum.ProviderNet, receipt.Kind);
+        Assert.Equal(178_056d, receipt.PaidPrice);
+        var items = await NewSettlement().GetItemsAsync(receipt.Id);
+        Assert.Equal(3, items.Data.Count);
+        Assert.Contains(items.Data, i => i.Type == "Clinic" && i.ProviderShare == -421_944);
+        Assert.Equal(2, items.Data.Count(i => i.Type == "Order"));
+        Assert.False(await NewSettlement().BelongsToVenueAsync(receipt.Id, SettlementKindEnum.Store, store.Id));
+        Assert.True(await NewSettlement().BelongsToVenueAsync(receipt.Id, SettlementKindEnum.Store, store.Id, world.Seed.OwnerUserId));
+        Assert.False((await NewSettlement().InsertAsyncDto(dto)).IsSuccess);
+        Assert.Equal(0, (await NewFinance().GetPendingAsync(providerId, SettlementKindEnum.ProviderNet)).Data.ItemCount);
     }
 
     [Fact]

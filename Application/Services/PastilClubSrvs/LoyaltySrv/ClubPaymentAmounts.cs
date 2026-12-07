@@ -1,3 +1,5 @@
+using Application.Common.Helpers;
+using Application.Services.Order.RebateSrv;
 using Entities.Entities;
 using System;
 using System.Linq;
@@ -16,6 +18,16 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
 
         public static double Commission(double gross, decimal percent) =>
             (double)decimal.Floor((decimal)gross * Math.Clamp(percent, 0m, 100m) / 100m);
+
+        public static (double Commission, double PastilDiscount) Venue(Rebate rebate, double gross, decimal percent,
+            double netSiteShare, double discount, bool serviceRebateQuoted)
+        {
+            if (!serviceRebateQuoted || !VenueServiceDiscounts.IsScoped(rebate))
+                return (Commission(gross, percent), PastilCoupon(rebate, discount));
+
+            var siteDiscount = VenueFundedRebateRules.DiscountParts(discount, VenueFundedRebateRules.SitePercent(rebate)).SiteDiscount;
+            return (netSiteShare + siteDiscount, siteDiscount);
+        }
 
         public static (double Gross, double Commission, double Discount, double Paid) Product(ProductOrder order)
         {

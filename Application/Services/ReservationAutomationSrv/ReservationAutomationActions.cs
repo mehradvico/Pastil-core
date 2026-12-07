@@ -123,7 +123,7 @@ namespace Application.Services.ReservationAutomationSrv
             return new(200, new
             {
                 isCustomer, isProvider, source.IsPaid, source.IsCancelled, source.Decision, source.DoneAt, source.StartAt, source.EndAt,
-                requiresProviderReadiness = ReservationAutomationEligibility.RequiresProviderReadiness(source.Kind),
+                requiresProviderReadiness = ReservationAutomationEligibility.RequiresProviderReadiness(source),
                 source.Revision, source.NativeStartedAt, source.NativeHandoverAt, source.FinalAmount, fact
             });
         }

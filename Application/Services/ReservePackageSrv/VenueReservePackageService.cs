@@ -1,6 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Helpers;
+using Application.Services.Order.RebateSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv;
 using Application.Services.GroomerSrvs.GroomerReserveSrv;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
@@ -117,7 +118,7 @@ namespace Application.Services.ReservePackageSrv
         {
             await using var tx = _context.CurrentTransaction == null ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
             await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{id}");
-            var r = await _context.CoachReserves.AsTracking().Include(x => x.Coach).Include(x => x.Items)
+            var r = await _context.CoachReserves.AsTracking().Include(x => x.Coach).Include(x => x.Rebate).Include(x => x.Items)
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (r == null) return Fail(Resource.Notification.NothingFound);
             if (!await CanCoachAsync(r, actor, admin)) return Fail(Resource.Notification.AccessDenied);
@@ -155,7 +156,12 @@ namespace Application.Services.ReservePackageSrv
             await _context.CoachReserveItems.AddAsync(row);
             r.PackagePrice += price;
             r.Price += price;
-            if (!r.IsReserved) AddUnpaid(r, online);
+            if (!r.IsReserved)
+            {
+                AddUnpaid(r, online);
+                if (VenueServiceDiscounts.IsScoped(r.Rebate))
+                    RepriceScopedRebate(r, r.Items.Append(row).Distinct());
+            }
             await AuditAsync("coach", id, packageId, p.Name, "add", price, row.OnlineAmount, 0, null, actor, admin);
             await _context.SaveChangesAsync();
             if (tx != null) await tx.CommitAsync();
@@ -166,7 +172,7 @@ namespace Application.Services.ReservePackageSrv
         {
             await using var tx = _context.CurrentTransaction == null ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
             await _context.AcquireTransactionLockAsync($"reserve-edit:groomer:{id}");
-            var r = await _context.GroomerReserves.AsTracking().Include(x => x.Groomer).Include(x => x.Items).ThenInclude(i => i.GroomerServicePackage)
+            var r = await _context.GroomerReserves.AsTracking().Include(x => x.Groomer).Include(x => x.Rebate).Include(x => x.Items).ThenInclude(i => i.GroomerServicePackage)
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (r == null) return Fail(Resource.Notification.NothingFound);
             if (!await CanGroomerAsync(r, actor, admin)) return Fail(Resource.Notification.AccessDenied);
@@ -195,7 +201,12 @@ namespace Application.Services.ReservePackageSrv
             await _context.GroomerReserveItems.AddAsync(row);
             r.PackagePrice += p.Price;
             r.Price += p.Price;
-            if (!r.IsReserved) AddUnpaid(r, online);
+            if (!r.IsReserved)
+            {
+                AddUnpaid(r, online);
+                if (VenueServiceDiscounts.IsScoped(r.Rebate))
+                    RepriceScopedRebate(r, r.Items.Append(row).Distinct());
+            }
             await AuditAsync("groomer", id, packageId, p.Name, "add", p.Price, row.OnlineAmount, 0, null, actor, admin);
             await _context.SaveChangesAsync();
             if (tx != null) await tx.CommitAsync();
@@ -206,7 +217,7 @@ namespace Application.Services.ReservePackageSrv
         {
             await using var tx = _context.CurrentTransaction == null ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
             await _context.AcquireTransactionLockAsync($"reserve-edit:coach:{id}");
-            var r = await _context.CoachReserves.AsTracking().Include(x => x.Coach).Include(x => x.Items)
+            var r = await _context.CoachReserves.AsTracking().Include(x => x.Coach).Include(x => x.Rebate).Include(x => x.Items)
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (r == null) return Fail(Resource.Notification.NothingFound);
             if (!await CanCoachAsync(r, actor, admin)) return Fail(Resource.Notification.AccessDenied);
@@ -227,6 +238,8 @@ namespace Application.Services.ReservePackageSrv
                 r.CoachServicePackageId = next.CoachServicePackageId;
                 r.CoachServiceId = next.CoachServiceId;
             }
+            if (!r.IsReserved && VenueServiceDiscounts.IsScoped(r.Rebate))
+                RepriceScopedRebate(r, r.Items.Where(row => row != item));
             await AuditAsync("coach", id, packageId, item.PackageName, "remove", item.PackagePrice, item.OnlineAmount,
                 refund, reason, actor, admin);
             if (refund > 0 && !await RefundAsync("coach", id, item.Id, r.BookerId, refund, reason, r.DoDate)) return Fail(Resource.Notification.ProviderReservePackageRefundFailed);
@@ -239,7 +252,7 @@ namespace Application.Services.ReservePackageSrv
         {
             await using var tx = _context.CurrentTransaction == null ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
             await _context.AcquireTransactionLockAsync($"reserve-edit:groomer:{id}");
-            var r = await _context.GroomerReserves.AsTracking().Include(x => x.Groomer).Include(x => x.Items).ThenInclude(i => i.GroomerServicePackage)
+            var r = await _context.GroomerReserves.AsTracking().Include(x => x.Groomer).Include(x => x.Rebate).Include(x => x.Items).ThenInclude(i => i.GroomerServicePackage)
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (r == null) return Fail(Resource.Notification.NothingFound);
             if (!await CanGroomerAsync(r, actor, admin)) return Fail(Resource.Notification.AccessDenied);
@@ -260,6 +273,8 @@ namespace Application.Services.ReservePackageSrv
                 r.GroomerServicePackageId = next.GroomerServicePackageId;
                 r.GroomerServiceId = next.GroomerServiceId;
             }
+            if (!r.IsReserved && VenueServiceDiscounts.IsScoped(r.Rebate))
+                RepriceScopedRebate(r, r.Items.Where(row => row != item));
             await AuditAsync("groomer", id, packageId, item.GroomerServicePackage?.Name, "remove", item.PackagePrice,
                 item.OnlineAmount, refund, reason, actor, admin);
             if (refund > 0 && !await RefundAsync("groomer", id, item.Id, r.BookerId, refund, reason, r.DoDate)) return Fail(Resource.Notification.ProviderReservePackageRefundFailed);
@@ -277,11 +292,33 @@ namespace Application.Services.ReservePackageSrv
                 $"حذف پکیج رزرو {kind}؛ علت: {reason}؛ دقیقه پس از زمان رزرو: {elapsed:N0}", dueAt);
         }
 
+        private void RepriceScopedRebate(CoachReserve reserve, IEnumerable<CoachReserveItem> items)
+        {
+            var lines = new VenueServiceDiscounts(_context).Lines(reserve, items);
+            var quote = VenueServiceDiscounts.Requote(reserve.Rebate, lines);
+            reserve.RebateId = quote.Id;
+            reserve.ServiceRebateQuoted = quote.Id.HasValue;
+            reserve.RebatePrice = quote.Amount;
+            reserve.PaymentPrice = CoachReserveRules.PaymentAfterRebate(reserve.OnlineAmount, quote.Amount);
+            reserve.WalletPrice = reserve.FromWallet ? reserve.PaymentPrice : 0;
+        }
+
         private static void AddUnpaid(CoachReserve r, double online)
         {
             r.OnlineAmount += online;
             r.PaymentPrice += online;
             if (r.FromWallet) r.WalletPrice += online;
+        }
+
+        private void RepriceScopedRebate(GroomerReserve reserve, IEnumerable<GroomerReserveItem> items)
+        {
+            var lines = new VenueServiceDiscounts(_context).Lines(reserve, items);
+            var quote = VenueServiceDiscounts.Requote(reserve.Rebate, lines);
+            reserve.RebateId = quote.Id;
+            reserve.ServiceRebateQuoted = quote.Id.HasValue;
+            reserve.RebatePrice = quote.Amount;
+            reserve.PaymentPrice = GroomerReserveRules.PaymentAfterRebate(reserve.OnlineAmount, quote.Amount);
+            reserve.WalletPrice = reserve.FromWallet ? reserve.PaymentPrice : 0;
         }
 
         private static void AddUnpaid(GroomerReserve r, double online)

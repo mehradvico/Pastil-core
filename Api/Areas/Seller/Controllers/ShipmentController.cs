@@ -33,7 +33,7 @@ namespace Api.Areas.Seller.Controllers
         private long StoreId => _currentUser.CurrentUser?.StoreId ?? 0;
 
         /// <summary>
-        /// سفارش‌های این فروشگاه که منتظر اقدام فروشنده‌اند: Step=1 تأیید سفارش، Step=2 «آماده تحویل به پیک» (با مهلت‌ها)
+        /// سفارش‌های منتظر تأیید فروشگاه و سفارش‌های پذیرفته‌شده در حال آماده‌سازی.
         /// </summary>
         [HttpGet("Awaiting")]
         [ProducesResponseType(typeof(BaseResultDto<List<SellerShipmentVDto>>), 200)]
@@ -58,7 +58,7 @@ namespace Api.Areas.Seller.Controllers
         }
 
         /// <summary>
-        /// تأیید سفارش و درخواست پیک میاره در یک عملیات. موفقیت فقط پس از ثبت سفر میاره برمی‌گردد.
+        /// پذیرش سفارش بازه‌ای برای درخواست خودکار پیک، یا تأیید و درخواست فوری پیک اکسپرس.
         /// </summary>
         [HttpPost("Confirm")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
@@ -66,12 +66,13 @@ namespace Api.Areas.Seller.Controllers
         {
             if (StoreId <= 0)
                 return Ok(new BaseResultDto(false, Resource.Notification.AccessDenied));
+            if (dto == null || dto.ProductOrderStoreId <= 0)
+                return Ok(new BaseResultDto(false, Resource.Notification.InvalidData));
             return Ok(await _shipmentService.ConfirmBySellerAsync(StoreId, dto.ProductOrderStoreId, cancellationToken));
         }
 
         /// <summary>
-        /// مسیر سازگاری برای کلاینت‌های قدیمی و تلاش مجدد درخواست پیک.
-        /// این وضعیت برای مشتری نمایش داده نمی‌شود.
+        /// مسیر سازگار با نسخه‌های قدیمی اپ. همان رفتار Confirm را دارد.
         /// </summary>
         [HttpPost("Ready")]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
@@ -79,6 +80,8 @@ namespace Api.Areas.Seller.Controllers
         {
             if (StoreId <= 0)
                 return Ok(new BaseResultDto(false, Resource.Notification.AccessDenied));
+            if (dto == null || dto.ProductOrderStoreId <= 0)
+                return Ok(new BaseResultDto(false, Resource.Notification.InvalidData));
             return Ok(await _shipmentService.MarkReadyBySellerAsync(StoreId, dto.ProductOrderStoreId, cancellationToken));
         }
     }

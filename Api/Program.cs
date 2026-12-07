@@ -72,6 +72,13 @@ builder.Services.AddRateLimiter(options =>
 {
     options.OnRejected = async (context, cancellationToken) =>
     {
+        if (context.HttpContext.Request.Path.StartsWithSegments("/api/Account/refreshtoken"))
+        {
+            var userId = long.TryParse(context.HttpContext.User.FindFirst("UserId")?.Value, out var id) ? id : (long?)null;
+            context.HttpContext.RequestServices.GetRequiredService<ISecurityAudit>()
+                .Failure("RefreshToken", userId, detail: SessionError.Rate);
+        }
+
         int? retryAfterSeconds = null;
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
         {
@@ -290,6 +297,26 @@ builder.Services.AddRateLimiter(options =>
                 // This is an expensive multimodal provider call. Six attempts are
                 // enough for a seller to retry a failed import without permitting
                 // a continuous account-level cost attack.
+                TokenLimit = 6,
+                TokensPerPeriod = 1,
+                ReplenishmentPeriod = TimeSpan.FromMinutes(2),
+                QueueLimit = 0,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                AutoReplenishment = true
+            });
+    });
+    // پردازش عکس بعد از اسکن قفسه انجام می‌شود و سهمیهٔ اسکن نباید آن را مصرف کند.
+    options.AddPolicy("ProductImageEnhance", httpContext =>
+    {
+        var userId = httpContext.User.FindFirst("UserId")?.Value;
+        var partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"product-image-enhance:user:{userId}"
+            : $"product-image-enhance:ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetTokenBucketLimiter(
+            partitionKey,
+            _ => new TokenBucketRateLimiterOptions
+            {
                 TokenLimit = 6,
                 TokensPerPeriod = 1,
                 ReplenishmentPeriod = TimeSpan.FromMinutes(2),
@@ -625,6 +652,8 @@ var tehranTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
 recurringJobManager.AddOrUpdate<Api.BackgroundJobs.DailyTelegramFeedJob>(
     "PastilFeedDailyReport", job => job.RunAsync(tehranTimeZone.Id, null!, CancellationToken.None), "0 0 * * *",
     new RecurringJobOptions { TimeZone = tehranTimeZone });
+recurringJobManager.AddOrUpdate<Api.BackgroundJobs.TelegramUserMilestoneJob>(
+    "PastilFeedUserMilestones", job => job.RunAsync(null!, CancellationToken.None), Cron.Minutely);
 // یادآوری سبد خرید رها شده: پوش روزی ساعت ۱۸ و پیامک روزی ساعت ۲۴ (به وقت تهران)؛ حداکثر ۲ بار از هر کانال برای هر سبد،
 // و فقط اگر کاربر الان واقعاً کالایی در سبد دارد. طراحی: backend/Docs/ABANDONED_CART_REMINDER_FA.md
 // ارسال با میاره: مرسوله‌ی منتظر تأیید فروشنده - یادآوری ۱۵ دقیقه مانده به مهلت و شکست بعد از مهلت. طراحی: backend/Docs/MIARE_SHIPPING_SLOTS_FA.md
@@ -632,6 +661,8 @@ recurringJobManager.AddOrUpdate<Application.Services.Order.ShippingSrv.Iface.ISh
     "ShipmentSellerConfirmSweep",
     service => service.ProcessUnconfirmedAsync(CancellationToken.None),
     "*/5 * * * *");
+recurringJobManager.AddOrUpdate<Application.Services.Order.ShippingSrv.Iface.IShipmentService>(
+    "ShipmentScheduledCourierActions", service => service.ProcessScheduledCourierActionsAsync(CancellationToken.None), Cron.Minutely);
 recurringJobManager.AddOrUpdate<Application.Services.Order.ShippingSrv.Iface.IShipmentService>(
     "MiareTripReconcile",
     service => service.ReconcileMiareTripsAsync(CancellationToken.None),

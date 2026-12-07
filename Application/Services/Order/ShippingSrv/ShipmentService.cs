@@ -16,6 +16,7 @@ using Microsoft.Extensions.Options;
 using Persistence.Interface;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -48,6 +49,10 @@ namespace Application.Services.Order.ShippingSrv
         private readonly ShippingOptions _options;
         private readonly IMessageSenderService _messageSender;
         private readonly TipaxShipmentService _tipax;
+
+        private IQueryable<Shipment> ActiveSellerShipments => _context.Shipments.Where(item =>
+            !item.ProductOrderStore.Deleted && !item.ProductOrderStore.ProductOrder.Deleted
+            && item.ProductOrderStore.ProductOrder.IsPaid && item.ProductOrderStore.ProductOrder.CancelledDate == null);
 
         public ShipmentService(
             IDataBaseContext context,
@@ -204,6 +209,8 @@ namespace Application.Services.Order.ShippingSrv
 
         private static string TehranHm(DateTime utc) => ShippingSlotRules.FormatTime(ShippingSlotRules.ToTehran(utc).TimeOfDay);
 
+        private static DateTime? Utc(DateTime? value) => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
+
         // ساعت کاری فروشگاه‌ها (برای مهلت‌های بازه‌ای). فروشگاه بدون ردیف در نتیجه نیست = همیشه باز.
         private async Task<Dictionary<long, List<(DayOfWeek Day, TimeSpan Open, TimeSpan Close)>>> LoadStoreHoursAsync(
             IReadOnlyCollection<long> storeIds, CancellationToken cancellationToken)
@@ -219,7 +226,7 @@ namespace Application.Services.Order.ShippingSrv
                 .ToDictionary(group => group.Key, group => group.Select(item => (item.DayOfWeek, item.OpenTime, item.CloseTime)).ToList());
         }
 
-        // پرداخت انجام شد ← مرسوله «منتظر تأیید فروشنده» ساخته و به فروشنده پوش داده می‌شود. سفر میاره بعد از تأیید ساخته می‌شود.
+        // پرداخت انجام شد؛ فروشنده می‌تواند سفارش را تأیید کند و بک‌اند در شروع بازه پیک می‌گیرد.
         private async Task CreateAwaitingSellerShipmentAsync(
             ProductOrder productOrder,
             ProductOrderStore orderStore,
@@ -232,12 +239,9 @@ namespace Application.Services.Order.ShippingSrv
             DateTime? start = slot == null ? null : ShippingSlotRules.ToUtc(date, slot.StartTime);
             DateTime? end = slot == null ? null : ShippingSlotRules.ToUtc(date, slot.EndTime);
             var nowUtc = DateTime.UtcNow;
-            // مهلت تأیید فقط از «ساعت کاری فروشگاه» مصرف می‌شود؛ سفارشی که شب ثبت شده برای بازه‌ی روزهای بعد نباید ۶۰ دقیقه‌ی بعد منقضی شود
-            var storeHours = (await LoadStoreHoursAsync(new[] { orderStore.StoreId }, cancellationToken))
-                .GetValueOrDefault(orderStore.StoreId);
             var deadline = end.HasValue
-                ? ShippingSlotRules.SellerConfirmDeadline(nowUtc, end.Value, _options.SellerConfirmMinutes, _options.MinDeliveryMinutes, storeHours)
-                : ShippingSlotRules.AddWorkingMinutes(nowUtc, _options.SellerConfirmMinutes, storeHours);
+                ? ShippingSlotRules.ReadyDeadline(end.Value, _options.MinDeliveryMinutes)
+                : nowUtc.AddMinutes(_options.SellerConfirmMinutes);
 
             var shipment = new Shipment
             {
@@ -265,12 +269,18 @@ namespace Application.Services.Order.ShippingSrv
             var slotText = start.HasValue && end.HasValue ? $"{TehranHm(start.Value)}-{TehranHm(end.Value)}" : string.Empty;
             await PushToStoreUsersAsync(orderStore.StoreId, PushTypeEnum.PushShipmentAwaitingSeller,
                 productOrder.OrderCode, TehranHm(deadline), slotText);
-            // پیامک رسمی به فروشگاه: «سفارش جدید دارید؛ تا فلان مهلت تأیید یا رد کنید» (پوش به‌تنهایی ممکن است دیده نشود)
-            await SendStoreSmsAsync(MessageTypeEnum.ProductOrderSlotStore, orderStore.StoreId, productOrder.OrderCode, deadline, nowUtc);
+            if (start.HasValue && end.HasValue)
+            {
+                var requestTime = ShippingSlotRules.ToTehran(start.Value).ToString("yyyy/MM/dd HH:mm", CultureInfo.GetCultureInfo("fa-IR"));
+                var recipientMobile = productOrder.Address?.Mobile;
+                await SendStoreSmsAsync(MessageTypeEnum.ProductOrderSlotStore, orderStore.StoreId, productOrder.OrderCode,
+                    requestTime, string.IsNullOrWhiteSpace(recipientMobile) ? "ثبت‌نشده" : recipientMobile.Trim());
+            }
         }
 
-        // پیامک به شماره‌ی فروشگاه (Store.Mobile)؛ %token = شماره سفارش، %token2 = مهلت. خطا جریان اصلی را نمی‌شکند.
-        private async Task SendStoreSmsAsync(MessageTypeEnum type, long storeId, string orderCode, DateTime deadlineUtc, DateTime nowUtc)
+        // گیرندهٔ پیامک Store.Mobile است. شمارهٔ گیرندهٔ بسته فقط توکن متن است.
+        private async Task SendStoreSmsAsync(MessageTypeEnum type, long storeId, string orderCode, string timeText,
+            string recipientMobile = null)
         {
             try
             {
@@ -282,7 +292,7 @@ namespace Application.Services.Order.ShippingSrv
                     return;
                 await _messageSender.SendMessageAsync(type, mobile.Trim(), null,
                     token1: orderCode,
-                    token2: ShipmentLifecycleRules.ForSmsToken(ShipmentLifecycleRules.DeadlineText(deadlineUtc, nowUtc)));
+                    token2: ShipmentLifecycleRules.ForSmsToken(timeText), token3: recipientMobile);
             }
             catch (Exception exception)
             {
@@ -381,10 +391,8 @@ namespace Application.Services.Order.ShippingSrv
             CancellationToken cancellationToken = default)
         {
             var nowUtc = DateTime.UtcNow;
-            var rows = await _context.Shipments.AsNoTracking()
+            var rows = await ActiveSellerShipments.AsNoTracking()
                 .Where(item => (item.Status == ShipmentStatusEnum.AwaitingSellerConfirm || item.Status == ShipmentStatusEnum.Preparing)
-                               && (item.Provider != ShippingProviderEnum.Tipax || (!item.ProductOrderStore.Deleted &&
-                                   !item.ProductOrderStore.ProductOrder.Deleted && item.ProductOrderStore.ProductOrder.CancelledDate == null))
                                && item.ProductOrderStore.StoreId == storeId)
                 .OrderBy(item => item.Status == ShipmentStatusEnum.AwaitingSellerConfirm ? item.SellerConfirmDeadlineUtc : item.ReadyDeadlineUtc)
                 .Select(item => new
@@ -403,58 +411,97 @@ namespace Application.Services.Order.ShippingSrv
                 .ToListAsync(cancellationToken);
 
             var storeHours = (await LoadStoreHoursAsync(new[] { storeId }, cancellationToken)).GetValueOrDefault(storeId);
-            var list = rows.Select(row => new SellerShipmentVDto
+            var list = rows.Select(row =>
             {
-                ProductOrderStoreId = row.ProductOrderStoreId,
-                ProductOrderId = row.ProductOrderId,
-                OrderCode = row.OrderCode,
-                Provider = row.Provider.ToString(),
-                Status = row.Status,
-                IsExpress = row.IsExpress,
-                Step = row.Status == ShipmentStatusEnum.AwaitingSellerConfirm ? 1 : 2,
-                SlotStartUtc = row.SlotStartUtc,
-                SlotEndUtc = row.SlotEndUtc,
-                SellerConfirmDeadlineUtc = row.Status == ShipmentStatusEnum.AwaitingSellerConfirm ? row.SellerConfirmDeadlineUtc : null,
-                ReadyDeadlineUtc = row.ReadyDeadlineUtc ?? (row.SlotEndUtc.HasValue ? ShippingSlotRules.ReadyDeadline(row.SlotEndUtc.Value, _options.MinDeliveryMinutes) : null),
-                PlannedPickupUtc = row.Provider == ShippingProviderEnum.Tipax ? null : row.IsExpress
-                    ? ShippingSlotRules.ExpressPickup(nowUtc, _options.Express.PickupLeadMinutes)
-                    : ShippingSlotRules.NextOpenAtOrAfter(
-                        ShippingSlotRules.DefaultPickup(row.SlotStartUtc ?? nowUtc, nowUtc, _options.PickupLeadMinutes), storeHours)
+                var opensAt = ShippingSlotRules.CourierRequestOpensAtUtc(row.Provider, row.IsExpress, row.SlotStartUtc);
+                var requestAt = opensAt.HasValue && opensAt.Value > nowUtc ? opensAt.Value : nowUtc;
+                return new SellerShipmentVDto
+                {
+                    ProductOrderStoreId = row.ProductOrderStoreId,
+                    ProductOrderId = row.ProductOrderId,
+                    OrderCode = row.OrderCode,
+                    Provider = row.Provider.ToString(),
+                    Status = row.Status,
+                    IsExpress = row.IsExpress,
+                    Step = row.Status == ShipmentStatusEnum.AwaitingSellerConfirm ? 1 : 2,
+                    SlotStartUtc = Utc(row.SlotStartUtc),
+                    SlotEndUtc = Utc(row.SlotEndUtc),
+                    SellerConfirmDeadlineUtc = row.Status == ShipmentStatusEnum.AwaitingSellerConfirm
+                        ? Utc(ShippingSlotRules.ScheduledCourierDeadlineUtc(row.Provider, row.IsExpress, row.SlotEndUtc, row.ReadyDeadlineUtc,
+                            _options.MinDeliveryMinutes) ?? row.SellerConfirmDeadlineUtc)
+                        : null,
+                    ReadyDeadlineUtc = Utc(row.ReadyDeadlineUtc ?? (row.SlotEndUtc.HasValue
+                        ? ShippingSlotRules.ReadyDeadline(row.SlotEndUtc.Value, _options.MinDeliveryMinutes) : null)),
+                    CourierRequestOpensAtUtc = opensAt,
+                    IsCourierRequestAutomatic = opensAt.HasValue && row.SlotEndUtc.HasValue,
+                    PlannedPickupUtc = row.Provider == ShippingProviderEnum.Tipax ? null : row.IsExpress
+                        ? ShippingSlotRules.ExpressPickup(nowUtc, _options.Express.PickupLeadMinutes)
+                        : ShippingSlotRules.NextOpenAtOrAfter(
+                            ShippingSlotRules.DefaultPickup(row.SlotStartUtc ?? requestAt, requestAt, _options.PickupLeadMinutes), storeHours)
+                };
             }).ToList();
             return new BaseResultDto<List<SellerShipmentVDto>>(true, list);
         }
 
-        // تأیید فروشنده همان درخواست واقعی پیک است؛ اکسپرس و ارسال بازه‌ای هر دو از مسیر میاره عبور می‌کنند.
+        // پذیرش سفارش بازه‌ای مرحلهٔ آماده‌سازی را شروع می‌کند. درخواست پیک در Ready انجام می‌شود.
         public async Task<BaseResultDto> ConfirmBySellerAsync(
             long storeId,
             long productOrderStoreId,
             CancellationToken cancellationToken = default)
         {
-            var shipment = await _context.Shipments
-                .AsTracking()
+            var shipment = await ActiveSellerShipments
+                .AsNoTracking()
                 .FirstOrDefaultAsync(item => item.ProductOrderStoreId == productOrderStoreId
                                              && item.ProductOrderStore.StoreId == storeId, cancellationToken);
             if (shipment?.Provider == ShippingProviderEnum.Tipax)
                 return await _tipax.RequestAsync(storeId, productOrderStoreId, cancellationToken);
-            if (shipment?.Status == ShipmentStatusEnum.Requested)
+            if (shipment?.Status is ShipmentStatusEnum.Requested or ShipmentStatusEnum.Accepted or ShipmentStatusEnum.PickedUp or ShipmentStatusEnum.Delivered)
                 return new BaseResultDto(true, Resource.Notification.ShipmentConfirmedSuccessfully);
             if (shipment == null || (shipment.Status != ShipmentStatusEnum.AwaitingSellerConfirm && shipment.Status != ShipmentStatusEnum.Preparing))
                 return new BaseResultDto(false, Resource.Notification.ShipmentConfirmNotAllowed);
 
             var nowUtc = DateTime.UtcNow;
-            if (shipment.Status == ShipmentStatusEnum.AwaitingSellerConfirm && shipment.SellerConfirmDeadlineUtc.HasValue && nowUtc > shipment.SellerConfirmDeadlineUtc.Value)
+            if (shipment.Provider != ShippingProviderEnum.Miare || shipment.IsExpress)
+                return await DispatchCourierAsync(storeId, productOrderStoreId, scheduled: false, cancellationToken);
+
+            var deadline = ScheduledCourierDeadline(shipment);
+            if (!deadline.HasValue || !shipment.SlotStartUtc.HasValue)
+                return new BaseResultDto(false, Resource.Notification.ShipmentPickupTimeInvalid);
+            if (nowUtc >= deadline.Value)
                 return new BaseResultDto(false, Resource.Notification.ShipmentConfirmExpired);
-            return await MarkReadyBySellerAsync(storeId, productOrderStoreId, cancellationToken);
+
+            var activeShipment = ActiveSellerShipments.Where(item => item.Id == shipment.Id
+                && item.ProductOrderStore.ProductOrder.CancelRequestDate == null);
+            var confirmed = await activeShipment.Where(item => (item.Status == ShipmentStatusEnum.AwaitingSellerConfirm
+                    || (item.Status == ShipmentStatusEnum.Preparing && item.SellerConfirmedAtUtc == null))
+                    && (item.ReadyDeadlineUtc ?? deadline.Value) > nowUtc)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(item => item.Status, ShipmentStatusEnum.Preparing)
+                    .SetProperty(item => item.SellerConfirmedAtUtc, item => item.SellerConfirmedAtUtc ?? nowUtc)
+                    .SetProperty(item => item.SellerConfirmDeadlineUtc, item => item.ReadyDeadlineUtc ?? deadline.Value)
+                    .SetProperty(item => item.ReadyDeadlineUtc, item => item.ReadyDeadlineUtc ?? deadline.Value)
+                    .SetProperty(item => item.FailureReason, (string)null), cancellationToken);
+            if (confirmed == 0 && !await activeShipment.AnyAsync(item =>
+                item.Status == ShipmentStatusEnum.Preparing || item.Status == ShipmentStatusEnum.Requested, cancellationToken))
+                return new BaseResultDto(false, Resource.Notification.ShipmentConfirmNotAllowed);
+
+            return new BaseResultDto(true, Resource.Notification.ShipmentScheduledOrderConfirmed);
         }
 
-        // درخواست پیک: تأیید سفارش مستقیماً این مسیر را صدا می‌زند؛ Ready برای کلاینت‌های قدیمی و تلاش مجدد می‌ماند.
-        // تا پیک نه زودتر از موعد (کالا بیرون از بازه‌ی مشتری برسد) و نه دیرتر از «آخرین ساعت مفید» بیاید. این وضعیت برای مشتری نمایش داده نمی‌شود.
-        public async Task<BaseResultDto> MarkReadyBySellerAsync(
+        // کلاینت‌های قبلی همچنان می‌توانند Ready بزنند؛ ارسال بازه‌ای از همین مسیر فقط تأیید می‌شود.
+        public Task<BaseResultDto> MarkReadyBySellerAsync(long storeId, long productOrderStoreId,
+            CancellationToken cancellationToken = default) => ConfirmBySellerAsync(storeId, productOrderStoreId, cancellationToken);
+
+        private DateTime? ScheduledCourierDeadline(Shipment shipment) => ShippingSlotRules.ScheduledCourierDeadlineUtc(
+            shipment.Provider, shipment.IsExpress, shipment.SlotEndUtc, shipment.ReadyDeadlineUtc, _options.MinDeliveryMinutes);
+
+        private async Task<BaseResultDto> DispatchCourierAsync(
             long storeId,
             long productOrderStoreId,
-            CancellationToken cancellationToken = default)
+            bool scheduled,
+            CancellationToken cancellationToken)
         {
-            var shipment = await _context.Shipments
+            var shipment = await ActiveSellerShipments
                 .Include(item => item.ProductOrderStore).ThenInclude(item => item.ProductOrder).ThenInclude(item => item.Address).ThenInclude(item => item.City)
                 .Include(item => item.ShippingQuote)
                 .AsTracking()
@@ -470,6 +517,17 @@ namespace Application.Services.Order.ShippingSrv
                 return new BaseResultDto(false, Resource.Notification.ShipmentReadyNotAllowed);
 
             var nowUtc = DateTime.UtcNow;
+            var scheduledDeadline = ScheduledCourierDeadline(shipment);
+            if (scheduled)
+            {
+                var opensAt = ShippingSlotRules.CourierRequestOpensAtUtc(shipment.Provider, isExpress, shipment.SlotStartUtc);
+                if (shipment.Status != ShipmentStatusEnum.Preparing || !shipment.SellerConfirmedAtUtc.HasValue
+                    || !opensAt.HasValue || nowUtc < opensAt.Value || !scheduledDeadline.HasValue
+                    || nowUtc >= scheduledDeadline.Value)
+                    return new BaseResultDto(false, Resource.Notification.ShipmentReadyNotAllowed);
+            }
+            else if (shipment.Provider == ShippingProviderEnum.Miare && !isExpress)
+                return new BaseResultDto(false, Resource.Notification.ShipmentReadyNotAllowed);
             if (shipment.Status == ShipmentStatusEnum.AwaitingSellerConfirm && shipment.SellerConfirmDeadlineUtc.HasValue
                 && nowUtc > shipment.SellerConfirmDeadlineUtc.Value)
                 return new BaseResultDto(false, Resource.Notification.ShipmentConfirmExpired);
@@ -477,12 +535,12 @@ namespace Application.Services.Order.ShippingSrv
             var slotStart = shipment.SlotStartUtc ?? nowUtc;
             var readyDeadline = isExpress
                 ? shipment.SellerConfirmDeadlineUtc ?? ShippingExpressRules.SellerDeadline(shipment.CreatedAtUtc, _options.Express.SellerConfirmMinutes)
-                : shipment.ReadyDeadlineUtc ?? ShippingSlotRules.ReadyDeadline(slotEnd, _options.MinDeliveryMinutes);
+                : scheduledDeadline ?? shipment.ReadyDeadlineUtc ?? ShippingSlotRules.ReadyDeadline(slotEnd, _options.MinDeliveryMinutes);
             if (nowUtc > readyDeadline)
                 return new BaseResultDto(false, Resource.Notification.ShipmentReadyExpired);
 
             // اکسپرس: پیک بعد از PickupLeadMinutes (میاره pickup.deadline گذشته نمی‌پذیرد)؛ بازه‌ای: ساعت آمدن پیک هیچ‌وقت خارج از
-            // ساعت کاری فروشگاه نیست (فروشگاه ۱۰ تا ۱۷ و بازه‌ی ۹ تا ۱۳ ← پیک ۱۰:۰۰ نه ۸:۳۰)
+            // ساعت کاری فروشگاه نیست. ثبت درخواست در شروع بازه است و رسیدن پیک زمان جداگانه دارد.
             var pickup = isExpress
                 ? ShippingSlotRules.ExpressPickup(nowUtc, _options.Express.PickupLeadMinutes)
                 : ShippingSlotRules.NextOpenAtOrAfter(
@@ -511,6 +569,21 @@ namespace Application.Services.Order.ShippingSrv
                 var levels = await boostProvider.GetBoostLevelsAsync(cancellationToken);
                 boost = ShippingExpressRules.ChooseBoost(levels.Select(item => (item.Level, item.Amount)).ToList(), _options.Express.BoostLevel);
             }
+
+            if (scheduled)
+            {
+                // ثبت پیش از تماس با میاره، تا اجرای هم‌زمان یا قطع ارتباط سفر تکراری نسازد.
+                var claimed = await ActiveSellerShipments.Where(item => item.Id == shipment.Id
+                        && item.Status == ShipmentStatusEnum.Preparing && item.SellerConfirmedAtUtc != null
+                        && item.ExternalShipmentId == null && item.ProductOrderStore.ProductOrder.CancelRequestDate == null
+                        && (item.ReadyDeadlineUtc ?? scheduledDeadline.Value) > nowUtc
+                        && (item.FailureReason == null || !item.FailureReason.StartsWith(ShipmentLifecycleRules.ScheduledCourierDispatchPrefix)))
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.FailureReason,
+                        ShipmentLifecycleRules.ScheduledCourierDispatchPending), cancellationToken);
+                if (claimed == 0)
+                    return new BaseResultDto(false, Resource.Notification.ShipmentReadyNotAllowed);
+                await _context.Entry(shipment).ReloadAsync(cancellationToken);
+            }
             try
             {
                 var result = await provider.CreateShipmentAsync(new ShippingProviderShipmentRequest
@@ -534,13 +607,15 @@ namespace Application.Services.Order.ShippingSrv
                     DestinationLatitude = productOrder.Address?.Location?.Y,
                     DestinationLongitude = productOrder.Address?.Location?.X,
                     PickupDeadlineUtc = pickup,
+                    LatestPickupDeadlineUtc = scheduled ? readyDeadline.AddMinutes(ShippingSlotRules.MinPickupFromNowMinutes) : null,
                     DeliveryCode = shipment.DeliveryCode
                 }, cancellationToken);
 
                 if (!result.IsSuccess)
                 {
-                    // فروشنده تا پایان مهلت می‌تواند دوباره امتحان کند؛ مرسوله هنوز «در حال آماده‌سازی» می‌ماند
-                    shipment.FailureReason = Truncate(result.ErrorMessage);
+                    shipment.FailureReason = !scheduled ? Truncate(result.ErrorMessage)
+                        : result.OutcomeUnknown ? ShipmentLifecycleRules.ScheduledCourierDispatchPending
+                        : Truncate(ShipmentLifecycleRules.ScheduledCourierDispatchRejected + result.ErrorMessage);
                     await _context.SaveChangesAsync(cancellationToken);
                     return new BaseResultDto(false, Resource.Notification.ShipmentCourierRequestFailed);
                 }
@@ -566,6 +641,11 @@ namespace Application.Services.Order.ShippingSrv
             }
             catch (Exception exception)
             {
+                if (scheduled)
+                {
+                    await _context.Entry(shipment).ReloadAsync(CancellationToken.None);
+                    throw;
+                }
                 shipment.FailureReason = Truncate(exception.Message);
                 await _context.SaveChangesAsync(cancellationToken);
                 _logger.LogWarning(exception, "Miare trip creation failed for ProductOrderStore {Id}.", productOrderStoreId);
@@ -592,7 +672,6 @@ namespace Application.Services.Order.ShippingSrv
                 })
                 .ToListAsync(cancellationToken);
 
-            static DateTime? Utc(DateTime? value) => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
             static bool UsablePoint(double? lat, double? lng) => lat.HasValue && lng.HasValue && ShipmentCourierRules.IsUsable(lat.Value, lng.Value);
 
             // آخرین ۶۰ رویدادِ هر مرسوله (یک سفارش چند مرسوله‌ی کم دارد؛ سقف کل ۳۰۰)
@@ -649,7 +728,7 @@ namespace Application.Services.Order.ShippingSrv
                 CarrierStatus = row.Shipment.TipaxCarrierStatus,
                 ExternalShipmentId = row.Shipment.ExternalShipmentId,
                 CreatedAtUtc = DateTime.SpecifyKind(row.Shipment.CreatedAtUtc, DateTimeKind.Utc),
-                SellerConfirmDeadlineUtc = Utc(row.Shipment.SellerConfirmDeadlineUtc),
+                SellerConfirmDeadlineUtc = Utc(ScheduledCourierDeadline(row.Shipment) ?? row.Shipment.SellerConfirmDeadlineUtc),
                 ReadyDeadlineUtc = Utc(row.Shipment.ReadyDeadlineUtc),
                 PickupDeadlineUtc = Utc(row.Shipment.PickupDeadlineUtc),
                 RequestedAtUtc = Utc(row.Shipment.RequestedAtUtc),
@@ -697,7 +776,15 @@ namespace Application.Services.Order.ShippingSrv
                 return new BaseResultDto(false, "سفارش پرداخت‌نشده، لغوشده یا تحویل‌شده قابل تمدید نیست.");
             DateTime newDeadline;
 
-            if (shipment.Status == ShipmentStatusEnum.Preparing)
+            var scheduledDeadline = ScheduledCourierDeadline(shipment);
+            if (scheduledDeadline.HasValue)
+            {
+                newDeadline = ShipmentDeadlineRules.NewDeadline(scheduledDeadline, nowUtc, minutes);
+                shipment.ReadyDeadlineUtc = newDeadline;
+                shipment.SellerConfirmDeadlineUtc = newDeadline;
+                shipment.FailureReason = null;
+            }
+            else if (shipment.Status == ShipmentStatusEnum.Preparing)
             {
                 newDeadline = ShipmentDeadlineRules.NewDeadline(shipment.ReadyDeadlineUtc, nowUtc, minutes);
                 shipment.ReadyDeadlineUtc = newDeadline;
@@ -710,16 +797,15 @@ namespace Application.Services.Order.ShippingSrv
                 shipment.SellerReminderSentAtUtc = null;
                 shipment.SellerNotReadyAdminNotifiedAtUtc = null;
                 shipment.FailureReason = null;
-                if (shipment.Status == ShipmentStatusEnum.Failed)
+            }
+            if (previousStatus == ShipmentStatusEnum.Failed)
+            {
+                shipment.Status = ShipmentStatusEnum.AwaitingSellerConfirm;
+                if (productOrder.CancelRequestDate != null &&
+                    string.Equals(productOrder.AdminDescription, Resource.Notification.ShipmentSellerConfirmExpiredNote, StringComparison.Ordinal))
                 {
-                    shipment.Status = ShipmentStatusEnum.AwaitingSellerConfirm;
-                    // درخواست لغوی که همین سیستم بعد از پایان مهلت ساخته بود برداشته می‌شود؛ لغو درخواستیِ دستی ادمین/مشتری دست نمی‌خورد
-                    if (productOrder.CancelRequestDate != null &&
-                        string.Equals(productOrder.AdminDescription, Resource.Notification.ShipmentSellerConfirmExpiredNote, StringComparison.Ordinal))
-                    {
-                        productOrder.CancelRequestDate = null;
-                        productOrder.AdminDescription = null;
-                    }
+                    productOrder.CancelRequestDate = null;
+                    productOrder.AdminDescription = null;
                 }
             }
 
@@ -748,6 +834,54 @@ namespace Application.Services.Order.ShippingSrv
         private static string Truncate(string value) =>
             string.IsNullOrEmpty(value) || value.Length <= 1000 ? value : value[..1000];
 
+        public async Task ProcessScheduledCourierActionsAsync(CancellationToken cancellationToken = default)
+        {
+            var nowUtc = DateTime.UtcNow;
+            var reminderHorizon = nowUtc.AddHours(1);
+            var active = ActiveSellerShipments.Where(item => item.Provider == ShippingProviderEnum.Miare && !item.IsExpress
+                && item.SlotStartUtc <= reminderHorizon && item.SlotEndUtc != null && item.ExternalShipmentId == null
+                && item.ProductOrderStore.ProductOrder.CancelRequestDate == null);
+            var due = await active.AsNoTracking()
+                .Where(item => (item.Status == ShipmentStatusEnum.AwaitingSellerConfirm && item.ReadyReminderSentAtUtc == null)
+                    || (item.Status == ShipmentStatusEnum.Preparing && item.SellerConfirmedAtUtc != null && item.SlotStartUtc <= nowUtc
+                        && (item.FailureReason == null || !item.FailureReason.StartsWith(ShipmentLifecycleRules.ScheduledCourierDispatchPrefix))))
+                .OrderBy(item => item.SlotStartUtc)
+                .Select(item => new { Shipment = item, item.ProductOrderStore.StoreId, item.ProductOrderStore.ProductOrder.OrderCode })
+                .ToListAsync(cancellationToken);
+
+            foreach (var row in due)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var shipment = row.Shipment;
+                var deadline = ScheduledCourierDeadline(shipment);
+                if (!deadline.HasValue || nowUtc >= deadline.Value)
+                    continue;
+
+                try
+                {
+                    if (shipment.Status == ShipmentStatusEnum.Preparing)
+                    {
+                        await DispatchCourierAsync(row.StoreId, shipment.ProductOrderStoreId, scheduled: true, cancellationToken);
+                        continue;
+                    }
+
+                    var claimed = await active.Where(item => item.Id == shipment.Id && item.Status == ShipmentStatusEnum.AwaitingSellerConfirm
+                            && item.ReadyReminderSentAtUtc == null && (item.ReadyDeadlineUtc ?? deadline.Value) > nowUtc)
+                        .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadyReminderSentAtUtc, nowUtc), cancellationToken);
+                    if (claimed == 0)
+                        continue;
+
+                    await PushToStoreUsersAsync(row.StoreId, PushTypeEnum.PushShipmentReadyNow,
+                        row.OrderCode, TehranHm(deadline.Value), string.Empty);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    _logger.LogWarning(exception, "Scheduled courier action failed for shipment {ShipmentId}.", shipment.Id);
+                }
+            }
+        }
+
         // job: ۳۰ دقیقه بعد از پرداخت اگر فروشنده هنوز اقدام نکرده یک‌بار پوش به ادمین‌ها («فروشنده X هنوز سفارش Y را آماده نکرده»)؛
         // ۱۵ دقیقه مانده به مهلت یک‌بار یادآوری به خود فروشنده؛ بعد از مهلت، مرسوله Failed می‌شود و سفارش با «درخواست لغو»
         // وارد صف ادمین می‌شود (استرداد پول همان جریان فعلی لغو سفارش است) و به مشتری پوش می‌رسد.
@@ -755,11 +889,12 @@ namespace Application.Services.Order.ShippingSrv
         {
             var nowUtc = DateTime.UtcNow;
             List<long> adminIds = null;
-            var shipments = await _context.Shipments
+            var shipments = await ActiveSellerShipments
                 .Include(item => item.ProductOrderStore).ThenInclude(item => item.ProductOrder)
                 .Include(item => item.ProductOrderStore).ThenInclude(item => item.Store)
                 .Where(item => item.Status == ShipmentStatusEnum.AwaitingSellerConfirm
-                               && item.SellerConfirmDeadlineUtc != null)
+                               && (item.SellerConfirmDeadlineUtc != null ||
+                                   (item.Provider == ShippingProviderEnum.Miare && !item.IsExpress && item.SlotEndUtc != null)))
                 .AsTracking()
                 .ToListAsync(cancellationToken);
 
@@ -768,7 +903,8 @@ namespace Application.Services.Order.ShippingSrv
             var expired = 0;
             foreach (var shipment in shipments)
             {
-                var deadline = shipment.SellerConfirmDeadlineUtc.Value;
+                var scheduledDeadline = ScheduledCourierDeadline(shipment);
+                var deadline = (scheduledDeadline ?? shipment.SellerConfirmDeadlineUtc).Value;
                 var orderStore = shipment.ProductOrderStore;
                 var productOrder = orderStore.ProductOrder;
                 try
@@ -778,8 +914,9 @@ namespace Application.Services.Order.ShippingSrv
                         await using var expiryTransaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
                         await _context.Entry(shipment).ReloadAsync(cancellationToken);
                         await _context.Entry(productOrder).ReloadAsync(cancellationToken);
-                        if (shipment.Status != ShipmentStatusEnum.AwaitingSellerConfirm ||
-                            !shipment.SellerConfirmDeadlineUtc.HasValue || shipment.SellerConfirmDeadlineUtc.Value > nowUtc)
+                        var refreshedDeadline = ScheduledCourierDeadline(shipment) ?? shipment.SellerConfirmDeadlineUtc;
+                        if (shipment.Status != ShipmentStatusEnum.AwaitingSellerConfirm || productOrder.CancelledDate != null
+                            || !refreshedDeadline.HasValue || refreshedDeadline.Value > nowUtc)
                             continue;
                         shipment.Status = ShipmentStatusEnum.Failed;
                         shipment.FailureReason = "SellerConfirmExpired";
@@ -815,7 +952,7 @@ namespace Application.Services.Order.ShippingSrv
                                 await PushToUserAsync(PushTypeEnum.PushShipmentSellerNotReadyAdmin, adminId,
                                     productOrder.OrderCode, storeName, TehranHm(deadline));
                         }
-                        if (shipment.SellerReminderSentAtUtc == null && deadline - nowUtc <= TimeSpan.FromMinutes(15))
+                        if (!scheduledDeadline.HasValue && shipment.SellerReminderSentAtUtc == null && deadline - nowUtc <= TimeSpan.FromMinutes(15))
                         {
                             shipment.SellerReminderSentAtUtc = nowUtc;
                             await _context.SaveChangesAsync(cancellationToken);
@@ -823,7 +960,7 @@ namespace Application.Services.Order.ShippingSrv
                                 productOrder.OrderCode, TehranHm(deadline), string.Empty);
                             // یادآوری پیامکی: سفارش هنوز بی‌پاسخ است و تا مهلت زمان کمی مانده (اولین یادآوری، برای سفارش بازه‌ای و اکسپرس)
                             await SendStoreSmsAsync(MessageTypeEnum.ProductOrderSellerReminderStore, orderStore.StoreId,
-                                productOrder.OrderCode, deadline, nowUtc);
+                                productOrder.OrderCode, ShipmentLifecycleRules.DeadlineText(deadline, nowUtc));
                         }
                     }
                 }
@@ -838,60 +975,42 @@ namespace Application.Services.Order.ShippingSrv
             return expired;
         }
 
-        // «در حال آماده‌سازی» که «آماده تحویل به پیک» نخورده: وقت شروع بازه یادآوری (پیامک+پوش) و ۳۰ دقیقه بعد یادآوری فوری؛ بعد از مهلت شکست و صف بررسی ادمین
+        // پس از پایان مهلت، مرسوله‌ای که هنوز سفر ندارد وارد صف بررسی ادمین می‌شود.
         private async Task<int> ProcessPreparingAsync(DateTime nowUtc, CancellationToken cancellationToken)
         {
-            var preparing = await _context.Shipments
+            var preparing = await ActiveSellerShipments
                 .Include(item => item.ProductOrderStore).ThenInclude(item => item.ProductOrder)
-                .Where(item => item.Status == ShipmentStatusEnum.Preparing && item.ReadyDeadlineUtc != null)
+                .Where(item => item.Status == ShipmentStatusEnum.Preparing
+                    && (item.ReadyDeadlineUtc != null || (item.Provider == ShippingProviderEnum.Miare && !item.IsExpress && item.SlotEndUtc != null))
+                    && item.FailureReason != ShipmentLifecycleRules.ScheduledCourierDispatchPending)
                 .AsTracking()
                 .ToListAsync(cancellationToken);
-            var hoursByStore = await LoadStoreHoursAsync(
-                preparing.Select(item => item.ProductOrderStore.StoreId).Distinct().ToList(), cancellationToken);
             var expired = 0;
             foreach (var shipment in preparing)
             {
-                var deadline = shipment.ReadyDeadlineUtc.Value;
-                var orderStore = shipment.ProductOrderStore;
-                var order = orderStore.ProductOrder;
+                var deadline = ScheduledCourierDeadline(shipment) ?? shipment.ReadyDeadlineUtc;
+                if (!deadline.HasValue || nowUtc < deadline.Value)
+                    continue;
+                var order = shipment.ProductOrderStore.ProductOrder;
                 try
                 {
-                    if (nowUtc >= deadline)
-                    {
-                        await using var expiryTransaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-                        await _context.Entry(shipment).ReloadAsync(cancellationToken);
-                        await _context.Entry(order).ReloadAsync(cancellationToken);
-                        if (shipment.Status != ShipmentStatusEnum.Preparing ||
-                            !shipment.ReadyDeadlineUtc.HasValue || shipment.ReadyDeadlineUtc.Value > nowUtc)
-                            continue;
-                        shipment.Status = ShipmentStatusEnum.Failed;
-                        shipment.FailureReason = "SellerNotReady";
-                        await _context.SaveChangesAsync(cancellationToken);
-                        await RequestOrderCancelReviewAsync(order, Resource.Notification.ShipmentNotReadyExpiredNote, cancellationToken);
-                        await expiryTransaction.CommitAsync(cancellationToken);
-                        await PushToUserAsync(PushTypeEnum.PushShipmentDelayedUser, order.UserId, order.OrderCode);
-                        expired++;
-                    }
-                    else
-                    {
-                        // «موعد ارسال» = شروع بازه (اگر فروشگاه آن لحظه بسته است، اولین باز بودن بعدش)؛ پیامک + پوش به فروشنده.
-                        // مرحله‌ی ۲ سی دقیقه بعد از مرحله‌ی ۱ اگر هنوز «آماده تحویل به پیک» نزده؛ هر دو با همین یک ستون.
-                        var anchor = ShippingSlotRules.NextOpenAtOrAfter(
-                            shipment.SlotStartUtc ?? deadline, hoursByStore.GetValueOrDefault(orderStore.StoreId));
-                        var stage = ShippingSlotRules.ReadyNudgeStage(anchor, deadline, shipment.ReadyReminderSentAtUtc, nowUtc);
-                        if (stage != 0)
-                        {
-                            // ابتدا علامت و ذخیره، بعد ارسال: شکست پیامک/پوش باعث تکرار هر ۵ دقیقه نمی‌شود
-                            shipment.ReadyReminderSentAtUtc = nowUtc;
-                            await _context.SaveChangesAsync(cancellationToken);
-                            await PushToStoreUsersAsync(orderStore.StoreId,
-                                stage == 1 ? PushTypeEnum.PushShipmentReadyNow : PushTypeEnum.PushShipmentReadyUrgent,
-                                order.OrderCode, TehranHm(deadline), string.Empty);
-                            await SendStoreSmsAsync(
-                                stage == 1 ? MessageTypeEnum.ProductOrderReadyNowStore : MessageTypeEnum.ProductOrderReadyUrgentStore,
-                                orderStore.StoreId, order.OrderCode, deadline, nowUtc);
-                        }
-                    }
+                    await using var expiryTransaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+                    await _context.Entry(shipment).ReloadAsync(cancellationToken);
+                    await _context.Entry(order).ReloadAsync(cancellationToken);
+                    var refreshedDeadline = ScheduledCourierDeadline(shipment) ?? shipment.ReadyDeadlineUtc;
+                    if (shipment.Status != ShipmentStatusEnum.Preparing || order.CancelledDate != null
+                        || shipment.FailureReason == ShipmentLifecycleRules.ScheduledCourierDispatchPending
+                        || !refreshedDeadline.HasValue || refreshedDeadline.Value > nowUtc)
+                        continue;
+                    shipment.Status = ShipmentStatusEnum.Failed;
+                    var isScheduled = ScheduledCourierDeadline(shipment).HasValue;
+                    shipment.FailureReason ??= isScheduled ? "ScheduledCourierWindowExpired" : "SellerNotReady";
+                    await _context.SaveChangesAsync(cancellationToken);
+                    await RequestOrderCancelReviewAsync(order, isScheduled ? Resource.Notification.ShipmentCourierFailedNote
+                        : Resource.Notification.ShipmentNotReadyExpiredNote, cancellationToken);
+                    await expiryTransaction.CommitAsync(cancellationToken);
+                    await PushToUserAsync(PushTypeEnum.PushShipmentDelayedUser, order.UserId, order.OrderCode);
+                    expired++;
                 }
                 catch (Exception exception)
                 {

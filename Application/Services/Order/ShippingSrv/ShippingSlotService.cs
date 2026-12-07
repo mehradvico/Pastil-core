@@ -49,7 +49,7 @@ namespace Application.Services.Order.ShippingSrv
                     .Where(slot => slot.DayOfWeek == date.DayOfWeek
                                    && ShippingSlotRules.IsFeasible(date, slot.EndTime, nowUtc, prep, _options.PrepBufferMinutes, _options.MinDeliveryMinutes)
                                    && ShippingSlotRules.IsWithinStoreHours(date.DayOfWeek, slot.StartTime, slot.EndTime,
-                                       _options.PickupLeadMinutes, _options.MinDeliveryMinutes, storeHours))
+                                       _options.MinDeliveryMinutes, storeHours))
                     .OrderBy(slot => slot.StartTime)
                     .Select(slot =>
                     {
@@ -83,7 +83,7 @@ namespace Application.Services.Order.ShippingSrv
                 || !ShippingSlotRules.IsFeasible(date, slot.EndTime, nowUtc, prep, _options.PrepBufferMinutes, _options.MinDeliveryMinutes)
                 || await _context.StoreClosedDates.AsNoTracking().AnyAsync(item => item.StoreId == storeId && item.Date == date, cancellationToken)
                 || !ShippingSlotRules.IsWithinStoreHours(date.DayOfWeek, slot.StartTime, slot.EndTime,
-                    _options.PickupLeadMinutes, _options.MinDeliveryMinutes, await GetStoreHoursAsync(storeId, cancellationToken)))
+                    _options.MinDeliveryMinutes, await GetStoreHoursAsync(storeId, cancellationToken)))
                 return new BaseResultDto(false, Resource.Notification.ShippingSlotUnavailable);
 
             var used = await CountUsedAsync(new List<long> { slot.Id }, new List<DateTime> { date }, cancellationToken);

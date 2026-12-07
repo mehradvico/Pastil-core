@@ -11,6 +11,7 @@ using Application.Services.Order.PaymentSrv.Iface;
 using Application.Services.ReservationTransferSrv;
 using Application.Services.Order.ProductOrderSrv.Dto;
 using Application.Services.Order.ProductOrderSrv.Iface;
+using Application.Services.Order.RebateSrv;
 using Application.Services.Order.RebateSrv.Dto;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.PansionSrvs.PansionReserveSrv.Iface;
@@ -233,6 +234,11 @@ namespace Application.Services.Order.PaymentSrv
                     }
                 }
 
+                if (VenueKind(dto.CallBackTypeLabel) is { } venueKind)
+                {
+                    await _context.AcquireTransactionLockAsync($"reserve-edit:{venueKind}:{dto.CallBackId}");
+                }
+
                 if (!string.IsNullOrWhiteSpace(dto.CallBackTypeLabel) &&
                     !string.IsNullOrWhiteSpace(dto.CallBackId))
                 {
@@ -255,36 +261,32 @@ namespace Application.Services.Order.PaymentSrv
                     }
                 }
 
-                if (dto.RebateId.HasValue)
+                if (dto.CallBackTypeLabel is nameof(PaymentCallbackTypeEnum.ClinicReserve)
+                    or nameof(PaymentCallbackTypeEnum.CoachReserve) or nameof(PaymentCallbackTypeEnum.GroomerReserve))
                 {
-                    var now = DateTime.Now;
-                    var holdFrom = now.AddMinutes(-30);
-                    var rebate = await _context.Rebate.AsTracking().FirstOrDefaultAsync(s =>
-                        s.Id == dto.RebateId.Value && s.Active && !s.Deleted &&
-                        s.StartDatetime <= now && s.EndDatetime >= now);
-                    if (rebate == null)
+                    var venueType = Enum.Parse<PaymentCallbackTypeEnum>(dto.CallBackTypeLabel);
+                    var snapshot = new Payment
                     {
-                        await createTransaction.RollbackAsync();
-                        return new BaseResultDto(false, Resource.Notification.ThisDiscountCodeExpired);
-                    }
-
-                    var globalHolds = await _context.Payments.AsNoTracking().CountAsync(s =>
-                        s.RebateId == rebate.Id && s.AppliedDate == null &&
-                        (s.IsSuccess == true || s.IsSuccess == null && s.CreateDate >= holdFrom));
-                    var userHolds = await _context.Payments.AsNoTracking().CountAsync(s =>
-                        s.RebateId == rebate.Id && s.UserId == dto.UserId.Value && s.AppliedDate == null &&
-                        (s.IsSuccess == true || s.IsSuccess == null && s.CreateDate >= holdFrom));
-                    var userUsage = await _context.UserRebates.AsNoTracking()
-                        .Where(s => s.RebateId == rebate.Id && s.UserId == dto.UserId.Value)
-                        .Select(s => s.UsageCount)
-                        .FirstOrDefaultAsync();
-                    if (rebate.UsedCount + globalHolds >= rebate.UseCount ||
-                        userUsage + userHolds >= rebate.MaxUsePerUser)
-                    {
-                        await createTransaction.RollbackAsync();
-                        return new BaseResultDto(false, Resource.Notification.TheLimitUsesDiscountCodeReached);
-                    }
+                        UserId = dto.UserId.Value,
+                        IsOnline = true,
+                        Amount = dto.Amount,
+                        GrossAmount = dto.GrossAmount,
+                        WalletAmount = dto.WalletAmount,
+                        RebateAmount = dto.RebateAmount,
+                        RebateId = dto.RebateId
+                    };
+                    var venueId = long.Parse(dto.CallBackId);
+                    var quote = await ValidateVenuePaymentSnapshotAsync(snapshot, venueType, venueId, dto.VenuePetResanDraft, dto.VenueWalletRequested);
+                    if (!quote.IsSuccess)
+                        return quote;
                 }
+
+                var rebateCheck = await ValidateRebateForPaymentAsync(dto.RebateId, dto.UserId.Value, dto.CallBackTypeLabel, dto.CallBackId);
+                if (!rebateCheck.IsSuccess)
+                    return rebateCheck;
+                if (dto.VenueWalletRequested.HasValue)
+                    await SetVenueWalletContributionAsync(Enum.Parse<PaymentCallbackTypeEnum>(dto.CallBackTypeLabel),
+                        long.Parse(dto.CallBackId), dto.WalletAmount);
 
                 item = mapper.Map<Payment>(dto);
                 if (dto.VenuePetResanDraft != null)
@@ -491,8 +493,9 @@ namespace Application.Services.Order.PaymentSrv
                 CargoId = dto.TargetType == PaymentCallbackTypeEnum.Cargo ? ParseNullableLong(targetResult.ReferenceId) : null,
                 RefNumber = refNumber,
                 Amount = targetResult.Amount,
-                GrossAmount = targetResult.Amount,
-                RebateAmount = 0,
+                GrossAmount = targetResult.Amount + targetResult.RebateAmount,
+                RebateAmount = targetResult.RebateAmount,
+                RebateId = targetResult.RebateId,
                 WalletAmount = 0,
                 CreateDate = paymentCreateDate,
                 Description = dto.Description?.Trim(),
@@ -508,8 +511,31 @@ namespace Application.Services.Order.PaymentSrv
                 GatewayStatus = "ManualApproved"
             };
 
-            await _context.Payments.AddAsync(payment);
-            await _context.SaveChangesAsync();
+            var venueKind = VenueKind(payment.CallBackTypeLabel);
+            await using (var manualTransaction = venueKind != null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null)
+            {
+                if (manualTransaction != null)
+                {
+                    await _context.AcquireTransactionLockAsync($"reserve-edit:{venueKind}:{payment.CallBackId}");
+                    var state = await PaymentAttemptRules.ReleaseForRetryAsync(_context, payment.CallBackTypeLabel, payment.CallBackId);
+                    if (state != PaymentAttemptRules.TargetState.Free)
+                        return new BaseResultDto<ManualPaymentVDto>(false, state == PaymentAttemptRules.TargetState.Paid
+                            ? Resource.Notification.PaymentTargetAlreadyPaid : Resource.Notification.PaymentPreviousAttemptVerifying, null);
+                    var type = Enum.Parse<PaymentCallbackTypeEnum>(payment.CallBackTypeLabel);
+                    var snapshot = await ValidateVenuePaymentSnapshotAsync(payment, type, long.Parse(payment.CallBackId), null);
+                    if (!snapshot.IsSuccess)
+                        return new BaseResultDto<ManualPaymentVDto>(false, snapshot.Messages, null);
+                    var rebateCheck = await ValidateRebateForPaymentAsync(payment.RebateId, payment.UserId, payment.CallBackTypeLabel, payment.CallBackId);
+                    if (!rebateCheck.IsSuccess)
+                        return new BaseResultDto<ManualPaymentVDto>(false, rebateCheck.Messages, null);
+                }
+
+                await _context.Payments.AddAsync(payment);
+                await _context.SaveChangesAsync();
+                if (manualTransaction != null)
+                    await manualTransaction.CommitAsync();
+            }
 
             if (subscription != null)
             {
@@ -699,6 +725,10 @@ namespace Application.Services.Order.PaymentSrv
             if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
                 TransferSettlementService.ParseTarget(payment.CallBackId, out var kind, out var id, out _))
                 await _context.AcquireTransactionLockAsync($"reserve-edit:{kind}:{id}");
+            if (VenueKind(payment.CallBackTypeLabel) is { } venueKind)
+            {
+                await _context.AcquireTransactionLockAsync($"reserve-edit:{venueKind}:{payment.CallBackId}");
+            }
             // The callback path already tracked this entity before entering the
             // transaction. Reload it under Serializable isolation so a duplicate
             // callback cannot apply a stale, already-applied payment a second time.
@@ -1326,10 +1356,12 @@ namespace Application.Services.Order.PaymentSrv
             if (reservedetail.Groomer == null || !reservedetail.Groomer.Active || !reservedetail.Groomer.Approved || reservedetail.Groomer.Deleted)
                 return new BaseResultDto(false, Resource.Notification.GroomerReserveGroomerUnavailable);
             ScopePaymentTarget(dto, PaymentCallbackTypeEnum.GroomerReserve, null);
-            var groomerRebateValidation = ValidateAppliedRebate(
-                reservedetail.Rebate,
-                reservedetail.RebatePrice,
-                code => _rebateService.GetRebateByCodeAsync(reservedetail, reservedetail.GroomerService.AssistanceId, code));
+            var groomerRebateValidation = reservedetail.Rebate?.IsAutomatic == true
+                ? ValidateAutomaticVenueDiscount(reservedetail.Rebate, reservedetail.RebatePrice,
+                    Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Groomer, reservedetail.GroomerId,
+                    () => new VenueServiceDiscounts(_context).Lines(reservedetail))
+                : ValidateAppliedRebate(reservedetail.Rebate, reservedetail.RebatePrice,
+                    code => _rebateService.GetRebateByCodeAsync(reservedetail, reservedetail.GroomerService.AssistanceId, code));
             if (!groomerRebateValidation.IsSuccess)
                 return groomerRebateValidation;
 
@@ -1344,6 +1376,7 @@ namespace Application.Services.Order.PaymentSrv
             dto.RebateAmount = reservedetail.RebatePrice;
             dto.RebateId = reservedetail.RebateId;
             dto.WalletAmount = 0;
+            dto.VenueWalletRequested = reservedetail.FromWallet;
 
             if (dto.Amount < 0)
             {
@@ -1357,9 +1390,7 @@ namespace Application.Services.Order.PaymentSrv
                     Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Groomer,
                     reservedetail.GroomerId);
                 var walletContribution = PaymentAmountHelper.GetWalletContribution(walletAmount, totalPay);
-                reservedetail.WalletPrice = walletContribution;
                 dto.WalletAmount = walletContribution;
-                await _context.SaveChangesAsync();
 
                 dto.Amount = walletAmount >= totalPay ? 0 : totalPay - walletContribution;
                 dto.ProductOrderId = null;
@@ -1397,10 +1428,12 @@ namespace Application.Services.Order.PaymentSrv
             if (reservedetail.Clinic == null || !reservedetail.Clinic.Active || !reservedetail.Clinic.Approved || reservedetail.Clinic.Deleted)
                 return new BaseResultDto(false, Resource.Notification.ClinicReserveClinicUnavailable);
             ScopePaymentTarget(dto, PaymentCallbackTypeEnum.ClinicReserve, null);
-            var clinicRebateValidation = ValidateAppliedRebate(
-                reservedetail.Rebate,
-                reservedetail.RebatePrice,
-                code => _rebateService.GetRebateByCodeAsync(reservedetail, reservedetail.ClinicService.AssistanceId, code));
+            var clinicRebateValidation = reservedetail.Rebate?.IsAutomatic == true
+                ? ValidateAutomaticVenueDiscount(reservedetail.Rebate, reservedetail.RebatePrice,
+                    Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Clinic, reservedetail.ClinicId,
+                    () => new VenueServiceDiscounts(_context).Lines(reservedetail))
+                : ValidateAppliedRebate(reservedetail.Rebate, reservedetail.RebatePrice,
+                    code => _rebateService.GetRebateByCodeAsync(reservedetail, reservedetail.ClinicService.AssistanceId, code));
             if (!clinicRebateValidation.IsSuccess)
                 return clinicRebateValidation;
 
@@ -1415,6 +1448,7 @@ namespace Application.Services.Order.PaymentSrv
             dto.RebateAmount = reservedetail.RebatePrice;
             dto.RebateId = reservedetail.RebateId;
             dto.WalletAmount = 0;
+            dto.VenueWalletRequested = reservedetail.FromWallet;
 
             if (dto.Amount < 0)
             {
@@ -1428,9 +1462,7 @@ namespace Application.Services.Order.PaymentSrv
                     Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Clinic,
                     reservedetail.ClinicId);
                 var walletContribution = PaymentAmountHelper.GetWalletContribution(walletAmount, totalPay);
-                reservedetail.WalletPrice = walletContribution;
                 dto.WalletAmount = walletContribution;
-                await _context.SaveChangesAsync();
 
                 dto.Amount = walletAmount >= totalPay ? 0 : totalPay - walletContribution;
                 dto.ProductOrderId = null;
@@ -1467,10 +1499,12 @@ namespace Application.Services.Order.PaymentSrv
             if (reservedetail.Coach == null || !reservedetail.Coach.Active || !reservedetail.Coach.Approved || reservedetail.Coach.Deleted)
                 return new BaseResultDto(false, Resource.Notification.CoachReserveCoachUnavailable);
             ScopePaymentTarget(dto, PaymentCallbackTypeEnum.CoachReserve, null);
-            var coachRebateValidation = ValidateAppliedRebate(
-                reservedetail.Rebate,
-                reservedetail.RebatePrice,
-                code => _rebateService.GetRebateByCodeAsync(reservedetail, reservedetail.CoachService.AssistanceId, code));
+            var coachRebateValidation = reservedetail.Rebate?.IsAutomatic == true
+                ? ValidateAutomaticVenueDiscount(reservedetail.Rebate, reservedetail.RebatePrice,
+                    Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Coach, reservedetail.CoachId,
+                    () => new VenueServiceDiscounts(_context).Lines(reservedetail))
+                : ValidateAppliedRebate(reservedetail.Rebate, reservedetail.RebatePrice,
+                    code => _rebateService.GetRebateByCodeAsync(reservedetail, reservedetail.CoachService.AssistanceId, code));
             if (!coachRebateValidation.IsSuccess)
                 return coachRebateValidation;
 
@@ -1485,6 +1519,7 @@ namespace Application.Services.Order.PaymentSrv
             dto.RebateAmount = reservedetail.RebatePrice;
             dto.RebateId = reservedetail.RebateId;
             dto.WalletAmount = 0;
+            dto.VenueWalletRequested = reservedetail.FromWallet;
 
             if (dto.Amount < 0)
             {
@@ -1498,9 +1533,7 @@ namespace Application.Services.Order.PaymentSrv
                     Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum.Coach,
                     reservedetail.CoachId);
                 var walletContribution = PaymentAmountHelper.GetWalletContribution(walletAmount, totalPay);
-                reservedetail.WalletPrice = walletContribution;
                 dto.WalletAmount = walletContribution;
-                await _context.SaveChangesAsync();
 
                 dto.Amount = walletAmount >= totalPay ? 0 : totalPay - walletContribution;
                 dto.ProductOrderId = null;
@@ -1751,6 +1784,63 @@ namespace Application.Services.Order.PaymentSrv
             return await PaymentAttemptRules.GuardUserRetryAsync(_context, label, callBackId, alreadyPaidMessage);
         }
 
+        private static string VenueKind(string callbackType) => callbackType switch
+        {
+            nameof(PaymentCallbackTypeEnum.ClinicReserve) => "clinic",
+            nameof(PaymentCallbackTypeEnum.CoachReserve) => "coach",
+            nameof(PaymentCallbackTypeEnum.GroomerReserve) => "groomer",
+            _ => null
+        };
+
+        private async Task<BaseResultDto> ValidateRebateForPaymentAsync(long? rebateId, long userId, string callbackType, string callbackId)
+        {
+            if (!rebateId.HasValue)
+                return new BaseResultDto(true);
+            var now = DateTime.Now;
+            var utcNow = DateTimeOffset.UtcNow;
+            var rebate = await _context.Rebate.AsTracking().FirstOrDefaultAsync(row =>
+                row.Id == rebateId.Value && row.Active && !row.Deleted &&
+                row.StartDatetime <= now && row.EndDatetime >= now.Date &&
+                (!row.UserId.HasValue || row.UserId == userId) &&
+                (row.ClubCoupon == null || (!row.ClubCoupon.Used && row.ClubCoupon.ExpiresAt > utcNow)));
+            if (rebate == null)
+                return new BaseResultDto(false, Resource.Notification.ThisDiscountCodeExpired);
+
+            var holdFrom = now.AddMinutes(-30);
+            var holds = _context.Payments.AsNoTracking().Where(payment =>
+                payment.RebateId == rebate.Id && payment.AppliedDate == null &&
+                (payment.IsSuccess == true || payment.IsSuccess == null && payment.CreateDate >= holdFrom));
+            var globalHolds = await holds.CountAsync();
+            var userHolds = await holds.CountAsync(payment => payment.UserId == userId);
+            var userUsage = await _context.UserRebates.AsNoTracking()
+                .Where(row => row.RebateId == rebate.Id && row.UserId == userId)
+                .Select(row => row.UsageCount).FirstOrDefaultAsync();
+            if ((long)rebate.UsedCount + globalHolds >= rebate.UseCount ||
+                (long)userUsage + userHolds >= rebate.MaxUsePerUser)
+                return new BaseResultDto(false, Resource.Notification.TheLimitUsesDiscountCodeReached);
+
+            if (VenueKind(callbackType) != null && VenueServiceDiscounts.IsScoped(rebate) &&
+                !await new VenueServiceDiscounts(_context).SnapshotAsync(Enum.Parse<PaymentCallbackTypeEnum>(callbackType),
+                    long.Parse(callbackId), rebate))
+                return new BaseResultDto(false, Resource.Notification.NotPossibleUseRebateCode);
+            return new BaseResultDto(true);
+        }
+
+        private static BaseResultDto ValidateAutomaticVenueDiscount(Rebate rebate, double appliedAmount,
+            Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum venueType, long venueId,
+            Func<System.Collections.Generic.IReadOnlyList<VenueServiceDiscounts.Line>> loadLines)
+        {
+            var today = DateTime.Today;
+            if (!rebate.Active || rebate.Deleted || rebate.StartDatetime.Date > today || rebate.EndDatetime.Date < today)
+                return new BaseResultDto(false, Resource.Notification.ThisDiscountCodeExpired);
+            if (rebate.TargetType != venueType || rebate.TargetId != venueId ||
+                !VenueServiceDiscounts.SupportsAutomaticScope(rebate.ScopeType) || appliedAmount <= 0 ||
+                Math.Abs(VenueServiceDiscounts.ScopedAmount(rebate, loadLines()) - appliedAmount) > 0.01)
+                return new BaseResultDto(false, Resource.Notification.NotPossibleUseRebateCode);
+
+            return new BaseResultDto(true);
+        }
+
         private BaseResultDto ValidateAppliedRebate(
             Rebate rebate,
             double basePrice,
@@ -1976,6 +2066,7 @@ namespace Application.Services.Order.PaymentSrv
                 Amount = payment.Amount,
                 GrossAmount = payment.GrossAmount,
                 RebateAmount = payment.RebateAmount,
+                RebateId = payment.RebateId,
                 WalletAmount = payment.WalletAmount,
                 VenuePetResanDraft = draft
             };
@@ -1998,27 +2089,31 @@ namespace Application.Services.Order.PaymentSrv
             }
         }
 
-        private sealed record VenueReservationPayment(double PaymentPrice, double RebatePrice, double WalletPrice, DateTime AppointmentAt, long UserPetId);
+        private sealed record VenueReservationPayment(double PaymentPrice, double RebatePrice, double WalletPrice, DateTime AppointmentAt, long UserPetId, long? RebateId, bool FromWallet);
 
-        private async Task<BaseResultDto> ValidateVenuePaymentSnapshotAsync(Payment payment, PaymentCallbackTypeEnum type, long reserveId, VenuePetResanDraft draft)
+        private async Task<BaseResultDto> ValidateVenuePaymentSnapshotAsync(Payment payment, PaymentCallbackTypeEnum type, long reserveId,
+            VenuePetResanDraft draft, bool? walletRequested = null)
         {
             var item = type switch
             {
                 PaymentCallbackTypeEnum.ClinicReserve => await _context.ClinicReserves.AsNoTracking()
                     .Where(s => s.Id == reserveId && s.BookerId == payment.UserId && !s.IsCancel)
-                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId))
+                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId, s.RebateId, s.FromWallet))
                     .FirstOrDefaultAsync(),
                 PaymentCallbackTypeEnum.CoachReserve => await _context.CoachReserves.AsNoTracking()
                     .Where(s => s.Id == reserveId && s.BookerId == payment.UserId && !s.IsCancel)
-                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId))
+                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId, s.RebateId, s.FromWallet))
                     .FirstOrDefaultAsync(),
                 PaymentCallbackTypeEnum.GroomerReserve => await _context.GroomerReserves.AsNoTracking()
                     .Where(s => s.Id == reserveId && s.BookerId == payment.UserId && !s.IsCancel)
-                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId))
+                    .Select(s => new VenueReservationPayment(s.PaymentPrice, s.RebatePrice, s.WalletPrice, s.DoDate, s.UserPetId, s.RebateId, s.FromWallet))
                     .FirstOrDefaultAsync(),
                 _ => null
             };
             if (item == null)
+                return new BaseResultDto(false, Resource.Notification.InvalidData);
+
+            if (walletRequested.HasValue && walletRequested.Value != item.FromWallet)
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
 
             (double Payable, double Wallet) bundled;
@@ -2037,10 +2132,26 @@ namespace Application.Services.Order.PaymentSrv
             }
 
             var total = item.PaymentPrice + bundled.Payable;
-            var wallet = item.WalletPrice + bundled.Wallet;
-            return SnapshotMatches(payment, total + item.RebatePrice, item.RebatePrice, wallet, total - wallet)
+            var wallet = walletRequested.HasValue ? payment.WalletAmount : payment.IsOnline ? item.WalletPrice + bundled.Wallet : 0;
+            if (wallet < 0 || wallet > total || walletRequested == false && wallet > bundled.Wallet)
+                return new BaseResultDto(false, Resource.Notification.InvalidData);
+            return item.RebateId == payment.RebateId && SnapshotMatches(payment, total + item.RebatePrice, item.RebatePrice, wallet, total - wallet)
                 ? new BaseResultDto(true)
                 : new BaseResultDto(false, Resource.Notification.InvalidData);
+        }
+
+        private async Task SetVenueWalletContributionAsync(PaymentCallbackTypeEnum type, long reserveId, double wallet)
+        {
+            object reserve = type switch
+            {
+                PaymentCallbackTypeEnum.ClinicReserve => await _context.ClinicReserves.FindAsync(reserveId),
+                PaymentCallbackTypeEnum.CoachReserve => await _context.CoachReserves.FindAsync(reserveId),
+                PaymentCallbackTypeEnum.GroomerReserve => await _context.GroomerReserves.FindAsync(reserveId),
+                _ => throw new ArgumentOutOfRangeException(nameof(type))
+            };
+            var amount = _context.Entry(reserve).Property(nameof(Entities.Entities.ClinicField.ClinicReserve.WalletPrice));
+            amount.CurrentValue = wallet;
+            amount.IsModified = true;
         }
 
         private async Task<BaseResultDto> WithVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId,
@@ -2256,7 +2367,7 @@ namespace Application.Services.Order.PaymentSrv
             {
                 var item = await _context.GroomerReserves.AsNoTracking()
                     .Where(s => s.Id == referenceId)
-                    .Select(s => new { s.BookerId, s.PaymentPrice, s.IsReserved, s.IsCancel })
+                    .Select(s => new { s.BookerId, s.PaymentPrice, s.IsReserved, s.IsCancel, s.RebateId, s.RebatePrice })
                     .FirstOrDefaultAsync();
                 if (item == null)
                 {
@@ -2272,14 +2383,15 @@ namespace Application.Services.Order.PaymentSrv
                 }
                 // پت‌رسانِ همراه رزرو هم با همین پرداخت تسویه می‌شود.
                 var bundledManual = await BundledSnapshotAsync(PaymentCallbackTypeEnum.GroomerReserve, referenceId);
-                return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId);
+                return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId,
+                    rebateId: item.RebateId, rebateAmount: item.RebatePrice);
             }
 
             if (dto.TargetType == PaymentCallbackTypeEnum.ClinicReserve)
             {
                 var item = await _context.ClinicReserves.AsNoTracking()
                     .Where(s => s.Id == referenceId)
-                    .Select(s => new { s.BookerId, s.PaymentPrice, s.IsReserved, s.IsCancel })
+                    .Select(s => new { s.BookerId, s.PaymentPrice, s.IsReserved, s.IsCancel, s.RebateId, s.RebatePrice })
                     .FirstOrDefaultAsync();
                 if (item == null)
                 {
@@ -2295,13 +2407,14 @@ namespace Application.Services.Order.PaymentSrv
                 }
                 // پت‌رسانِ همراه رزرو هم با همین پرداخت تسویه می‌شود.
                 var bundledManual = await BundledSnapshotAsync(PaymentCallbackTypeEnum.ClinicReserve, referenceId);
-                return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId);
+                return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId,
+                    rebateId: item.RebateId, rebateAmount: item.RebatePrice);
             }
             if (dto.TargetType == PaymentCallbackTypeEnum.CoachReserve)
             {
                 var item = await _context.CoachReserves.AsNoTracking()
                     .Where(s => s.Id == referenceId)
-                    .Select(s => new { s.BookerId, s.PaymentPrice, s.IsReserved, s.IsCancel })
+                    .Select(s => new { s.BookerId, s.PaymentPrice, s.IsReserved, s.IsCancel, s.RebateId, s.RebatePrice })
                     .FirstOrDefaultAsync();
                 if (item == null)
                 {
@@ -2317,7 +2430,8 @@ namespace Application.Services.Order.PaymentSrv
                 }
                 // پت‌رسانِ همراه رزرو هم با همین پرداخت تسویه می‌شود.
                 var bundledManual = await BundledSnapshotAsync(PaymentCallbackTypeEnum.CoachReserve, referenceId);
-                return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId);
+                return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId,
+                    rebateId: item.RebateId, rebateAmount: item.RebatePrice);
             }
 
             if (dto.TargetType == PaymentCallbackTypeEnum.SchoolReserve)
@@ -2507,6 +2621,7 @@ namespace Application.Services.Order.PaymentSrv
                    string.Equals(payment.CallBackId, dto.CallBackId, StringComparison.Ordinal) &&
                    string.Equals(payment.VenuePetResanDraft, dto.VenuePetResanDraft == null ? null : JsonSerializer.Serialize(dto.VenuePetResanDraft), StringComparison.Ordinal) &&
                    sameMerchant &&
+                   payment.RebateId == dto.RebateId &&
                    Math.Abs(payment.Amount - dto.Amount) <= tolerance &&
                    Math.Abs(payment.GrossAmount - dto.GrossAmount) <= tolerance &&
                    Math.Abs(payment.RebateAmount - dto.RebateAmount) <= tolerance &&
@@ -2568,16 +2683,21 @@ namespace Application.Services.Order.PaymentSrv
             public string Error { get; private set; }
             public long UserId { get; private set; }
             public double Amount { get; private set; }
+            public long? RebateId { get; private set; }
+            public double RebateAmount { get; private set; }
             public string ReferenceId { get; set; }
             public long? PlanId { get; private set; }
 
-            public static ManualPaymentTargetResult Success(long userId, double amount, string referenceId, long? planId = null)
+            public static ManualPaymentTargetResult Success(long userId, double amount, string referenceId, long? planId = null,
+                long? rebateId = null, double rebateAmount = 0)
             {
                 return new ManualPaymentTargetResult
                 {
                     IsSuccess = true,
                     UserId = userId,
                     Amount = amount,
+                    RebateId = rebateId,
+                    RebateAmount = rebateAmount,
                     ReferenceId = referenceId,
                     PlanId = planId
                 };

@@ -105,7 +105,7 @@ public sealed partial class ReservationTransferService
         {
             kind, id, revision, input = InputKey(input), source.VenueId, source.Start, source.End, source.Price,
             source.Packages, source.Extras, source.Discount, destination = new { venue.Id, venue.Name, venue.Address, venue.OwnerId, extras,
-                x = venue.Location?.X, y = venue.Location?.Y, plan.Start, plan.End, plan.Price, plan.Online, plan.Packages, plan.GrossSitePercent, plan.Sessions },
+                x = venue.Location?.X, y = venue.Location?.Y, plan.Start, plan.End, plan.Price, plan.Online, plan.Packages, plan.GrossSitePercent, plan.Sessions, plan.ServiceLines },
             rebate, required, quote, trip = new { trip.Id, trip.Departure, trip.Price, trip.Description }
         });
         var preview = new TransferPreview(venue.Id, venue.Name, plan.Start, plan.End, total - discount, discount,

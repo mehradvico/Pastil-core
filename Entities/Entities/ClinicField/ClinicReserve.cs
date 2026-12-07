@@ -43,6 +43,7 @@ namespace Entities.Entities.ClinicField
         public double WalletPrice { get; set; }
         public long? RebateId { get; set; }
         public double RebatePrice { get; set; }
+        public bool ServiceRebateQuoted { get; set; }
         /// <summary>مبلغ نهایی پرداخت آنلاین = OnlineAmount − RebatePrice (حداقل صفر).</summary>
         public double PaymentPrice { get; set; }
 

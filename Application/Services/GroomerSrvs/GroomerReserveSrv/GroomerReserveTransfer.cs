@@ -1,4 +1,5 @@
 using Application.Common.Helpers;
+using Application.Services.Order.RebateSrv;
 using Application.Services.ReservationTransferSrv;
 using Application.Services.GroomerSrvs.GroomerReserveSrv.Dto;
 using Entities.Entities.GroomerField;
@@ -60,6 +61,11 @@ public partial class GroomerReserveService
         if (pickupFee > 0) parts.Add((pickupFee, destination.CommissionPercent));
         var grossSite = GroomerReserveRules.AllocateCommission(online, parts).Sum(s => s.Site);
 
+        var serviceLines = items.Select((item, index) => new VenueServiceDiscounts.Line(item.GroomerServiceId,
+            set.Packages[index].AssistanceId, item.GroomerServicePackageId, item.OnlineAmount, item.CommissionPercent)).ToList();
+        if (pickupFee > 0)
+            serviceLines.Add(new(0, 0, 0, pickupFee, destination.CommissionPercent));
+
         async Task Apply(TransferDiscount rebate)
         {
             var old = r.Items.ToList();
@@ -88,10 +94,11 @@ public partial class GroomerReserveService
             r.PaymentPrice = online - rebate.Amount;
             r.RebatePrice = rebate.Amount;
             r.RebateId = rebate.Id;
+            r.ServiceRebateQuoted = rebate.ItemShares != null;
             r.PickupFee = pickupFee;
-            var shares = rebate.SiteFundedPercent.HasValue
+            var shares = rebate.ItemShares ?? (rebate.SiteFundedPercent.HasValue
                 ? VenueFundedRebateRules.Allocate(GroomerReserveRules.AllocateCommission(online, parts), rebate.Amount, rebate.SiteFundedPercent.Value)
-                : GroomerReserveRules.AllocateCommission(r.PaymentPrice, parts);
+                : GroomerReserveRules.AllocateCommission(r.PaymentPrice, parts));
             for (var i = 0; i < items.Count; i++)
             {
                 items[i].ProviderShare = shares[i].Provider;
@@ -106,6 +113,6 @@ public partial class GroomerReserveService
         var packages = items.Select((i, n) => new TransferPackage(i.GroomerServicePackageId,
             labels[i.GroomerServicePackageId].Name, set.Packages[n].AssistanceId, i.PackagePrice)).ToList();
         return new TransferPlan(start, end, price, online, slot.Available, primary.GroomerServiceId, primary.AssistanceId,
-            packages, Apply, online > 0 ? (decimal)grossSite * 100m / (decimal)online : 0);
+            packages, Apply, online > 0 ? (decimal)grossSite * 100m / (decimal)online : 0) { ServiceLines = serviceLines };
     }
 }

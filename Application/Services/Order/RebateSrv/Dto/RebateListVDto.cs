@@ -10,6 +10,7 @@ namespace Application.Services.Order.RebateSrv.Dto
         public string CodeValue { get; set; }
         public double PriceValue { get; set; }
         public bool IsPriceRebate { get; set; }
+        public bool IsAutomatic { get; set; }
         public double MinCartPrice { get; set; }
         public DateTime StartDatetime { get; set; }
         public DateTime EndDatetime { get; set; }

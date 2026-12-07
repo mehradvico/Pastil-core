@@ -4404,6 +4404,12 @@ namespace Resource {
             }
         }
 
+        public static string ShipmentScheduledOrderConfirmed {
+            get {
+                return ResourceManager.GetString("ShipmentScheduledOrderConfirmed", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Courier request failed. Try again or contact support..
         /// </summary>
@@ -4774,11 +4780,20 @@ namespace Resource {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Your session has ended (signed out or signed in on another device); please sign in again..
+        ///   Looks up a localized string similar to Your session has ended; please sign in again..
         /// </summary>
         public static string SessionEndedSignInAgain {
             get {
                 return ResourceManager.GetString("SessionEndedSignInAgain", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to A newer request superseded this refresh operation..
+        /// </summary>
+        public static string RefreshOperationSuperseded {
+            get {
+                return ResourceManager.GetString("RefreshOperationSuperseded", resourceCulture);
             }
         }
 

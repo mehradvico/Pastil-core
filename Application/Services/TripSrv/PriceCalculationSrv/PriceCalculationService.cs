@@ -191,10 +191,7 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
             var total = RequestBasePrice + price;
             // رفت‌وبرگشت: نصف کل هزینه‌ی سفر (مبلغ پایه + همه‌ی هزینه‌ها) به مبلغ کل اضافه می‌شود.
             // مثال: ۵۰۰٬۰۰۰ + ۶۰۰٬۰۰۰ = ۱٬۱۰۰٬۰۰۰ ← با رفت‌وبرگشت: ۱٬۶۵۰٬۰۰۰
-            if (tripDto.RoundTrip)
-                total += total / 2;
-            return total;
-
+            return tripDto.RoundTrip ? total + total / 2 : total;
         }
     }
 }

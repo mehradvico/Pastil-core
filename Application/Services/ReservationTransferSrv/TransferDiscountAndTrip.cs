@@ -33,6 +33,16 @@ public sealed partial class ReservationTransferService
         if (targets?.Count > 0 && !targets.Any(t => t.TargetType == ClubRewardTargetTypeEnum.Global ||
             (t.TargetType == venueType && t.TargetId == venue.Id) ||
             (t.TargetType == ClubRewardTargetTypeEnum.Assistance && plan.AssistanceId.HasValue && t.TargetId == plan.AssistanceId))) return TransferDiscount.None;
+        if (plan.ServiceLines != null && VenueServiceDiscounts.IsScoped(code))
+        {
+            if (!VenueFundedRebateRules.IsFundedBy(code, venueType, venue.Id))
+                return TransferDiscount.None;
+            var scopedAmount = VenueServiceDiscounts.ScopedAmount(code, plan.ServiceLines);
+            return scopedAmount > 0
+                ? new TransferDiscount(code.Id, scopedAmount, VenueFundedRebateRules.SitePercent(code))
+                    { ItemShares = VenueServiceDiscounts.Allocate(code, plan.ServiceLines, scopedAmount) }
+                : TransferDiscount.None;
+        }
         if (!RebateService.MatchesScope(code, plan.ServiceId, plan.AssistanceId, kind == "school" ? plan.Packages[0].Id : null,
             source.Row is PansionReserve p ? p.SchoolCreateDate.HasValue : null)) return TransferDiscount.None;
         var value = code.IsPriceRebate ? code.PriceValue : Math.Round(plan.Online * code.PriceValue / 100);

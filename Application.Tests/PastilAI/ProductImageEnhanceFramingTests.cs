@@ -49,4 +49,24 @@ public class ProductImageEnhanceFramingTests
 
         Assert.Null(ProductImageEnhanceService.FrameOnWhiteCanvas(source.ToByteArray(MagickFormat.Png), outputSize: 1024, paddingPercent: 7));
     }
+
+    [Fact]
+    public void A_white_product_on_transparency_is_detected_by_its_alpha()
+    {
+        using var source = new MagickImage(MagickColors.Transparent, 300, 300);
+        using var subject = new MagickImage(MagickColors.White, 100, 60);
+        source.Composite(subject, 20, 10, CompositeOperator.Over);
+
+        Assert.NotNull(ProductImageEnhanceService.FrameOnWhiteCanvas(
+            source.ToByteArray(MagickFormat.Png), outputSize: 1024, paddingPercent: 7));
+    }
+
+    [Fact]
+    public void An_opaque_photo_with_background_at_its_edges_is_rejected()
+    {
+        using var source = new MagickImage(MagickColors.Gray, 300, 300);
+
+        Assert.Null(ProductImageEnhanceService.FrameOnWhiteCanvas(
+            source.ToByteArray(MagickFormat.Png), outputSize: 1024, paddingPercent: 7));
+    }
 }

@@ -16,6 +16,7 @@ namespace Application.Services.Order.PaymentSrv.Dto
         public long? CoachReserveId { get; set; }
         public VenuePetResanRequest VenuePetResan { get; set; }
         internal VenuePetResanDraft VenuePetResanDraft { get; set; }
+        internal bool? VenueWalletRequested { get; set; }
         public long? TripId { get; set; }
         public long? CargoId { get; set; }
         public long PaymentId { get; set; }

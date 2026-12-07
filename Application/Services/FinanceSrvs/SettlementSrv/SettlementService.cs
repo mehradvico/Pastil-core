@@ -16,9 +16,7 @@ using System.Threading.Tasks;
 namespace Application.Services.FinanceSrvs.SettlementSrv
 {
     /// <summary>
-    /// تسویه‌ی ارائه‌دهنده‌محور: هر تسویه برای یک ارائه‌دهنده و یک استخر است (نمایندگی‌ها یا فروشگاه‌ها) و همه‌ی ردیف‌های
-    /// تسویه‌نشده‌ی آن استخر در تمام نمایندگی‌ها/فروشگاه‌های همان ارائه‌دهنده را یک‌جا می‌پردازد.
-    /// درصدها هنوز روی خدمت/نمایندگی/فروشگاه تنظیم می‌شوند؛ اینجا فقط سهم‌های محاسبه‌شده جمع و پرداخت می‌شود.
+    /// واریز ماندهٔ خالصِ ردیف‌های تسویه‌نشدهٔ یک ارائه‌دهنده پس از کسر بدهی از اعتبار.
     /// </summary>
     public class SettlementService : CommonSrv<Settlement, SettlementDto>, ISettlementService
     {
@@ -39,16 +37,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             public SettlementRuleException(string message) : base(message) { }
         }
 
-        private readonly record struct PoolResult(double PaidPrice, long ItemCount, string PreviewToken = null,
-            List<SettlementPreviewItem> Items = null);
-
-        private static PoolResult BuildResult(long providerId, SettlementKindEnum kind, IEnumerable<SettlementPreviewItem> items)
-        {
-            var rows = items.ToList();
-            return new PoolResult(rows.Sum(i => i.ProviderShare), rows.Count,
-                SettlementPreviewSnapshot.Create(providerId, kind, rows), rows);
-        }
-
         public async Task<BaseResultDto<SettlementVDto>> FindAsyncVDto(long id)
         {
             var item = await WithDetails().FirstOrDefaultAsync(s => s.Id == id);
@@ -63,7 +51,19 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 return new BaseResultDto<List<SettlementItemVDto>>(false, Resource.Notification.NothingFound, null);
 
             var items = new List<SettlementItemVDto>();
-            switch (settlement.Kind)
+            var kinds = settlement.Kind == SettlementKindEnum.ProviderNet
+                ? SettlementSources.ActivityKinds : new[] { settlement.Kind };
+            foreach (var kind in kinds)
+                await AddReceiptItemsAsync(items, settlementId, settlement.ProviderId, kind);
+            items.AddRange(await _context.Set<ReservationTransferSettlement>().AsNoTracking().Where(s => s.CashSettlementId == settlementId)
+                .Select(s => new SettlementItemVDto { Type = "TransferCash", Code = s.ReserveId.ToString(),
+                    VenueName = "وصول حضوری کسری پیش‌پرداخت", ProviderShare = -s.ReceivedAmount }).ToListAsync());
+            return new BaseResultDto<List<SettlementItemVDto>>(true, items);
+        }
+
+        private async Task AddReceiptItemsAsync(List<SettlementItemVDto> items, long settlementId, long? providerId, SettlementKindEnum kind)
+        {
+            switch (kind)
             {
                 case SettlementKindEnum.Groomer:
                     items.AddRange(await _context.SettlementGroomers.AsNoTracking()
@@ -174,8 +174,8 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
 
                 case SettlementKindEnum.Consultation:
                     items.AddRange(await _context.SettlementReservations.AsNoTracking()
-                        .Where(link => link.SettlementId == settlementId && link.ConsultationPurchaseId != null && settlement.ProviderId != null
-                            && link.ConsultationPurchase.ProviderId == settlement.ProviderId)
+                        .Where(link => link.SettlementId == settlementId && link.ConsultationPurchaseId != null && providerId != null
+                            && link.ConsultationPurchase.ProviderId == providerId)
                         .OrderBy(link => link.Id)
                         .Select(link => new SettlementItemVDto {
                             Type = "Consultation", Code = link.ConsultationPurchase.PurchaseCode,
@@ -206,13 +206,11 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                         }).ToListAsync());
                     break;
             }
-            items.AddRange(await _context.Set<ReservationTransferSettlement>().AsNoTracking().Where(s => s.CashSettlementId == settlementId)
-                .Select(s => new SettlementItemVDto { Type = "TransferCash", Code = s.ReserveId.ToString(),
-                    VenueName = "وصول حضوری کسری پیش‌پرداخت", ProviderShare = -s.ReceivedAmount }).ToListAsync());
-            return new BaseResultDto<List<SettlementItemVDto>>(true, items);
         }
 
-        public SettlementSearchDto Search(SettlementInputDto baseSearchDto)
+        public SettlementSearchDto Search(SettlementInputDto baseSearchDto) => Search(baseSearchDto, includeCombined: false);
+
+        private SettlementSearchDto Search(SettlementInputDto baseSearchDto, bool includeCombined)
         {
             baseSearchDto ??= new SettlementInputDto();
             var model = WithDetails();
@@ -220,7 +218,7 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             if (baseSearchDto.ProviderId.HasValue)
                 model = model.Where(s => s.ProviderId == baseSearchDto.ProviderId.Value);
             if (baseSearchDto.Kind.HasValue)
-                model = model.Where(s => s.Kind == baseSearchDto.Kind.Value);
+                model = FilterByKind(model, baseSearchDto.Kind.Value, includeCombined);
             if (baseSearchDto.StoreId.HasValue)
                 model = model.Where(s => s.StoreId == baseSearchDto.StoreId.Value);
 
@@ -238,7 +236,30 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 .Include(s => s.Provider).ThenInclude(p => p.User);
         }
 
-        public async Task<SettlementSearchDto> SearchForVenueAsync(SettlementInputDto input, SettlementKindEnum kind, long? venueId)
+        private IQueryable<Settlement> FilterByKind(IQueryable<Settlement> query, SettlementKindEnum kind, bool includeCombined)
+        {
+            if (!includeCombined || !SettlementSources.ActivityKinds.Contains(kind))
+                return query.Where(s => s.Kind == kind);
+
+            var linked = kind switch
+            {
+                SettlementKindEnum.Store => _context.SettlementStores.Select(l => l.SettlementId),
+                SettlementKindEnum.Groomer => _context.SettlementGroomers.Select(l => l.SettlementId),
+                SettlementKindEnum.Clinic => _context.SettlementClinics.Select(l => l.SettlementId).Concat(
+                    _context.SettlementConsultations.Where(l => l.ConsultationPurchase.ClinicId != null).Select(l => l.SettlementId)),
+                SettlementKindEnum.Coach => _context.SettlementCoaches.Select(l => l.SettlementId).Concat(
+                    _context.SettlementConsultations.Where(l => l.ConsultationPurchase.CoachId != null).Select(l => l.SettlementId)),
+                _ => _context.SettlementReservations.Where(l =>
+                    (kind == SettlementKindEnum.Pansion && l.PansionReserveId != null) ||
+                    (kind == SettlementKindEnum.School && l.SchoolReserveId != null) ||
+                    (kind == SettlementKindEnum.Consultation && l.ConsultationPurchaseId != null)).Select(l => l.SettlementId),
+            };
+            var cashKind = kind.ToString().ToLowerInvariant();
+            return query.Where(s => s.Kind == kind || (s.Kind == SettlementKindEnum.ProviderNet && (linked.Contains(s.Id) ||
+                _context.Set<ReservationTransferSettlement>().Any(c => c.CashSettlementId == s.Id && c.Kind == cashKind))));
+        }
+
+        public async Task<SettlementSearchDto> SearchForVenueAsync(SettlementInputDto input, SettlementKindEnum kind, long? venueId, long? userId = null)
         {
             // فیلترهایی که کلاینت فرستاده نادیده گرفته می‌شود؛ دامنه فقط از هویت کاربر می‌آید.
             input ??= new SettlementInputDto();
@@ -256,7 +277,7 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             if (providerId.HasValue)
             {
                 input.ProviderId = providerId;
-                return Search(input);
+                return Search(input, includeCombined: await IsProviderOwnerAsync(providerId.Value, userId));
             }
 
             // مکانِ بدون ارائه‌دهنده (نباید پیش بیاید): فقط ردیف‌های قدیمیِ خودش.
@@ -291,16 +312,16 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             var providerId = await _context.Providers.AsNoTracking()
                 .Where(p => p.UserId == userId && !p.Deleted).Select(p => (long?)p.Id).FirstOrDefaultAsync();
             input.ProviderId = providerId ?? -1;
-            return Search(input);
+            return Search(input, includeCombined: true);
         }
 
         public async Task<bool> BelongsToProviderUserAsync(long settlementId, SettlementKindEnum kind, long userId)
         {
-            return await _context.Settlements.AsNoTracking()
-                .AnyAsync(s => s.Id == settlementId && s.Kind == kind && s.Provider.UserId == userId && !s.Provider.Deleted);
+            return await FilterByKind(_context.Settlements.AsNoTracking(), kind, includeCombined: true)
+                .AnyAsync(s => s.Id == settlementId && s.Provider.UserId == userId && !s.Provider.Deleted);
         }
 
-        public async Task<bool> BelongsToVenueAsync(long settlementId, SettlementKindEnum kind, long? venueId)
+        public async Task<bool> BelongsToVenueAsync(long settlementId, SettlementKindEnum kind, long? venueId, long? userId = null)
         {
             if (!venueId.HasValue)
                 return false;
@@ -309,16 +330,23 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 .Where(x => x.Id == settlementId)
                 .Select(x => new { x.Kind, x.ProviderId, x.StoreId })
                 .FirstOrDefaultAsync();
-            if (settlement == null || settlement.Kind != kind)
+            if (settlement == null)
                 return false;
 
-            var legacyVenueId = kind == SettlementKindEnum.Store ? settlement.StoreId : null;
-            if (legacyVenueId.HasValue && legacyVenueId.Value == venueId.Value)
+            if (settlement.Kind == kind && kind == SettlementKindEnum.Store && settlement.StoreId == venueId)
                 return true;
 
             var providerId = await VenueProviderIdAsync(kind, venueId.Value);
-            return providerId.HasValue && settlement.ProviderId == providerId;
+            if (!providerId.HasValue || settlement.ProviderId != providerId)
+                return false;
+            return settlement.Kind == kind || (settlement.Kind == SettlementKindEnum.ProviderNet &&
+                await IsProviderOwnerAsync(providerId.Value, userId) &&
+                await FilterByKind(_context.Settlements.AsNoTracking(), kind, includeCombined: true).AnyAsync(s => s.Id == settlementId));
         }
+
+        private Task<bool> IsProviderOwnerAsync(long providerId, long? userId) => userId.HasValue
+            ? _context.Providers.AsNoTracking().AnyAsync(p => p.Id == providerId && p.UserId == userId.Value && !p.Deleted)
+            : Task.FromResult(false);
 
         private async Task<long?> VenueProviderIdAsync(SettlementKindEnum kind, long venueId)
         {
@@ -347,6 +375,16 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 if (!dto.Kind.HasValue || !Enum.IsDefined(dto.Kind.Value))
                     return new BaseResultDto<SettlementDto>(false, Resource.Notification.SettlementKindInvalid, dto);
 
+                var kind = dto.Kind.Value;
+                var isCombined = kind == SettlementKindEnum.ProviderNet;
+                if (isCombined && string.IsNullOrWhiteSpace(dto.PreviewToken))
+                    throw new SettlementRuleException(Resource.Notification.SettlementItemsChanged);
+                if (isCombined && string.IsNullOrWhiteSpace(dto.TrackingCode))
+                    throw new SettlementRuleException("کد رهگیری واریز را وارد کنید.");
+
+                await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+                await _context.AcquireTransactionLockAsync($"ProviderSettlement:{dto.ProviderId.Value}");
+
                 var provider = await _context.Providers.AsNoTracking()
                     .Where(x => x.Id == dto.ProviderId.Value && !x.Deleted)
                     .Select(x => new { x.Id, x.UserId })
@@ -360,13 +398,10 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 if (!cardIsValid)
                     return new BaseResultDto<SettlementDto>(false, Resource.Notification.SettlementBankCardInvalid, dto);
 
-                // یا همه‌ی ردیف‌ها تسویه می‌شوند یا هیچ‌کدام؛ Serializable تا دو ادمین هم‌زمان یک ردیف را دوبار نپردازند.
-                await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
-
                 var item = new Settlement
                 {
                     ProviderId = provider.Id,
-                    Kind = dto.Kind.Value,
+                    Kind = kind,
                     UserBankCardId = dto.UserBankCardId,
                     TrackingCode = string.IsNullOrWhiteSpace(dto.TrackingCode) ? null : dto.TrackingCode.Trim(),
                     CreateDate = DateTime.Now,
@@ -376,38 +411,32 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 await _context.Settlements.AddAsync(item);
                 await _context.SaveChangesAsync();
 
-                var result = dto.Kind.Value switch
+                var rows = new List<SettlementPreviewItem>();
+                var contributingKinds = new List<SettlementKindEnum>();
+                foreach (var activity in SettlementSources.ActivityKinds)
                 {
-                    SettlementKindEnum.Consultation => await SettleProviderConsultationPoolAsync(item.Id, provider.Id),
-                    SettlementKindEnum.Groomer => await SettleGroomerPoolAsync(item.Id, provider.Id),
-                    SettlementKindEnum.Clinic => await SettleClinicPoolAsync(item.Id, provider.Id),
-                    SettlementKindEnum.Coach => await SettleCoachPoolAsync(item.Id, provider.Id),
-                    SettlementKindEnum.School => await SettleSchoolPoolAsync(item.Id, provider.Id),
-                    SettlementKindEnum.Pansion => await SettlePansionPoolAsync(item.Id, provider.Id),
-                    SettlementKindEnum.Store => await SettleStorePoolAsync(item.Id, provider.Id),
-                    _ => throw new SettlementRuleException(Resource.Notification.SettlementKindInvalid),
-                };
-
-                // The cash belongs to the collecting provider's balance even if the reservation is later moved or cancelled.
-                var cashKind = item.Kind.ToString().ToLowerInvariant();
-                var cash = await _context.Set<ReservationTransferSettlement>().AsTracking().Where(s =>
-                    s.Kind == cashKind && s.CashProviderId == provider.Id && s.CashSettlementId == null).ToListAsync();
-                if (cash.Count != 0)
-                {
-                    foreach (var receipt in cash) receipt.CashSettlementId = item.Id;
-                    result = BuildResult(provider.Id, item.Kind, (result.Items ?? new()).Concat(cash.Select(s =>
-                        new SettlementPreviewItem("TransferCash", s.TransferId.ToString(System.Globalization.CultureInfo.InvariantCulture), -s.ReceivedAmount, 0))));
+                    var poolRows = await SettlePoolAsync(item.Id, provider.Id, activity);
+                    if (poolRows.Count == 0) continue;
+                    if (!isCombined && activity != kind)
+                        throw new SettlementRuleException("این ارائه‌دهنده خارج از بخش انتخاب‌شده موارد تسویه‌نشده دارد. تسویه را از صفحهٔ حساب ارائه‌دهنده بررسی کنید.");
+                    contributingKinds.Add(activity);
+                    rows.AddRange(poolRows.Select(row => row with { Activity = activity }));
                 }
-                if (result.ItemCount == 0)
+                if (rows.Count == 0)
                     throw new SettlementRuleException(Resource.Notification.SettlementNothingToSettle);
                 if (!string.IsNullOrWhiteSpace(dto.PreviewToken)
-                    && !string.Equals(dto.PreviewToken, result.PreviewToken, StringComparison.OrdinalIgnoreCase))
+                    && !string.Equals(dto.PreviewToken, SettlementPreviewSnapshot.Create(provider.Id, kind, rows), StringComparison.OrdinalIgnoreCase))
                     throw new SettlementRuleException(Resource.Notification.SettlementItemsChanged);
-                if (result.PaidPrice < 0)
-                    throw new SettlementRuleException("ماندهٔ قابل پرداخت به ارائه‌دهنده منفی است؛ ابتدا طلب پاستیل تسویه شود.");
+                var balance = SettlementPreviewSnapshot.GetBalance(rows);
+                if (balance.Net < 0)
+                    throw new SettlementRuleException("ارائه‌دهنده به پاستیل بدهکار است. بدهی از اعتبار رزروها و سفارش‌های بعدی کسر می‌شود.");
+                if (balance.Net == 0)
+                    throw new SettlementRuleException("ماندهٔ حساب صفر است و مبلغی برای واریز وجود ندارد.");
 
-                item.PaidPrice = result.PaidPrice;
-                item.ItemCount = result.ItemCount;
+                // Keep the existing history classification for receipts covering just one activity.
+                item.Kind = contributingKinds.Count == 1 ? contributingKinds[0] : SettlementKindEnum.ProviderNet;
+                item.PaidPrice = balance.Net;
+                item.ItemCount = rows.Count;
                 await _context.SaveChangesAsync();
 
                 await transaction.CommitAsync();
@@ -423,19 +452,39 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             }
         }
 
-        /// <summary>رزرو خدمت، پانسیون، مشاوره‌ی تکمیل‌شده و دوره‌ی مدرسه‌ی همه‌ی نمایندگی‌های ارائه‌دهنده.</summary>
-
-
+        private async Task<List<SettlementPreviewItem>> SettlePoolAsync(long settlementId, long providerId, SettlementKindEnum kind)
+        {
+            var items = await (kind switch
+            {
+                SettlementKindEnum.Store => SettleStorePoolAsync(settlementId, providerId),
+                SettlementKindEnum.Groomer => SettleGroomerPoolAsync(settlementId, providerId),
+                SettlementKindEnum.Clinic => SettleClinicPoolAsync(settlementId, providerId),
+                SettlementKindEnum.Coach => SettleCoachPoolAsync(settlementId, providerId),
+                SettlementKindEnum.School => SettleSchoolPoolAsync(settlementId, providerId),
+                SettlementKindEnum.Pansion => SettlePansionPoolAsync(settlementId, providerId),
+                SettlementKindEnum.Consultation => SettleProviderConsultationPoolAsync(settlementId, providerId),
+                _ => throw new SettlementRuleException(Resource.Notification.SettlementKindInvalid),
+            });
+            var cashKind = kind.ToString().ToLowerInvariant();
+            var cash = await _context.Set<ReservationTransferSettlement>().AsTracking().Where(s =>
+                s.Kind == cashKind && s.CashProviderId == providerId && s.CashReceivedBy.HasValue && s.CashSettlementId == null).ToListAsync();
+            foreach (var receipt in cash)
+            {
+                receipt.CashSettlementId = settlementId;
+                items.Add(new SettlementPreviewItem("TransferCash", receipt.TransferId.ToString(System.Globalization.CultureInfo.InvariantCulture), -receipt.ReceivedAmount, 0));
+            }
+            return items;
+        }
 
         /// <summary>رزروهای تکمیل‌شده‌ی تسویه‌نشده‌ی همه‌ی آرایشگاه‌های ارائه‌دهنده (حذف‌شده‌ها هم: پولشان هنوز بدهی است).</summary>
-        private async Task<PoolResult> SettleGroomerPoolAsync(long settlementId, long providerId)
+        private async Task<List<SettlementPreviewItem>> SettleGroomerPoolAsync(long settlementId, long providerId)
         {
             var groomerIds = await _context.Groomers.AsNoTracking()
                 .Where(g => g.ProviderId == providerId)
                 .Select(g => g.Id)
                 .ToListAsync();
             if (groomerIds.Count == 0)
-                return new PoolResult(0, 0);
+                return new List<SettlementPreviewItem>();
 
             var reserves = await SettlementSources.GroomerReserves(_context, groomerIds)
                 .Where(r => !r.Permitted).Select(r => new { r.Id, r.ProviderShare, r.SiteShare }).ToListAsync();
@@ -449,18 +498,17 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             await _context.SettlementGroomers.AddRangeAsync(links);
             await _context.SaveChangesAsync();
 
-            return BuildResult(providerId, SettlementKindEnum.Groomer,
-                reserves.Select(x => new SettlementPreviewItem("Groomer", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare)));
+            return reserves.Select(x => new SettlementPreviewItem("Groomer", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare)).ToList();
         }
 
-        private async Task<PoolResult> SettleClinicPoolAsync(long settlementId, long providerId)
+        private async Task<List<SettlementPreviewItem>> SettleClinicPoolAsync(long settlementId, long providerId)
         {
             var clinicIds = await _context.Clinics.AsNoTracking()
                 .Where(g => g.ProviderId == providerId)
                 .Select(g => g.Id)
                 .ToListAsync();
             if (clinicIds.Count == 0)
-                return new PoolResult(0, 0);
+                return new List<SettlementPreviewItem>();
 
             var reserves = await SettlementSources.ClinicReserves(_context, clinicIds)
                 .Where(r => !r.Permitted).Select(r => new { r.Id, r.ProviderShare, r.SiteShare }).ToListAsync();
@@ -483,18 +531,17 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             await _context.SettlementClinics.AddRangeAsync(links);
             await _context.SaveChangesAsync();
 
-            return BuildResult(providerId, SettlementKindEnum.Clinic,
-                reserves.Select(x => new SettlementPreviewItem("Clinic", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare))
-                    .Concat(consultations.Select(x => new SettlementPreviewItem("Consultation", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare))));
+            return reserves.Select(x => new SettlementPreviewItem("Clinic", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare))
+                .Concat(consultations.Select(x => new SettlementPreviewItem("Consultation", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare))).ToList();
         }
-        private async Task<PoolResult> SettleCoachPoolAsync(long settlementId, long providerId)
+        private async Task<List<SettlementPreviewItem>> SettleCoachPoolAsync(long settlementId, long providerId)
         {
             var coachIds = await _context.Coaches.AsNoTracking()
                 .Where(g => g.ProviderId == providerId)
                 .Select(g => g.Id)
                 .ToListAsync();
             if (coachIds.Count == 0)
-                return new PoolResult(0, 0);
+                return new List<SettlementPreviewItem>();
 
             var reserves = await SettlementSources.CoachReserves(_context, coachIds)
                 .Where(r => !r.Permitted).Select(r => new { r.Id, r.ProviderShare, r.SiteShare }).ToListAsync();
@@ -517,13 +564,12 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             await _context.SettlementCoaches.AddRangeAsync(links);
             await _context.SaveChangesAsync();
 
-            return BuildResult(providerId, SettlementKindEnum.Coach,
-                reserves.Select(x => new SettlementPreviewItem("Coach", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare))
-                    .Concat(consultations.Select(x => new SettlementPreviewItem("Consultation", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare))));
+            return reserves.Select(x => new SettlementPreviewItem("Coach", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare))
+                .Concat(consultations.Select(x => new SettlementPreviewItem("Consultation", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare))).ToList();
         }
 
         /// <summary>ثبت‌نام‌های تسویه‌نشده‌ی همه‌ی مدرسه‌های ارائه‌دهنده (حذف‌شده‌ها هم: پولشان هنوز بدهی است).</summary>
-        private async Task<PoolResult> SettleProviderConsultationPoolAsync(long settlementId, long providerId)
+        private async Task<List<SettlementPreviewItem>> SettleProviderConsultationPoolAsync(long settlementId, long providerId)
         {
             var rows = await SettlementSources.ProviderConsultationPurchases(_context, new[] { providerId })
                 .Where(p => !p.Permitted && !_context.SettlementReservations.Any(l => l.ConsultationPurchaseId == p.Id))
@@ -534,16 +580,16 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             await _context.SettlementReservations.AddRangeAsync(rows.Select(p => new SettlementReservation {
                 SettlementId = settlementId, ConsultationPurchaseId = p.Id }));
             await _context.SaveChangesAsync();
-            return BuildResult(providerId, SettlementKindEnum.Consultation, rows.Select(p => new SettlementPreviewItem(
-                "Consultation", p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), p.ProviderShare, p.SiteShare)));
+            return rows.Select(p => new SettlementPreviewItem(
+                "Consultation", p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), p.ProviderShare, p.SiteShare)).ToList();
         }
 
-        private async Task<PoolResult> SettleSchoolPoolAsync(long settlementId, long providerId)
+        private async Task<List<SettlementPreviewItem>> SettleSchoolPoolAsync(long settlementId, long providerId)
         {
             var schools = await SettlementSources.ProviderSchoolReserves(_context, providerId)
                 .Where(r => !r.Permitted).Select(r => new { r.Id, r.ProviderShare, r.SiteShare }).ToListAsync();
             if (schools.Count == 0)
-                return new PoolResult(0, 0);
+                return new List<SettlementPreviewItem>();
 
             await MarkAsync(schools.Select(x => x.Id), ids => SettlementSources.ProviderSchoolReserves(_context, providerId)
                 .Where(r => ids.Contains(r.Id) && !r.Permitted && r.IsReserved && ((!r.IsCancel && r.StatusId == (int)Application.Common.Enumerable.Code.SchoolReserveStatusEnum.Complete) || (r.IsCancel && r.ProviderShare > 0)))
@@ -552,17 +598,16 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             var links = schools.Select(x => new SettlementReservation { SettlementId = settlementId, SchoolReserveId = x.Id }).ToList();
             await _context.SettlementReservations.AddRangeAsync(links);
             await _context.SaveChangesAsync();
-            return BuildResult(providerId, SettlementKindEnum.School,
-                schools.Select(x => new SettlementPreviewItem("School", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare)));
+            return schools.Select(x => new SettlementPreviewItem("School", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare)).ToList();
         }
 
         /// <summary>رزروهای تسویه‌نشده‌ی همه‌ی پانسیون‌های ارائه‌دهنده (حذف‌شده‌ها هم: پولشان هنوز بدهی است).</summary>
-        private async Task<PoolResult> SettlePansionPoolAsync(long settlementId, long providerId)
+        private async Task<List<SettlementPreviewItem>> SettlePansionPoolAsync(long settlementId, long providerId)
         {
             var pansions = await SettlementSources.ProviderPansionReserves(_context, providerId)
                 .Where(r => !r.Permitted).Select(r => new { r.Id, r.ProviderShare, r.SiteShare }).ToListAsync();
             if (pansions.Count == 0)
-                return new PoolResult(0, 0);
+                return new List<SettlementPreviewItem>();
 
             var pansionComplete = (long)Common.Enumerable.Code.PansionReserveStatusEnum.PansionReserveState_Complete;
             var pansionNotRequired = (int)Common.Enumerable.Code.PansionReserveOwnerDecisionEnum.NotRequired;
@@ -575,19 +620,18 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             var links = pansions.Select(x => new SettlementReservation { SettlementId = settlementId, PansionReserveId = x.Id }).ToList();
             await _context.SettlementReservations.AddRangeAsync(links);
             await _context.SaveChangesAsync();
-            return BuildResult(providerId, SettlementKindEnum.Pansion,
-                pansions.Select(x => new SettlementPreviewItem("Pansion", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare)));
+            return pansions.Select(x => new SettlementPreviewItem("Pansion", x.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.ProviderShare, x.SiteShare)).ToList();
         }
 
         /// <summary>سفارش‌های تسویه‌نشده‌ی همه‌ی فروشگاه‌های ارائه‌دهنده.</summary>
-        private async Task<PoolResult> SettleStorePoolAsync(long settlementId, long providerId)
+        private async Task<List<SettlementPreviewItem>> SettleStorePoolAsync(long settlementId, long providerId)
         {
             var storeIds = await _context.Stores.AsNoTracking()
                 .Where(s => s.ProviderId == providerId)
                 .Select(s => s.Id)
                 .ToListAsync();
             if (storeIds.Count == 0)
-                return new PoolResult(0, 0);
+                return new List<SettlementPreviewItem>();
 
             var orders = await SettlementSources.StoreOrders(_context, storeIds)
                 .Where(o => !o.Permitted && !_context.SettlementStores.Any(l => l.ProductOrderId == o.Id)).Select(o => new { o.Id, o.StoreShare,
@@ -602,8 +646,7 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             await _context.SettlementStores.AddRangeAsync(links);
             await _context.SaveChangesAsync();
 
-            return BuildResult(providerId, SettlementKindEnum.Store,
-                orders.Select(x => new SettlementPreviewItem("Order", x.Id, x.StoreShare, x.SiteShare, x.DeliveryPrice)));
+            return orders.Select(x => new SettlementPreviewItem("Order", x.Id, x.StoreShare, x.SiteShare, x.DeliveryPrice)).ToList();
         }
 
         /// <summary>ردیف‌ها را دسته‌دسته Permitted می‌کند؛ اگر تعداد تغییر‌یافته با تعداد خواسته‌شده نخواند، تسویه لغو می‌شود.</summary>

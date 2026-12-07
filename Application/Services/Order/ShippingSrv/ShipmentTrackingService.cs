@@ -102,7 +102,7 @@ namespace Application.Services.Order.ShippingSrv
                 Build(row, TrackingAudience.Seller, times.GetValueOrDefault(row.Shipment.Id), DateTime.UtcNow));
         }
 
-        // اولین زمان رسیدن هر state میاره برای هر مرسوله (برای زمان مراحل)
+        // مراحل فعلی از رویدادهای سفر جاری خوانده می‌شود. سوابق سفر لغوشده در تاریخچهٔ ادمین باقی می‌ماند.
         private async Task<Dictionary<long, Dictionary<string, DateTime>>> LoadStateTimesAsync(
             List<long> shipmentIds,
             CancellationToken cancellationToken)
@@ -112,6 +112,9 @@ namespace Application.Services.Order.ShippingSrv
 
             var rows = await _context.ShipmentEvents.AsNoTracking()
                 .Where(item => shipmentIds.Contains(item.ShipmentId))
+                .Where(item => item.Shipment.RequestedAtUtc.HasValue
+                    ? item.ReceivedAtUtc >= item.Shipment.RequestedAtUtc.Value
+                    : item.Shipment.Status != ShipmentStatusEnum.Preparing && item.Shipment.Status != ShipmentStatusEnum.AwaitingSellerConfirm)
                 .GroupBy(item => new { item.ShipmentId, item.State })
                 .Select(group => new { group.Key.ShipmentId, group.Key.State, At = group.Min(item => item.ReceivedAtUtc) })
                 .ToListAsync(cancellationToken);

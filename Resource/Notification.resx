@@ -1567,6 +1567,9 @@
   <data name="ShipmentConfirmedSuccessfully" xml:space="preserve">
     <value>Preparation confirmed and a Miare courier was requested.</value>
   </data>
+  <data name="ShipmentScheduledOrderConfirmed" xml:space="preserve">
+    <value>The order was confirmed. Pastil will automatically request a courier when due.</value>
+  </data>
   <data name="ShipmentCourierRequestFailed" xml:space="preserve">
     <value>Courier request failed. Try again or contact support.</value>
   </data>
@@ -1691,7 +1694,10 @@
     <value>The center did not respond within the deadline.</value>
   </data>
   <data name="SessionEndedSignInAgain" xml:space="preserve">
-    <value>Your session has ended (signed out or signed in on another device); please sign in again.</value>
+    <value>Your session has ended; please sign in again.</value>
+  </data>
+  <data name="RefreshOperationSuperseded" xml:space="preserve">
+    <value>A newer request superseded this refresh operation.</value>
   </data>
   <data name="ShippingExpressNotAvailable" xml:space="preserve">
     <value>Express shipping is not available right now (outside working hours or disabled). Choose a delivery day instead.</value>

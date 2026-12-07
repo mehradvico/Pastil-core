@@ -179,7 +179,7 @@ namespace Api.Controllers
         [EnableRateLimiting("RefreshToken")]
         public async Task<IActionResult> Post(RefreshTokenDto dto)
         {
-            if (!ValidPair(dto)) return SessionResult(new SessionError(SessionError.Input), "RefreshToken");
+            if (!ValidRefreshInput(dto)) return SessionResult(new SessionError(SessionError.Input), "RefreshToken");
             Guid? operation = null;
             string? keyHash = null;
             var hasOperation = Request.Headers.TryGetValue("Idempotency-Key", out var key);
@@ -190,10 +190,18 @@ namespace Api.Controllers
                     return SessionResult(new SessionError(SessionError.Input), "RefreshToken");
                 if (!hasProof) return SessionResult(new SessionError(SessionError.Proof), "RefreshToken");
                 operation = id;
-                keyHash = await proofs.VerifyAsync(proof.ToString(), "refreshtoken", InstallationProofService.InputHash(dto), id);
+                try
+                {
+                    keyHash = await proofs.VerifyAsync(proof.ToString(), "refreshtoken", InstallationProofService.InputHash(dto), id);
+                }
+                catch (Exception)
+                {
+                    audit.Failure("RefreshToken", detail: SessionError.Temporary);
+                    throw;
+                }
                 if (keyHash == null) return SessionResult(new SessionError(SessionError.Proof), "RefreshToken");
             }
-            return SessionResult(await userTokenService.RefreshTokenAsync(dto, keyHash, operation), "RefreshToken");
+            return SessionResult(await userTokenService.RefreshTokenAsync(dto, keyHash, operation));
         }
 
         [HttpGet("session-capabilities")]
@@ -204,15 +212,15 @@ namespace Api.Controllers
                 algorithm = "ES256", recoveryWindowHours = RefreshRecoveryProtection.WindowHours });
         }
 
-        private bool ValidPair(RefreshTokenDto? dto) => ModelState.IsValid && dto != null &&
-            !string.IsNullOrWhiteSpace(dto.Token) && dto.Token.Length <= 16384 &&
+        private bool ValidRefreshInput(RefreshTokenDto? dto) => ModelState.IsValid && dto != null &&
+            (dto.Token == null || dto.Token.Length <= 16384) &&
             !string.IsNullOrWhiteSpace(dto.RefreshToken) && dto.RefreshToken.Length <= 512 &&
             (dto.DeviceId == null || dto.DeviceId.Length <= 200);
 
-        private IActionResult SessionResult(BaseResultDto result, string eventName)
+        private IActionResult SessionResult(BaseResultDto result, string? eventName = null)
         {
             if (result is not SessionError error) return Ok(result);
-            audit.Failure(eventName, detail: error.ErrorCode);
+            if (eventName != null) audit.Failure(eventName, detail: error.ErrorCode);
             return StatusCode(error.HttpStatus(), error);
         }
 
@@ -226,13 +234,18 @@ namespace Api.Controllers
         public async Task<IActionResult> SignOutSession([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RefreshTokenDto? pair = null)
         {
             var hasProof = Request.Headers.TryGetValue("DPoP", out var proof);
-            if (hasProof || pair != null || !ModelState.IsValid)
+            if (hasProof)
             {
-                if (!ValidPair(pair)) return SessionResult(new SessionError(SessionError.Input), "SignOut");
-                if (!hasProof) return SessionResult(new SessionError(SessionError.Proof), "SignOut");
+                if (!ValidRefreshInput(pair) || string.IsNullOrWhiteSpace(pair!.Token))
+                    return SessionResult(new SessionError(SessionError.Input), "SignOut");
                 var keyHash = await proofs.VerifyAsync(proof.ToString(), "signout", InstallationProofService.InputHash(pair!));
                 if (keyHash == null) return SessionResult(new SessionError(SessionError.Proof), "SignOut");
                 return SessionResult(await userTokenService.SignOutBoundAsync(pair!, keyHash), "SignOut");
+            }
+            if (pair != null || !ModelState.IsValid)
+            {
+                if (!ValidRefreshInput(pair)) return SessionResult(new SessionError(SessionError.Input), "SignOut");
+                return SessionResult(await userTokenService.SignOutWithRefreshAsync(pair!), "SignOut");
             }
             var accessToken = await HttpContext.GetTokenAsync("access_token");
             return SessionResult(await userTokenService.SignOut(accessToken), "SignOut");

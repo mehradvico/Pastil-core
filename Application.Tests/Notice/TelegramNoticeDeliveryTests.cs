@@ -28,6 +28,23 @@ public class TelegramNoticeDeliveryTests
         Assert.Equal(relay.Payloads[0], relay.Payloads[1]);
     }
 
+    [Fact]
+    public async Task AFeedMilestoneDoesNotRetryWhenTelegramMayHaveReceivedIt()
+    {
+        using var relay = new TimeoutThenSuccessRelay();
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["NoticeTelegram:RelayUrl"] = "https://relay.example/",
+            ["NoticeTelegram:RelaySecret"] = "unit-test"
+        }).Build();
+        var sender = new TelegramNoticeService(relay, settings, NullLogger<TelegramNoticeService>.Instance);
+
+        var retry = await sender.SendFeedMilestoneAsync(700, "۷۰۰ تا پاستیلی شدیم!", [], CancellationToken.None);
+
+        Assert.Null(retry);
+        Assert.Single(relay.Payloads);
+    }
+
     private sealed class TimeoutThenSuccessRelay : HttpMessageHandler, IHttpClientFactory
     {
         public List<string> Payloads { get; } = new();

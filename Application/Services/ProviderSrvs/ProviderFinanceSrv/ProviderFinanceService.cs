@@ -178,6 +178,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 stats.TryGetValue((p.Id, SettlementKindEnum.Clinic), out var cls);
                 stats.TryGetValue((p.Id, SettlementKindEnum.Coach), out var cos);
                 stats.TryGetValue((p.Id, SettlementKindEnum.Consultation), out var cns);
+                stats.TryGetValue((p.Id, SettlementKindEnum.ProviderNet), out var netStats);
 
                 var groomerPool = new Totals();
                 foreach (var g in groomerMap.Where(g => g.ProviderId == p.Id))
@@ -233,8 +234,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                     }.ToList(),
                     TotalUnsettled = consultationPool.UnsettledShare + storePool.UnsettledShare + groomerPool.UnsettledShare + clinicPool.UnsettledShare + coachPool.UnsettledShare + schoolPool.UnsettledShare + pansionPool.UnsettledShare,
                     TotalSettled = consultationPool.SettledShare + storePool.SettledShare + groomerPool.SettledShare + clinicPool.SettledShare + coachPool.SettledShare + schoolPool.SettledShare + pansionPool.SettledShare,
-                    PaidOut = (cns?.Paid ?? 0) + (ss?.Paid ?? 0) + (gs?.Paid ?? 0) + (cls?.Paid ?? 0) + (cos?.Paid ?? 0) + (schs?.Paid ?? 0) + (pns?.Paid ?? 0),
-                    LastSettlementDate = new[] { cns?.Last, ss?.Last, gs?.Last, cls?.Last, cos?.Last, schs?.Last, pns?.Last }.Max(),
+                    PaidOut = (cns?.Paid ?? 0) + (ss?.Paid ?? 0) + (gs?.Paid ?? 0) + (cls?.Paid ?? 0) + (cos?.Paid ?? 0) + (schs?.Paid ?? 0) + (pns?.Paid ?? 0) + (netStats?.Paid ?? 0),
+                    LastSettlementDate = new[] { cns?.Last, ss?.Last, gs?.Last, cls?.Last, cos?.Last, schs?.Last, pns?.Last, netStats?.Last }.Max(),
                     HasApprovedCard = usersWithCard.Contains(p.UserId),
                 });
             }
@@ -443,6 +444,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 Name = $"{provider.FirstName} {provider.LastName}".Trim(),
                 Mobile = provider.Mobile,
                 Active = provider.Active,
+                PaidOut = stats.Values.Sum(s => s.Paid),
                 ConsultationPool = ToSummary(SettlementKindEnum.Consultation, consultationPool, cns, 0, 0),
                 StorePool = ToSummary(SettlementKindEnum.Store, storePool, ss, notReceived, shared),
                 GroomerPool = ToSummary(SettlementKindEnum.Groomer, groomerPool, gs, 0, 0),
@@ -524,7 +526,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
 
             var items = new List<ProviderPendingItemVDto>();
             // DbContext is shared: materialize each source sequentially.
-            foreach (var kind in Enum.GetValues(typeof(SettlementKindEnum)).Cast<SettlementKindEnum>())
+            foreach (var kind in SettlementSources.ActivityKinds)
             {
                 if (input.Kind.HasValue && input.Kind.Value != kind) continue;
                 var rows = await GetPoolItemsAsync(providerId, kind, input.Permitted);
@@ -623,7 +625,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         private sealed record CashBalance(long ProviderId, long VenueId, string Kind, bool Settled, int Count, double Amount);
 
         private Task<List<CashBalance>> CashBalancesAsync(IEnumerable<long> providerIds) =>
-            _context.Set<ReservationTransferSettlement>().AsNoTracking().Where(s => s.CashProviderId.HasValue && providerIds.Contains(s.CashProviderId.Value))
+            _context.Set<ReservationTransferSettlement>().AsNoTracking().Where(s => s.CashReceivedBy.HasValue && s.CashProviderId.HasValue && providerIds.Contains(s.CashProviderId.Value))
                 .GroupBy(s => new { Provider = s.CashProviderId.Value, Venue = s.CashVenueId.Value, s.Kind, Settled = s.CashSettlementId.HasValue })
                 .Select(g => new CashBalance(g.Key.Provider, g.Key.Venue, g.Key.Kind, g.Key.Settled, g.Count(), g.Sum(s => s.ReceivedAmount))).ToListAsync();
 
@@ -679,13 +681,20 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 return new BaseResultDto<ProviderPendingVDto>(false, Resource.Notification.ProviderNotFound, null);
 
             if (!Enum.IsDefined(kind)) return new BaseResultDto<ProviderPendingVDto>(false, Resource.Notification.SettlementKindInvalid, null);
-            var items = await GetPoolItemsAsync(providerId, kind);
-            foreach (var row in items) row.Kind = kind;
+            var kinds = kind == SettlementKindEnum.ProviderNet ? SettlementSources.ActivityKinds : new[] { kind };
+            var items = new List<ProviderPendingItemVDto>();
+            foreach (var activity in kinds)
+            {
+                var poolItems = await GetPoolItemsAsync(providerId, activity);
+                foreach (var row in poolItems) row.Kind = activity;
+                items.AddRange(poolItems);
+            }
+            var snapshot = items.Select(i => new SettlementPreviewItem(i.Type, i.Id, i.ProviderShare, i.SiteShare, i.DeliveryPrice ?? 0, i.Kind)).ToList();
+            var balance = SettlementPreviewSnapshot.GetBalance(snapshot);
 
             var result = new ProviderPendingVDto
             {
-                PreviewToken = SettlementPreviewSnapshot.Create(provider.Id, kind,
-                    items.Select(i => new SettlementPreviewItem(i.Type, i.Id, i.ProviderShare, i.SiteShare, i.DeliveryPrice ?? 0))),
+                PreviewToken = SettlementPreviewSnapshot.Create(provider.Id, kind, snapshot),
                 Kind = kind,
                 ProviderId = provider.Id,
                 ProviderName = $"{provider.FirstName} {provider.LastName}".Trim(),
@@ -693,7 +702,9 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 PaymentPrice = items.Sum(i => i.PaymentPrice),
                 SiteShare = items.Sum(i => i.SiteShare),
                 DeliveryPrice = items.Sum(i => i.DeliveryPrice ?? 0),
-                ProviderShare = items.Sum(i => i.ProviderShare),
+                ProviderShare = balance.Net,
+                Credit = balance.Credit,
+                Debt = balance.Debt,
                 NotReceivedCount = items.Count(i => i.NotReceived),
                 Items = items,
                 Cards = GetCards(provider.UserId),

@@ -1,6 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Helpers;
+using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Interface;
 using System;
@@ -69,6 +70,33 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     ["PastilAI"] = await debits.Where(w => w.PastilAiSubscriptionId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                 };
 
+                // Transfer installments have their own payment label and wallet debits without a reserve FK.
+                // Attribute the installments retained by a no-show to the same source as the retained share.
+                var noShowTransferPayments = from transfer in _context.Set<ReservationTransferSettlement>().AsNoTracking()
+                                             join noShow in _context.Set<ReservationNoShow>().AsNoTracking()
+                                                 on new { transfer.Kind, transfer.ReserveId } equals new { noShow.Kind, noShow.ReserveId }
+                                             where transfer.PaymentId.HasValue
+                                             select new { transfer.Kind, transfer.PaymentId };
+                var transferGateway = await (from transfer in noShowTransferPayments
+                                             join payment in payments on transfer.PaymentId.Value equals payment.Id
+                                             group payment by transfer.Kind into g
+                                             select new { Kind = g.Key, Count = g.Count(), Amount = g.Sum(p => p.Amount) }).ToListAsync();
+                foreach (var row in transferGateway)
+                {
+                    var source = char.ToUpperInvariant(row.Kind[0]) + row.Kind[1..] + "Reserve";
+                    gateway.TryGetValue(source, out var original);
+                    gateway[source] = new { Count = (original?.Count ?? 0) + row.Count, Amount = (original?.Amount ?? 0) + row.Amount };
+                }
+                var transferWallet = await (from transfer in noShowTransferPayments
+                                            join debit in debits on transfer.PaymentId equals debit.PaymentId
+                                            group debit by transfer.Kind into g
+                                            select new { Kind = g.Key, Amount = g.Sum(w => w.Amount) }).ToListAsync();
+                foreach (var row in transferWallet)
+                {
+                    var source = char.ToUpperInvariant(row.Kind[0]) + row.Kind[1..] + "Reserve";
+                    walletSpent[source] += row.Amount;
+                }
+
                 // سهم سایت هر منبع (از ستون‌های SiteShare ثبت‌شده‌ی رکوردهای معتبر)
 
                 var orders = _context.ProductOrders.AsNoTracking().Where(o => !o.Deleted && o.IsPaid &&
@@ -117,6 +145,16 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     ["ConsultationPurchase"] = await consultations.SumAsync(x => (double?)x.SiteShare) ?? 0,
                     ["Trip"] = await trips.SumAsync(x => (double?)x.SiteShare) ?? 0,
                 };
+                var noShows = _context.Set<ReservationNoShow>().AsNoTracking();
+                if (from.HasValue) noShows = noShows.Where(r => r.ReserveCreatedAt >= from.Value);
+                if (to.HasValue) noShows = noShows.Where(r => r.ReserveCreatedAt < to.Value);
+                var retained = await noShows.GroupBy(r => r.Kind)
+                    .Select(g => new { Kind = g.Key, Amount = g.Sum(r => r.RetainedAmount) }).ToListAsync();
+                foreach (var row in retained)
+                {
+                    var source = char.ToUpperInvariant(row.Kind[0]) + row.Kind[1..] + "Reserve";
+                    siteShare[source] += row.Amount;
+                }
 
                 var rows = new List<SourceRow>();
                 var deliveryDiscount = await orders.SumAsync(x => (double?)(x.ClubDeliveryDiscount + x.PastilDeliveryDiscount)) ?? 0;

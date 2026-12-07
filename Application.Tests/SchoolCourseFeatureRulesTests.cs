@@ -15,7 +15,7 @@ public class SchoolCourseFeatureRulesTests
     private static List<DateTime> Started() => new() { Now.AddDays(-2), Now.AddDays(1), Now.AddDays(3), Now.AddDays(5) };
 
     [Fact]
-    public void Before_first_session_is_always_open_at_full_price()
+    public void First_session_from_tomorrow_is_open_at_full_price()
     {
         var future = new List<DateTime> { Now.AddDays(1), Now.AddDays(2) };
         foreach (var mode in Enum.GetValues<SchoolLateEnrollmentEnum>())
@@ -24,6 +24,15 @@ public class SchoolCourseFeatureRulesTests
             Assert.True(w.Open);
             Assert.Equal(400_000, w.Price);
         }
+    }
+
+    [Fact]
+    public void Enrollment_is_closed_when_a_remaining_session_starts_today()
+    {
+        var starts = new List<DateTime> { Now.AddDays(-1), Now.AddHours(2), Now.AddDays(1) };
+        var enrollment = SchoolCourseRules.Enrollment(400_000, (int)SchoolLateEnrollmentEnum.OpenProrated, starts, Now);
+
+        Assert.False(enrollment.Open);
     }
 
     [Fact]

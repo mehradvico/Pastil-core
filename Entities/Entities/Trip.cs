@@ -8,6 +8,7 @@ using Entities.Entities.Security;
 using NetTopologySuite.Geometries;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Entities.Entities
 {
@@ -50,6 +51,10 @@ namespace Entities.Entities
         public double PaymentPrice { get; set; }
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }
+
+        [NotMapped]
+        public bool PlatformFunded => (ClinicReserveId.HasValue || CoachReserveId.HasValue || GroomerReserveId.HasValue) &&
+            Price > 0 && PaymentPrice == 0 && Discount == Price;
 
         // پیشرفت ریز سفر (TripProgressStageEnum) — مستقل از TripStatusId، فقط برای وضعیت Accepted معنا دارد.
         public int ProgressStageId { get; set; }

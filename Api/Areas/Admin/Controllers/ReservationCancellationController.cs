@@ -23,6 +23,11 @@ public sealed class ReservationCancellationController(ReservationCancellationSer
     public async Task<IActionResult> Approve(string kind, long id, CancellationDecision dto, CancellationToken ct) =>
         Ok(await service.DecideAsync(kind, id, current.CurrentUser.UserId, dto, true, ct));
 
+    /// <summary>لغو رزرو بابت عدم حضور مشتری، بدون استرداد و ارسال اعلان</summary>
+    [HttpPut("{kind}/{id:long}/no-show")]
+    public async Task<IActionResult> NoShow(string kind, long id, CancellationReason dto, CancellationToken ct) =>
+        Ok(await service.CancelForNoShowAsync(kind, id, current.CurrentUser.UserId, dto?.Reason, ct));
+
     /// <summary>رد درخواست لغو و ثبت دلیل</summary>
     [HttpPut("{kind}/{id:long}/reject")]
     public async Task<IActionResult> Reject(string kind, long id, CancellationDecision dto, CancellationToken ct) =>

@@ -10,6 +10,7 @@ using Application.Services.ReserveRescheduleSrv;
 using Application.Services.ClinicSrvs.ClinicReserveSrv.Dto;
 using Application.Services.ClinicSrvs.ClinicReserveSrv.Iface;
 using Application.Services.Order.PaymentSrv;
+using Application.Services.Order.RebateSrv;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
@@ -259,6 +260,14 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 };
                 reserve.ReserveCode = PaymentCodeGenerator.Create(
                     PaymentCallbackTypeEnum.ClinicReserve, now, await _context.GetNextBusinessCodeNumberAsync());
+
+                var promotion = await new VenueServiceDiscounts(_context).FindAutomaticAsync(
+                    ClubRewardTargetTypeEnum.Clinic, reserve.ClinicId,
+                    reserve.Items.Select(item => (item.ClinicServiceId, item.ClinicServicePackageId, item.OnlineAmount)));
+                reserve.RebateId = promotion.Id;
+                reserve.ServiceRebateQuoted = promotion.Id.HasValue;
+                reserve.RebatePrice = promotion.Amount;
+                reserve.PaymentPrice = ClinicReserveRules.PaymentAfterRebate(online, promotion.Amount);
 
                 await _context.ClinicReserves.AddAsync(reserve);
                 await _context.SaveChangesAsync();
@@ -551,6 +560,9 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
         {
             if (string.IsNullOrWhiteSpace(rebateCode))
                 return new BaseResultDto(false, Resource.Notification.Unsuccess);
+            await using var transaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+            await _context.AcquireTransactionLockAsync($"reserve-edit:clinic:{id}");
             var reserve = await _context.ClinicReserves.AsTracking()
                 .Include(r => r.ClinicService)
                 .FirstOrDefaultAsync(r => r.Id == id && r.BookerId == bookerId && !r.IsReserved && !r.IsCancel);
@@ -573,16 +585,22 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
 
             // پایه‌ی تخفیف همان OnlineAmount سرور است؛ تخفیف از مبلغ آنلاین کم می‌شود نه از باقی‌مانده‌ی حضوری.
             reserve.RebateId = rebate.Data.Id;
+            reserve.ServiceRebateQuoted = VenueServiceDiscounts.IsScoped(rebate.Data.ScopeType);
             reserve.RebatePrice = Math.Min(rebate.Data.FinalPrice, reserve.OnlineAmount);
             reserve.PaymentPrice = ClinicReserveRules.PaymentAfterRebate(reserve.OnlineAmount, reserve.RebatePrice);
             if (reserve.FromWallet)
                 reserve.WalletPrice = reserve.PaymentPrice;
             await _context.SaveChangesAsync();
+            if (transaction != null)
+                await transaction.CommitAsync();
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
         public async Task<BaseResultDto> ClearRebateAsync(long id, long bookerId)
         {
+            await using var transaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+            await _context.AcquireTransactionLockAsync($"reserve-edit:clinic:{id}");
             var reserve = await _context.ClinicReserves.AsTracking()
                 .FirstOrDefaultAsync(r => r.Id == id && r.BookerId == bookerId && !r.IsReserved && !r.IsCancel);
             if (reserve == null || !reserve.RebateId.HasValue)
@@ -591,16 +609,22 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             if (locked != null)
                 return locked;
             reserve.RebateId = null;
+            reserve.ServiceRebateQuoted = false;
             reserve.RebatePrice = 0;
             reserve.PaymentPrice = reserve.OnlineAmount;
             if (reserve.FromWallet)
                 reserve.WalletPrice = reserve.PaymentPrice;
             await _context.SaveChangesAsync();
+            if (transaction != null)
+                await transaction.CommitAsync();
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
         public async Task<BaseResultDto> SetWalletAsync(long id, bool fromWallet, long bookerId)
         {
+            await using var transaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
+            await _context.AcquireTransactionLockAsync($"reserve-edit:clinic:{id}");
             var reserve = await _context.ClinicReserves.AsTracking()
                 .FirstOrDefaultAsync(r => r.Id == id && r.BookerId == bookerId);
             if (reserve == null)
@@ -615,6 +639,8 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             reserve.FromWallet = fromWallet;
             reserve.WalletPrice = fromWallet ? reserve.PaymentPrice : 0;
             await _context.SaveChangesAsync();
+            if (transaction != null)
+                await transaction.CommitAsync();
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
@@ -668,9 +694,16 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                     return new BaseResultDto(false, slot.Error);
 
                 await ApplyCommissionAsync(reserve);
+                var loyalty = Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Venue(
+                    reserve.Rebate, reserve.OnlineAmount, reserve.CommissionPercent, reserve.SiteShare, reserve.RebatePrice, reserve.ServiceRebateQuoted);
                 await _clubPoints.CapturePaymentAsync(reserve.BookerId, ClubPointSourceTypeEnum.ClinicReservation, reserve.Id.ToString(),
-                    reserve.OnlineAmount, Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.Commission(reserve.OnlineAmount, reserve.CommissionPercent),
-                    Application.Services.PastilClubSrvs.LoyaltySrv.ClubPaymentAmounts.PastilCoupon(reserve.Rebate, reserve.RebatePrice), reserve.PaymentPrice);
+                    reserve.OnlineAmount, loyalty.Commission, loyalty.PastilDiscount, reserve.PaymentPrice);
+
+                if (!fromWallet)
+                {
+                    reserve.FromWallet = false;
+                    reserve.WalletPrice = 0;
+                }
 
                 if (fromWallet && reserve.FromWallet && reserve.WalletPrice > 0)
                 {
@@ -856,7 +889,30 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
         private async Task ApplyCommissionAsync(ClinicReserve reserve)
         {
             var items = await _context.ClinicReserveItems.AsTracking()
-                .Where(i => i.ClinicReserveId == reserve.Id).OrderBy(i => i.Id).ToListAsync();
+                .Where(i => i.ClinicReserveId == reserve.Id && i.Status != (int)Application.Services.ClinicSrvs.ClinicReserveItemSrv.ClinicReserveItemStatusEnum.Cancelled).OrderBy(i => i.Id).ToListAsync();
+            if (reserve.ServiceRebateQuoted && VenueFundedRebateRules.IsFundedBy(reserve.Rebate, ClubRewardTargetTypeEnum.Clinic, reserve.ClinicId) &&
+                VenueServiceDiscounts.IsScoped(reserve.Rebate))
+            {
+                // Gateway and manual payments retain the funding shares saved with the payment attempt.
+                if (reserve.PaymentPrice > 0 && Math.Abs(reserve.ProviderShare + reserve.SiteShare - reserve.PaymentPrice) < 0.01)
+                    return;
+
+                var lines = new VenueServiceDiscounts(_context).Lines(reserve, items);
+                var netShares = VenueServiceDiscounts.Allocate(reserve.Rebate, lines, reserve.RebatePrice);
+                for (var index = 0; index < items.Count; index++)
+                {
+                    items[index].CommissionPercent = lines[index].CommissionPercent;
+                    items[index].ProviderShare = netShares[index].Provider;
+                    items[index].SiteShare = netShares[index].Site;
+                }
+                reserve.ProviderShare = netShares.Sum(share => share.Provider);
+                reserve.SiteShare = netShares.Sum(share => share.Site);
+                reserve.CommissionPercent = reserve.PaymentPrice > 0
+                    ? Math.Round((decimal)reserve.SiteShare * 100m / (decimal)reserve.PaymentPrice, 2)
+                    : lines[0].CommissionPercent;
+                return;
+            }
+
             var clinicPercent = reserve.Clinic.CommissionPercent;
             var servicePercents = await _context.ClinicServices.AsNoTracking()
                 .Where(s => items.Select(i => i.ClinicServiceId).Contains(s.Id))
@@ -899,7 +955,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
         private async Task<double> GrossSiteShareAsync(ClinicReserve reserve)
         {
             var items = await _context.ClinicReserveItems.AsNoTracking()
-                .Where(item => item.ClinicReserveId == reserve.Id).OrderBy(item => item.Id).ToListAsync();
+                .Where(item => item.ClinicReserveId == reserve.Id && item.Status != (int)Application.Services.ClinicSrvs.ClinicReserveItemSrv.ClinicReserveItemStatusEnum.Cancelled).OrderBy(item => item.Id).ToListAsync();
             var clinicPercent = await _context.Clinics.AsNoTracking()
                 .Where(clinic => clinic.Id == reserve.ClinicId).Select(clinic => clinic.CommissionPercent).FirstAsync();
             if (items.Count == 0)
@@ -1091,6 +1147,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 FromWallet = r.FromWallet,
                 WalletPrice = r.WalletPrice,
                 RebateId = r.RebateId,
+                IsAutomaticDiscount = r.Rebate != null && r.Rebate.IsAutomatic,
                 RebatePrice = r.RebatePrice,
                 PaymentPrice = r.PaymentPrice,
                 Status = r.Status,

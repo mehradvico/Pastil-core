@@ -82,8 +82,7 @@ namespace Application.Services.Order.ProductOrderSrv
 
             var hasTipax = await _context.ProductOrderStores.AsNoTracking().AnyAsync(os => os.ProductOrderId == orderId &&
                 !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Tipax, cancellationToken);
-            var orderQuery = hasTipax ? OrderGraph().AsNoTracking() : OrderGraph();
-            var order = await orderQuery.FirstOrDefaultAsync(item => item.Id == orderId && !item.Deleted, cancellationToken);
+            var order = await OrderGraph().AsNoTracking().FirstOrDefaultAsync(item => item.Id == orderId && !item.Deleted, cancellationToken);
             var check = Validate(order, actor, storeId, cancelWholeOrder: true);
             if (check != null)
                 return check;
@@ -109,14 +108,15 @@ namespace Application.Services.Order.ProductOrderSrv
                                 o.ProductOrderStateId != canceledId && o.CancelledDate == null)
                             .ExecuteUpdateAsync(set => set.SetProperty(o => o.ProductOrderStateId, o => o.ProductOrderStateId), cancellationToken);
                         if (locked == 0) return new BaseResultDto(false, Resource.Notification.OrderAdjustNotAllowedShipped);
-                        order = await OrderGraph().SingleAsync(o => o.Id == orderId, cancellationToken);
-                        check = Validate(order, actor, storeId, cancelWholeOrder: true);
-                        if (check != null) return check;
-                        if (await _context.ProductOrderStores.AsNoTracking().AnyAsync(os => os.ProductOrderId == orderId && !os.Deleted &&
+                    }
+                    // بازخوانی داخل تراکنش تا درخواست خودکار پیک و لغو هم‌زمان از یک عکس قدیمی تصمیم نگیرند.
+                    order = await OrderGraph().FirstOrDefaultAsync(item => item.Id == orderId && !item.Deleted, cancellationToken);
+                    check = Validate(order, actor, storeId, cancelWholeOrder: true);
+                    if (check != null) return check;
+                    if (hasTipax && await _context.ProductOrderStores.AsNoTracking().AnyAsync(os => os.ProductOrderId == orderId && !os.Deleted &&
                                 os.ShippingProvider == ShippingProviderEnum.Tipax && (os.Shipment == null ||
                                 (os.Shipment.Status != ShipmentStatusEnum.Cancelled && os.Shipment.Status != ShipmentStatusEnum.Failed)), cancellationToken))
-                            return new BaseResultDto(false, "برای بازگشت وجه، ابتدا لغو همه مرسوله‌های تیپاکس باید تأیید شود.");
-                    }
+                        return new BaseResultDto(false, "برای بازگشت وجه، ابتدا لغو همه مرسوله‌های تیپاکس باید تأیید شود.");
                     foreach (var line in LiveItems(order))
                         await RestoreStockAsync(line.ProductItemId, line.ProductId, line.Count, cancellationToken);
 
@@ -296,6 +296,8 @@ namespace Application.Services.Order.ProductOrderSrv
 
             foreach (var shipment in order.ProductOrderStores.Select(store => store.Shipment).Where(shipment => shipment != null))
             {
+                if (shipment.FailureReason == ShipmentLifecycleRules.ScheduledCourierDispatchPending)
+                    return new BaseResultDto(false, Resource.Notification.OrderAdjustSellerCourierRequested);
                 if (shipment.Provider == ShippingProviderEnum.Tipax && shipment.TipaxTraceCode != null && cancelWholeOrder && actor == OrderAdjustActor.Store)
                     return new BaseResultDto(false, "درخواست ثبت مرسوله به تیپاکس ارسال شده است. برای لغو با پشتیبانی تماس بگیرید.");
                 var gate = ProductOrderAdjustmentRules.GateForShipment(shipment.Status, cancelWholeOrder);
