@@ -9,7 +9,6 @@ namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv.Iface
         Success = 0,
         InvalidImage = 1,
         TooLarge = 2,
-        // محصولی در تصویر پیدا نشد که بشود جدایش کرد — اپ در این حالت خودش تصویر را روی بوم سفید می‌گذارد.
         SubjectNotFound = 3,
         ProviderUnavailable = 4
     }

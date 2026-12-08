@@ -1,7 +1,7 @@
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Context;
-using Persistence.Security;
+using Application.Common.Security;
 using System.Security.Cryptography;
 using Xunit;
 

@@ -13,7 +13,7 @@ using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -27,13 +27,14 @@ namespace Application.Services.Order.ShippingSrv
 {
     public class ShipmentService : IShipmentService
     {
-        // متن آدرس گیرنده برای سرویس ارسال: آدرس + طبقه + واحد (اگر ثبت شده باشند)
         public static string ComposeRecipientAddress(Address address)
         {
             if (address == null)
                 return null;
 
             var parts = new List<string> { address.AddressValue };
+            if (!string.IsNullOrWhiteSpace(address.BuildingNumber))
+                parts.Add($"{Resource.Field.BuildingNumber} {address.BuildingNumber.Trim()}");
             if (!string.IsNullOrWhiteSpace(address.Floor))
                 parts.Add($"{Resource.Field.Floor} {address.Floor.Trim()}");
             if (!string.IsNullOrWhiteSpace(address.Unit))
@@ -72,7 +73,6 @@ namespace Application.Services.Order.ShippingSrv
             _tipax = tipax;
         }
 
-        // These rows and IsPaid are saved by the same payment transaction.
         public async Task StagePaidTipaxShipmentsAsync(ProductOrder order, CancellationToken cancellationToken = default)
         {
             foreach (var store in order.ProductOrderStores.Where(s => !s.Deleted && s.ShippingProvider == ShippingProviderEnum.Tipax))
@@ -192,7 +192,6 @@ namespace Application.Services.Order.ShippingSrv
             await _context.SaveChangesAsync(cancellationToken);
         }
 
-        // آدرس مطلق تصویر فروشگاه (آیکن، وگرنه تصویر اصلی): {FileBaseUrl}{Url}/{GuidName}{Extension}؛ نبودن = null (تصویر پیش‌فرض)
         private static string BuildStoreImageUrl(Store store)
         {
             var picture = store?.Icon ?? store?.Picture;
@@ -211,7 +210,6 @@ namespace Application.Services.Order.ShippingSrv
 
         private static DateTime? Utc(DateTime? value) => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
 
-        // ساعت کاری فروشگاه‌ها (برای مهلت‌های بازه‌ای). فروشگاه بدون ردیف در نتیجه نیست = همیشه باز.
         private async Task<Dictionary<long, List<(DayOfWeek Day, TimeSpan Open, TimeSpan Close)>>> LoadStoreHoursAsync(
             IReadOnlyCollection<long> storeIds, CancellationToken cancellationToken)
         {
@@ -226,7 +224,6 @@ namespace Application.Services.Order.ShippingSrv
                 .ToDictionary(group => group.Key, group => group.Select(item => (item.DayOfWeek, item.OpenTime, item.CloseTime)).ToList());
         }
 
-        // پرداخت انجام شد؛ فروشنده می‌تواند سفارش را تأیید کند و بک‌اند در شروع بازه پیک می‌گیرد.
         private async Task CreateAwaitingSellerShipmentAsync(
             ProductOrder productOrder,
             ProductOrderStore orderStore,
@@ -278,7 +275,6 @@ namespace Application.Services.Order.ShippingSrv
             }
         }
 
-        // گیرندهٔ پیامک Store.Mobile است. شمارهٔ گیرندهٔ بسته فقط توکن متن است.
         private async Task SendStoreSmsAsync(MessageTypeEnum type, long storeId, string orderCode, string timeText,
             string recipientMobile = null)
         {
@@ -300,8 +296,6 @@ namespace Application.Services.Order.ShippingSrv
             }
         }
 
-        // ارسال اکسپرس: پرداخت شد ← مرسوله «منتظر فروشنده» با مهلت کوتاه؛ فروشنده همین الان باید «درخواست پیک» بزند (یک مرحله، بدون روز/بازه).
-        // SlotStart/End = «قول تحویل» (از پرداخت تا ۳ ساعت) تا هشدار تأخیر و «آیا تحویل گرفتید؟» همان منطق بازه‌ای کار کند.
         private async Task CreateAwaitingExpressShipmentAsync(
             ProductOrder productOrder,
             ProductOrderStore orderStore,
@@ -344,11 +338,9 @@ namespace Application.Services.Order.ShippingSrv
             try
             {
                 var store = await _context.Stores.AsNoTracking().FirstOrDefaultAsync(item => item.Id == orderStore.StoreId, cancellationToken);
-                // قالب کاوه‌نگار فروشگاه: %token = شماره سفارش، %token2 = مهلت درخواست پیک (ساعت)
                 if (!string.IsNullOrWhiteSpace(store?.Mobile))
                     await _messageSender.SendMessageAsync(MessageTypeEnum.ProductOrderExpressStore, store.Mobile.Trim(), null,
                         token1: productOrder.OrderCode, token2: ShipmentLifecycleRules.ForSmsToken(deadlineText));
-                // قالب کاوه‌نگار مشتری: %token = نام، %token2 = شماره سفارش، %token3 = «۲ تا ۳ ساعت کاری»
                 var user = productOrder.User ?? await _context.Users.AsNoTracking().FirstOrDefaultAsync(item => item.Id == productOrder.UserId, cancellationToken);
                 if (!string.IsNullOrWhiteSpace(user?.Mobile))
                     await _messageSender.SendMessageAsync(MessageTypeEnum.ProductOrderExpressUser, user.Mobile, null,
@@ -443,7 +435,6 @@ namespace Application.Services.Order.ShippingSrv
             return new BaseResultDto<List<SellerShipmentVDto>>(true, list);
         }
 
-        // پذیرش سفارش بازه‌ای مرحلهٔ آماده‌سازی را شروع می‌کند. درخواست پیک در Ready انجام می‌شود.
         public async Task<BaseResultDto> ConfirmBySellerAsync(
             long storeId,
             long productOrderStoreId,
@@ -488,7 +479,6 @@ namespace Application.Services.Order.ShippingSrv
             return new BaseResultDto(true, Resource.Notification.ShipmentScheduledOrderConfirmed);
         }
 
-        // کلاینت‌های قبلی همچنان می‌توانند Ready بزنند؛ ارسال بازه‌ای از همین مسیر فقط تأیید می‌شود.
         public Task<BaseResultDto> MarkReadyBySellerAsync(long storeId, long productOrderStoreId,
             CancellationToken cancellationToken = default) => ConfirmBySellerAsync(storeId, productOrderStoreId, cancellationToken);
 
@@ -539,15 +529,11 @@ namespace Application.Services.Order.ShippingSrv
             if (nowUtc > readyDeadline)
                 return new BaseResultDto(false, Resource.Notification.ShipmentReadyExpired);
 
-            // اکسپرس: پیک بعد از PickupLeadMinutes (میاره pickup.deadline گذشته نمی‌پذیرد)؛ بازه‌ای: ساعت آمدن پیک هیچ‌وقت خارج از
-            // ساعت کاری فروشگاه نیست. ثبت درخواست در شروع بازه است و رسیدن پیک زمان جداگانه دارد.
             var pickup = isExpress
                 ? ShippingSlotRules.ExpressPickup(nowUtc, _options.Express.PickupLeadMinutes)
                 : ShippingSlotRules.NextOpenAtOrAfter(
                     ShippingSlotRules.DefaultPickup(slotStart, nowUtc, _options.PickupLeadMinutes),
                     (await LoadStoreHoursAsync(new[] { storeId }, cancellationToken)).GetValueOrDefault(storeId));
-            // مهلت «آماده تحویل» (ReadyDeadline) خودش MinPickupFromNow دقیقه زودتر از «آخرین ساعت تحویل به پیک» است؛ پس تا آخرین لحظه‌ی مهلت
-            // pickup = الان + ۳۰ دقیقه هنوز مجاز است (قبلاً دکمه در نیم‌ساعت آخرِ مهلتِ نمایش‌داده‌شده رد می‌شد).
             if (!isExpress && pickup > readyDeadline.AddMinutes(ShippingSlotRules.MinPickupFromNowMinutes))
                 return new BaseResultDto(false, Resource.Notification.ShipmentPickupTimeInvalid);
 
@@ -562,7 +548,6 @@ namespace Application.Services.Order.ShippingSrv
             if (shipment.Provider == ShippingProviderEnum.Miare && !StoreShippingRules.PastilCourierCovers(store, productOrder.Address))
                 return new BaseResultDto(false, Resource.Notification.PastilCourierTehranOnly);
 
-            // اکسپرس: سطح boost همین لحظه از میاره (GET /boost-levels/) گرفته می‌شود؛ بدون سطح/Boost غیرفعال = سفر بدون boost
             (int Level, double Amount)? boost = null;
             if (isExpress && _options.Express.UseBoost && provider is IBoostCapableShippingProvider boostProvider)
             {
@@ -572,7 +557,6 @@ namespace Application.Services.Order.ShippingSrv
 
             if (scheduled)
             {
-                // ثبت پیش از تماس با میاره، تا اجرای هم‌زمان یا قطع ارتباط سفر تکراری نسازد.
                 var claimed = await ActiveSellerShipments.Where(item => item.Id == shipment.Id
                         && item.Status == ShipmentStatusEnum.Preparing && item.SellerConfirmedAtUtc != null
                         && item.ExternalShipmentId == null && item.ProductOrderStore.ProductOrder.CancelRequestDate == null
@@ -626,7 +610,6 @@ namespace Application.Services.Order.ShippingSrv
                 shipment.FailureReason = null;
                 shipment.RequestedAtUtc = nowUtc;
                 shipment.ReadyAtUtc = nowUtc;
-                // اگر میاره «deadline_too_soon» داد و provider با مهلت دیرتر ساخت، همان مهلت واقعی ذخیره می‌شود
                 shipment.PickupDeadlineUtc = result.PickupDeadlineUtc ?? pickup;
                 shipment.SellerConfirmedAtUtc ??= nowUtc;
                 if (isExpress)
@@ -674,7 +657,6 @@ namespace Application.Services.Order.ShippingSrv
 
             static bool UsablePoint(double? lat, double? lng) => lat.HasValue && lng.HasValue && ShipmentCourierRules.IsUsable(lat.Value, lng.Value);
 
-            // آخرین ۶۰ رویدادِ هر مرسوله (یک سفارش چند مرسوله‌ی کم دارد؛ سقف کل ۳۰۰)
             var shipmentIds = rows.Select(row => row.Shipment.Id).ToList();
             var eventRows = shipmentIds.Count == 0
                 ? new List<ShipmentEvent>()
@@ -743,9 +725,6 @@ namespace Application.Services.Order.ShippingSrv
             return new BaseResultDto<List<AdminShipmentVDto>>(true, list);
         }
 
-        // ادمین مهلت فروشنده را تمدید می‌کند. منتظر تأیید/اکسپرس: SellerConfirmDeadlineUtc؛ در حال آماده‌سازی (بازه‌ای): ReadyDeadlineUtc.
-        // مرسوله‌ای که فقط به‌خاطر پایان مهلت ناموفق شده احیا می‌شود (و درخواست لغوِ خودکارِ سفارش برداشته می‌شود) تا فروشنده دوباره
-        // «درخواست پیک» بزند. به فروشنده پوش «مهلت جدید» می‌رود (همان پوش ثبت سفارش).
         public async Task<BaseResultDto> ExtendSellerDeadlineAsync(
             long shipmentId,
             int minutes,
@@ -882,9 +861,6 @@ namespace Application.Services.Order.ShippingSrv
             }
         }
 
-        // job: ۳۰ دقیقه بعد از پرداخت اگر فروشنده هنوز اقدام نکرده یک‌بار پوش به ادمین‌ها («فروشنده X هنوز سفارش Y را آماده نکرده»)؛
-        // ۱۵ دقیقه مانده به مهلت یک‌بار یادآوری به خود فروشنده؛ بعد از مهلت، مرسوله Failed می‌شود و سفارش با «درخواست لغو»
-        // وارد صف ادمین می‌شود (استرداد پول همان جریان فعلی لغو سفارش است) و به مشتری پوش می‌رسد.
         public async Task<int> ProcessUnconfirmedAsync(CancellationToken cancellationToken = default)
         {
             var nowUtc = DateTime.UtcNow;
@@ -934,7 +910,6 @@ namespace Application.Services.Order.ShippingSrv
                     }
                     else
                     {
-                        // بازه‌ای: «۳۰ دقیقه بی‌اقدامی» فقط از ساعت کاری فروشگاه حساب می‌شود (هشدار نیمه‌شب به ادمین فایده ندارد)
                         var alertBase = shipment.CreatedAtUtc;
                         if (!shipment.IsExpress && _options.SellerNotReadyAdminAlertMinutes > 0
                             && hoursByStore.TryGetValue(orderStore.StoreId, out var storeHours))
@@ -943,7 +918,6 @@ namespace Application.Services.Order.ShippingSrv
                         if (ShipmentLifecycleRules.ShouldAlertSellerNotReady(alertBase, deadline,
                                 shipment.SellerNotReadyAdminNotifiedAtUtc, nowUtc, _options.SellerNotReadyAdminAlertMinutes))
                         {
-                            // ابتدا علامت و ذخیره (مثل هشدار تأخیر)، بعد پوش: شکست پوش باعث تکرار هر ۵ دقیقه نمی‌شود
                             shipment.SellerNotReadyAdminNotifiedAtUtc = nowUtc;
                             await _context.SaveChangesAsync(cancellationToken);
                             adminIds ??= await GetAdminUserIdsAsync(cancellationToken);
@@ -958,9 +932,6 @@ namespace Application.Services.Order.ShippingSrv
                             await _context.SaveChangesAsync(cancellationToken);
                             await PushToStoreUsersAsync(orderStore.StoreId, PushTypeEnum.PushShipmentSellerReminder,
                                 productOrder.OrderCode, TehranHm(deadline), string.Empty);
-                            // یادآوری پیامکی: سفارش هنوز بی‌پاسخ است و تا مهلت زمان کمی مانده (اولین یادآوری، برای سفارش بازه‌ای و اکسپرس)
-                            await SendStoreSmsAsync(MessageTypeEnum.ProductOrderSellerReminderStore, orderStore.StoreId,
-                                productOrder.OrderCode, ShipmentLifecycleRules.DeadlineText(deadline, nowUtc));
                         }
                     }
                 }
@@ -975,7 +946,6 @@ namespace Application.Services.Order.ShippingSrv
             return expired;
         }
 
-        // پس از پایان مهلت، مرسوله‌ای که هنوز سفر ندارد وارد صف بررسی ادمین می‌شود.
         private async Task<int> ProcessPreparingAsync(DateTime nowUtc, CancellationToken cancellationToken)
         {
             var preparing = await ActiveSellerShipments
@@ -1020,7 +990,6 @@ namespace Application.Services.Order.ShippingSrv
             return expired;
         }
 
-        // سفارشی که پایان بازه‌ی تحویلش گذشته و هنوز تحویل نشده: یک‌بار پوش تأخیر به ادمین (به مشتری جداگانه «آیا تحویل گرفتید؟» می‌رود)
         private async Task NotifyLateShipmentsAsync(DateTime nowUtc, CancellationToken cancellationToken)
         {
             var activeStatuses = new[] { ShipmentStatusEnum.Requested, ShipmentStatusEnum.Accepted, ShipmentStatusEnum.PickedUp };
@@ -1053,8 +1022,6 @@ namespace Application.Services.Order.ShippingSrv
             }
         }
 
-        // راس پایان بازه‌ی تحویل (مثلاً ساعت ۱۳ برای بازه‌ی ۹ تا ۱۳): پوش «آیا سفارش ... را تحویل گرفتید؟» با دکمه‌های بله/خیر.
-        // یک‌بار برای هر سفارش (claim اتمی)، فقط اگر مشتری هنوز پاسخ نداده و سفارش لغو نشده. پاسخ مشتری تنها راه نهایی‌شدن تحویل است.
         private async Task AskReceivedAsync(DateTime nowUtc, CancellationToken cancellationToken)
         {
             var counted = new[]
@@ -1119,7 +1086,6 @@ namespace Application.Services.Order.ShippingSrv
             catch (Exception exception) { _logger.LogWarning(exception, "Shipment push {Type} failed for user {UserId}.", type, userId); }
         }
 
-        // مشتری «تحویل نگرفتم» زد: فقط علامت می‌خورد که گزارش شده (پوش و پیامک ادمین را ProductOrderService می‌فرستد)
         public async Task ReportNotReceivedAsync(string productOrderId, CancellationToken cancellationToken = default)
         {
             var nowUtc = DateTime.UtcNow;
@@ -1285,14 +1251,11 @@ namespace Application.Services.Order.ShippingSrv
                 }
                 finally
                 {
-                    // اطلاعات پیک و تاریخچه بعد از منطق وضعیت ذخیره می‌شود و هیچ‌وقت آن را خراب نمی‌کند
                     await RecordMiareEventAsync(shipment, root, normalizedState, payload, cancellationToken);
                 }
             }
         }
 
-        // آخرین اطلاعات پیک (نام/تلفن/موقعیت) را روی مرسوله می‌نشاند و رویداد را برای نمایش «مراحل» و عیب‌یابی ذخیره می‌کند.
-        // خطای ثبت تاریخچه فقط لاگ می‌شود؛ وضعیت مرسوله پیش‌تر ذخیره شده است.
         private async Task RecordMiareEventAsync(Shipment shipment, JsonElement root, string state, string payload, CancellationToken cancellationToken)
         {
             ShipmentEvent pending = null;
@@ -1334,16 +1297,14 @@ namespace Application.Services.Order.ShippingSrv
             catch (Exception exception)
             {
                 if (pending != null)
-                    _context.Entry(pending).State = EntityState.Detached; // وگرنه SaveChanges بعدی همین خطا را دوباره می‌دهد
+                    _context.Entry(pending).State = EntityState.Detached;
                 _logger.LogWarning(exception, "Recording Miare courier info for shipment {ShipmentId} failed.", shipment.Id);
             }
         }
 
-        // یک وضعیت میاره را فقط رو به جلو اعمال می‌کند (وب‌هوک تکراری/جابه‌جا بی‌اثر است) و اثرهای جانبی را یک‌بار انجام می‌دهد.
         private async Task ApplyMiareStateAsync(Shipment shipment, string state, JsonElement root, CancellationToken cancellationToken)
         {
             var nowUtc = DateTime.UtcNow;
-            // A repeated final event may supply/correct the cost without repeating lifecycle side effects.
             if (state == "delivered" &&
                 MiareAmountRules.TryReadProviderCostRial(root, _options.Miare.AmountUnit, out var providerCost) &&
                 shipment.ProviderCost != providerCost)
@@ -1359,7 +1320,7 @@ namespace Application.Services.Order.ShippingSrv
                 case "pickup":
                     await AdvanceAsync(shipment, ShipmentStatusEnum.Accepted, cancellationToken);
                     break;
-                case "dropoff": // پیک کالا را از فروشگاه گرفته و حرکت کرده
+                case "dropoff":
                     if (await AdvanceAsync(shipment, ShipmentStatusEnum.PickedUp, cancellationToken))
                         await OnPickedUpAsync(shipment, cancellationToken);
                     break;
@@ -1369,7 +1330,7 @@ namespace Application.Services.Order.ShippingSrv
                     shipment.Status = ShipmentStatusEnum.Delivered;
                     shipment.DeliveredAtUtc = nowUtc;
                     var missedPickup = shipment.ShippedNotifiedAtUtc == null;
-                    shipment.ShippedNotifiedAtUtc ??= nowUtc; // پس از تحویل، پیام «در راه است» دیگر نباید ارسال شود
+                    shipment.ShippedNotifiedAtUtc ??= nowUtc;
                     await _context.SaveChangesAsync(cancellationToken);
                     if (missedPickup)
                     {
@@ -1384,7 +1345,7 @@ namespace Application.Services.Order.ShippingSrv
                     }
                     await OnDeliveredAsync(shipment, cancellationToken);
                     break;
-                case "returning": // مشتری تحویل نگرفت/پیک نتوانست تحویل بدهد و کالا برمی‌گردد
+                case "returning":
                     if (!ShipmentLifecycleRules.CanAdvance(shipment.Status, ShipmentStatusEnum.Failed))
                         break;
                     shipment.Status = ShipmentStatusEnum.Failed;
@@ -1418,12 +1379,11 @@ namespace Application.Services.Order.ShippingSrv
             return true;
         }
 
-        // ارسال با میاره = لحظه‌ای که پیک واقعاً کالا را گرفته. یک‌بار: وضعیت سفارش «ارسال»، پیامک و پوش کد تحویل به مشتری.
         private async Task OnPickedUpAsync(Shipment shipment, CancellationToken cancellationToken)
         {
             if (shipment.ShippedNotifiedAtUtc != null)
                 return;
-            shipment.ShippedNotifiedAtUtc = DateTime.UtcNow; // اول «claim» می‌شود تا وب‌هوک تکراری دوبار پیام نفرستد
+            shipment.ShippedNotifiedAtUtc = DateTime.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
 
             var orderStore = shipment.ProductOrderStore;
@@ -1446,7 +1406,6 @@ namespace Application.Services.Order.ShippingSrv
                     ShipmentLifecycleRules.FormatHour(ShippingSlotRules.ToTehran(shipment.SlotEndUtc.Value).TimeOfDay));
             try
             {
-                // قالب کاوه‌نگار: %token = نام، %token2 = شماره سفارش (متن و لینک)، %token3 = کد تحویل، %token10 = فروشگاه، %token20 = بازه
                 await _messageSender.SendMessageAsync(
                     messageType: MessageTypeEnum.ProductOrderShippedMiare,
                     mobileReceptor: order.User?.Mobile,
@@ -1468,7 +1427,6 @@ namespace Application.Services.Order.ShippingSrv
         {
             var ids = await GetStatusIdsAsync(cancellationToken);
             var now = DateTime.Now;
-            // فقط از «ثبت‌شده/در حال پردازش»؛ سفارش «تحویل شده» به عقب برنمی‌گردد
             await _context.ProductOrders
                 .Where(order => order.Id == orderId
                                 && !order.ProductOrderStores.Any(os => !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Tipax &&
@@ -1496,12 +1454,8 @@ namespace Application.Services.Order.ShippingSrv
                 map.GetValueOrDefault(labels[3]), map.GetValueOrDefault(labels[4]));
         }
 
-        // پیک کد تحویل را از مشتری گرفته و میاره تحویل را ثبت کرده: مرسوله «تحویل شد» است، ولی سفارش را فقط خود مشتری نهایی می‌کند
-        // (پوش راس پایان بازه: «آیا تحویل گرفتید؟»؛ AskReceivedAsync). اگر پایان بازه گذشته باشد، job بعدی (≤ ۵ دقیقه) همان پوش را می‌فرستد.
         private Task OnDeliveredAsync(Shipment shipment, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        // پیک بعد از ۲۰ دقیقه تأخیر (یا توسط پشتیبانی میاره) لغو شد: اگر هنوز وقت مفید مانده، یک‌بار دیگر از فروشنده تأیید
-        // می‌گیریم؛ وگرنه شکست و سفارش وارد صف بررسی/استرداد ادمین می‌شود.
         private async Task OnCourierCanceledAsync(Shipment shipment, string state, CancellationToken cancellationToken)
         {
             if (!ShipmentLifecycleRules.CanAdvance(shipment.Status, ShipmentStatusEnum.Cancelled))
@@ -1538,7 +1492,6 @@ namespace Application.Services.Order.ShippingSrv
             await PushToUserAsync(PushTypeEnum.PushShipmentDelayedUser, order.UserId, order.OrderCode);
         }
 
-        // سفارش را در صف «درخواست لغو» ادمین می‌گذارد (استرداد پول همان جریان فعلی لغو سفارش است)
         private async Task RequestOrderCancelReviewAsync(ProductOrder order, string note, CancellationToken cancellationToken)
         {
             var tracked = await _context.ProductOrders.AsTracking().FirstOrDefaultAsync(item => item.Id == order.Id, cancellationToken);

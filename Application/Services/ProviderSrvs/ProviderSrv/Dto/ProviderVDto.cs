@@ -17,7 +17,6 @@ namespace Application.Services.ProviderSrvs.ProviderSrv.Dto
         public bool Approved { get; set; }
         public DateTime CreateDate { get; set; }
         public string Note { get; set; }
-        // شمار مراکز به تفکیک نوع (ProviderService.FillVenueCounts)
         public int StoreCount { get; set; }
         public int GroomerCount { get; set; }
         public int ClinicCount { get; set; }

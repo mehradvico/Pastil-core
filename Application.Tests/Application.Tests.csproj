@@ -17,6 +17,7 @@
   <ItemGroup>
     <None Update="Game/Fixtures/park_ball.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\Application\Application.csproj" />
+    <ProjectReference Include="..\Persistence\Persistence.csproj" />
     <ProjectReference Include="..\Utility\Utility.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -27,14 +28,15 @@
     <Compile Include="..\Api\Authorization\AreaMembershipAuthorizationHandler.cs" Link="Api\Authorization\AreaMembershipAuthorizationHandler.cs" />
     <Compile Include="..\Api\Authorization\SuperAdminAuthorizationHandler.cs" Link="Api\Authorization\SuperAdminAuthorizationHandler.cs" />
     <Compile Include="..\Api\Filters\ScrubAnonymousUserPiiFilter.cs" Link="Api\Filters\ScrubAnonymousUserPiiFilter.cs" />
-    <Compile Include="..\Api\Hubs\CallSessionTracker.cs" Link="Api\Hubs\CallSessionTracker.cs" />
-    <Compile Include="..\Api\Filter\IdempotentRequestAttribute.cs" Link="Api\Filter\IdempotentRequestAttribute.cs" />
+    <Compile Include="..\Api\Hubs\Calls\CallSessionTracker.cs" Link="Api\Hubs\Calls\CallSessionTracker.cs" />
+    <Compile Include="..\Api\Filters\IdempotentRequestAttribute.cs" Link="Api\Filters\IdempotentRequestAttribute.cs" />
     <Compile Include="..\Api\Filters\ProviderPanelAccessFilter.cs" Link="Api\Filters\ProviderPanelAccessFilter.cs" />
     <Compile Include="..\Api\Authorization\ProviderEndpointPolicy.cs" Link="Api\Authorization\ProviderEndpointPolicy.cs" />
-    <Compile Include="..\Api\Services\AiProductMatch\AiProductMatchExecutionGate.cs" Link="Api\Services\AiProductMatch\AiProductMatchExecutionGate.cs" />
-    <Compile Include="..\Api\Areas\Provider\Controllers\ReserveInvoiceAnalyzeController.cs" Link="Api\Areas\Provider\Controllers\ReserveInvoiceAnalyzeController.cs" />
-    <Compile Include="..\Api\Areas\Provider\Controllers\ReserveInvoiceController.cs" Link="Api\Areas\Provider\Controllers\ReserveInvoiceController.cs" />
-    <Compile Include="..\Api\Areas\Admin\Controllers\TripController.cs" Link="Api\Areas\Admin\Controllers\TripController.cs" />
-    <Compile Include="..\Api\Areas\Admin\Controllers\UserController.cs" Link="Api\Areas\Admin\Controllers\UserController.cs" />
+    <Compile Include="..\Api\Http\UploadedFileRequest.cs" Link="Api\Http\UploadedFileRequest.cs" />
+    <Compile Include="..\Api\Areas\Provider\Controllers\Reservations\ReserveInvoiceActionResults.cs" Link="Api\Areas\Provider\Controllers\Reservations\ReserveInvoiceActionResults.cs" />
+    <Compile Include="..\Api\Areas\Provider\Controllers\Reservations\ReserveInvoiceAnalyzeController.cs" Link="Api\Areas\Provider\Controllers\Reservations\ReserveInvoiceAnalyzeController.cs" />
+    <Compile Include="..\Api\Areas\Provider\Controllers\Reservations\ReserveInvoiceController.cs" Link="Api\Areas\Provider\Controllers\Reservations\ReserveInvoiceController.cs" />
+    <Compile Include="..\Api\Areas\Admin\Controllers\Trips\TripController.cs" Link="Api\Areas\Admin\Controllers\Trips\TripController.cs" />
+    <Compile Include="..\Api\Areas\Admin\Controllers\Accounts\UserController.cs" Link="Api\Areas\Admin\Controllers\Accounts\UserController.cs" />
   </ItemGroup>
 </Project>

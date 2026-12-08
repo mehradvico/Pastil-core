@@ -3,7 +3,6 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
-    <!-- Ship only English/Persian satellite resources instead of ~50 unused languages. -->
     <SatelliteResourceLanguages>en;fa</SatelliteResourceLanguages>
     <ImplicitUsings>enable</ImplicitUsings> 
     <DocumentationFile>MehradVico.Api.xml</DocumentationFile>
@@ -19,12 +18,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="Areas\Admin\Controllers\BrandLanguageController.cs" />
-    <Compile Remove="Areas\Admin\Controllers\CategoryLanguageController.cs" />
-    <Compile Remove="Areas\Admin\Controllers\CategoryVarietyController.cs" />
-    <Compile Remove="Areas\Admin\Controllers\CityLanguageController.cs" />
-    <Compile Remove="Areas\Admin\Controllers\ProductVarietyController.cs" />
-    <Compile Remove="Areas\Admin\Controllers\VarietyLanguageController.cs" />
+    <Compile Remove="Areas\Admin\Controllers\Catalog\BrandLanguageController.cs" />
+    <Compile Remove="Areas\Admin\Controllers\Catalog\CategoryLanguageController.cs" />
+    <Compile Remove="Areas\Admin\Controllers\Catalog\CategoryVarietyController.cs" />
+    <Compile Remove="Areas\Admin\Controllers\Locations\CityLanguageController.cs" />
+    <Compile Remove="Areas\Admin\Controllers\Catalog\ProductVarietyController.cs" />
+    <Compile Remove="Areas\Admin\Controllers\Catalog\VarietyLanguageController.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,15 +42,6 @@
     <ProjectReference Include="..\Application\Application.csproj" />
     <ProjectReference Include="..\Persistence\Persistence.csproj" />
     <ProjectReference Include="..\Utility\Utility.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="Areas\Common\Data\" />
-    <Folder Include="Areas\Common\Models\" />
-    <Folder Include="Areas\Common\Views\" />
-    <Folder Include="Areas\EndUser\Data\" />
-    <Folder Include="Areas\EndUser\Models\" />
-    <Folder Include="Areas\EndUser\Views\" />
   </ItemGroup>
 
 </Project>

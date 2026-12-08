@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Persistence.Interface;
+using Application.Common.Interface;
 
 namespace Payment.Health;
 

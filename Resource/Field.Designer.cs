@@ -88,6 +88,15 @@ namespace Resource {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Building number.
+        /// </summary>
+        public static string BuildingNumber {
+            get {
+                return ResourceManager.GetString("BuildingNumber", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Floor.
         /// </summary>
         public static string Floor {

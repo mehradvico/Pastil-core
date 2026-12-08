@@ -14,7 +14,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Dto
         public System.DateTime UpdateDate { get; set; }
 
         public long? ProviderId { get; set; }
-        // نام ارائه‌دهنده‌ی مالک (نام کاربرِ ارائه‌دهنده)
         public string ProviderName { get; set; }
         public Application.Services.ProviderSrvs.ProviderSrv.Dto.ProviderMinVDto Provider { get; set; }
         public List<Application.Services.PansionSrvs.PansionSrv.Dto.PublicVenueMemberDto> Members { get; set; } = new();
@@ -33,7 +32,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Dto
         public int RateCount { get; set; }
         public long? PictureId { get; set; }
         public bool Suggested { get; set; }
-        // حذف نرم (فقط ادمین فهرست حذف‌شده‌ها را می‌بیند)
         public bool Deleted { get; set; }
         public System.DateTime? DeleteDate { get; set; }
         public string Regulations { get; set; }
@@ -42,7 +40,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Dto
         public PictureVDto Picture { get; set; }
         public List<SchoolCourseDto> SchoolCourses { get; set; }
 
-        // گالری عکس مدرسه (مثل پانسیون)
         public List<Application.Services.SchoolSrvs.SchoolPictureSrv.Dto.SchoolPictureVDto> SchoolPictures { get; set; }
     }
 }

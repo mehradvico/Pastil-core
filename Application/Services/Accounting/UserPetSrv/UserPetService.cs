@@ -10,7 +10,7 @@ using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -77,7 +77,6 @@ namespace Application.Services.Accounting.UserPetSrv
             if (userPet == null)
                 return new BaseResultDto<UserPetDto>(false, Resource.Notification.NothingFound, dto);
 
-            // Allow edits to other profile fields on a legacy pet with an unrecognized size.
             if (!NormalizeSize(dto) && dto.Size != userPet.Size)
                 return new BaseResultDto<UserPetDto>(false, Resource.Notification.PansionPetSizeInvalid, dto);
             mapper.Map(dto, userPet);

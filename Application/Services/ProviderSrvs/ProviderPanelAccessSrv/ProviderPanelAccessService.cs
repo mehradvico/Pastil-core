@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Threading.Tasks;
 
@@ -71,8 +71,6 @@ namespace Application.Services.ProviderSrvs.ProviderPanelAccessSrv
                 await _context.Schools.AsNoTracking().AnyAsync(c => !c.Deleted && c.Provider != null && !c.Provider.Deleted && c.Provider.UserId == userId) ||
                 await _context.Stores.AsNoTracking().AnyAsync(c => !c.Deleted && c.Provider != null && !c.Provider.Deleted && c.Provider.UserId == userId);
 
-            // عضویت در مرکزی که خودِ کاربر مالکش است (مثلاً ردیف ClinicUser مالک برای مشاوره‌ی آنلاین) «پرسنل بودن» نیست؛
-            // وگرنه اپ برای مالک پیام «شما پرسنل یک مرکز هستید» نشان می‌دهد (Operator/Workplace هم مرکز مالک را IsOwner می‌دهد).
             var isStaff =
                 await _context.ClinicUsers.AsNoTracking().AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && !u.Clinic.Deleted && u.Clinic.OwnerId != userId) ||
                 await _context.CoachUsers.AsNoTracking().AnyAsync(u => u.UserId == userId && !u.Deleted && u.Active && u.UserAccept == true && !u.Coach.Deleted && u.Coach.OwnerId != userId) ||
@@ -115,7 +113,7 @@ namespace Application.Services.ProviderSrvs.ProviderPanelAccessSrv
 
             var access = await GetAsync(userId);
             if (access.CanEnter)
-                _cache.Set(key, true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = PositiveCacheTtl, Size = 1 }); // کش برنامه SizeLimit دارد
+                _cache.Set(key, true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = PositiveCacheTtl, Size = 1 });
             return access.CanEnter;
         }
     }

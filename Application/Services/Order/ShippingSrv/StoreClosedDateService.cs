@@ -3,7 +3,7 @@ using Application.Services.Order.ShippingSrv.Dto;
 using Application.Services.Order.ShippingSrv.Iface;
 using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -59,7 +59,6 @@ namespace Application.Services.Order.ShippingSrv
 
             if (change.Closed)
             {
-                // حتی سفارش در انتظار پرداخت ممکن است بعداً پرداخت شود؛ تاریخ قول‌داده‌شده را تغییر نده.
                 var hasCommittedOrder = await _context.ProductOrderStores.AsNoTracking()
                     .AnyAsync(item => item.StoreId == storeId && item.ShippingSlotDate.HasValue &&
                         dates.Contains(item.ShippingSlotDate.Value) && !item.Deleted &&

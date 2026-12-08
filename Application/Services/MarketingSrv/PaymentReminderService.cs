@@ -5,7 +5,7 @@ using Application.Services.Order.CartSrv;
 using Application.Services.Order.PaymentSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,8 +23,6 @@ namespace Application.Services.MarketingSrv
         Task<int> SendUnpaidReserveRemindersAsync(CancellationToken cancellationToken = default);
     }
 
-    // سفر ۲ سند اتوماسیون پیام: پرداخت ناموفق و رزرو پرداخت‌نشده. قواعد زمانی در PaymentReminderRules.
-    // ضدتکرار از روی ردیف‌های PushNotifications انجام می‌شود.
     public class PaymentReminderService : IPaymentReminderService
     {
         private readonly IDataBaseContext _context;
@@ -40,7 +38,6 @@ namespace Application.Services.MarketingSrv
 
         private sealed record Sent(long UserId, DateTime CreateDate, string Key);
 
-        // ---------------------------------------------------------------- پرداخت ناموفق
 
         public async Task<int> SendFailedPaymentRemindersAsync(CancellationToken cancellationToken = default)
         {
@@ -57,7 +54,6 @@ namespace Application.Services.MarketingSrv
             if (attempts.Count == 0)
                 return 0;
 
-            // آخرین تلاش ناموفق هر کاربر
             var latest = attempts.GroupBy(a => a.UserId).Select(g => g.OrderByDescending(a => a.CreateDate).First()).ToList();
             var userIds = latest.Select(a => a.UserId).ToList();
             var paidAfter = await _context.Payments.AsNoTracking()
@@ -87,7 +83,6 @@ namespace Application.Services.MarketingSrv
             return count;
         }
 
-        // ---------------------------------------------------------------- رزرو پرداخت‌نشده
 
         private sealed record Unpaid(string Kind, long Id, long UserId, DateTime CreateDate, string Name, string Path)
         {
@@ -120,7 +115,6 @@ namespace Application.Services.MarketingSrv
                     continue;
                 if (!users.Contains(item.UserId))
                     continue;
-                // کاربر بعد از ثبت این رزرو پیام «پرداخت ناموفق» گرفته: همان کافی است
                 if (failedPushes.Any(p => p.UserId == item.UserId && p.CreateDate >= item.CreateDate))
                     continue;
 
@@ -133,7 +127,6 @@ namespace Application.Services.MarketingSrv
             return count;
         }
 
-        // رزروهایی که کاربر ثبت کرده، لغو نشده، موعدش نگذشته و هنوز مبلغ آنلاین‌شان پرداخت نشده
         private async Task<List<Unpaid>> LoadUnpaidAsync(DateTime now, DateTime from, CancellationToken ct)
         {
             var list = new List<Unpaid>();
@@ -188,7 +181,6 @@ namespace Application.Services.MarketingSrv
             return string.IsNullOrWhiteSpace(shortName) ? Resource.Notification.UnpaidReserveDefaultName : shortName;
         }
 
-        // ---------------------------------------------------------------- کمکی‌ها
 
         private async Task<HashSet<long>> LoadEligibleUserIdsAsync(List<long> userIds, CancellationToken ct)
         {

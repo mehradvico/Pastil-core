@@ -3,8 +3,6 @@ using System;
 
 namespace Entities.Entities
 {
-    // بازه‌ی کاری هفتگی یک کلینیک برای مشاوره‌ی «قابل رزرو». کاربر فقط داخل همین بازه‌ها ساعت انتخاب می‌کند.
-    // Capacity = تعداد مشاوره‌ی هم‌زمان (معمولاً تعداد نمایندگان آماده در آن بازه). طراحی: backend/Docs/ONLINE_CONSULTATION_BOOKING_FA.md
     public class ConsultationAvailability : Id_Field
     {
         public long? ProviderId { get; set; }

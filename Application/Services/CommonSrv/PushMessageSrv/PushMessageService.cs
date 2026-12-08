@@ -12,7 +12,6 @@ using Entities.Entities;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,13 +57,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             if (validation != null)
                 return new BaseResultDto(false, validation);
 
-            // base.UpdateDto maps the DTO straight onto a brand-new tracked entity and
-            // marks the whole row Modified, so LastSentDate (not on the writable DTO)
-            // is always cleared by it. That's exactly what we want when the schedule
-            // itself changed - the next due occurrence should fire fresh. But editing
-            // only the title/body of an already-fired schedule must NOT re-trigger an
-            // immediate resend, so restore the previous LastSentDate whenever none of
-            // the schedule-defining fields actually changed.
             var existing = _context.PushMessages.AsNoTracking().FirstOrDefault(x => x.Id == dto.Id);
             var scheduleUnchanged = existing != null
                 && existing.SendDate == dto.SendDate

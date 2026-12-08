@@ -219,7 +219,6 @@ namespace Application.Common.Security
             }
             catch (Exception ex)
             {
-                // آدرس/توکن در پیام خطا ممکن است باشد؛ فقط نوع خطا لاگ می‌شود
                 _logger.LogWarning("Sending security alert failed: {ExceptionType}", ex.GetType().Name);
             }
         }

@@ -4,7 +4,7 @@ using Application.Services.MarketingSrv;
 using Application.Services.Order.CartSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,8 +38,6 @@ namespace Application.Services.Order.CartSrv
             public string ProductName { get; init; }
         }
 
-        // کاربران لاگین‌کرده‌ای که الان واقعاً کالایی (موجود و فعال) در سبدشان دارند. سبد خالی‌شده (کاربر حذف کرده یا سفارش داده)
-        // هیچ ردیف CartItem ندارد، پس خودبه‌خود کنار می‌رود؛ این چک در لحظه‌ی ارسال از روی داده‌ی زنده انجام می‌شود.
         private async Task<List<Candidate>> LoadCandidatesAsync(DateTime now, CancellationToken cancellationToken)
         {
             var from = now - AbandonedCartReminderRules.PushMaxAge;
@@ -117,7 +115,6 @@ namespace Application.Services.Order.CartSrv
             return count;
         }
 
-        // Previously enqueued Hangfire invocations can still resolve this method during rollout.
         public Task<int> SendSmsRemindersAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
     }
 }

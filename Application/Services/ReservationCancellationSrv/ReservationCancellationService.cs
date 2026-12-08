@@ -28,7 +28,7 @@ using Entities.Entities.GroomerField;
 using Entities.Entities.PansionField;
 using Entities.Entities.SchoolField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -113,7 +113,6 @@ public sealed class ReservationCancellationService(IDataBaseContext db, INoticeE
         if (admin <= 0 || decision == null || decision.RequestId <= 0 || reason?.Length > 1000 || !approve && string.IsNullOrEmpty(reason))
             return new(false, "شناسه درخواست و دلیل تصمیم را بررسی کنید.");
         if (!approve) return await RejectAsync(kind, id, decision.RequestId, admin, reason, ct);
-        // The legacy service validates this same request again under its reservation lock before changing anything.
         var request = await db.ReservationCancellationRequests.AsNoTracking().SingleOrDefaultAsync(r =>
             r.Id == decision.RequestId && r.Kind == kind && r.ReserveId == id, ct);
         if (request == null) return new(false, Resource.Notification.NothingFound);

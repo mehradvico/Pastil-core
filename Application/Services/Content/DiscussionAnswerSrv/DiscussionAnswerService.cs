@@ -8,7 +8,7 @@ using Application.Services.Content.DiscussionQuestionSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -41,7 +41,6 @@ namespace Application.Services.Content.DiscussionAnswerSrv
 
             if (searchDto.Available.HasValue)
             {
-                // Available=true (عمومی): فقط پیام تأییدشده؛ false: غیرفعال‌ها (شامل در انتظار/ردشده برای ادمین)
                 query = searchDto.Available.Value
                     ? query.Where(s => s.Active && s.AdminConfirm == true)
                     : query.Where(s => !s.Active);
@@ -109,7 +108,6 @@ namespace Application.Services.Content.DiscussionAnswerSrv
                 }
 
                 item.Active = dto.Active;
-                // تأیید = نمایش؛ رد/غیرفعال = AdminConfirm=false (دیگر «در انتظار» حساب نمی‌شود و نویسنده می‌تواند پیام جدید بفرستد)
                 item.AdminConfirm = dto.Active;
                 _context.SaveChanges();
 

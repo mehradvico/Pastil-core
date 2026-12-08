@@ -16,7 +16,7 @@ Adapter میاره (`MiareShippingProvider.cs`) مستقیماً به API واق
   جزئیات تصمیم قدیمی: `PRE_LAUNCH_BACKEND_FIXES_FA.md` ← «واحد مبلغ‌های میاره». اگر `area_coverage` پاسخ `false` باشد، استعلام Fail می‌شود (پیام:
   `ShippingProviderAreaNotCoveredFormat`).
 - `CreateShipmentAsync` / `CancelShipmentAsync`: واقعی، روی `POST /trips/` و `POST /trips/{id}/cancel/`.
-- **Webhook**: `Api/Controllers/MiareWebhookController.cs` روی `POST /api/webhooks/miare` رویدادهای میاره
+- **Webhook**: `Api/Controllers/Shipping/MiareWebhookController.cs` روی `POST /api/webhooks/miare` رویدادهای میاره
 
   پیلود v2 میاره به شکل `{ "event": "assigned", "trip": { "id": "...", "state": "pickup" } }` است؛
   `id` و `state` باید از `trip` خوانده شوند. نسخه‌های قبلی این دو فیلد را از ریشه می‌خواندند و

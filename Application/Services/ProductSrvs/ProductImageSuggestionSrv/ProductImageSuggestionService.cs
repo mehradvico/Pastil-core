@@ -10,7 +10,7 @@ using Entities.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,7 +25,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
     /// </summary>
     public class ProductImageSuggestionService : IProductImageSuggestionService
     {
-        // کد پاسخِ «محصول از قبل تصویر دارد، تأیید جایگزینی لازم است» (پنل با همین کد مودال را نشان می‌دهد)
         public const int CodeProductHasPicture = 9;
 
         private const long MaxImageBytes = 8 * 1024 * 1024;
@@ -49,7 +48,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
             _logger = logger;
         }
 
-        // ================= فروشنده =================
 
         public async Task<BaseResultDto<ProductImageSuggestionDto>> SubmitAsync(
             long storeId, long? actorUserId, long productId, IFormFile image, string authorizationHeaderValue, CancellationToken cancellationToken)
@@ -64,7 +62,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
             if (product == null)
                 return Fail<ProductImageSuggestionDto>(Resource.Notification.ProductImageSuggestionProductMissing, 3);
 
-            // فقط فروشگاهی که این محصول را (با قیمت/موجودی) دارد می‌تواند برایش تصویر پیشنهاد دهد
             var storeSellsProduct = await _context.ProductItems.AsNoTracking()
                 .AnyAsync(x => x.ProductId == productId && x.StoreId == storeId && !x.Deleted, cancellationToken);
             if (!storeSellsProduct)
@@ -102,7 +99,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
                 await _context.ProductImageSuggestions.AddAsync(pending, cancellationToken);
             }
 
-            // فروشنده هنوز منتظر بررسی است و عکس بهتری فرستاد: همان ردیف عوض می‌شود، صف ادمین شلوغ نمی‌شود
             pending.PictureId = pictureId.Value;
             pending.CreateDate = now;
             await _context.SaveChangesAsync(cancellationToken);
@@ -145,7 +141,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
                 ? null
                 : await _context.ProductImageSuggestions.AsTracking().FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId);
 
-            // پیشنهاد فروشندهٔ دیگر هم دقیقاً همین پاسخ را می‌گیرد تا وجودش لو نرود
             if (entity == null)
                 return new BaseResultDto(false, Resource.Notification.ProductImageSuggestionNotFound, 3);
             if (entity.Status == ProductImageSuggestionStatus.Approved)
@@ -156,7 +151,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
             return new BaseResultDto(true);
         }
 
-        // ================= ادمین =================
 
         public async Task<BaseResultDto<ProductImageSuggestionAdminListDto>> SearchAsync(ProductImageSuggestionAdminSearchDto dto)
         {
@@ -187,7 +181,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
 
             var total = await query.CountAsync();
 
-            // صف بررسی: قدیمی‌ترین پیشنهاد اول؛ بقیهٔ حالت‌ها جدیدترین اول
             var ordered = status == ProductImageSuggestionStatus.Pending
                 ? query.OrderBy(x => x.CreateDate).ThenBy(x => x.Id)
                 : query.OrderByDescending(x => x.Id);
@@ -238,7 +231,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
             if (hadPicture && !dto.ConfirmReplace)
                 return Fail<ProductImageSuggestionApproveResultDto>(Resource.Notification.ProductImageSuggestionProductHasPicture, CodeProductHasPicture);
 
-            // رزرو اتمیک: فقط یک ادمین می‌تواند یک پیشنهاد را به «تأییدشده» ببرد
             var now = DateTime.UtcNow;
             var replacedPictureId = hadPicture ? product.PictureId : null;
             var claimed = await _context.ProductImageSuggestions
@@ -251,8 +243,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
             if (claimed == 0)
                 return Fail<ProductImageSuggestionApproveResultDto>(Resource.Notification.ProductImageSuggestionNotPending);
 
-            // اگر تأیید جایگزینی نداریم، فقط وقتی می‌نویسیم که محصول هنوز تصویر ندارد؛ اگر بین بررسی و نوشتن
-            // کسی تصویر گذاشته باشد، چیزی بی‌اجازه عوض نمی‌شود.
             var confirmReplace = dto.ConfirmReplace;
             var pictureId = suggestion.PictureId;
             var changed = await _context.Products
@@ -306,7 +296,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
             return new BaseResultDto<ProductImageSuggestionAdminDto>(true, ToAdminDto(row, new Dictionary<long, Picture>()));
         }
 
-        // ================= کمکی =================
 
         private async Task RevertClaimAsync(long id)
         {
@@ -319,7 +308,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv
                     .SetProperty(x => x.ReplacedPictureId, (long?)null));
         }
 
-        // اعلان زنگولهٔ پنل؛ خطای اعلان هیچ‌وقت ثبت پیشنهاد را خراب نمی‌کند
         private async Task NotifyAdminAsync(ProductImageSuggestion suggestion, string productName, long? actorUserId)
         {
             try

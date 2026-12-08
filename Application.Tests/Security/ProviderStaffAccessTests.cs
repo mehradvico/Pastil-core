@@ -40,7 +40,7 @@ public class ProviderStaffAccessTests
         foreach (var area in ProviderEndpointPolicy.Areas)
         {
             var dir = Path.Combine(RepoRoot(), "Api", "Areas", area, "Controllers");
-            foreach (var file in Directory.GetFiles(dir, "*Controller.cs"))
+            foreach (var file in Directory.EnumerateFiles(dir, "*Controller.cs", SearchOption.AllDirectories))
             {
                 var controller = Path.GetFileNameWithoutExtension(file)[..^"Controller".Length];
                 foreach (Match match in HttpAttribute.Matches(File.ReadAllText(file)))

@@ -465,8 +465,8 @@ incoming
 | انتخاب خدمت آنلاین در رزرو | `webapp/app/composables/useOnlineSelections.ts` و `webapp/app/components/reserve/OnlineSelection.vue` |
 | صفحهٔ تماس | `webapp/app/pages/call/[reserveId].vue` |
 | SignalR کلاینت | `webapp/app/composables/useCallSignaling.js` |
-| Hub و مجوز تماس | `backend/Api/Hubs/CallHub.cs` |
-| tracker تماس منتظر | `backend/Api/Hubs/CallSessionTracker.cs` |
+| Hub و مجوز تماس | `backend/Api/Hubs/Calls/CallHub.cs` |
+| tracker تماس منتظر | `backend/Api/Hubs/Calls/CallSessionTracker.cs` |
 | overlay / listener تماس ورودی | `webapp/app/components/call/IncomingCallOverlay.vue` و `webapp/app/plugins/incoming-call-listener.client.ts` |
 | Service Worker push | `webapp/app/service-worker/sw.js` |
 | صفحه و store چت | `webapp/app/pages/companion-chat/[reserveId].vue` و `webapp/app/stores/useCompanionReserveChat.ts` |

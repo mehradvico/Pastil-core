@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.Order.ShippingSrv.Dto
 {
-    // ورودی/خروجی مدیریت بازه‌ها در پنل ادمین. ساعت‌ها به‌صورت "HH:mm" (وقت تهران)
     public class ShippingSlotDto
     {
         public long Id { get; set; }
@@ -14,7 +13,6 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public bool Active { get; set; } = true;
     }
 
-    // برای مشتری: روزهای قابل انتخاب و بازه‌های هر روز با ظرفیت باقی‌مانده
     public class ShippingSlotDayVDto
     {
         /// <summary>تاریخ میلادی (فقط روز) که باید همراه SlotId برای انتخاب ارسال شود.</summary>

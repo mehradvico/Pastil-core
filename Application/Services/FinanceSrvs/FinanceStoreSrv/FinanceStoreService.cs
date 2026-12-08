@@ -2,7 +2,7 @@ using Application.Common.Dto.Result;
 using Application.Services.FinanceSrvs.FinanceStoreSrv.Dto;
 using Application.Services.FinanceSrvs.FinanceStoreSrv.Iface;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -98,7 +98,6 @@ namespace Application.Services.FinanceSrvs.FinanceStoreSrv
                     })
                     .ToList();
 
-                // Aggregate item snapshots separately: avoid nesting an aggregate over a subquery in SQL Server.
                 var financeOrderIds = baseQ.Select(o => o.Id);
                 var itemBases = _context.ProductOrderItems.AsNoTracking()
                     .Where(i => !i.Deleted && i.Count > 0 && !i.ProductOrderStore.Deleted
@@ -116,7 +115,6 @@ namespace Application.Services.FinanceSrvs.FinanceStoreSrv
                         ? stores.Sum(s => itemBases.TryGetValue(s.Id, out var gross) ? gross
                             : s.BasePrice > 0 ? s.BasePrice : s.Price > 0 ? s.Price : s.PaymentPrice - s.DeliveryPrice)
                         : 0;
-                    // Sponsorship comes from the immutable order snapshot, never today's coupon.
                     row.CommissionAmount = row.FundingSnapshotAvailable ? row.SiteShare + row.SiteFundedDiscount.Value : 0;
                     row.NetCommissionAmount = row.SiteShare;
                     row.CommissionPercent = row.FundingSnapshotAvailable && row.CommissionBase > 0

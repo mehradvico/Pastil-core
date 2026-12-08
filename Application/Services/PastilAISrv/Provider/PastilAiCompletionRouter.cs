@@ -52,7 +52,6 @@ namespace Application.Services.PastilAISrv.Provider
                 .ThenBy(x => x.Provider.Order)
                 .ToList();
 
-            // ارائه‌دهنده‌ای که تازه با خطای پایدار (اعتبار/کلید/مدل/timeout) شکست خورده مدتی کنار می‌ماند؛ اگر همه کنار رفته بودند، همه امتحان می‌شوند
             var healthy = providers.Where(x => !PastilAiProviderCooldown.IsCoolingDown(x.Provider.Name)).ToList();
             if (healthy.Count > 0)
                 providers = healthy;
@@ -217,9 +216,6 @@ namespace Application.Services.PastilAISrv.Provider
                 ["messages"] = messages
             };
 
-            // 0.2 read as flat/robotic in practice; 0.55 keeps JSON-structured
-            // answers reliable while giving them a more natural, less
-            // canned voice.
             if (provider.UseTemperature)
                 payload["temperature"] = 0.55;
 

@@ -22,7 +22,6 @@ namespace Application.Services.ReserveDebtSrv
         public static IQueryable<T> Open<T>(IQueryable<T> source) where T : class, IVenueCompletableReserve =>
             source.Where(r => r.NotReceived && r.DebtAmount > 0 && r.DebtPaidDate == null && !r.IsCancel && r.DoneDate != null);
 
-        // مهلت تمام‌شده: DoneDate <= now − ۷ روز
         public static IQueryable<T> Overdue<T>(IQueryable<T> source, long userId, DateTime now) where T : class, IVenueCompletableReserve
         {
             var threshold = now.AddDays(-ReserveDebtRules.LockAfterDays);

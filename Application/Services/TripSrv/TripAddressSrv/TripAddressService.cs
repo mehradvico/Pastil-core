@@ -5,7 +5,7 @@ using Application.Services.TripSrv.TripAddressSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -36,7 +36,6 @@ namespace Application.Services.TripSrv.TripAddressSrv
 
         public override async Task<BaseResultDto<TripAddressDto>> InsertAsyncDto(TripAddressDto dto)
         {
-            // اولین آدرسِ ذخیره‌شده‌ی هر کاربر خودکار منتخب می‌شه — بقیه باید صریحاً از SelectAsync استفاده کنن.
             var hasAnyAddress = await _context.TripAddresses.AnyAsync(s => s.UserId == dto.UserId && !s.Deleted);
 
             var result = await base.InsertAsyncDto(dto);

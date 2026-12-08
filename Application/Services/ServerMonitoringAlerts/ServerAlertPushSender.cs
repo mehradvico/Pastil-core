@@ -5,7 +5,7 @@ using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -52,7 +52,6 @@ namespace Application.Services.ServerMonitoringAlerts
                 return;
             }
 
-            // مانیتورینگ زیرساخت فقط برای «ادمین اصلی» است (SuperAdminOnly)؛ بدون ادمین اصلیِ پیکربندی‌شده به هیچ‌کس هشدار نمی‌رود
             if (SuperAdminIdentity.ConfiguredMobiles(_configuration).Length == 0)
             {
                 _logger.LogWarning("Server alert push skipped: no SuperAdmin mobile is configured.");
@@ -92,7 +91,6 @@ namespace Application.Services.ServerMonitoringAlerts
                         message.Body,
                         url: string.Empty,
                         icon: string.Empty,
-                        // tag هر هشدار ثابت است: یادآوری و «برطرف شد» جای اعلان قبلی همان هشدار را می‌گیرند.
                         tag: "server-alert-" + message.Key,
                         notificationId: Guid.NewGuid().ToString(),
                         type: PushType);

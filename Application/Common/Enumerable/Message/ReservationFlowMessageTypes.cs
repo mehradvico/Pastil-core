@@ -1,5 +1,3 @@
-// Canonical labels only. Old templates keep their own token contracts and venue-specific selection.
-// Repository-only prior templates must be registered before sending; no scheduler is wired here.
 namespace Application.Common.Enumerable.Message
 {
     public static class ReservationFlowMessageTypes

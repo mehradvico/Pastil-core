@@ -1,6 +1,6 @@
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Globalization;
 using System.Threading.Tasks;
@@ -12,7 +12,6 @@ public static class PaymentAnalyticsContextCapture
     public static async Task<PaymentAnalyticsContext> CreateAsync(IDataBaseContext db, Payment payment, string header,
         bool authenticated, long authenticatedPayerId, DateTimeOffset now)
     {
-        // Telemetry never selects the payer or target. Both come from the authenticated checkout operation.
         if (payment is null || !authenticated || authenticatedPayerId <= 0 || payment.UserId != authenticatedPayerId) return null;
         var context = PaymentAnalyticsContextRules.Parse(header, now);
         if (context is null) return null;
@@ -23,7 +22,6 @@ public static class PaymentAnalyticsContextCapture
             var id = payment.ProductOrderId ?? payment.CallBackId;
             if (string.IsNullOrEmpty(id) || id.Length > 450) return null;
             if (!string.IsNullOrEmpty(payment.ProductOrderId) && !string.IsNullOrEmpty(payment.CallBackId) && payment.ProductOrderId != payment.CallBackId) return null;
-            // Multi-Vendor orders keep the payment/session relationship without inventing a single Vendor attribution.
             owned = await db.ProductOrders.AsNoTracking().AnyAsync(row => row.Id == id && row.UserId == owner && !row.Deleted);
         }
         else

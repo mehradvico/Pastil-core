@@ -5,7 +5,7 @@ using Application.Services.FinanceSrvs.FinancePansionSrv.Iface;
 using Application.Services.PansionSrvs.PansionOwnershipSrv;
 using Entities.Entities.PansionField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,14 +29,12 @@ namespace Application.Services.FinanceSrvs.FinancePansionSrv
             try
             {
                 var pansionId = dto?.PansionId ?? 0;
-                // ادمین باید پانسیون را مشخص کند؛ مالک بدون شناسه همه‌ی پانسیون‌های خودش را می‌گیرد.
                 if (!ownerUserId.HasValue && pansionId <= 0)
                     return new BaseResultDto<FinancePansionVDto>(false, Resource.Notification.InvalidData, null);
 
                 var scope = _context.Pansions.AsNoTracking().AsQueryable();
                 if (ownerUserId.HasValue)
                 {
-                    // خواندن گزارش مال خود به تأیید بودن ارائه‌دهنده وابسته نیست؛ پانسیون حذف‌شده هم گزارش دارد.
                     var owned = PansionOwnershipService.OwnedPansionIds(_context, ownerUserId.Value, approvedOnly: false);
                     scope = scope.Where(p => owned.Contains(p.Id));
                 }
@@ -79,7 +77,6 @@ namespace Application.Services.FinanceSrvs.FinancePansionSrv
             }
         }
 
-        // ردیف‌های مالی رزرو پانسیون (پرداخت‌شده و لغونشده)؛ PackageName = نام پانسیون.
         private static List<FinanceReservationRowVDto> PansionRows(IQueryable<PansionReserve> source, bool? permitted)
         {
             var query = source.AsNoTracking().Where(r => r.IsReserved && !r.IsCancel && r.FinalCommissionApplied

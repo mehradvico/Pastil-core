@@ -8,7 +8,7 @@ using Application.Services.FinanceSrvs.SettlementStoreSrv.Dto;
 using Application.Services.FinanceSrvs.SettlementStoreSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;

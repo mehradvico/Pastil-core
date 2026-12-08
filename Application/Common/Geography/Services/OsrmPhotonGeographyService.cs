@@ -15,8 +15,6 @@ using System.Threading.Tasks;
 
 namespace Application.Common.Geography.Services
 {
-    // جایگزین MapIrService: مسیریابی از OSRM خودمیزبان (بدون سهمیه) و جست‌وجوی آدرس از Photon
-    // خودمیزبان می‌خواند - هر دو روی iran.osm.pbf ساخته شده‌اند (به جای map.ir که هر ماه توکنش تمام می‌شد).
     public class OsrmPhotonGeographyService : IGeographyService
     {
         private const string DistanceCachePrefix = "osrm-distance:";

@@ -46,7 +46,6 @@ namespace Application.Common.Helpers
             return Expression.Lambda<Func<TEntity, bool>>(Expression.AndAlso(leftBody, rightBody), parameter);
         }
 
-        // item => item.Collection.Any(relatedPredicate) — برای شرط‌هایی که روی فیلد یک ناوبری جمعی (one-to-many) هستند
         public static Expression<Func<TEntity, bool>> CollectionAny<TEntity, TRelated>(
             Expression<Func<TEntity, IEnumerable<TRelated>>> collectionSelector,
             Expression<Func<TRelated, bool>> relatedPredicate)

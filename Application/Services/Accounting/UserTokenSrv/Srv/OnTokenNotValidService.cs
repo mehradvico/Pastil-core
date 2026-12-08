@@ -11,7 +11,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
     {
         public async Task Execute(AuthenticationFailedContext context)
         {
-            // Database or identity-service failures must reach the temporary-error handler.
             if (context.Exception is not Microsoft.IdentityModel.Tokens.SecurityTokenException)
                 throw new System.InvalidOperationException("Access-token validation service unavailable.", context.Exception);
             context.NoResult();

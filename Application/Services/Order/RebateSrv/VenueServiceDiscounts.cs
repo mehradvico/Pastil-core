@@ -8,7 +8,7 @@ using Entities.Entities.CommonField;
 using Entities.Entities.GroomerField;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -236,7 +236,6 @@ namespace Application.Services.Order.RebateSrv
             var residual = online - parts.Sum(item => item.OnlineAmount);
             if (parts.Count == 0 || residual > 0.000001)
             {
-                // Older bookings may still store their primary package only on the reservation.
                 var package = parts.Any(item => item.PackageId == primaryPackage) ? 0 : primaryPackage;
                 parts.Add((primaryService, package, Math.Max(0, residual)));
             }

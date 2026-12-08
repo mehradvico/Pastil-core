@@ -5,9 +5,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.PastilClubSrvs.PetProfileSrv
 {
-    // «پروفایل کامل پت» برای امتیاز کلاب (PetProfileCompleted) و هدیه‌ی ۲۰۰ هزار تومانی اولین پت:
-    // نام، نوع حیوان، عکس، نژاد اصلی و تاریخ تولدی که در آینده نیست.
-    // نژاد دوم (دورگه) لازم نیست: فرم وب‌اپ فیلدی برای آن ندارد و کاربر نمی‌توانست کاملش کند (۱۴۰۵/۰۸/۲۳).
     public class ClubPetProfileCompletionService : IClubPetProfileCompletionService
     {
         public bool IsComplete(UserPet userPet) =>
@@ -32,7 +29,6 @@ namespace Application.Services.PastilClubSrvs.PetProfileSrv
         }
     }
 
-    // کلیدهای ثابت فیلدهای ناقص که به وب‌اپ/اپ برگردانده می‌شوند (متن فارسی سمت کلاینت)
     public static class PetProfileFields
     {
         public const string Name = "name";

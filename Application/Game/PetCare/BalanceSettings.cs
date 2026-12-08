@@ -17,7 +17,6 @@ public sealed record SimulationRules(int MaxBackgroundDecayHours, int MaxAwakeRe
 public sealed record BalanceSettings(string BalanceVersion, PetNeeds InitialPet, SimulationRules Simulation,
     ParkBallRules ParkBall)
 {
-    // Pinned proposal for M1. A production adapter must select the rules pinned to its checkpoint.
     public static BalanceSettings ReadPrototype()
     {
         using var stream = typeof(BalanceSettings).Assembly.GetManifestResourceStream("PastilWorld.PrototypeBalance")

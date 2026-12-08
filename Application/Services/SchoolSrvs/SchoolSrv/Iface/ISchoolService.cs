@@ -12,7 +12,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Iface
     {
         SchoolSearchDto Search(SchoolInputDto baseSearchDto, bool onlyDeleted = false);
         Task<BaseResultDto<SchoolVDto>> FindAsyncVDto(long id, bool includeDeleted = false);
-        // حذف نرم (providerId = مالک کلینیک؛ null = ادمین) و بازگردانی (ادمین)
         Task<BaseResultDto> SoftDeleteAsync(long id, long? providerId, long actorUserId);
         Task<BaseResultDto> RestoreAsync(long id);
         BaseResultDto UpdateSchoolActiveDto(SchoolActiveDto dto, long? providerId = null);

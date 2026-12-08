@@ -9,7 +9,7 @@ using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,7 +21,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
     public class ConsultationNotificationService : IConsultationNotificationService
     {
         private const int BatchSize = 50;
-        // بعد از این مدت از پرداخت، اگر هنوز کسی شروع نکرده یادآوری می‌رود
         public static readonly TimeSpan UnclaimedAfter = TimeSpan.FromMinutes(5);
         private static readonly TimeSpan EndingSoonLead = TimeSpan.FromMinutes(5);
         private static readonly CultureInfo Persian = new("fa");
@@ -39,7 +38,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             _noticeEvents = noticeEvents;
         }
 
-        // مقصد کلیک روی پوش (وب‌اپ): صفحه‌ی مشاوره‌های کاربر / مدیریت نماینده
         public const string UserPagePath = "/consultations";
         public const string AgentPagePath = "/consultations/manage";
 
@@ -64,7 +62,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                 return;
             }
 
-            // رزرو ساعت‌دار: پوش «برای ساعت X رزرو شد» (نه «بیا ارتباط را برقرار کن»)
             if (purchase.ScheduledStart.HasValue)
             {
                 var when = purchase.ScheduledStart.Value.ToJalaliDateTime();
@@ -108,11 +105,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             {
                 try
                 {
-                    // کاربر: با نام کلینیک؛ نمایندگان: با نام کاربر. مقصد کلیک: صفحه‌ی مشاوره‌های هر طرف
                     await SendOnceAsync(PushTypeEnum.PushConsultationBookingReminder, purchase.UserId, purchase.Id,
                         VenueName(purchase), purchase.Id.ToString(), UserPagePath);
 
-                    // اگر مشاوره به نماینده‌ای تخصیص دارد: او و مالک؛ وگرنه همه‌ی نمایندگان مجاز
                     var owners = await OwnerUserIdsAsync(purchase);
                     var recipients = purchase.AgentUserId.HasValue
                         ? owners.Append(purchase.AgentUserId.Value).Distinct().ToList()
@@ -124,7 +119,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                     }
                     notified++;
                 }
-                catch { /* اجرای بعدی دوباره تلاش می‌کند */ }
+                catch {   }
             }
             return notified;
         }
@@ -149,7 +144,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             var since = now.AddDays(-1);
             var settle = now.AddSeconds(-10);
 
-            // پرداخت‌شده‌ها که پوش «ثبت شد»ِ کاربرشان هنوز نرفته (اعلان لحظه‌ای هم به همین معیار dedupe می‌شود)
             var ids = await _context.ConsultationPurchases.AsNoTracking()
                 .Where(s => !s.IsChatReservation && (s.Status == paid || s.Status == active) && s.PaidDate != null && s.PaidDate > since && s.PaidDate < settle &&
                             !_context.PushNotifications.Any(n => n.UserId == s.UserId && n.Token2 == s.Id.ToString() &&
@@ -159,7 +153,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                 .Take(BatchSize)
                 .ToListAsync();
 
-            // هر دور انتقال کلید مستقل دارد؛ اعلان‌های قدیمی مانع خبرکردن مرکز جدید نمی‌شوند.
             var chatIds = await _context.ConsultationPurchases.AsNoTracking()
                 .Where(s => s.IsChatReservation && (s.Status == paid || s.Status == active) && s.PaidDate != null && s.PaidDate < settle &&
                     !_context.PushNotifications.Any(n => n.UserId == s.UserId && n.PushPattern.PushType.Label == ChatUserPush &&
@@ -168,7 +161,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             ids.AddRange(chatIds);
             foreach (var id in ids)
             {
-                try { await NotifyPurchasedAsync(id); } catch { /* اجرای بعدی دوباره تلاش می‌کند */ }
+                try { await NotifyPurchasedAsync(id); } catch {   }
             }
             return ids.Count;
         }
@@ -191,7 +184,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             {
                 try
                 {
-                    // مقصد پوش کاربر: خودِ گفتگو/تماس؛ نماینده به صفحه‌ی مدیریت می‌رود
                     var userTarget = purchase.OnlineSessionId.HasValue
                         ? purchase.ChannelId == (int)OnlineSessionChannelEnum.Chat
                             ? $"/online-chat/{purchase.OnlineSessionId.Value}"
@@ -209,7 +201,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                     }
                     notified++;
                 }
-                catch { /* اجرای بعدی دوباره تلاش می‌کند */ }
+                catch {   }
             }
             return notified;
         }
@@ -242,7 +234,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                     await SendOnceAsync(PushTypeEnum.PushConsultationTakenByColleague, agentId, purchase.Id,
                         takerName, purchase.Id.ToString(), buyerName);
                 }
-                catch { /* پوش همکار نباید شروع مشاوره را خراب کند */ }
+                catch {   }
             }
         }
 
@@ -254,7 +246,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             var rows = await _context.ConsultationPurchases.AsNoTracking()
                 .Where(s => s.Status == paid && s.PaidDate != null && s.PaidDate <= before &&
                             (s.StartDeadline == null || s.StartDeadline > now) &&
-                            // رزرو ساعت‌دار: «هنوز کسی جواب نداده» فقط وقتی ساعت رزرو نزدیک/رسیده است، نه روزها قبل
                             (s.ScheduledStart == null || s.ScheduledStart <= now + ConsultationRules.BookingEarlyStart))
                 .Include(s => s.User)
                 .OrderBy(s => s.PaidDate)
@@ -279,7 +270,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                     }
                     notified++;
                 }
-                catch { /* اجرای بعدی دوباره تلاش می‌کند */ }
+                catch {   }
             }
             return notified;
         }
@@ -297,7 +288,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             var notified = 0;
             foreach (var id in ids)
             {
-                // خواندن دوباره زیر قفل تراکنش: لغو یا انتقال بین انتخاب batch و ثبت اعلان، هشدار اشتباه نمی‌سازد.
                 await using var transaction = _context.CurrentTransaction == null
                     ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
                 var purchase = await LoadAsync(id);
@@ -330,11 +320,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             await using (var transaction = ownsTransaction
                 ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted) : null)
             {
-                // اعلان لحظه‌ای و job جبرانی می‌توانند همزمان اجرا شوند؛ check و insert زیر یک قفل مشترک‌اند.
                 await _context.AcquireTransactionLockAsync($"consultation-chat-push:{label}:{userId}:{key}");
                 if (await _context.PushNotifications.AsNoTracking().AnyAsync(n => n.UserId == userId && n.Token1 == key && n.PushPattern.PushType.Label == label)) return;
-                // Token1 کلید یکتا است؛ Tag فقط جایگزینی {0} را پشتیبانی می‌کند.
-                // sendDate باعث می‌شود تحویل شبکه داخل تراکنش انجام نشود.
                 await _push.SendPushAsync(label, userId, key, purchase.Id.ToString(),
                     purchase.StartDeadline?.ToJalaliDateTime(), title, name, sendDate: DateTime.Now);
                 notificationId = await _context.PushNotifications.AsNoTracking()
@@ -342,11 +329,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
                     .Select(n => (long?)n.Id).FirstOrDefaultAsync();
                 if (transaction != null) await transaction.CommitAsync();
             }
-            // تحویل فوری پس از commit؛ در صورت قطع پروسه، صف پایدار SendPushGroup آن را تحویل می‌دهد.
             if (ownsTransaction && notificationId.HasValue) await _push.DeliverAsync(notificationId.Value);
         }
 
-        // ---- کمکی‌ها
         private Task<ConsultationPurchase> LoadAsync(long purchaseId) =>
             _context.ConsultationPurchases.AsNoTracking()
                 .Include(s => s.User)
@@ -365,15 +350,12 @@ namespace Application.Services.ConsultationSrvs.ConsultationNotificationSrv
             return ownerUserId.HasValue ? new List<long> { ownerUserId.Value } : new List<long>();
         }
 
-        // نمایندگان مجاز کلینیک: مالک + همه‌ی اعضای فعال و تأییدشده‌ی تیم (همان تعریف در ConsultationSessionService؛
-        // قبلاً فقط کارکنان خدمت ۱۵ بودند، پس اپراتورها هیچ پوشی برای مشاوره‌ی جدید/بی‌صاحب نمی‌گرفتند)
         private async Task<List<long>> AgentUserIdsAsync(ConsultationPurchase purchase)
         {
             var owner = ConsultationOwner.Of(purchase);
             return owner.HasValue ? await ConsultationOwners.AgentUserIdsAsync(_context, owner.Value) : new List<long>();
         }
 
-        // هر (کاربر، نوع پوش، خرید) فقط یک‌بار: token2 همیشه شناسه‌ی خرید است
         private async Task SendOnceAsync(PushTypeEnum type, long userId, long purchaseId,
             string token1, string token2, string token3 = null, string token4 = null)
         {

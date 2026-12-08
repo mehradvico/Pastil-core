@@ -14,7 +14,6 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public System.DateTime UpdateDate { get; set; }
 
         public bool? IsDaycare { get; set; }
-        // مالک: ارائه‌دهنده (ProviderId)؛ ProviderId فقط برای پانسیون‌های قدیمی زیر نمایندگی (۲۰۲۶-۱۱-۰۳)
         public long? ProviderId { get; set; }
         public bool Active { get; set; }
         public bool ShowToSite { get; set; }

@@ -13,8 +13,8 @@
 ## ۱. بخشِ درست: رزرو متصل (خدمت/پانسیون/مدرسه)
 
 تأیید شده، بدون تغییر:
-- `Api/Areas/Driver/Controllers/TripAvailableController.cs` → `ITripService.GetAvailableTripsForDriverAsync`
-- `Api/Areas/Driver/Controllers/TripCurrentController.cs` → `GetDriverCurrentTrip`
+- `Api/Areas/Driver/Controllers/Trips/TripAvailableController.cs` → `ITripService.GetAvailableTripsForDriverAsync`
+- `Api/Areas/Driver/Controllers/Trips/TripCurrentController.cs` → `GetDriverCurrentTrip`
 - تشخیص نوع رزرو از `TripVDto.CompanionReserveId`/`PansionReserveId`/`SchoolReserveId` (`Application/Services/TripSrv/TripSrv/Dto/TripVDto.cs:59-61`)
 
 این سه فیلد **فقط شناسه‌ی خام (`long?`)** هستند — هیچ آبجکت nested (نام کلینیک، نام پانسیون، نام مدرسه، برنامه‌ی هفتگی) در `TripVDto` وجود ندارد. پس این جمله‌ی امیرمحسن («API فعلی جزئیات رزرو مادر یا سرویس را به راننده نمی‌دهد») **کاملاً درست** است — هم برای رزروهای متصل، هم برای سرویس دوره‌ای.
@@ -49,7 +49,7 @@ var trips = await _context.Trips
 **هیچ فیلتر زمانی وجود ندارد** (مثل «فقط وقتی به زمان حرکت نزدیک شدیم») و **هیچ شرطی که Tripهای دارای `PetResanServiceScheduleId` را جدا کند** هم وجود ندارد. یعنی این Tripها دقیقاً همان سه شرط (`DriverId==null`, `IsOnline==true`, `TripStatusId==Requested`) را دارند که هر سفر لحظه‌ای معمولی دارد — پس **از همان لحظه‌ی تولید (روز قبل، طبق Job)، برای همه‌ی رانندگان در TripAvailable دیده می‌شوند و قابل قبول‌کردن‌اند**، حتی اگر ساعت حرکتشان فردا صبح باشد.
 
 ### «تخصیص دستی» چیست پس؟
-تنها چیزی که در کد پیدا شد، `Api/Areas/Admin/Controllers/TripChooseDriverController.cs` است — اما این یک endpoint **عمومی برای هر Trip** است (ادمین می‌تواند برای هر سفری، از هر نوع، دستی راننده انتخاب کند)، نه چیزی مخصوص سرویس هفتگی پت‌رسان و نه مسیر انحصاری/اجباری برایش. سرویس هفتگی پت‌رسان از این نظر هیچ رفتار خاصی ندارد — کاملاً مثل هر Trip دیگری broadcast می‌شود.
+تنها چیزی که در کد پیدا شد، `Api/Areas/Admin/Controllers/Trips/TripChooseDriverController.cs` است — اما این یک endpoint **عمومی برای هر Trip** است (ادمین می‌تواند برای هر سفری، از هر نوع، دستی راننده انتخاب کند)، نه چیزی مخصوص سرویس هفتگی پت‌رسان و نه مسیر انحصاری/اجباری برایش. سرویس هفتگی پت‌رسان از این نظر هیچ رفتار خاصی ندارد — کاملاً مثل هر Trip دیگری broadcast می‌شود.
 
 ### جمع‌بندی تصحیح
 | ادعای امیرمحسن | وضعیت واقعی |

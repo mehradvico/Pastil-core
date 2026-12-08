@@ -5,7 +5,7 @@ using Application.Services.SchoolSrvs.SchoolCourseSrv;
 using Entities.Entities.SchoolField;
 using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,7 +14,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
 {
-    // ---- DTOها
 
     public class SchoolInstructorVDto
     {
@@ -29,7 +28,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
     public class SchoolInstructorAddDto
     {
         public long SchoolCourseId { get; set; }
-        // کاربر با موبایل پیدا می‌شود (باید قبلاً در پاستیل ثبت‌نام کرده باشد)
         public string Mobile { get; set; }
         public bool IsLead { get; set; }
     }
@@ -41,7 +39,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
         public long UserPetId { get; set; }
         public string PetName { get; set; }
         public string OwnerFullName { get; set; }
-        // null = هنوز ثبت نشده
         public bool? Present { get; set; }
         public string Note { get; set; }
     }
@@ -94,7 +91,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
     {
         public long SkillId { get; set; }
         public string SkillName { get; set; }
-        // آخرین نمره (۱ تا ۵) یا null
         public int? LatestScore { get; set; }
         public List<SchoolProgressEntryVDto> History { get; set; } = new();
     }
@@ -131,7 +127,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
         public int SessionCount { get; set; }
         public int AttendedCount { get; set; }
         public int AbsentCount { get; set; }
-        // درصد حضور از جلسه‌هایی که حضورشان ثبت شده
         public int AttendancePercent { get; set; }
         public List<SchoolAttendanceVDto> Attendance { get; set; } = new();
         public List<SchoolSkillProgressVDto> Skills { get; set; } = new();
@@ -159,6 +154,7 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
         Task<BaseResultDto> SaveProgressAsync(SchoolProgressSaveDto dto, long userId);
 
         Task<BaseResultDto<SchoolReportVDto>> ReportAsync(long reserveId);
+        Task<BaseResultDto> ReportForBookerAsync(long reserveId, long bookerId);
         Task<BaseResultDto<SchoolCertificateVDto>> IssueCertificateAsync(long reserveId, long userId);
         /// <summary>بعد از «کامل‌شده»: اگر دوره گواهی دارد خودکار صادر می‌شود (خطا را بالا نمی‌برد).</summary>
         Task IssueCertificateIfEnabledAsync(long reserveId, long userId);
@@ -182,7 +178,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
             _push = push;
         }
 
-        // ---------------------------------------------------------------- دسترسی
 
         /// <summary>مالکِ مدرسه (ارائه‌دهنده/نمایندگی فعال و تأییدشده) یا مدرس فعالِ همین دوره.</summary>
         public async Task<bool> CanTeachCourseAsync(long courseId, long userId)
@@ -200,7 +195,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
         public Task<long?> CourseOfReserveAsync(long reserveId) =>
             _context.SchoolReserves.AsNoTracking().Where(r => r.Id == reserveId).Select(r => (long?)r.SchoolCourseId).FirstOrDefaultAsync();
 
-        // ---------------------------------------------------------------- مدرس‌ها
 
         public async Task<BaseResultDto<List<SchoolInstructorVDto>>> InstructorsAsync(long courseId) =>
             new(true, await _context.SchoolCourseInstructors.AsNoTracking()
@@ -224,7 +218,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
             if (await _context.SchoolCourseInstructors.AnyAsync(i => i.SchoolCourseId == dto.SchoolCourseId && i.UserId == userId.Value && !i.Deleted))
                 return new BaseResultDto<SchoolInstructorVDto>(false, Resource.Notification.SchoolInstructorAlreadyAdded, null);
 
-            // فقط یک مدرس اصلی: مدرس اصلی جدید، قبلی را کمک‌مدرس می‌کند
             if (dto.IsLead)
                 await _context.SchoolCourseInstructors.Where(i => i.SchoolCourseId == dto.SchoolCourseId && i.IsLead && !i.Deleted)
                     .ExecuteUpdateAsync(x => x.SetProperty(i => i.IsLead, false));
@@ -248,9 +241,7 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
                 .Where(i => i.UserId == userId && !i.Deleted && !i.SchoolCourse.Deleted)
                 .Select(i => i.SchoolCourseId).Distinct().ToListAsync();
 
-        // ---------------------------------------------------------------- حضور و غیاب
 
-        // ثبت‌نام‌های فعال دوره (پرداخت‌شده یا کامل‌شده، لغونشده)
         private IQueryable<SchoolReserve> ActiveReserves(long courseId)
         {
             var paid = (int)SchoolReserveStatusEnum.Paid;
@@ -326,7 +317,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
                     existing[item.SchoolReserveId] = row;
                 }
             }
-            // غایب‌ها پیام «جلسه را از دست دادی» می‌گیرند (یک‌بار برای هر جلسه)
             var bookers = valid.ToDictionary(v => v.Id, v => v.BookerId);
             foreach (var row in existing.Values.Where(r => !r.Present && r.MissedPushSentDate == null))
             {
@@ -338,7 +328,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
-        // ---------------------------------------------------------------- مهارت‌ها و کارنامه
 
         public async Task<BaseResultDto<List<SchoolSkillDto>>> SkillsAsync(long courseId) =>
             new(true, await _context.SchoolCourseSkills.AsNoTracking()
@@ -416,6 +405,14 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
+        public async Task<BaseResultDto> ReportForBookerAsync(long reserveId, long bookerId)
+        {
+            if (!await _context.SchoolReserves.AnyAsync(r => r.Id == reserveId && r.BookerId == bookerId))
+                return new BaseResultDto(false, Resource.Notification.NothingFound);
+
+            return await ReportAsync(reserveId);
+        }
+
         public async Task<BaseResultDto<SchoolReportVDto>> ReportAsync(long reserveId)
         {
             var reserve = await _context.SchoolReserves.WithServiceAccess().AsNoTracking()
@@ -439,7 +436,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
                 CourseName = reserve.CourseName,
                 PetName = reserve.PetName,
                 StatusId = reserve.StatusId,
-                // دوره‌ی حضوری می‌تواند بدون تعیین روز باشد؛ آن‌وقت همان تعداد جلسات دوره ملاک است
                 SessionCount = sessions.Count > 0 ? sessions.Count : reserve.CourseSessionCount,
                 Attendance = sessions.Select(s => new SchoolAttendanceVDto
                 {
@@ -474,7 +470,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
             return new BaseResultDto<SchoolReportVDto>(true, report);
         }
 
-        // ---------------------------------------------------------------- گواهی
 
         private IQueryable<SchoolCertificateVDto> CertificateQuery(System.Linq.Expressions.Expression<Func<SchoolCertificate, bool>> filter) =>
             _context.SchoolCertificates.AsNoTracking().Where(filter).Select(c => new SchoolCertificateVDto
@@ -559,7 +554,6 @@ namespace Application.Services.SchoolSrvs.SchoolTeachingSrv
                 await _context.SaveChangesAsync(cancellationToken);
         }
 
-        // کد ۸ نویسه‌ای بدون نویسه‌های گیج‌کننده (O/0، I/1) با پیشوند PSC-
         private async Task<string> NewCodeAsync()
         {
             const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

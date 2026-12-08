@@ -21,7 +21,6 @@ namespace Application.Services.Order.PaymentSrv.Iface
         Task<BaseResultDto> InsertSchoolReservePaymentAsyncDto(PaymentStartDto dto);
         Task<BaseResultDto<ManualPaymentVDto>> InsertManualPaymentAsync(ManualPaymentDto dto);
         Task<BaseResultDto<PaymentDto>> CallbackPayment(long paymentId, string callbackToken);
-        // Hangfire هر ۵ دقیقه: پرداخت‌های زرین‌پالی که callbackشان نرسید را با بانک تأیید و اعمال می‌کند؛ تعداد اعمال‌شده
         Task<int> ReconcileUnconfirmedAsync();
     }
 }

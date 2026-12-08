@@ -12,7 +12,7 @@ using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.PansionField;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -178,7 +178,6 @@ namespace Application.Services.Order.RebateSrv
             if (!exists || !typeId.HasValue)
                 return new BaseResultDto<RebateDto>(isSuccess: false, val: Resource.Notification.InvalidData, data: dto);
 
-            // کد فقط برای همین نمایندگی معتبر است؛ هرچه کلاینت برای نوع/هدف/محصول بفرستد نادیده گرفته می‌شود
             dto.Id = 0;
             dto.TypeId = typeId.Value;
             dto.TargetType = targetType;
@@ -657,13 +656,11 @@ namespace Application.Services.Order.RebateSrv
             _context.SaveChanges();
         }
 
-        // تارگتِ خودِ کد (فروشگاه/مربی/...) اولویت دارد؛ وگرنه تارگت‌های کوپن باشگاه
         internal static ICollection<ClubRewardTarget> TargetsOf(Rebate rebate) =>
             rebate?.TargetType is { } type
                 ? new[] { new ClubRewardTarget { TargetType = type, TargetId = rebate.TargetId } }
                 : rebate?.ClubCoupon?.RewardRedemption?.RewardTemplate?.Targets;
 
-        // هر نوع کد فقط با تارگتی که در جریان همان نوع چک می‌شود سازگار است
         public static bool TargetMatchesType(ClubRewardTargetTypeEnum target, string typeLabel) => target switch
         {
             ClubRewardTargetTypeEnum.Global => true,

@@ -4,7 +4,7 @@ using Application.Services.ProviderSrvs.ProviderUserSrv.Dto;
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,7 +14,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
 {
     public interface IProviderUserService
     {
-        // ---------------------------------------------- مالک ارائه‌دهنده (ownerUserId همیشه کاربر واقعیِ توکن است، نه هویت جانشین)
         Task<BaseResultDto<List<ProviderPermissionScopeVDto>>> CatalogAsync(long ownerUserId);
         Task<BaseResultDto<List<ProviderUserRoleVDto>>> ListRolesAsync(long ownerUserId);
         Task<BaseResultDto<ProviderUserRoleVDto>> SaveRoleAsync(long ownerUserId, ProviderUserRoleInputDto dto);
@@ -26,13 +25,11 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
         Task<BaseResultDto> SetActiveAsync(long ownerUserId, long providerUserId, bool active);
         Task<BaseResultDto> RemoveAsync(long ownerUserId, long providerUserId);
 
-        // ---------------------------------------------- خود کارمند
         Task<List<ProviderUserInviteVDto>> ListInvitesAsync(long userId);
         Task<BaseResultDto> RespondInviteAsync(long providerUserId, long userId, bool accept);
         Task<List<ProviderMembershipVDto>> ListMembershipsAsync(long userId);
         Task<BaseResultDto> LeaveAsync(long providerUserId, long userId);
 
-        // ---------------------------------------------- هر درخواست پنل با هدر X-Provider-Id
         /// <summary>
         /// کاربر الان کارمند فعال و پذیرفته‌شده‌ی این ارائه‌دهنده است؟ (ارائه‌دهنده فعال و تأییدشده، مالک قفل/حذف نشده، نقش حذف نشده).
         /// هر بار از دیتابیس خوانده می‌شود (بدون کش) تا غیرفعال‌کردن/حذف/تغییر نقش فوراً اثر کند.
@@ -45,7 +42,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
         /// </summary>
         Task<long?> ResolveStoreIdAsync(long providerId, long ownerUserId);
 
-        // ---------------------------------------------- ادمین
         /// <summary>کاربر مالکِ ارائه‌دهنده (Provider.UserId) برای اینکه ادمین همان عملیات مالک را روی همکاران انجام دهد؛ نبود/حذف‌شده = null.</summary>
         Task<long?> OwnerUserIdAsync(long providerId);
     }
@@ -76,7 +72,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
             await _context.Providers.AsNoTracking().Where(p => p.Id == providerId && !p.Deleted)
                 .Select(p => (long?)p.UserId).FirstOrDefaultAsync();
 
-        // ------------------------------------------------------------------ کمکی‌ها
 
         private Task<Provider> OwnedProviderAsync(long ownerUserId) =>
             _context.Providers.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == ownerUserId && !p.Deleted);
@@ -105,7 +100,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
             if (await _context.Schools.AsNoTracking().AnyAsync(s => !s.Deleted && s.ProviderId == providerId))
                 scopes.Add(ProviderRoleLabels.School);
 
-            // فقط کلیدهای شناخته‌شده‌ی کاتالوگ (Label دلخواهی که ادمین ساخته، دسترسی‌ای نمی‌سازد)
             scopes.IntersectWith(ProviderPermissionCatalog.Scopes.Select(s => s.Key));
             return scopes;
         }
@@ -144,7 +138,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
         private static string ProviderDisplayName(string firstName, string lastName) =>
             string.Join(" ", new[] { firstName, lastName }.Where(x => !string.IsNullOrWhiteSpace(x))).Trim();
 
-        // ------------------------------------------------------------------ کاتالوگ و نقش‌ها (مالک)
 
         public async Task<BaseResultDto<List<ProviderPermissionScopeVDto>>> CatalogAsync(long ownerUserId)
         {
@@ -188,7 +181,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
             if (provider == null)
                 return new BaseResultDto<List<ProviderUserRoleVDto>>(false, Resource.Notification.ProviderOwnerOnlyAction, null);
 
-            // نقش‌های آماده‌ی ادمین فقط برای نمایندگی‌هایی که ارائه‌دهنده الان دارد (نقش کلینیک فعال نشده = «مسئول کلینیک» دیده نمی‌شود)
             var scopes = (await ScopesOfProviderAsync(provider.Id, ownerUserId)).ToList();
             var providerId = provider.Id;
             var roles = await _context.ProviderUserRoles.AsNoTracking()
@@ -204,10 +196,8 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                     Scope = r.Scope,
                     Priority = r.Priority,
                     PermissionKeys = r.Permissions.OrderBy(p => p.PermissionKey).Select(p => p.PermissionKey).ToList(),
-                    // نقش آماده بین همه‌ی ارائه‌دهنده‌ها مشترک است؛ فقط کارمندان همین ارائه‌دهنده شمرده می‌شوند
                     UserCount = r.Users.Count(u => !u.Deleted && u.ProviderId == providerId),
                 }).ToListAsync();
-            // کلیدی که از کاتالوگ حذف شده دیگر نمایش داده نمی‌شود (در زمان اجرا هم هیچ‌وقت اعتبار ندارد)
             roles.ForEach(r =>
             {
                 r.PermissionKeys = r.PermissionKeys.Where(k => ProviderPermissionCatalog.IsKnown(k) && (!r.IsTemplate || ProviderPermissionCatalog.ScopeOf(k) == r.Scope)).ToList();
@@ -261,7 +251,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                 role.Description = string.IsNullOrEmpty(description) ? null : description;
                 await _context.SaveChangesAsync();
 
-                // جایگزینی کامل دسترسی‌ها (کم‌کردن دسترسی در همان درخواست بعدیِ کارمند اثر می‌کند؛ کشی در کار نیست)
                 await _context.ProviderUserRolePermissions.Where(p => p.ProviderUserRoleId == role.Id).ExecuteDeleteAsync();
                 if (keys.Count > 0)
                 {
@@ -297,7 +286,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ کارمندان (مالک)
 
         public async Task<BaseResultDto<List<ProviderUserVDto>>> ListUsersAsync(long ownerUserId)
         {
@@ -397,7 +385,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
             }
             catch (DbUpdateException ex)
             {
-                // دو دعوت هم‌زمان برای یک نفر: ایندکس یکتا جلوی ردیف دوم را می‌گیرد
                 _logger.LogWarning(ex, "Concurrent provider user invite rejected.");
                 return new BaseResultDto<ProviderUserVDto>(false, Resource.Notification.ProviderUserAlreadyExists, null);
             }
@@ -443,7 +430,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
             return updated == 0 ? new BaseResultDto(false, Resource.Notification.ProviderUserNotFound) : new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ خود کارمند
 
         public async Task<List<ProviderUserInviteVDto>> ListInvitesAsync(long userId)
         {
@@ -590,7 +576,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
             return updated == 0 ? new BaseResultDto(false, Resource.Notification.ProviderUserNotFound) : new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ اعتبارسنجی هر درخواست
 
         /// <summary>عضویت معتبر: کارمند فعال و پذیرفته، نقش زنده، ارائه‌دهنده فعال/تأییدشده، مالک قفل/حذف نشده، و کارمند خودِ مالک نیست.</summary>
         private IQueryable<ProviderUser> ActiveMembershipQuery(long userId) =>

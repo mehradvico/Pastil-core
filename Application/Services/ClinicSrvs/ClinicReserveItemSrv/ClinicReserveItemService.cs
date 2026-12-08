@@ -13,7 +13,7 @@ using Application.Services.TripSrv.TripSrv.Iface;
 using Entities.Entities.ClinicField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -50,7 +50,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
 
         private const int CompleteStatus = (int)ClinicReserveStatusEnum.Complete;
 
-        // ---------------------------------------------------------------- نمایش
 
         public async Task<BaseResultDto<ClinicReserveItemsVDto>> GetForBookerAsync(long reserveId, long bookerId)
         {
@@ -94,7 +93,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
             };
         }
 
-        // ---------------------------------------------------------------- تأیید / لغو
 
         public async Task<BaseResultDto<ClinicReserveItemStatusResultVDto>> SetStatusAsync(
             long reserveId, long packageId, ClinicReserveItemStatusDto dto, long actorUserId, bool asAdmin, bool duringCompletion = false)
@@ -173,7 +171,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                         : await settlement.PackageRefundAsync("clinic", reserve.Id, reserve.PaymentPrice, reduction);
 
                     item.RefundAmount = refund;
-                    item.RefundDate = null; // Populated only when an administrator approves the wallet credit.
+                    item.RefundDate = null;
 
                     reserve.PackagePrice = Math.Max(0, reserve.PackagePrice - item.PackagePrice);
                     reserve.Price = Math.Max(0, reserve.Price - item.PackagePrice);
@@ -236,7 +234,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
             }
         }
 
-        // ---------------------------------------------------------------- افزودن
 
         public async Task<BaseResultDto<ClinicReserveItemsVDto>> AddAsync(long reserveId, ClinicReserveItemAddDto dto, long actorUserId, bool asAdmin, bool duringCompletion = false)
         {
@@ -303,7 +300,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                     ClinicServicePackageId = package.Id,
                     PackageName = Trim(package.Name, 300),
                     PackagePrice = price,
-                    // بعد از پرداخت چیزی برای این بسته پیش‌پرداخت نشده؛ تفاوت حضوری در کلینیک پرداخت می‌شود (و در تسویه‌ی آنلاین نمی‌آید)
                     OnlineAmount = online,
                     DurationMinutes = ClinicReserveRules.EffectiveDuration(package.DurationMinutes),
                     CommissionPercent = ClinicReserveRules.ResolveCommission(package.CommissionPercent, clinicPercent),
@@ -346,7 +342,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
             reserve.WalletPrice = reserve.FromWallet ? reserve.PaymentPrice : 0;
         }
 
-        // ---------------------------------------------------------------- کمکی‌ها
 
         private Task<ClinicReserve> LoadAsync(long id, bool tracking)
         {
@@ -397,7 +392,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                 return;
             }
 
-            // Keep the actual allocated rebate funding of the remaining payment rows.
             reserve.ProviderShare = activeItems.Sum(i => i.ProviderShare);
             reserve.SiteShare = activeItems.Sum(i => i.SiteShare);
 

@@ -400,6 +400,6 @@ Content-Type: application/json
 - کنترلرهای تصمیم: `Api/Areas/Admin/Controllers/{DriverUpdateStatus,StoreApproval,CompanionActivation,PansionApprove,SchoolApprove,CompanionAssistanceActivation}Controller.cs` و `Api/Areas/EndUser/Controllers/CompanionUserController.cs`.
 - اعتبارسنجی و تغییر وضعیت: `Application/Services/Accounting/DriverSrv/DriverService.cs`، `Application/Services/ProductSrvs/StoreSrv/StoreService.cs`، `Application/Services/CompanionSrvs/{CompanionSrv,CompanionUserSrv,CompanionAssistanceSrv}/...Service.cs`، `Application/Services/PansionSrvs/PansionSrv/PansionService.cs` و `Application/Services/SchoolSrvs/SchoolSrv/SchoolService.cs`.
 - تعریف فیلدها: DTOهای هم‌نام در پوشهٔ `Dto` این سرویس‌ها، به‌همراه `Application/Common/Dto/Field` و `Application/Common/Dto/LocationPoint/PointDto.cs`.
-- فایل و دادهٔ مرجع: `File/Controllers/PictureUploadController.cs`، `Api/Areas/Common/Controllers/{State,City}Controller.cs` و `Api/Areas/EndUser/Controllers/CodeController.cs`.
+- فایل و دادهٔ مرجع: `File/Controllers/PictureUploadController.cs`، `Api/Areas/Common/Controllers/{State,City}Controller.cs` و `Api/Areas/EndUser/Controllers/Settings/CodeController.cs`.
 
 > این سند قرارداد مشاهده‌شده در کد را توصیف می‌کند. اگر API منتشرشده روی محیط استقرار commit دیگری دارد، تفاوت رفتار باید با همان نسخهٔ مستقر سنجیده شود.

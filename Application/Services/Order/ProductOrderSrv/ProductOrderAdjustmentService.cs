@@ -16,7 +16,6 @@ using Entities.Entities;
 using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -72,7 +71,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 .ThenInclude(item => item.ProductItem).ThenInclude(productItem => productItem.Product)
             .AsTracking();
 
-        // ---------------------------------------------------------------- لغو کامل
         public async Task<BaseResultDto> CancelOrderAsync(string orderId, OrderAdjustActor actor, long storeId, string reason,
             CancellationToken cancellationToken = default)
         {
@@ -103,13 +101,11 @@ namespace Application.Services.Order.ProductOrderSrv
                 {
                     if (hasTipax)
                     {
-                        // Serialize concurrent refunds after the carrier call, and re-read quantities and carrier status.
                         var locked = await _context.ProductOrders.Where(o => o.Id == orderId && !o.Deleted && o.IsPaid &&
                                 o.ProductOrderStateId != canceledId && o.CancelledDate == null)
                             .ExecuteUpdateAsync(set => set.SetProperty(o => o.ProductOrderStateId, o => o.ProductOrderStateId), cancellationToken);
                         if (locked == 0) return new BaseResultDto(false, Resource.Notification.OrderAdjustNotAllowedShipped);
                     }
-                    // بازخوانی داخل تراکنش تا درخواست خودکار پیک و لغو هم‌زمان از یک عکس قدیمی تصمیم نگیرند.
                     order = await OrderGraph().FirstOrDefaultAsync(item => item.Id == orderId && !item.Deleted, cancellationToken);
                     check = Validate(order, actor, storeId, cancelWholeOrder: true);
                     if (check != null) return check;
@@ -145,7 +141,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 }
             }
 
-            // بعد از ثبت: لغو سفر (میاره)، امتیاز باشگاه، پیام‌ها (هیچ‌کدام نباید لغوِ انجام‌شده را خراب کنند)
             var warning = string.Empty;
             var carrierWarning = order.ProductOrderStores.Any(os => !os.Deleted && os.ShippingProvider == ShippingProviderEnum.Tipax)
                 ? "لغو مرسوله هنوز از طرف شرکت حمل تأیید نشده است. وضعیت مرسوله را پیگیری کنید."
@@ -172,7 +167,6 @@ namespace Application.Services.Order.ProductOrderSrv
             return new BaseResultDto(true, Resource.Notification.OrderCancelledSuccessfully + warning);
         }
 
-        // ---------------------------------------------------------------- کم / حذف آیتم
         public async Task<BaseResultDto> AdjustItemAsync(long productOrderItemId, int newCount, OrderAdjustActor actor, long storeId, string reason,
             CancellationToken cancellationToken = default)
         {
@@ -198,7 +192,6 @@ namespace Application.Services.Order.ProductOrderSrv
             if (!ProductOrderAdjustmentRules.IsValidReducedCount(line.Count, newCount))
                 return new BaseResultDto(false, Resource.Notification.OrderAdjustInvalidCount);
 
-            // آخرین کالای کل سفارش حذف می‌شود ← همان لغو کامل (مبلغ ارسال هم برمی‌گردد)
             var remainingAfter = order.ProductOrderStores.SelectMany(store => store.ProductOrderItems)
                 .Where(item => !item.Deleted)
                 .Sum(item => item.Id == line.Id ? newCount : item.Count);
@@ -206,10 +199,8 @@ namespace Application.Services.Order.ProductOrderSrv
                 return await CancelOrderAsync(order.Id, actor, storeId, reason, cancellationToken);
             if (orderStore.ShippingProvider == ShippingProviderEnum.Tipax)
                 return new BaseResultDto(false, "تغییر تعداد کالاهای بخش تیپاکس، وزن و ارزش بیمه‌شده بسته را تغییر می‌دهد. برای اصلاح، سفارش را از مسیر لغو سفارش پیگیری کنید و با تعداد صحیح سفارش جدید ثبت کنید.");
-            // Do not reprice a historical payment using today's mutable commission/coupon settings.
             if (!order.RebateSiteFundedPercent.HasValue || order.ProductOrderStores.Any(s => !s.Deleted && !s.CommissionPercent.HasValue))
                 return new BaseResultDto(false, "نرخ کمیسیون یا سهم تأمین تخفیف اولیه این سفارش قدیمی ثبت نشده است؛ پیش از تعدیل، بررسی مالی لازم است.");
-            // همه‌ی کالاهای یک فروشگاه از سفارش چندفروشگاهی (هزینه‌ی ارسال و مرسوله‌ی جدا) فقط با پشتیبانی
             var storeRemaining = orderStore.ProductOrderItems.Where(item => !item.Deleted).Sum(item => item.Id == line.Id ? newCount : item.Count);
             if (storeRemaining <= 0)
                 return new BaseResultDto(false, Resource.Notification.OrderAdjustStoreWouldBeEmpty);
@@ -229,7 +220,6 @@ namespace Application.Services.Order.ProductOrderSrv
                     orderStore.Edited = true;
                     await RestoreStockAsync(line.ProductItemId, line.ProductItem?.ProductId ?? 0, delta, cancellationToken);
 
-                    // جمع‌ها از روی آیتم‌های باقی‌مانده (نه جمع/تفریق تدریجی) تا هیچ‌وقت ناهماهنگ نشوند
                     foreach (var store in order.ProductOrderStores)
                     {
                         var totals = ProductOrderAdjustmentRules.StoreTotals(store.ProductOrderItems.Select(item => new ProductOrderAdjustmentRules.ItemLine
@@ -250,7 +240,6 @@ namespace Application.Services.Order.ProductOrderSrv
                     order.RebatePrice = recalculated.RebatePrice;
                     order.PaymentPrice = recalculated.PaymentPrice;
                     refund = recalculated.Refund;
-                    // سهم فروشگاه/سایت از روی مبلغ جدید دوباره حساب می‌شود (UpdateProductOrderCommissionDto فقط وقتی هر دو صفر باشند حساب می‌کند)
                     RecalculateCommission(order);
                     await _clubPoints.ReduceProductOrderAsync(order, cancellationToken);
 
@@ -270,11 +259,10 @@ namespace Application.Services.Order.ProductOrderSrv
                 }
             }
 
-            await NotifyItemChangeAsync(order, orderStore, productName, oldCount, newCount, actor, cancellationToken);
+            await NotifyItemChangeAsync(order, orderStore, productName, newCount, actor, cancellationToken);
             return new BaseResultDto(true, Resource.Notification.OrderItemAdjustedSuccessfully);
         }
 
-        // ---------------------------------------------------------------- اعتبارسنجی مشترک
         private BaseResultDto Validate(ProductOrder order, OrderAdjustActor actor, long storeId, bool cancelWholeOrder)
         {
             if (order == null)
@@ -289,7 +277,6 @@ namespace Application.Services.Order.ProductOrderSrv
             {
                 if (storeId <= 0 || order.ProductOrderStores.All(store => store.StoreId != storeId))
                     return new BaseResultDto(false, Resource.Notification.AccessDenied);
-                // لغو کل سفارشِ چندفروشگاهی، کالای فروشگاه‌های دیگر را هم لغو می‌کرد
                 if (cancelWholeOrder && order.ProductOrderStores.Any(store => store.StoreId != storeId))
                     return new BaseResultDto(false, Resource.Notification.OrderAdjustMultiStoreSeller);
             }
@@ -326,7 +313,6 @@ namespace Application.Services.Order.ProductOrderSrv
             .Select(item => new LiveLine(item.ProductItemId, item.ProductItem?.ProductId ?? 0, item.Count))
             .ToList();
 
-        // موجودی و فروش به‌صورت اتمی (همان الگوی IncreaseSellCountAsync، به‌صورت معکوس)
         private async Task RestoreStockAsync(long productItemId, long productId, int count, CancellationToken cancellationToken)
         {
             if (count <= 0)
@@ -340,7 +326,6 @@ namespace Application.Services.Order.ProductOrderSrv
                     .ExecuteUpdateAsync(setters => setters.SetProperty(product => product.SellCount, product => product.SellCount >= count ? product.SellCount - count : 0), cancellationToken);
         }
 
-        // برگشت پول به کیف پول؛ idempotent با نام یکتای دفتر
         private async Task<bool> CreditAsync(long userId, string ledgerName, double amount, CancellationToken cancellationToken)
         {
             var exists = await _context.Wallets.AsNoTracking()
@@ -371,7 +356,6 @@ namespace Application.Services.Order.ProductOrderSrv
             order.PastilFundedAmount = (double)Math.Round(shares.PastilProductDiscount, 2);
         }
 
-        // ---------------------------------------------------------------- پیام‌ها
         private string OrderCode(ProductOrder order) => order.OrderCode;
 
         private async Task<List<long>> StoreUserIdsAsync(IEnumerable<long> storeIds, CancellationToken cancellationToken)
@@ -423,15 +407,11 @@ namespace Application.Services.Order.ProductOrderSrv
 
                 if (actor == OrderAdjustActor.Admin)
                 {
-                    // فروشگاه: پیامک + پوش؛ کاربر: پیامک
-                    foreach (var store in stores)
-                        await SmsAsync(MessageTypeEnum.ProductOrderCancelledByAdminStore, store.Mobile, token1: code);
                     await SmsAsync(MessageTypeEnum.ProductOrderCancelledByAdminUser, order.User?.Mobile, token1: code);
                     await PushAsync(PushTypeEnum.PushOrderCancelledByAdminStore, storeUserIds, code);
                 }
                 else
                 {
-                    // ادمین: پیامک + پوش؛ کاربر: پیامک (عذرخواهی)
                     var storeName = ShipmentLifecycleRules.ForSmsToken(stores.FirstOrDefault()?.Name);
                     await SmsAsync(MessageTypeEnum.ProductOrderCancelledByStoreUser, order.User?.Mobile, token1: FirstName(order), token2: code, token4: storeName);
                     await PushAsync(PushTypeEnum.PushOrderCancelledByStoreAdmin, adminUserIds.Except(storeUserIds), code, stores.FirstOrDefault()?.Name);
@@ -440,7 +420,7 @@ namespace Application.Services.Order.ProductOrderSrv
             catch (Exception exception) { _logger.LogWarning(exception, "Cancel notifications for order {OrderId} failed.", order.Id); }
         }
 
-        private async Task NotifyItemChangeAsync(ProductOrder order, ProductOrderStore orderStore, string productName, int oldCount, int newCount,
+        private async Task NotifyItemChangeAsync(ProductOrder order, ProductOrderStore orderStore, string productName, int newCount,
             OrderAdjustActor actor, CancellationToken cancellationToken)
         {
             try
@@ -452,13 +432,6 @@ namespace Application.Services.Order.ProductOrderSrv
 
                 if (actor == OrderAdjustActor.Admin)
                 {
-                    // فروشگاه: توضیح کامل (چه چیزی تغییر کرد)
-                    var detail = removed
-                        ? Resource.Notification.OrderItemDetailRemoved
-                        : string.Format(Resource.Notification.OrderItemDetailReduced, oldCount, newCount);
-                    await SmsAsync(MessageTypeEnum.ProductOrderItemChangedByAdminStore, orderStore.Store?.Mobile, token1: code,
-                        token4: product, token5: ShipmentLifecycleRules.ForSmsToken(detail));
-                    // کاربر: «کاهش یافت / حذف شد» و برگشت هزینه به کیف پول
                     var action = removed ? Resource.Notification.OrderItemActionRemovedAdmin : Resource.Notification.OrderItemActionReducedAdmin;
                     await SmsAsync(MessageTypeEnum.ProductOrderItemChangedByAdminUser, order.User?.Mobile, token1: code,
                         token4: product, token5: ShipmentLifecycleRules.ForSmsToken(action));
@@ -466,7 +439,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 }
                 else
                 {
-                    // کاربر: عذرخواهی + «کاهش داد / حذف کرد»؛ ادمین: پوش
                     var action = removed ? Resource.Notification.OrderItemActionRemovedStore : Resource.Notification.OrderItemActionReducedStore;
                     await SmsAsync(MessageTypeEnum.ProductOrderItemChangedByStoreUser, order.User?.Mobile, token1: code,
                         token2: ShipmentLifecycleRules.ForSmsToken(action),

@@ -6,7 +6,7 @@ using Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto;
 using Application.Services.ProviderSrvs.ProviderOverviewSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -75,7 +75,6 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv
                 RecentSettlements = await GetRecentSettlementsAsync(providerId),
             };
 
-            // همه‌ی مراکز ارائه‌دهنده (همان ترتیب و همان قاعده‌ی نمایش هاب نمایندگی‌ها)
             result.Venues.AddRange(await GetStoreVenuesAsync(providerId, data.Venues));
             result.Venues.AddRange(await GetSimpleVenuesAsync(GroomerKind, SettlementKindEnum.Groomer, data.Venues,
                 _context.Groomers.AsNoTracking().Where(x => x.ProviderId == providerId && !x.Deleted).OrderBy(x => x.Id)
@@ -97,7 +96,6 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv
 
         private static ProviderFinanceSummaryVDto Summarize(ProviderFinanceDetailVDto data)
         {
-            // همه‌ی استخرها؛ قبلاً فقط نمایندگی + فروشگاه جمع می‌شد و پول آرایشگاه/کلینیک/مربی/مدرسه/پانسیون در خلاصه دیده نمی‌شد
             var pools = new[] { data.ConsultationPool, data.StorePool, data.GroomerPool, data.ClinicPool, data.CoachPool, data.SchoolPool, data.PansionPool }
                 .Where(p => p != null).ToList();
             return new ProviderFinanceSummaryVDto

@@ -33,7 +33,6 @@ namespace Application.Services.Setting.MessageSenderSrv
             if (!string.IsNullOrEmpty(mobileReceptor))
             {
                 await _smsService.SendSmsAsync(smsType: messageType, receptor: mobileReceptor, body: body, token1: token1, token2: token2, token3: token3, token4: token4, token5: token5, sendDate: sendDate);
-                // اعلان «ارسال پیامک» برای ادمین ساخته نمی‌شود (شلوغی زنگ اعلان‌ها؛ رویداد اصلی مثل «ثبت‌نام کاربر جدید» خودش اعلان دارد).
             }
 
             if (!string.IsNullOrEmpty(emailReceptor))

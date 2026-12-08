@@ -18,7 +18,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using NetTopologySuite.Geometries;
-using Persistence.Interface;
+using Application.Common.Interface;
 using RestSharp;
 using System;
 using System.Collections.Generic;
@@ -36,7 +36,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
         private readonly IProductCategoryService _productCategoryService;
         private readonly IProductPictureService _productPictureService;
         private readonly IStoreWorkingHourService _workingHourService;
-        // سقف کلیدواژه‌های یکتا در جست‌وجوی دسته‌ای؛ هر کلیدواژه یک پاس رشته‌ای روی کل جدول است.
         private const int MaxBatchSearchTerms = 40;
 
         private readonly string connectionString;
@@ -56,13 +55,11 @@ namespace Application.Services.ProductSrvs.ProductSrv
             "connection");
         }
 
-        // ستونی که جستجوی نام روی آن انجام می‌شود: نام + نام دوم، با «ي/ك» عربی یکسان‌شده
         private static readonly System.Linq.Expressions.Expression<Func<Product, string>> SearchableName =
             s => (s.Name + " " + (s.SecondName ?? "")).Replace("ي", "ی").Replace("ك", "ک");
 
         private sealed class SearchTermHolder(string value)
         {
-            // از طریق property خوانده می‌شود تا EF آن را پارامتر کند، نه مقدار ثابتِ داخل SQL
             public string Value { get; } = value;
         }
 
@@ -152,12 +149,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             if (!string.IsNullOrEmpty(searchDto.Q))
             {
-                // هر کلمه جدا باید در نام باشد؛ «ي/ك» عربی و ارقام فارسی/لاتین مانع پیدا شدن محصول نمی‌شوند (متن کپی‌شده از اکسل).
-                // هر کلمه با معادل‌های واقعی‌اش در کاتالوگ هم جستجو می‌شود: «مکسی» ← «ماکسی»، «گسترو» ← «گاسترو»، غلط املایی،
-                // نویسه‌ی لاتین («maxi») و کیبورد اشتباه. معادل فقط از بین کلمه‌های موجود در نام محصولات انتخاب می‌شود.
                 searchPlan = (_searchVocabulary?.Products ?? SearchVocabulary.Empty).Plan(searchDto.Q);
-                // کلمه‌ای که هیچ معادلی در کاتالوگ ندارد نتیجه را حتماً خالی می‌کند؛ در جستجوی مشتری کنار گذاشته می‌شود
-                // به شرطی که کلمه‌های شناخته‌شده‌ی قوی مانده باشند (ادمین همان رفتار دقیق قبلی را دارد).
                 foreach (var word in searchPlan.Words)
                 {
                     if (searchDto.Available == true && searchPlan.IgnoredWords.Contains(word.Word)) continue;
@@ -215,7 +207,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             if (searchDto.StoreId.HasValue)
             {
-                // آیتم حذف‌شده/غیرفعال فروشگاه، کالا را در صفحه‌ی آن فروشگاه نشان نمی‌دهد
                 query = searchDto.ApplyStorePrice
                     ? query.Where(s => s.ProductItems.Any(x => x.StoreId == searchDto.StoreId && x.Active && !x.Deleted))
                     : query.Where(s => s.ProductItems.Any(x => x.StoreId == searchDto.StoreId));
@@ -233,7 +224,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 }
 
             }
-            // جستجوی عمومی سایت/اپ (Available): اول محصولاتِ موجود و قیمت‌دار، بعد ناموجودها؛ مرتب‌سازیِ انتخابی کاربر داخل هر گروه اعمال می‌شود.
             IOrderedQueryable<Product> ordered = null;
             var prioritizeInStockPictures = searchDto.Available == true && !searchDto.IsAdmin && searchDto.PrioritizeInStockPictures;
             if (searchDto.Available == true)
@@ -274,7 +264,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 case Common.Enumerable.SortEnum.Expensive:
                     if (searchDto.ApplyStorePrice && searchDto.StoreId.HasValue)
                     {
-                        // صفحه‌ی فروشگاه: مرتب‌سازی با قیمتِ خودِ همان فروشگاه (نه ارزان‌ترین بین همه‌ی فروشگاه‌ها)
                         var sid = searchDto.StoreId.Value;
                         query = Sort(s => s.ProductItems.Where(x => x.StoreId == sid && x.Active && x.SystemActive && !x.Deleted && x.Quantity > 0 && x.Price > 0).Select(x => (long?)x.Price).Min() ?? 0, true);
                     }
@@ -307,7 +296,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
         {
             var model = BaseSaerch(baseSearchDto, out var searchPlan);
             var result = new ProductSearchDto(baseSearchDto, model, mapper);
-            // فقط جستجوی مشتری: ادمین عبارت را دقیق می‌خواهد و کلمه‌ای برایش کنار گذاشته نمی‌شود
             if (searchPlan != null && baseSearchDto.Available == true && result.TotalCount > 0)
             {
                 result.CorrectedQ = searchPlan.CorrectedQuery;
@@ -333,7 +321,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return result;
         }
 
-        // ───────────── کالاهای مشابه / در کنارش خریداری شده (موتور: ProductRelationEngine) ─────────────
         private const int RelationMaxTake = 24;
         private const int RelationPoolCap = 4000;
 
@@ -359,7 +346,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var query = RelationBase().Where(p => p.Id != productId);
             if (wide)
             {
-                // مکمل‌ها در برگ‌های دیگرِ همان حیوان‌اند؛ برگ‌های مشترک (اسباب‌بازی سگ و گربه) زیر والدِ «سگ» ثبت شده‌اند
                 var words = ProductRelationEngine.SpeciesLeafWords(ProductRelationEngine.Profile(source).Species).ToList();
                 var w0 = words.Count > 0 ? words[0] : null;
                 var w1 = words.Count > 1 ? words[1] : null;
@@ -408,7 +394,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             take = Math.Clamp(take <= 0 ? 8 : take, 1, RelationMaxTake);
             var ids = new List<long>();
 
-            // ۱) دست‌چینِ ادمین (ProductRelates) همیشه اول؛ فقط فعال و غیرپیش‌نویس
             var curatedIds = await _context.ProductRelates.AsNoTracking()
                 .Where(r => r.ProductId == productId).Select(r => r.RelatedProductId).ToListAsync();
             if (curatedIds.Count > 0)
@@ -417,7 +402,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 ids.AddRange(curatedIds.Where(ok.Contains));
             }
 
-            // ۲) هوشمند: نوع‌های مکمل + شواهد خرید هم‌زمان واقعی
             if (ids.Count < take)
             {
                 var (source, pool) = await LoadRelationPoolAsync(productId, wide: true);
@@ -432,7 +416,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return await LoadRelationResultAsync(ids.Take(take).ToList());
         }
 
-        // productId → تعداد سفارش‌های پرداخت‌شده‌ی لغو‌نشده که هم‌زمان با (دست‌کم یکی از) محصولات مبدأ خریده شده‌اند
         private Task<Dictionary<long, int>> LoadCoPurchaseAsync(long productId) => LoadCoPurchaseAsync(new List<long> { productId });
 
         private async Task<Dictionary<long, int>> LoadCoPurchaseAsync(List<long> productIds)
@@ -463,7 +446,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 .Where(i => userId.HasValue ? i.CartStore.Cart.UserId == userId : i.CartStore.Cart.UniqueId == uniqueId)
                 .Select(i => new { i.ProductItem.ProductId, i.CartStore.StoreId }).Distinct().Take(100).ToListAsync();
             var allIds = rows.Select(r => r.ProductId).Distinct().ToList();
-            // با storeId: فقط اقلامِ همان فروشگاه نامزدکننده‌اند (همان چیزی که الان پرداخت می‌شود)
             var productIds = storeId.HasValue && storeId.Value > 0
                 ? rows.Where(r => r.StoreId == storeId.Value).Select(r => r.ProductId).Distinct().ToList()
                 : allIds;
@@ -473,7 +455,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var cart = cartAll.Where(c => productIds.Contains(c.Id)).ToList();
             if (cart.Count == 0) return empty;
 
-            // پول: همه‌ی کالاهای همان حیوان‌ها (والد دسته) + برگ‌های مشترک «سگ و گربه»
             var parentIds = cart.Where(c => c.ParentCategoryId.HasValue).Select(c => c.ParentCategoryId.Value).Distinct().ToList();
             var species = cart.Aggregate(PetSpecies.None, (acc, c) => acc | ProductRelationEngine.Profile(c).Species);
             var words = ProductRelationEngine.SpeciesLeafWords(species).Take(4).ToList();
@@ -487,7 +468,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                     || (w2 != null && p.Category.Name.Contains(w2)) || (w3 != null && p.Category.Name.Contains(w3))));
             if (storeId.HasValue && storeId.Value > 0)
             {
-                // فقط کالایی که همان فروشگاه همین الان با موجودی می‌فروشد (کاربر باید بتواند با همان پرداخت اضافه‌اش کند)
                 var sid = storeId.Value;
                 poolQuery = poolQuery.Where(p => p.ProductItems.Any(x => x.StoreId == sid && x.Active && x.SystemActive && !x.Deleted && x.Quantity > 0
                     && x.Store.Active && !x.Store.Deleted));
@@ -514,8 +494,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return result;
         }
 
-        // لیستِ صفحه‌ی یک فروشگاه: قیمت/تخفیف هر کارت = ارزان‌ترین آیتمِ موجودِ «همان فروشگاه» (نه ارزان‌ترین بین همه‌ی فروشگاه‌ها)،
-        // تا قیمتی که کاربر در صفحه‌ی فروشگاه می‌بیند با قیمتِ پیش‌فرض صفحه‌ی کالا (همان فروشگاه) یکی باشد.
         private void ApplyStorePrices(List<ProductVDto> list, long? storeId)
         {
             if (!storeId.HasValue || list == null || list.Count == 0)
@@ -540,7 +518,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 }
                 else
                 {
-                    // در این فروشگاه موجود نیست: قیمتِ فروشگاه‌های دیگر را به‌عنوان قیمت این فروشگاه نشان نمی‌دهیم
                     item.Price = 0;
                     item.BasePrice = 0;
                     item.DiscountPercent = 0;
@@ -551,8 +528,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
         }
 
-        // نشان فروشگاه روی کارت محصول: فروشگاه‌هایی که الان این محصول را با موجودی می‌فروشند (ارزان‌ترین اول)؛
-        // همان شرط‌های UpdateProductPrice (آیتم فعال/SystemActive/موجودی > ۰، فروشگاه فعال). یک کوئری برای کل صفحه.
         private void MarkSellerStores(List<ProductVDto> list)
         {
             if (list == null || list.Count == 0)
@@ -586,7 +561,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
         }
 
-        // نشان «ارسال اکسپرس»: با یک کوئری برای کل صفحه (نه به‌ازای هر محصول)
         private void MarkExpressShipping(List<ProductVDto> list, long? storeId)
         {
             if (list == null || list.Count == 0)
@@ -667,10 +641,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                         await _productCategoryService.InsertOrUpdateAsync(item, dto.CategoryIds);
                     }
 
-                    //if (dto.ProductPictures.Any())
-                    //{
-                    //    _productPictureService.InsertOrUpdate(item, dto.ProductPictures);
-                    //}
                     await _context.SaveChangesAsync();
                     await transaction.CommitAsync();
                     await UpdateProductPriceAsync(ProductUpdateTypeEnum.Product, item.Id.ToString());
@@ -708,7 +678,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
                         }
                     }
-                    // فروشنده (storeId != null) فقط فیلدهای محتوایی را عوض می‌کند؛ وضعیت/آمار/مالکیت/یادداشت ادمین ثابت می‌ماند.
                     var sellerEdit = storeId != null;
                     var keepStoreId = item.StoreId;
                     var keepStatusId = item.StatusId;
@@ -799,11 +768,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
         }
         public async Task IncreaseSellCountAsync(ProductOrder order)
         {
-            // کاهش موجودی و افزایش فروش به‌صورت اتمیک در خود دیتابیس انجام می‌شود
-            // (read-modify-write روی Entity باعث گم‌شدن کاهش‌ها در سفارش‌های همزمان می‌شد).
-            // موجودی هیچ‌وقت منفی نمی‌شود. خطا دیگر بلعیده نمی‌شود؛ فراخواننده بعد از
-            // ثبت سفارش موفق است و نباید به‌خاطر این مرحله سفارش را ناموفق کند، پس فقط
-            // به Trace می‌رود تا در لاگ سرور قابل رصد باشد.
             var productIds = new List<long>();
             foreach (var itemStore in order.ProductOrderStores)
             {
@@ -852,7 +816,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
         public BaseResultDto GetSiteMap()
         {
             string sqlQuery = "SELECT p.Id, p.Name, p.Slug, p.UpdateDate, c.Label As CategoryName FROM Products p LEFT JOIN Categories c ON p.CategoryId = c.Id WHERE p.Active = 1 and p.Deleted=0";
-            //var list = _context.Posts.Include(s => s.Category).Where(s => s.Deleted == false && s.Active && s.AdminConfirm == true).Select(s => new PostSiteMapDto() { Id = s.Id, Name = s.Name, CategoryName = s.Category.Label,UpdateDate=s.PublishDate }).ToList();
             var connection = new SqlConnection(connectionString);
             var posts = connection.Query<ProductSiteMapDto>(sqlQuery).ToList();
             return new BaseResultDto<List<ProductSiteMapDto>>(true, posts);
@@ -994,11 +957,6 @@ ORDER BY MatchScore DESC, p.StatusId DESC, p.SellCount DESC;";
             return result.ToList();
         }
 
-        // برای AiProductMatch: بر خلاف SearchMinAsync (که برای جستجوی مشتری طراحی شده و طبق CROSS APPLY
-        // فقط محصولاتی با حداقل یک ProductItem موجود/فعال در یک فروشگاه فعال را برمی‌گرداند)، این متد
-        // هیچ پیش‌شرط موجودی/فروشگاهی ندارد — چون هدف دقیقاً پیدا کردن محصولات کاتالوگیه که فروشنده
-        // فعلی (یا هیچ فروشگاهی) هنوز موجودی‌ای برایشان ثبت نکرده، تا بتواند آیتم جدید برایشان بسازد.
-        // currentStoreId: اگر داده شود، پیش‌نویسِ فروشگاه‌های دیگر (هنوز تأییدنشده) نتیجه نمی‌شود؛ null = بدون این فیلتر (ادمین).
         public async Task<List<long>> SearchCatalogProductIdsAsync(SearchRequestDto request, CancellationToken cancellationToken = default, long? currentStoreId = null)
         {
             using var connection = new SqlConnection(connectionString);
@@ -1070,23 +1028,6 @@ ORDER BY MatchScore DESC, p.Id;";
             return result.ToList();
         }
 
-        // نسخهٔ دسته‌ای SearchCatalogProductIdsAsync برای AiProductMatch: به‌جای یک کوئری به‌ازای هر
-        // ردیفِ تشخیص‌داده‌شده از عکس، **یک** کوئری برای همهٔ ردیف‌ها با کلیدواژه‌های یکی‌شده.
-        //
-        // چرا: Name/SecondName/ProductLabel از نوع nvarchar(max) اند، پس LIKE '%..%' با COLLATE روی
-        // آن‌ها نه ایندکس می‌گیرد نه ارزان است؛ هزینه = تعدادردیف × تعدادکلیدواژه × تعدادستون. با ۶ عکس
-        // قفسه، شش کوئری موازی همین کار را شش بار تکرار می‌کردند و هر شش تا به commandTimeout=8s
-        // می‌خوردند (Execution Timeout Expired) ⇒ صفر کاندید ⇒ همهٔ ردیف‌ها CatalogMatchFailed.
-        //
-        // سه صرفه‌جویی هم‌زمان، بدون تغییر در کیفیت نتیجه:
-        //  ۱) یک کوئری به‌جای N تا — و چون ردیف‌های یک قفسه کلمات مشترک زیادی دارند («غذای»، «خشک»،
-        //     «رویال»...)، تعداد کلیدواژه‌های یکتا تقریباً ثابت می‌ماند، نه N برابر.
-        //  ۲) امتیاز فقط یک‌بار حساب می‌شود (MatchScore > 0 به‌جای EXISTS جداگانه + ساب‌کوئری دوم).
-        //  ۳) ستون Categories.Name از شرط حذف شده: نام دسته («غذای خشک گربه») تقریباً برای تمام
-        //     اعضای همان دسته صادق است، پس قدرت تفکیک ~صفر داشت و فقط یک‌ششم کار رشته‌ای را می‌خورد.
-        //
-        // تخصیص کاندید به هر ردیف دیگر با MatchScore انجام نمی‌شود؛ سمت سرویس با شباهت نام نرمال‌شده
-        // (AiProductMatchMatchingHelper) است که برای «همین محصول است یا نه» دقیق‌تر از جمع طول کلمات است.
         public async Task<List<CatalogShortlistItemDto>> SearchCatalogShortlistAsync(
             IReadOnlyCollection<string> searchTerms,
             int shortlistSize,
@@ -1097,7 +1038,6 @@ ORDER BY MatchScore DESC, p.Id;";
                 .Where(term => !string.IsNullOrWhiteSpace(term) && term.Trim().Length >= 2)
                 .Select(term => term.Trim())
                 .Distinct()
-                // کلمهٔ بلندتر = تخصصی‌تر؛ اگر مجبور به بریدن شدیم، عمومی‌ها («مدل»، «وزن») اول بریده شوند.
                 .OrderByDescending(term => term.Length)
                 .Take(MaxBatchSearchTerms)
                 .ToList();
@@ -1260,16 +1200,12 @@ ORDER BY scored.MatchScore DESC, scored.Id;";
             {
                 if (product.VarietyId != productEntity.VarietyId || product.Variety2Id != productEntity.Variety2Id)
                 {
-                    // اگر فروشنده‌ای آیتمی با مقدار تنوع برای این محصول دارد، ساختار تنوع قابل حذف/عوض‌شدن نیست
-                    // (قبلاً همه‌ی آیتم‌های همه‌ی فروشگاه‌ها بی‌صدا حذف نرم می‌شد).
                     var hasItemsUsingVarieties = await _context.ProductItems.AsNoTracking()
                         .AnyAsync(i => i.ProductId == product.Id && !i.Deleted && (i.VarietyItemId != null || i.VarietyItem2Id != null));
                     if (Application.Services.ProductSrvs.ProductItemSrv.ProductVarietyRules.ChangeIsBlocked(
                             productEntity.VarietyId, productEntity.Variety2Id, product.VarietyId, product.Variety2Id, hasItemsUsingVarieties))
                         return new BaseResultDto(false, Resource.Notification.ProductVarietyInUseCannotBeChanged);
 
-                    // تغییر ساختار و پاک‌شدن آیتم‌های قدیمی (آیتم‌های بدون مقدار؛ چون مقدارداری‌ها بالا رد شدند) یا هر دو انجام
-                    // می‌شود یا هیچ‌کدام؛ بعدش قیمت محصول دوباره محاسبه می‌شود.
                     await using (var transaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted))
                     {
                         productEntity.VarietyId = product.VarietyId;
@@ -1286,13 +1222,11 @@ ORDER BY scored.MatchScore DESC, scored.Id;";
                     }
                     catch (Exception ex)
                     {
-                        // تغییر ساختار ثبت شده؛ خرابی محاسبه‌ی قیمت نباید پاسخ را ناموفق کند.
                         System.Diagnostics.Trace.TraceError("Price recalculation after variety change failed for product {0}: {1}", product.Id, ex);
                     }
                     return new BaseResultDto(true, Resource.Notification.SuccessfullyCompletedPreviousVariationsWereRemoved);
                 }
 
-                // تغییری نبود: خطا نیست (idempotent)
                 return new BaseResultDto(true, Resource.Notification.NoVarietyChangeNeeded);
             }
             return new BaseResultDto(false, Resource.Notification.Unsuccess);

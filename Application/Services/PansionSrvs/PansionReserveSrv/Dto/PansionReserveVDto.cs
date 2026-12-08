@@ -18,7 +18,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
     public class PansionReserveVDto : Id_FieldDto
     {
         public bool? CanComplete { get; set; }
-        // سفر پت‌رسانِ متصل (اگر بود) و مبلغ کل قابل‌مشاهده (رزرو + پت‌رسان)؛ پرداختشان کاملاً جداست
         public Application.Services.TripSrv.TripSrv.Dto.LinkedPetResanTripVDto PetResanTrip { get; set; }
         public double TotalPrice { get; set; }
         public string ReserveCode { get; set; }
@@ -40,10 +39,10 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public bool IsReserved { get; set; }
         public bool IsCancel { get; set; }
         public string CancelDetail { get; set; }
-        public string StartTime { get; set; } // School
+        public string StartTime { get; set; }
         public string EndTime { get; set; }
         public DateTime? SchoolCreateDate { get; set; }
-        public DateTime? FromDate { get; set; } // Pansion
+        public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? CancelDate { get; set; }
@@ -54,7 +53,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public int HourCount { get; set; }
         public int DayCount { get; set; }
 
-        // تأیید مرکز: ۰ نیاز نیست، ۱ منتظر پاسخ مرکز، ۲ تأیید، ۳ رد، ۴ بی‌پاسخ ماند (لغو خودکار)
         public int OwnerDecision { get; set; }
         public DateTime? OwnerDecisionDate { get; set; }
         public string OwnerDecisionReason { get; set; }

@@ -49,7 +49,6 @@ public sealed class RefreshRecoveryProtection(IConfiguration configuration)
         if (id != LegacyKeyId)
             throw new CryptographicException("Invalid legacy recovery key identifier.");
 
-        // Legacy recovery is available even on deployments that have not enabled DPoP enrollment.
         var signingKey = configuration["JWtConfig:key"] ?? throw new InvalidOperationException("Missing JWT signing key.");
         var keyBytes = Encoding.UTF8.GetBytes(signingKey);
         try

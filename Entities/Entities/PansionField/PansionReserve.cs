@@ -22,10 +22,10 @@ namespace Entities.Entities.PansionField
         public bool IsReserved { get; set; }
         public bool IsCancel { get; set; }
         public string CancelDetail { get; set; }
-        public string StartTime { get; set; } // School
+        public string StartTime { get; set; }
         public string EndTime { get; set; }
         public DateTime? SchoolCreateDate { get; set; }
-        public DateTime? FromDate { get; set; } // Pansion
+        public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? CancelDate { get; set; }
@@ -53,8 +53,6 @@ namespace Entities.Entities.PansionField
         public double SiteShare { get; set; }
         public bool Permitted { get; set; }
 
-        // تأیید مرکز بعد از پرداخت (PansionReserveOwnerDecisionEnum): ۰ نیاز نیست (رزروهای قدیمی/پرداخت‌نشده)، ۱ منتظر پاسخ،
-        // ۲ تأیید، ۳ رد، ۴ بی‌پاسخ ماند (لغو خودکار). رد یا بی‌پاسخی = لغو + برگشت کل مبلغ به کیف پول کاربر.
         public int OwnerDecision { get; set; }
         public DateTime? OwnerDecisionDate { get; set; }
         public string OwnerDecisionReason { get; set; }

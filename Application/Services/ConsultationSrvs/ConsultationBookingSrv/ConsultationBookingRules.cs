@@ -6,8 +6,6 @@ using System.Linq;
 
 namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
 {
-    // قواعد خالص (بدون دیتابیس) رزرو ساعت‌دار مشاوره: روزهفته، بازه‌ها، اسلات‌ها، ظرفیت، لغو.
-    // طراحی: backend/Docs/ONLINE_CONSULTATION_BOOKING_FA.md
     public static class ConsultationBookingRules
     {
         public readonly record struct Window(int StartMinute, int EndMinute, int Capacity);
@@ -22,10 +20,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
             Full
         }
 
-        // WeekDayId پروژه: ۱ شنبه … ۷ جمعه (مثل برنامه‌ی هفتگی مراکز)
         public static int WeekDayId(DateTime date) => (((int)date.DayOfWeek + 1) % 7) + 1;
 
-        // «HH:mm» ⇒ دقیقه از نیمه‌شب؛ نامعتبر ⇒ null. «24:00» فقط برای پایان بازه مجاز است.
         public static int? ParseTime(string text)
         {
             if (string.IsNullOrWhiteSpace(text))
@@ -53,7 +49,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
             Overlap
         }
 
-        // اعتبارسنجی یک بازه‌ی کاری؛ شبکه‌ی ۱۵ دقیقه‌ای اجباری است تا اسلات‌ها با مرز بازه بخوانند
         public static WindowProblem ValidateWindow(int weekDayId, int startMinute, int endMinute, int capacity)
         {
             if (weekDayId < 1 || weekDayId > 7)
@@ -68,7 +63,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
             return WindowProblem.None;
         }
 
-        // بازه‌های هم‌روز نباید هم‌پوشانی داشته باشند (لبه‌به‌لبه مجاز)
         public static bool HasOverlap(IEnumerable<(int WeekDayId, int StartMinute, int EndMinute)> windows) =>
             windows.GroupBy(w => w.WeekDayId).Any(g =>
             {
@@ -79,8 +73,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
                 return false;
             });
 
-        // ظرفیتی که یک بازه برای یک ساعت شروع (طول duration) می‌دهد؛ ۰ یعنی اسلات داخل هیچ بازه‌ای نیست.
-        // کل مدت مشاوره باید داخل «یک» بازه بماند (مشاوره از وسط تعطیلی رد نمی‌شود).
         public static int CapacityFor(IEnumerable<Window> windowsOfDay, int startMinute, int durationMinutes)
         {
             var end = startMinute + durationMinutes;
@@ -90,7 +82,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
             return 0;
         }
 
-        // تعداد رزروهای هم‌پوشان با [start, end) ؛ هر عنصر یک رزرو موجود (Paid/Active/نگه‌داشته‌ی پرداخت)
         public static int CountOverlaps(IEnumerable<(DateTime Start, DateTime End)> existing, DateTime start, DateTime end) =>
             existing.Count(e => e.Start < end && e.End > start);
 
@@ -117,7 +108,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
 
         public readonly record struct Slot(DateTime Start, DateTime End, bool Available);
 
-        // همه‌ی ساعت‌های شروع ممکن یک روز؛ existing = رزروهای هم‌پوشان آن روز. اسلات‌های قبل از «الان + حداقل فاصله» نمایش داده نمی‌شوند.
         public static List<Slot> BuildSlots(DateTime date, int durationMinutes, DateTime now,
             IReadOnlyList<Window> windowsOfDay, IReadOnlyList<(DateTime Start, DateTime End)> existing)
         {
@@ -142,24 +132,18 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
             return result;
         }
 
-        // ---- زمان‌بندی چرخه‌ی خرید
 
-        // مهلت شروع نماینده برای رزرو ساعت‌دار: ساعت رزرو + مهلت دیرکرد
         public static DateTime StartDeadline(DateTime scheduledStart) => scheduledStart + ConsultationRules.BookingStartGrace;
 
-        // نماینده از ۱۰ دقیقه قبل از ساعت رزرو می‌تواند شروع کند (خرید فوری: scheduledStart = null ⇒ همیشه)
         public static bool IsStartAllowed(DateTime? scheduledStart, DateTime now) =>
             !scheduledStart.HasValue || now >= scheduledStart.Value - ConsultationRules.BookingEarlyStart;
 
-        // کاربر تا ۲ ساعت قبل از ساعت رزرو آزادانه لغو می‌کند؛ خرید فوری (null) همیشه قابل لغو قبل از شروع است
         public static bool IsUserCancelAllowed(DateTime? scheduledStart, DateTime now) =>
             !scheduledStart.HasValue || now <= scheduledStart.Value - ConsultationRules.BookingFreeCancelBefore;
 
-        // یادآوری: از ۳۰ دقیقه قبل از ساعت رزرو تا خودِ ساعت رزرو (بعدش پوش «شروع» می‌رود)
         public static bool IsReminderDue(DateTime? scheduledStart, DateTime now) =>
             scheduledStart.HasValue && now >= scheduledStart.Value - ConsultationRules.BookingReminderLead && now < scheduledStart.Value;
 
-        // رزروِ در انتظار پرداخت فقط تا مدت مشخص ظرفیت را نگه می‌دارد
         public static bool PendingStillHolds(DateTime createDate, DateTime now) =>
             now - createDate <= ConsultationRules.BookingPendingHold;
     }

@@ -3,7 +3,6 @@ using Application.Common.Helpers;
 using Application.Common.Interface;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -136,7 +135,6 @@ namespace Application.Common.Service
                 {
                     if (navigation.CurrentValue is IEnumerable<object> relatedCollection)
                     {
-                        // اگر رابطه مجموعه‌ای باشد
                         foreach (var relatedItem in relatedCollection)
                         {
                             _context.Entry(relatedItem).State = EntityState.Detached;
@@ -144,7 +142,6 @@ namespace Application.Common.Service
                     }
                     else if (navigation.CurrentValue != null)
                     {
-                        // اگر رابطه یک آبجکت تکی باشد
                         navigation.CurrentValue = null;
                     }
                 }
@@ -155,7 +152,6 @@ namespace Application.Common.Service
                     pi.SetValue(item, true);
                     entity.Attach(item);
                     _context.Entry(item).State = EntityState.Modified;
-                    //entity.Update(item);
                 }
                 else
                 {

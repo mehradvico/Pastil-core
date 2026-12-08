@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,7 +18,6 @@ namespace Application.Services.ReservationAutomationSrv
         {
             var result = new List<ReservationAutomationSnapshot>();
             var activatedAtUtc = activatedAt.ToUniversalTime();
-            // One DbContext cannot execute concurrent queries.
             foreach (var kind in Kinds)
             {
                 var rows = await Query(kind).Where(r => r.CreatedAt >= activatedAt ||
@@ -46,9 +45,6 @@ namespace Application.Services.ReservationAutomationSrv
 
         private IQueryable<Row> Query(string kind)
         {
-            // LoadAsync composes SQL predicates over these projection members. Bind every
-            // timestamp it reads, including absent values: EF cannot translate access to
-            // an unbound member of a projected Row by assuming its CLR default value.
             switch (kind)
             {
                 case "clinic":
@@ -119,8 +115,6 @@ namespace Application.Services.ReservationAutomationSrv
                         ProviderName = r.Pansion.Provider == null ? "" :
                             (r.Pansion.Provider.User.FirstName ?? "") + " " + (r.Pansion.Provider.User.LastName ?? ""),
                         Pet = r.UserPet.Name, CreatedAt = r.CreateDate,
-                        // Pansion has no PaidDate. A posted debit is an actual payment anchor;
-                        // never substitute CreateDate for an unknown payment timestamp.
                         PaidAt = context.Wallets.Where(w => w.PansionReserveId == r.Id && !w.IsIncrease &&
                             !w.Painding && !w.Deleted).Select(w => (DateTime?)w.CreateDate).Min(),
                         PaidAtUtc = context.Payments.Where(p => p.CallBackTypeLabel == "PansionReserve" &&
@@ -157,10 +151,7 @@ namespace Application.Services.ReservationAutomationSrv
                             .Select(p => p.AppliedDate).Min(),
                         StartAt = r.ScheduledDepartureAt ?? r.TripStartDateTime,
                         ScheduleChangedAt = null, NativeStartedAtUtc = null,
-                        // On a return leg pickup on the outbound leg has already happened.
-                        // This is only used as evidence that service began, not as a historical pickup anchor.
                         NativeStartedAt = r.ProgressStageId >= 3 || r.IsReturnLeg ? r.ProgressUpdateDate : null,
-                        // ProgressUpdateDate ceases to be the acceptance timestamp after another stage.
                         DecisionAt = (r.TripStatusId == 77 && r.CancelInitiatorId == 1) ||
                             (r.TripStatusId == 76 && r.ProgressStageId <= 1 && !r.IsReturnLeg) ?
                             r.ProgressUpdateDate : null,
@@ -180,7 +171,6 @@ namespace Application.Services.ReservationAutomationSrv
         {
             var start = Valid(row.StartAt);
             var end = Valid(row.EndAt);
-            // Daycare stores a date and a local clock string instead of full datetimes.
             if (row.DaycareDate.HasValue)
             {
                 start = ParseClock(row.DaycareDate.Value, row.DaycareStart);

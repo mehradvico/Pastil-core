@@ -5,7 +5,7 @@ using Application.Services.SchoolSrvs.SchoolPictureSrv.Iface;
 using AutoMapper;
 using Entities.Entities.SchoolField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 using System.Threading.Tasks;
 

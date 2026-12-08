@@ -22,10 +22,10 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public bool IsReserved { get; set; }
         public bool IsCancel { get; set; }
         public string CancelDetail { get; set; }
-        public string StartTime { get; set; } // School
+        public string StartTime { get; set; }
         public string EndTime { get; set; }
         public DateTime? SchoolCreateDate { get; set; }
-        public DateTime? FromDate { get; set; } // Pansion
+        public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? CancelDate { get; set; }

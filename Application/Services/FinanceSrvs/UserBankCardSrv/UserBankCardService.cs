@@ -12,8 +12,7 @@ using Application.Services.Setting.NoticeSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
-using Persistence.Security;
+using Application.Common.Security;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -120,7 +119,6 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                     shebaToStore = "IR" + shebaRaw;
                 }
 
-                // شماره کارت رمزشده ذخیره می‌شود و با رمزنگاری تصادفی نمی‌شود روی آن برابری زد؛ چک تکراری با شاخص کور (HMAC) انجام می‌شود.
                 var cardHash = SensitiveDataProtector.BlindIndex(cardNumber);
                 var duplicate = cardHash != null
                     ? await _context.UserBankCards.AnyAsync(x => !x.Deleted && x.CardNumberHash == cardHash)
@@ -170,7 +168,6 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                 if (reviewedVersion.HasValue && item.LastUpdateDate != reviewedVersion.Value)
                     return new BaseResultDto(false, "مشخصات کارت تغییر کرده است. فهرست کارت‌ها را به‌روز کنید و مشخصات جدید را بررسی کنید.");
 
-                // The approval action already verified the reviewer's admin permission for this request.
                 if (!approve && _currentUser.CurrentUser.RoleEnum != RoleEnum.Admin.ToString())
                 {
                     if (item.UserId != _currentUser.CurrentUser.UserId)
@@ -201,8 +198,6 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                     shebaToStore = "IR" + shebaRaw;
                 }
 
-                // شماره کارت: قبلاً مقدار خام بدنه بدون هیچ اعتبارسنجی روی رکورد می‌نشست (mapper.Map). حالا مثل ثبت اولیه
-                // نرمال/اعتبارسنجی می‌شود (۱۶ رقم، BIN، تکراری‌نبودن) و شاخص کورش هم به‌روز می‌شود.
                 var finalCardNumber = item.CardNumber;
                 var finalBankCardId = item.BankCardId;
                 if (!string.IsNullOrWhiteSpace(dto.CardNumber))

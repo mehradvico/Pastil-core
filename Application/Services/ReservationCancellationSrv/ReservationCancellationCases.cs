@@ -9,7 +9,7 @@ using Application.Services.SchoolSrvs.SchoolCourseSrv;
 using Application.Services.SchoolSrvs.SchoolOwnershipSrv;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -32,7 +32,6 @@ public static class ReservationCancellationCases
     public static IQueryable<ReservationCancellationRequest> Open(IDataBaseContext db, string kind, long id) =>
         db.ReservationCancellationRequests.Where(r => r.Kind == kind && r.ReserveId == id && r.Status == Pending);
 
-    // The caller holds the reservation's edit lock and commits the cancellation and its case together.
     public static Task CloseForCancellationAsync(IDataBaseContext db, string kind, long id, CancellationToken ct = default)
     {
         var now = DateTime.Now;
@@ -97,8 +96,6 @@ public static class ReservationCancellationCases
         }
     }
 
-    // Returning a result ends the operation (including idempotent success). A null result authorizes
-    // the existing cancellation service to proceed; its own transaction persists or rolls back all changes.
     public static async Task<BaseResultDto> PrepareApprovalAsync(IDataBaseContext db, string kind, long id,
         CancellationApproval approval, CancellationToken ct)
     {

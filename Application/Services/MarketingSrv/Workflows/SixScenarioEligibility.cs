@@ -1,6 +1,6 @@
 using Entities.Entities.NotificationWorkflowField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Globalization;
 using System.Linq;

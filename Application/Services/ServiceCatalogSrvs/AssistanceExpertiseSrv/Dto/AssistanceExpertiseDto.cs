@@ -5,7 +5,6 @@ namespace Application.Services.ServiceCatalogSrvs.AssistanceExpertiseSrv.Dto
     public class AssistanceExpertiseDto
     {
         public long AssistanceId { get; set; }
-        // مجموعه‌ی کامل تخصص‌های مرتبط با خدمت؛ خالی = هیچ تخصصی مرتبط نیست
         public List<long> ExpertiseIds { get; set; } = new();
     }
 

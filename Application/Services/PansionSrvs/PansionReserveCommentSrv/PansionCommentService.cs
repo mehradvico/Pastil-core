@@ -17,7 +17,7 @@ using Entities.Entities.PansionField;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -179,7 +179,6 @@ namespace Application.Services.PansionSrvs.PansionCommentSrv
                 query = query.Where(s => s.PansionId == searchDto.PansionId);
             if (searchDto.ProviderId.HasValue)
                 query = query.Where(s => s.Pansion.ProviderId == searchDto.ProviderId.Value);
-            // پنل/اپ ارائه‌دهنده: نظرهای همه‌ی پانسیون‌های «این کاربر»
             if (searchDto.OwnerUserId.HasValue)
             {
                 var owned = Application.Services.PansionSrvs.PansionOwnershipSrv.PansionOwnershipService.OwnedPansionIds(_context, searchDto.OwnerUserId.Value, false);

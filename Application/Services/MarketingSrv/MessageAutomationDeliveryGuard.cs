@@ -1,14 +1,12 @@
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
 
 namespace Application.Services.MarketingSrv
 {
-    // Also used by the existing push retry dispatcher: a failed delivery must not resurrect
-    // a reminder after the appointment was cancelled/rescheduled or the order was received.
     public static class MessageAutomationDeliveryGuard
     {
         private sealed record Reservation(int Status, bool Reserved, bool Cancelled, int Decision, DateTime Start, DateTime? Revision, DateTime? Deadline);

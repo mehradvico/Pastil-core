@@ -3,10 +3,8 @@ using System.Linq;
 
 namespace Application.Services.FinanceSrvs.FinanceReportSrv
 {
-    // قواعد محض گزارش مالی کل پاستیل: پول واردشده از هر منبع، مانده‌ی بازگشتی و سهم‌ها.
     public static class FinanceReportRules
     {
-        // کلید منابع درآمد؛ همان نام PaymentCallbackTypeEnum
         public static readonly string[] SourceKeys =
         {
             "ProductOrder", "PansionReserve", "SchoolReserve", "GroomerReserve", "ClinicReserve", "CoachReserve",
@@ -16,16 +14,12 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
         public static string NormalizeSource(string callBackTypeLabel)
             => callBackTypeLabel;
 
-        // مبلغی که کاربر برای این منبع پرداخت کرده: درگاه + برداشت از کیف پول
         public static double Received(double gatewayPaid, double walletSpent) => gatewayPaid + walletSpent;
 
-        // درآمد خالص = دریافتی منهای مبالغی که به کیف پول کاربر برگشته است
         public static double Net(double received, double refunded) => received - refunded;
 
-        // سهم شریک (کلینیک/فروشگاه/راننده) = دریافتی - سهم سایت؛ هیچ‌وقت منفی نمی‌شود
         public static double PartnerShare(double received, double siteShare) => System.Math.Max(0, received - siteShare);
 
-        // رزرو تکمیل‌شده ممکن است در محل نقد شده باشد؛ کمیسیون کل خدمت از پول آنلاین بیشتر شود.
         public static double ProviderReserveSettlement(double onlineReceived, double finalSiteCommission) =>
             onlineReceived - finalSiteCommission;
 
@@ -54,7 +48,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             public double TotalGatewayPaid { get; set; }
             public double TotalWalletSpent { get; set; }
             public double TotalReceived { get; set; }
-            // مبلغ برگشت‌داده‌شده به کیف پول (اعتبارهای بدون پرداخت درگاهی: بازپرداخت/تعدیل)
             public double RefundedToWallet { get; set; }
             public double NetRevenue { get; set; }
             public double TotalSiteShare { get; set; }
@@ -67,7 +60,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             public int PendingPastilDeliveryCostCount => Sources.Sum(x => x.PendingPastilDeliveryCostCount);
             public double TotalSiteShareAfterCourierCost => Sources.Sum(x => x.SiteShareAfterCourierCost) - CancelledPastilDeliveryCost;
             public double TotalPartnerShare { get; set; }
-            // شارژ کیف پول از درگاه: درآمد نیست (بدهی سایت به کاربر) و جدا نمایش داده می‌شود
             public double WalletTopUps { get; set; }
         }
 

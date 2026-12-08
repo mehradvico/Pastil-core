@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,7 +28,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
         private const double MinimumSuggestedMatchConfidence = 0.60;
 
         private sealed record BufferedImage(byte[] Bytes, string ContentType, string FileName, string Name);
-        // فاصله‌ی امتیاز کاندید اول و دوم؛ کمتر از این یعنی مدل واقعاً بین دو محصول شبیه‌هم مردد بوده.
         private const double AmbiguityMarginThreshold = 0.08;
 
         private static readonly JsonSerializerOptions RowsJsonOptions = new()
@@ -79,8 +78,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             if (string.IsNullOrWhiteSpace(sourceType) || !validSourceTypes.Contains(sourceType))
                 return Fail(Resource.Notification.AiProductMatchInvalidSourceType, 1);
 
-            // veterinary/sepidar دو مسیر ورودی دارند: rowsJson (وقتی Bridge توانسته جدول را متنی بخواند،
-            // مسیر قبلی و بدون تغییر) یا images (وقتی نتوانسته و به‌جایش از جدول اسکرین‌شات گرفته).
             var isTableCaptureSource = sourceType == "veterinary" || sourceType == "sepidar";
 
             var hasImages = dto.Images != null && dto.Images.Count > 0;
@@ -114,8 +111,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 }
             }
 
-            // بودجهٔ زمانی کل تحلیل: اپ سقف HTTP حدود ۶۰ ثانیه دارد و باید نتیجهٔ ناقص بگیرد، نه Timeout.
-            // استخراج از عکس بخشی از بودجه را می‌گیرد و بقیه برای جست‌وجوی کاتالوگ + تطبیق رزرو می‌ماند.
             var totalBudget = TimeSpan.FromSeconds(Math.Max(5, _options.TotalBudgetSeconds));
             using var overallCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             overallCts.CancelAfter(totalBudget);
@@ -124,12 +119,8 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             var overallToken = overallCts.Token;
             var extractionToken = extractionCts.Token;
 
-            // بایت‌ها یک‌بار به حافظه خوانده می‌شود (استریم فرم HTTP برای خواندن موازی امن نیست) و بعد از
-            // پایان تحلیل دور ریخته می‌شود: عکس قفسه فقط ورودی تحلیل است و هیچ‌جا ذخیره نمی‌شود.
             var bufferedImages = hasImages ? await BufferImagesAsync(dto.Images, cancellationToken) : new List<BufferedImage>();
 
-            // زمان‌بندی مرحله‌به‌مرحله: وقتی همه‌ی ردیف‌ها CatalogMatchFailed می‌شوند، تنها راه تشخیص
-            // این‌که کدام مرحله بودجه را خورده، همین است (بدون دسترسی به Provider/دیتابیس از بیرون).
             var stageWatch = System.Diagnostics.Stopwatch.StartNew();
             var extractionMs = 0L;
             var searchMs = 0L;
@@ -140,8 +131,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
 
             if (sourceType == "shelf")
             {
-                // موازی: هر عکس یک Call مستقل به Provider است (تا ~RequestTimeoutSeconds هرکدام)؛
-                // اجرای پشت‌سرهم برای چند عکس، بودجه‌ی زمانی کلاینت را چند برابر می‌کند بدون هیچ اشتراک state.
                 var completedImages = 0;
                 var totalImages = bufferedImages.Count;
                 var extractionTasks = bufferedImages.Select(async (image, index) =>
@@ -198,7 +187,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 foreach (var rowsForImage in await Task.WhenAll(extractionTasks))
                     workingRows.AddRange(rowsForImage);
 
-                // چند عکس هم‌پوشان از یک قفسه می‌توانند همان SKU را دوباره برگردانند؛ این یک محصول است، نه چند ردیف.
                 workingRows = AiProductMatchMatchingHelper.DeduplicateRows(workingRows);
 
                 if (workingRows.Count == 0)
@@ -212,7 +200,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 workingRows = tableRows;
                 extractionFailures += tableFailures;
 
-                // اسکرول صفحه‌به‌صفحه یعنی یک ردیف می‌تواند در دو اسکرین‌شات پشت‌سرهم دیده شود.
                 workingRows = AiProductMatchMatchingHelper.DeduplicateRows(workingRows);
 
                 if (workingRows.Count == 0)
@@ -244,8 +231,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                     return Fail(Resource.Notification.AiProductMatchInvalidInput, 1);
             }
 
-            // خطا/اتمام بودجه در جست‌وجوی کاتالوگ یا تطبیق نباید با «واقعاً در کاتالوگ نیست» یکی شود:
-            // اپ ردیف با matches خالی را «ناموجود» گزارش می‌کند، پس این ردیف‌ها CatalogMatchFailed می‌گیرند.
             extractionMs = stageWatch.ElapsedMilliseconds;
 
             Dictionary<string, List<AiProductMatchCandidateProduct>> candidatesByRow;
@@ -268,8 +253,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             var rowsWithCandidates = workingRows.Where(row => candidatesByRow[row.RowId].Count > 0).ToList();
             if (rowsWithCandidates.Count > 0)
             {
-                // دسته‌های کوچک و موازی: هر دسته یک فراخوانی مستقل به مدل است، پس کندی/شکست یک دسته فقط ردیف‌های
-                // همان دسته را CatalogMatchFailed می‌کند، نه کل نتیجه را.
                 var batches = rowsWithCandidates.Chunk(Math.Max(1, _options.MatchRowsPerCall)).ToList();
                 var batchResults = await Task.WhenAll(batches.Select(async batch =>
                 {
@@ -318,24 +301,15 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                     BoundingBoxes = row.BoundingBoxes
                 };
 
-                // برای آیتم بدون تطبیق (یا تطبیق‌نشده به‌خاطر خطا)، Confidence یعنی اطمینان از خواندن نام؛ اپ فقط
-                // ردیف‌های ≥ ۰.۶ را به فهرست ناموجودها می‌فرستد. برای آیتم تطبیق‌خورده، پایین‌تر مقدار تطبیق جایگزین می‌شود.
                 item.Confidence = row.NameConfidence ?? 0;
 
-                // سلول ناخوانا (قیمت/تعداد/...) هنگام استخراج از عکس — نه رد کل ردیف، فقط هشدار به فروشنده.
                 if (!string.IsNullOrWhiteSpace(row.ExtractionIssue))
                     item.Issues.Add(row.ExtractionIssue);
 
-                // PackageIndex فقط یک اشاره‌ی داخلی به packageهای واقعی همین کاندید است؛ هیچ شناسه‌ای از
-                // مدل گرفته نمی‌شود. اگر مدل درباره‌ی تنوع مطمئن نباشد، ProductItemId خالی می‌ماند تا
-                // فروشنده از فهرست packages انتخاب کند، نه این‌که اولین/موجودترین تنوع اشتباه انتخاب شود.
                 var suggestedPackagesByProductId = new Dictionary<long, AiProductMatchPackageDto>();
 
                 var rowRanked = ranked.FirstOrDefault(r => r.RowId == row.RowId);
 
-                // مدل برای این ردیف نتیجه‌ای نداد (دسته‌اش شکست خورد، بودجه‌ی زمانی تمام شد، یا پاسخ ناقص بود).
-                // تا قبل از این، ردیف مستقیم «نامشخص» می‌شد حتی وقتی محصولِ درست بین کاندیدهای همین‌جا بود؛
-                // حالا با شباهت نام محلی (بدون هیچ فراخوانی اضافه) دست‌کم پیشنهاد به فروشنده داده می‌شود.
                 var locallyRanked = false;
                 if (rowRanked == null && candidates.Count > 0 && !searchFailedRowIds.Contains(row.RowId))
                 {
@@ -349,7 +323,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                     }
                 }
 
-                // «تطبیق کامل نشد» فقط وقتی که نه مدل و نه رتبه‌بندی محلی هیچ چیزی برای این ردیف نداشتند.
                 var catalogMatchFailed = searchFailedRowIds.Contains(row.RowId)
                     || (candidates.Count > 0 && rowRanked == null);
                 if (catalogMatchFailed)
@@ -372,7 +345,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                     var usedCandidateIndexes = new HashSet<int>();
                     foreach (var rankedCandidate in rowRanked.Ranked)
                     {
-                        // محافظت در برابر Hallucination: هر اندیسی خارج از بازه‌ی واقعی کاندیدها نادیده گرفته می‌شود
                         if (rankedCandidate.Index < 0 || rankedCandidate.Index >= candidates.Count ||
                             !usedCandidateIndexes.Add(rankedCandidate.Index))
                             continue;
@@ -381,8 +353,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                             continue;
 
                         var candidate = candidates[rankedCandidate.Index];
-                        // امتیاز نهایی فقط عدد خام مدل نیست: شباهت نام نرمال‌شده هم وزن دارد، چون مدل روی
-                        // اسم‌های شبیه‌هم (طعم/سایز متفاوت از یک برند) اغلب بیش‌ازحد مطمئن است.
                         var confidence = AiProductMatchMatchingHelper.ComputeCompositeConfidence(
                             rankedCandidate.Confidence, row.Name, row.Brand, candidate.Name, candidate.BrandName);
                         if (confidence < MinimumSuggestedMatchConfidence)
@@ -409,19 +379,15 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 item.Matches = orderedMatches;
                 var best = orderedMatches.FirstOrDefault();
                 var second = orderedMatches.Skip(1).FirstOrDefault();
-                // فاصله‌ی امتیاز کم بین دو کاندید برتر یعنی تصمیم مطمئنی وجود ندارد؛ به‌جای حدس، به فروشنده واگذار می‌شود.
                 var isAmbiguous = best != null && AiProductMatchMatchingHelper.IsAmbiguous(
                     best.Confidence, second?.Confidence, MinimumSuggestedMatchConfidence, AmbiguityMarginThreshold);
 
-                // رتبه‌بندی محلی هرگز انتخاب خودکار نمی‌کند: بدون تأیید مدل روی نوع حیوان/برند/سایز،
-                // دو سایز مختلفِ یک محصول نمره‌ی تقریباً یکسان می‌گیرند و انتخاب خودکار یعنی موجودی غلط.
                 if (best != null && !isAmbiguous && !locallyRanked && best.Confidence >= _options.AutoSelectConfidenceThreshold)
                 {
                     item.ProductId = best.ProductId;
                     item.ProductName = best.Name;
                     item.Confidence = best.Confidence;
                     suggestedPackagesByProductId.TryGetValue(best.ProductId, out var bestPackage);
-                    // تک-تنوعی بودن تنها حالت امن برای انتخاب خودکار بدون شواهد تنوع از مدل است.
                     bestPackage ??= best.ProductItems.Count == 1 ? best.ProductItems[0] : null;
                     item.ProductItemId = bestPackage?.ProductItemId;
                 }
@@ -433,7 +399,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 items.Add(item);
             }
 
-            // یک خط خلاصه برای هر ردیف تا علت «تطبیق نخورد» از لاگ سرور معلوم باشد (بدون کاندید / مدل ردش کرد / ناموفق / مبهم).
             _logger.LogInformation(
                 "AiProductMatch store {StoreId} timing: extraction={ExtractionMs}ms search={SearchMs}ms match={MatchMs}ms budget={BudgetSec}s rows={Rows} searchFailed={SearchFailed} matchBatchesFailed={MatchFailed}",
                 storeId, extractionMs, searchMs, matchMs, _options.TotalBudgetSeconds, workingRows.Count, searchFailedRowIds.Count, failedMatchRowIds.Count);
@@ -451,9 +416,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             return new BaseResultDto<AiProductMatchAnalyzeResultDto>(true, new AiProductMatchAnalyzeResultDto { Items = items });
         }
 
-        // اسکرین‌شات‌های جدول نرم‌افزار انبار را در دسته‌های چندتایی (نه یکی‌یکی مثل قفسه) به مدل
-        // می‌فرستد: با تا ۴۰ صفحه، ۴۰ فراخوانی موازی جدا هم هزینه‌ی تکرار system prompt را ۴۰ برابر
-        // می‌کند و هم ریسک Rate-Limit سمت Provider را بالا می‌برد.
         private async Task<(List<AiProductMatchWorkingRow> Rows, int Failures)> ExtractTableCaptureRowsAsync(
             List<BufferedImage> bufferedImages,
             long storeId,
@@ -542,8 +504,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             return result;
         }
 
-        // تمام‌شدن بودجهٔ زمانی (budgetToken) را به شکست عادیِ Provider تبدیل می‌کند؛ فقط قطع‌شدن واقعیِ کلاینت
-        // (callerToken) Exception می‌دهد.
         private async Task<AiProductMatchGeminiCallResult> CallModelAsync(
             string systemInstruction,
             string userText,
@@ -561,17 +521,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             }
         }
 
-        // یک کوئری برای همهٔ ردیف‌ها، نه یکی به‌ازای هر ردیف.
-        //
-        // قبلاً هر ردیفِ تشخیص‌داده‌شده از عکس Query جدای خودش را موازی می‌زد. چون Name/SecondName/
-        // ProductLabel از نوع nvarchar(max) اند، هر Query یک اسکن کاملِ رشته‌ای روی Products است؛ با ۶
-        // محصول در یک قفسه یعنی ۶ اسکن هم‌زمان که روی سرور واقعی هر شش‌تا به commandTimeout می‌خوردند
-        // («Execution Timeout Expired») ⇒ صفر کاندید ⇒ همهٔ ردیف‌ها CatalogMatchFailed («نامشخص»).
-        //
-        // حالا کلیدواژه‌های همهٔ ردیف‌ها یکی می‌شوند و یک فهرست کوتاه مشترک گرفته می‌شود؛ تخصیص کاندید
-        // به هر ردیف در حافظه و با همان شباهت نامی انجام می‌شود که مرحلهٔ تطبیق هم از آن استفاده می‌کند.
-        // ردیف‌های یک قفسه کلمات مشترک زیادی دارند، پس تعداد کلیدواژهٔ یکتا تقریباً ثابت می‌ماند و
-        // هزینهٔ دیتابیس عملاً به اندازهٔ «یک ردیف» می‌رسد، نه N ردیف.
         private async Task<(Dictionary<string, List<AiProductMatchCandidateProduct>> CandidatesByRow, HashSet<string> SearchFailedRowIds)> FindCandidatesForAllRowsAsync(
             List<AiProductMatchWorkingRow> rows,
             long storeId,
@@ -587,15 +536,12 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             List<CatalogShortlistItemDto> shortlist;
             try
             {
-                // فهرست کوتاه سخاوتمندانه‌تر از سهمیهٔ یک ردیف گرفته می‌شود، چون بین همهٔ ردیف‌ها مشترک است.
                 var shortlistSize = Math.Clamp(searchableRows.Count * _options.CandidateShortlistSize, 60, 400);
                 shortlist = await _productService.SearchCatalogShortlistAsync(terms, shortlistSize, cancellationToken, storeId)
                             ?? new List<CatalogShortlistItemDto>();
             }
             catch (Exception ex)
             {
-                // خطا (نه «نتیجه‌ای نبود») — این دو حالت برای اپ کاملاً فرق دارند: اولی «تلاش دوباره»،
-                // دومی «در کاتالوگ نیست». پیام خطا داخل همین خط است تا grep AiProductMatch کافی باشد.
                 _logger.LogError(ex, "AiProductMatch catalog shortlist failed for store {StoreId} ({Terms} terms, {Rows} rows): {ErrorType}: {ErrorMessage}",
                     storeId, terms.Count, searchableRows.Count, ex.GetType().Name, ex.Message);
                 return (candidatesByRow, rows.Select(row => row.RowId).ToHashSet());
@@ -604,7 +550,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             if (shortlist.Count == 0)
                 return (candidatesByRow, new HashSet<string>());
 
-            // هر ردیف بهترین‌های همین فهرست مشترک را برمی‌دارد؛ شباهت صفر یعنی هیچ کلمهٔ مشترکی نیست.
             var idsByRow = new Dictionary<string, List<long>>();
             foreach (var row in searchableRows)
             {
@@ -621,8 +566,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                     .ToList();
             }
 
-            // هیدریت (Products/ProductItems) یک‌بار برای اجتماع همهٔ شناسه‌ها: DbContext هم‌زمان‌پذیر
-            // نیست و این کار تعداد Round-trip های EF را هم به ۲ می‌رساند.
             var allProductIds = idsByRow.Values.SelectMany(ids => ids).Distinct().ToList();
             var (productById, itemsByProductId) = await LoadCandidateProductsAsync(allProductIds, cancellationToken);
 
@@ -632,10 +575,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             return (candidatesByRow, new HashSet<string>());
         }
 
-        // همان نرمال‌سازی/ساخت واژه‌های جست‌وجوی مشتری، ولی برای همهٔ ردیف‌ها یکجا و بدون fuzzy:
-        // fuzzy هر توکن ۴+ حرفی را به دوحرفی‌ها («ال»، «رو»، «کن») هم می‌شکند که برای یک عبارت
-        // تک‌کلمه‌ای تایپ‌شده مفید است، ولی ورودی اینجا نام کامل ۸-۱۲ کلمه‌ای از OCR است: آن دوحرفی‌ها
-        // LIKE '%..%' را روی تقریباً کل Products صادق می‌کنند و فقط اسکن را سنگین‌تر می‌کنند.
         private static List<string> BuildSearchTerms(IEnumerable<AiProductMatchWorkingRow> rows)
         {
             var terms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -645,7 +584,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 if (string.IsNullOrWhiteSpace(normalized) || normalized.Length < 2)
                     continue;
 
-                // فقط خودِ کلمه‌ها؛ نه عبارت کامل و نه نسخهٔ بدون‌فاصله (هیچ‌کدام در LIKE کاتالوگ جور نمی‌شوند).
                 foreach (var token in normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                     if (token.Length >= 2)
                         terms.Add(token);

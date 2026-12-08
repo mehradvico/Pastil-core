@@ -3,7 +3,7 @@ using Application.Services.Accounting.PetSrv.Dto;
 using Application.Services.Accounting.PetSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 
 namespace Application.Services.Accounting.PetSrv

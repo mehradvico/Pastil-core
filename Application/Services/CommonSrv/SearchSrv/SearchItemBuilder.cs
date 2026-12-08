@@ -19,8 +19,6 @@ namespace Application.Services.CommonSrv.SearchSrv
 
             if (result.Products != null)
             {
-                // عبارت چندکلمه‌ای: فقط محصولاتی می‌مانند که بیشترین تعداد کلمه‌ی عبارت را دارند. اگر محصولی همه‌ی کلمه‌ها را
-                // دارد، محصولی که فقط یکی را دارد («ادالت» برای «ماکسی ادالت») نشان داده نمی‌شود.
                 var coverage = result.Products.ToDictionary(p => p.Id, p => Coverage(request, p.Name, p.SecondName, p.BrandName, p.CategoryName));
                 var best = coverage.Count > 0 ? coverage.Values.Max() : 0;
                 items.AddRange(result.Products.Where(p => coverage[p.Id] >= best - 0.0001).Select(p => new SearchItemDto
@@ -226,7 +224,6 @@ namespace Application.Services.CommonSrv.SearchSrv
                 return term.Equals(request.Q, StringComparison.OrdinalIgnoreCase) ? score : score * 0.9;
             });
 
-            // نتیجه‌ای که فقط بخشی از کلمه‌های عبارت را دارد پایین‌تر می‌آید (قبلاً یک کلمه‌ی مشترک هم‌امتیازِ تطبیق کامل بود)
             var texts = new string[(secondaryTexts?.Length ?? 0) + 1];
             texts[0] = title;
             secondaryTexts?.CopyTo(texts, 1);

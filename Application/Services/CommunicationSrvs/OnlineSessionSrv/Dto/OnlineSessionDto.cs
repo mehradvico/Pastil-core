@@ -20,7 +20,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv.Dto
         public PictureVDto Picture { get; set; }
     }
 
-    // کلینیک نماینده‌ی شروع‌کننده؛ به کاربر به‌جای عکس شخصی نماینده نمایش داده می‌شود
     public class OnlineSessionClinicVDto
     {
         public long Id { get; set; }
@@ -28,7 +27,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv.Dto
         public PictureVDto Picture { get; set; }
     }
 
-    // پت کاربر برای نماینده: عکس اصلی + گالری
     public class OnlineSessionPetVDto
     {
         public long Id { get; set; }
@@ -50,11 +48,9 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv.Dto
         public OnlineSessionUserVDto InitiatorUser { get; set; }
         public OnlineSessionUserVDto TargetUser { get; set; }
         public OnlineSessionClinicVDto InitiatorClinic { get; set; }
-        // جلسه‌ی مشاوره‌ی مدت‌دار: پایان پنجره (نال = جلسه‌ی آزاد) و ساعت سرور برای شمارش معکوس هم‌گام
         public DateTime? ExpireDate { get; set; }
         public long? ConsultationPurchaseId { get; set; }
         public DateTime ServerNow { get; set; }
-        // فقط برای شروع‌کننده‌ی جلسه (نماینده) پر می‌شود
         public List<OnlineSessionPetVDto> TargetPets { get; set; }
     }
 

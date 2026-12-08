@@ -19,7 +19,6 @@ namespace Application.Services.Order.DeliverySrv
         public static bool IsStorePriced(string label) =>
             label == PostLabel || label == TipaxLabel || label == MahexLabel || label == AloPeykLabel;
 
-        // «تهران» با یکسان‌سازی ی/ک عربی و فاصله‌ها
         public static bool IsTehran(string name)
         {
             if (string.IsNullOrWhiteSpace(name)) return false;

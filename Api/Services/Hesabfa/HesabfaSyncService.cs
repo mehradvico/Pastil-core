@@ -2,7 +2,7 @@ using Application.Services.FinanceSrvs.HesabfaSrv;
 using Hangfire;
 using Hangfire.Storage;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -48,7 +48,6 @@ public sealed partial class HesabfaSyncService
         if (historyProgress != null && !string.IsNullOrWhiteSpace(historyProgress.RunId))
             historyProgress.JobId = state.GetValueOrDefault("historyJob:" + historyProgress.RunId);
         var native = connection.GetAllEntriesFromHash(NativeStateKey) ?? new Dictionary<string, string>();
-        // Only operational fields; never return mapping hashes, keys or tokens.
         return new
         {
             _options.Enabled, _options.AutoSync, _options.IncludeOpeningBalances, _options.YearId, _options.Instance,
@@ -94,7 +93,6 @@ public sealed partial class HesabfaSyncService
                 || state?.ContainsKey("fingerprint:opening") != true))
                 if (!await ReconcileWithStatusAsync(remote.StartDate, remote, connection, ct, opening: true))
                     throw new HesabfaException("افتتاحیه همگام نشد؛ ارسال روزهای بعد تا رفع خطای افتتاحیه انجام نمی‌شود.");
-            // Today's receipts are prompt; a complete fiscal-year sweep also catches old edits/refunds.
             var days = new[] { today, today.AddDays(-1), history }.Where(x => x >= remote.StartDate).Distinct().ToList();
             foreach (var day in days)
                 await ReconcileWithStatusAsync(day, remote, connection, ct);
@@ -217,7 +215,6 @@ public sealed partial class HesabfaSyncService
         var observedHash = "missing";
         if (state != null && int.TryParse(state.GetValueOrDefault(numberKey), out var knownNumber))
         {
-            // If a previously linked document disappears/gets renamed, do not create a replacement silently.
             existing = await _client.PostAsync("document/get", new { number = knownNumber }, ct);
         }
         else
@@ -267,8 +264,6 @@ public sealed partial class HesabfaSyncService
             }
             if (rows.Count == 0)
             {
-                // Preserve the document identity when its last source is cancelled. Old lines
-                // plus their reversals balance to zero without deleting a remote financial record.
                 rows = currentRows.Concat(currentRows.Select(x => x with { Signed = -x.Signed, CurrencySigned = -x.CurrencySigned })).ToList();
             }
         }
@@ -299,8 +294,6 @@ public sealed partial class HesabfaSyncService
         if (existing.HasValue) payload["number"] = existing.Value.GetProperty("Number").GetInt32();
         if (pending != null && pending.Observed == observedHash && pending.Fingerprint != expectedHash)
         {
-            // Do not supersede an uncertain create with a second create when source data changed
-            // during a timeout. Recover that exact mutation, then reconcile the new source next run.
             await SavePendingAsync(pending, day, remote.Currency, connection, suffix, ct);
             throw new HesabfaException("درخواست قبلی بازیابی شد؛ تغییر جدید منبع در نوبت بعدی همگام می‌شود.");
         }
@@ -321,19 +314,15 @@ public sealed partial class HesabfaSyncService
         try { saved = await _client.PostAsync("document/save", new { document = pending.Document }, ct, pending.RequestId); }
         catch (HesabfaException ex) when (!ex.OutcomeUnknown)
         {
-            // A definitive rejection did not mutate the remote document. Do not trap corrected
-            // source/configuration behind an old invalid payload. Ambiguous writes keep their ID.
             Set(connection, "pending:" + suffix, "");
             throw;
         }
-        // Save responses and server-normalized Project/Reference are not the financial source of truth.
         saved = await _client.PostAsync("document/get", new { number = saved.GetProperty("Number").GetInt32() }, ct);
         if (!NativeDocumentMatches(saved, pending.Document))
             throw new HesabfaException("سند ذخیره‌شده با پیش‌نمایش تطبیق ندارد؛ بررسی سند حسابفا لازم است.");
         Set(connection, "document:" + suffix, saved.GetProperty("Number").GetInt32().ToString(CultureInfo.InvariantCulture));
         Set(connection, "header:" + suffix, JsonSerializer.Serialize(new { Project = Text(saved, "Project"), Reference = Text(saved, "Reference") }));
         Set(connection, "fingerprint:" + suffix, pending.Fingerprint);
-        // A recovered v1 create must retain its exact payload until the next reconciliation upgrades its description.
         if (Text(pending.Document, "description").StartsWith($"Pastil/{Identity}/{suffix}/v2:", StringComparison.Ordinal))
             Set(connection, "pending:" + suffix, "");
     }
@@ -368,8 +357,6 @@ public sealed partial class HesabfaSyncService
     {
         var cacheKey = kind + ":" + tag;
         if (_codes.TryGetValue(cacheKey, out var cached)) { onMapped?.Invoke(false); return cached; }
-        // Query remote tags every job session. A cached deleted remote party must not silently
-        // become a new party, and no generated numeric code may overwrite a manually created one.
         var list = await _client.PostAsync(kind == "contact" ? "contact/getContacts" : "item/getItems", Query("Tag", "=", tag), ct);
         var matches = list.GetProperty("List").EnumerateArray().ToList();
         if (list.GetProperty("FilteredCount").GetInt32() > 1 || matches.Count > 1)
@@ -386,7 +373,6 @@ public sealed partial class HesabfaSyncService
             var existingMappings = state.GetAllEntriesFromHash(StateKey + ":mappings");
             if (existingMappings?.ContainsKey(cacheKey) == true)
                 throw new HesabfaException("شخص یا خدمت متصل‌شده از حسابفا حذف شده یا برچسب آن تغییر کرده؛ نگاشت باید اصلاح شود.");
-            // Same account/tag-based identifier as the production bootstrap, independent of fiscal year.
             var saved = await _client.PostAsync(kind + "/save", await create(), ct, StableId("Pastil/" + AccountId + "/" + cacheKey));
             if (Text(saved, "Tag") != tag) throw new HesabfaException("شناسهٔ شخص یا خدمت ذخیره‌شده با منبع پاستیل سازگار نیست.");
             code = Text(saved, "Code");
@@ -417,7 +403,6 @@ public sealed partial class HesabfaSyncService
             "driver" => await _db.Drivers.AsNoTracking().Where(x => x.Id == id).Select(x => x.Name).SingleOrDefaultAsync(ct),
             _ => throw new HesabfaException("نوع طرف حساب پشتیبانی نمی‌شود.")
         };
-        // Do not transmit mobile, email, national code or other unrelated profile data.
         var title = string.IsNullOrWhiteSpace(name) ? "طرف حساب پاستیل " + key : name.Trim();
         return title.Length > 150 ? title[..150] : title;
     }
@@ -463,7 +448,6 @@ public sealed partial class HesabfaSyncService
 
     private static string Fingerprint(IEnumerable<Row> rows, DateTime day, string currency, int status = 1, string? reference = null)
     {
-        // Net per article: a cancelled day can be neutralized with matching reversal lines.
         var articles = rows.GroupBy(x => new { x.Account, x.Source, x.Contact, x.Product, x.Currency, x.Bank, x.Cash, x.PettyCash, x.Info })
             .Select(g => new { Key = JsonSerializer.Serialize(g.Key), Amount = g.Sum(x => x.Signed), CurrencyAmount = g.Sum(x => x.CurrencySigned) })
             .Where(x => x.Amount != 0 || x.CurrencyAmount != 0).OrderBy(x => x.Key, StringComparer.Ordinal)

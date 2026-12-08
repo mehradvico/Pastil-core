@@ -6,7 +6,6 @@ using System.Collections.Generic;
 
 namespace Entities.Entities.SchoolField
 {
-    // (SchoolCourse) روی همین رکورد تعریف می‌شوند، نه یک قیمت تخت مثل Pansion.
     public class School : Name_Field
     {
         public System.DateTime UpdateDate { get; set; }
@@ -20,18 +19,14 @@ namespace Entities.Entities.SchoolField
         public long CityId { get; set; }
         public string Discription { get; set; }
         public string AddressValue { get; set; }
-        // موقعیت دقیق خود مدرسه روی نقشه (نه موقعیت مربی)
         public Point Location { get; set; }
         public int CommentCount { get; set; }
         public double RateAvg { get; set; }
         public int RateCount { get; set; }
         public long? PictureId { get; set; }
         public bool Suggested { get; set; }
-        // کمیسیون اصلی مدرسه؛ درصد دوره اگر بیشتر از صفر باشد بر آن مقدم است.
         [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "decimal(5,2)")]
         public decimal CommissionPercent { get; set; }
-        // حذف نرم: ردیف پاک نمی‌شود (رزروها و گزارش مالی می‌مانند) ولی از همه‌ی فهرست‌ها، جستجو و رزرو جدید حذف می‌شود.
-        // حذف توسط مالک کلینیک یا ادمین؛ فقط ادمین می‌تواند بازگرداند.
         public bool Deleted { get; set; }
         public System.DateTime? DeleteDate { get; set; }
         public long? DeletedByUserId { get; set; }

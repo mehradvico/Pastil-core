@@ -9,7 +9,6 @@ namespace Entities.Entities
         public long OnlineSessionId { get; set; }
         public long SenderUserId { get; set; }
         public string Content { get; set; }
-        // تصویر پیام (آدرس فایل روی سرور فایل)؛ متن پیام در این حالت کپشن اختیاری است.
         public string ImageUrl { get; set; }
         public string ImageThumbnailUrl { get; set; }
 

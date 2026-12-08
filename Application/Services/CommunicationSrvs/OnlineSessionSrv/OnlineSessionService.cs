@@ -10,7 +10,6 @@ using Application.Services.CommunicationSrvs.OnlineSessionSrv.Iface;
 using Application.Services.Filing.PictureSrv.Dto;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,7 +18,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
 {
-    // جلسه‌ی آنلاین بدون رزرو. مجاز بودن رابطه‌محور است (فقط دو طرف جلسه)، نه نقش‌محور؛ شروع جلسه فقط برای نماینده/اپراتور.
     public class OnlineSessionService : IOnlineSessionService
     {
         private const int MaxContentLength = 4000;
@@ -51,7 +49,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                 var current = _currentUser.CurrentUser;
                 var isAgent = (current.ProviderId ?? 0) > 0 || current.IsVenueStaff;
 
-                // چت، تماس درون‌برنامه، تماس تصویری و تماس تلفنی معمولی.
                 var channelImplemented = dto.ChannelId == (int)OnlineSessionChannelEnum.Chat
                     || dto.ChannelId == (int)OnlineSessionChannelEnum.InAppCall
                     || dto.ChannelId == (int)OnlineSessionChannelEnum.VideoCall
@@ -65,8 +62,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                     .FirstOrDefaultAsync();
                 if (target == null)
                     return new BaseResultDto<OnlineSessionVDto>(false, Resource.Notification.NothingFound, null);
-                // قبلاً با پیمایش TargetUserId موبایل و پت‌های هر کاربری برمی‌گشت؛ حالا همان دامنه‌ی SearchUsers:
-                // مشتری خود مرکز، یا کاربری که نماینده شماره‌ی کاملش را می‌داند (TargetMobile).
                 var targetMobile = NormalizeFullMobile(dto.TargetMobile.ToEnglishDigits()?.Trim());
                 var knowsMobile = targetMobile != null && targetMobile == target.Mobile;
                 if (!knowsMobile)
@@ -96,8 +91,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                     await _context.SaveChangesAsync();
                 }
 
-                // اگر جلسه‌ی فعال قبلی هست همان استفاده می‌شود (گفتگو ادامه پیدا می‌کند) ولی به کاربر دوباره اطلاع داده می‌شود.
-                // تماس صوتی/تصویری اینجا پوش ندارد: وقتی نماینده در هاب تماس وصل شد (CallHub.JoinSessionCall) پوش «زنگ خوردن» می‌رود.
                 if (dto.ChannelId == (int)OnlineSessionChannelEnum.Chat)
                 {
                     await _pushNotificationService.SendPushAsync(
@@ -108,8 +101,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                 }
                 else if (dto.ChannelId == (int)OnlineSessionChannelEnum.Phone)
                 {
-                    // تماس تلفنی معمولی را دستگاه نماینده با شماره‌ی کاربر می‌گیرد (tel:)؛ این پوش فقط خبر می‌دهد تا کاربر
-                    // تماس از شماره‌ی ناشناس را جواب بدهد. هیچ سیگنالینگ/صفحه‌ای ندارد.
                     await _pushNotificationService.SendPushAsync(
                         PushTypeEnum.PushOnlineSessionPhoneCallStarted,
                         dto.TargetUserId,
@@ -147,7 +138,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                     !await _context.OnlineSessionMessages.AsNoTracking().AnyAsync(m => m.OnlineSessionId == item.Id && m.SenderUserId == item.InitiatorUserId);
                 result.InitiatorClinic = await FindClinicAsync(item.InitiatorUserId);
 
-                // پت‌های کاربر فقط برای نمایندهای که جلسه را با او شروع کرده لازم و مجاز است
                 if (item.InitiatorUserId == userId)
                     result.TargetPets = await FindPetsAsync(item.TargetUserId);
 
@@ -159,8 +149,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
             }
         }
 
-        // جست‌وجوی کاربر (نام یا موبایل) برای انتخاب طرف جلسه؛ فقط نماینده/اپراتور، حداقل ۳ کاراکتر و حداکثر ۱۰ نتیجه
-        // تا از این endpoint برای استخراج انبوه اطلاعات کاربران استفاده نشود.
         public async Task<BaseResultDto<List<OnlineSessionUserVDto>>> SearchUsersAsync(string q)
         {
             try
@@ -173,8 +161,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                 if (string.IsNullOrEmpty(q) || q.Length < MinSearchLength)
                     return new BaseResultDto<List<OnlineSessionUserVDto>>(true, new List<OnlineSessionUserVDto>());
 
-                // قبلاً هر نماینده/کارمند مرکز می‌توانست با تکه‌ی نام یا شماره کل کاربران (و موبایلشان) را فهرست کند.
-                // حالا: شماره‌ی کامل ⇒ فقط همان یک کاربر؛ هر جستجوی دیگر فقط بین مشتریان خود مرکز (رزرو/ثبت‌نام/جلسه‌ی قبلی).
                 var baseQuery = _context.Users.AsNoTracking().Include(s => s.Picture)
                     .Where(s => !s.Deleted && !s.Locked && s.Id != current.UserId);
                 var fullMobile = NormalizeFullMobile(q);
@@ -287,11 +273,9 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                 var imageThumbnailUrl = dto.ImageThumbnailUrl?.Trim();
                 var hasImage = !string.IsNullOrEmpty(imageUrl);
 
-                // پیام باید متن یا تصویر داشته باشد؛ کپشن تصویر اختیاری است
                 if ((string.IsNullOrEmpty(content) && !hasImage) || (content?.Length ?? 0) > MaxContentLength)
                     return new BaseResultDto<OnlineSessionMessageVDto>(false, Resource.Notification.OnlineSessionMessageContentRequired, null);
 
-                // آدرس تصویر را کلاینت می‌فرستد و روی دستگاه طرف مقابل رندر می‌شود؛ مثل ضمیمه‌ی چت رزرو فقط دامنه‌ی خودمان مجاز است
                 if (hasImage && (!AttachmentUrlPolicy.IsAllowed(imageUrl) || !AttachmentUrlPolicy.IsAllowedOptional(imageThumbnailUrl)))
                     return new BaseResultDto<OnlineSessionMessageVDto>(false, Resource.Notification.InvalidData, null);
 
@@ -300,7 +284,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                 if (session == null)
                     return new BaseResultDto<OnlineSessionMessageVDto>(false, Resource.Notification.NothingFound, null);
 
-                // جلسه‌ی مشاوره‌ی مدت‌دار: بعد از پایان پنجره چت فقط‌خواندنی است (سرور، نه فقط UI؛ مستقل از تأخیر job)
                 if (session.ExpireDate.HasValue && DateTime.Now >= session.ExpireDate.Value)
                     return new BaseResultDto<OnlineSessionMessageVDto>(false, Resource.Notification.ConsultationWindowEnded, null);
 
@@ -332,7 +315,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                     PushTypeEnum.PushOnlineSessionNewMessage,
                     receiverUserId,
                     current.FullName,
-                    // پیام فقط‌تصویر: متن پوش فقط یک آیکون است (متن فارسی داخل کد نمی‌آید)
                     string.IsNullOrEmpty(content) ? "📷" : (content.Length > 80 ? content.Substring(0, 80) : content),
                     session.Id.ToString());
 
@@ -371,7 +353,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
 
                 if (messages.Count > 0)
                 {
-                    // کانتکست پروژه پیش‌فرض NoTracking است، پس Update صریح لازم است.
                     _context.OnlineSessionMessages.UpdateRange(messages);
                     await _context.SaveChangesAsync();
                 }
@@ -384,7 +365,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
             }
         }
 
-        // کلینیکی که نماینده صاحب یا عضو فعال آن است (اولویت با کلینیکی که مالکش خود اوست)
         private async Task<OnlineSessionClinicVDto> FindClinicAsync(long userId)
         {
             var clinic = await _context.Clinics
@@ -430,7 +410,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
             }).ToList();
         }
 
-        // «۰۹۱۲۳۴۵۶۷۸۹»، «9123456789»، «+989123456789» ⇒ 09123456789؛ هر چیز دیگری شماره‌ی کامل نیست
         private static string NormalizeFullMobile(string q)
         {
             var digits = new string((q ?? string.Empty).Where(char.IsDigit).ToArray());
@@ -440,7 +419,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
             return onlyPhoneChars && digits.Length == 11 && digits.StartsWith("09") ? digits : null;
         }
 
-        // مشتریان مرکز (رزرو خدمت/پانسیون/مدرسه/کلینیک/مربی/آرایشگاه یا جلسه‌ی آنلاین قبلی همین نماینده) — دامنه‌ی SearchUsers و StartAsync
         private IQueryable<long> CenterCustomerIds(List<long> providerIds, long currentUserId) =>
             _context.ClinicReserves.Where(r => !r.Clinic.Deleted && (r.Clinic.OwnerId == currentUserId || (r.AssigneeUserId == currentUserId && r.Clinic.ClinicUsers.Any(member => member.UserId == currentUserId && !member.Deleted && member.Active && member.UserAccept == true)))).Select(r => r.BookerId)
                 .Concat(_context.CoachReserves.Where(r => !r.Coach.Deleted && (r.Coach.OwnerId == currentUserId || (r.AssigneeUserId == currentUserId && r.Coach.CoachUsers.Any(member => member.UserId == currentUserId && !member.Deleted && member.Active && member.UserAccept == true)))).Select(r => r.BookerId))
@@ -452,7 +430,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                 .Concat(_context.ConsultationPurchases.Where(p => p.ProviderId != null && providerIds.Contains(p.ProviderId.Value)).Select(p => p.UserId))
                 .Concat(_context.OnlineSessions.Where(o => o.InitiatorUserId == currentUserId).Select(o => o.TargetUserId));
 
-        // مراکزی که این کاربر صاحب یا کارمند فعالشان است
         private async Task<List<long>> AgentProviderIdsAsync(Application.Services.Dto.CurrentUserDto current)
         {
             return await _context.Providers.AsNoTracking()
@@ -464,7 +441,6 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
         private static PictureVDto ToPictureVDto(Entities.Entities.Picture picture) => picture == null ? null : new PictureVDto
         {
             UpdateDate = picture.UpdateDate, Id = picture.Id,
-            // همان نگاشت AutoMapper (Picture → PictureVDto): BaseUrl پوشه است و Url مسیر کامل فایل
             BaseUrl = picture.Url,
             Url = picture.Url + "/" + picture.Name,
             OrginalName = picture.OrginalName,

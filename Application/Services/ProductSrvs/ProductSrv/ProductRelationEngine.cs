@@ -56,9 +56,8 @@ namespace Application.Services.ProductSrvs.ProductSrv
     /// </summary>
     public static class ProductRelationEngine
     {
-        public const long AvailableStatusId = 8; // ProductStatus_Available
+        public const long AvailableStatusId = 8;
 
-        // ───────────── نرمال‌سازی و توکن ─────────────
 
         public static string Normalize(string input)
         {
@@ -84,7 +83,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
         private static string[] Tokenize(string input) =>
             Normalize(input).Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-        // ───────────── حیوان ─────────────
 
         private static readonly Dictionary<string, PetSpecies> SpeciesWords = BuildSpeciesWords();
 
@@ -110,15 +108,12 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var skip = 0;
             foreach (var token in Tokenize(text))
             {
-                // «غذای سگ با طعم ماهی/پرندگان»: حیواناتِ بعد از واژه‌ی طعم، حیوان مقصد نیستند
                 if (FlavorMarkers.Contains(token)) { skip = 4; continue; }
                 if (skip > 0) { skip--; continue; }
                 if (SpeciesWords.TryGetValue(token, out var s)) result |= s;
             }
-            // «ماهی» تقریباً همیشه طعم/ماده‌ی غذایی است؛ فقط وقتی تنها حیوان است معتبر می‌داند
             if ((result & PetSpecies.Fish) != 0 && (result & ~PetSpecies.Fish) != 0 && !HasToken(text, "آکواریوم", "ماهیان"))
                 result &= ~PetSpecies.Fish;
-            // «خرگوش» در اسم اسباب‌بازی‌های سگ/گربه فقط شکل عروسک است، نه حیوانِ مقصد
             if ((result & PetSpecies.Small) != 0 && (result & (PetSpecies.Dog | PetSpecies.Cat)) != 0 && !HasToken(text, "جونده", "جوندگان", "همستر", "خوکچه"))
                 result &= ~PetSpecies.Small;
             return result;
@@ -144,7 +139,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
         public static bool SpeciesCompatible(PetSpecies a, PetSpecies b) =>
             a == PetSpecies.None || b == PetSpecies.None || (a & b) != 0;
 
-        // ───────────── مرحله‌ی سنی ─────────────
 
         internal static LifeStage StageOf(string text)
         {
@@ -156,7 +150,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return LifeStage.None;
         }
 
-        // ───────────── نوع کالا ─────────────
 
         private sealed class KindRule
         {
@@ -170,12 +163,10 @@ namespace Application.Services.ProductSrvs.ProductSrv
             Phrases = phrases.Select(p => Normalize(p).Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray()
         };
 
-        // ترتیب مهم است: اولین قاعده‌ی منطبق برنده است (مثلاً «مت ظرف خاک» باید قبل از «ظرف خاک» و «خاک» بیاید).
         private static readonly KindRule[] KindRules =
         {
             Rule("milk", "شیر خشک", "شیرخشک"),
             Rule("bottle", "قمقمه"),
-            // خاک گربه و لوازمش — ترتیب مهم است
             Rule("litter_mat", "مت ظرف خاک", "مت خاک", "مت توالت", "زیرانداز خاک", "زیر انداز خاک", "زیرانداز ظرف خاک", "زیر انداز ظرف خاک", "مت دستشویی"),
             Rule("litter_deodorizer", "بوگیر خاک", "بو گیر خاک", "خوشبو کننده خاک", "ضد بو خاک"),
             Rule("litter_box", "ظرف خاک", "ظرف توالت", "توالت گربه", "توالت", "جعبه خاک", "لیتر باکس", "litter box", "litterbox", "دستشویی گربه", "ظرف لیتر", "جای خاک", "سینی خاک", "لگن"),
@@ -209,7 +200,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             Rule("bowl", "ظرف", "ظرب", "ظروف", "کاسه", "آبخوری", "آب خوری", "غذاخوری", "غذا خوری", "مت آب و غذا", "مت غذا", "مت ظرف", "قمقمه", "bowl"),
             Rule("bed", "جای خواب", "جایخواب", "تخت", "تختخواب", "بستر", "پتو", "کوسن", "تشک", "سرپناه", "لانه سگ", "لانه گربه", "خانه سگ", "خانه گربه"),
             Rule("carrier", "کیف حمل", "باکس حمل", "قفس حمل", "کیف", "ساک", "ترنسپورت", "کوله پشتی", "کوله حمل", "کوله فضایی", "باکس"),
-            // پرنده/جونده
             Rule("nest", "لانه"),
             Rule("hideout", "مخفیگاه", "پناهگاه"),
             Rule("playground", "پارک بازی", "پارک"),
@@ -243,18 +233,14 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 foreach (var phrase in rule.Phrases)
                     if (ContainsPhrase(tokens, phrase))
                         return (rule.Kind, string.Join(' ', phrase));
-            // «پد shawn 60*90» : واژه‌ی پد + ابعاد زیرانداز (و نه پد گوش/دندان/انگشتی که بالاتر گرفته شد)
             if (tokens.Contains("پد") && tokens.Any(t => t == "60" || t == "90" || t == "45" || t == "33"))
                 return ("pad", "پد");
-            // غذای خشک: «غذا/غذای» + «خشک» (نه شیر خشک که بالاتر گرفته شد)
             var hasFood = tokens.Contains("غذا") || tokens.Contains("غذای");
             if (hasFood && tokens.Contains("خشک")) return ("dry_food", "خشک");
             if (hasFood) return ("food", "غذا");
             return (null, null);
         }
 
-        // فقط وقتی «دسته‌ی برگ» یک نوع کالای یکدست است از آن به‌عنوان نوع پیش‌فرض استفاده می‌شود
-        // (برگ‌های «بهداشت، مراقبت و نگهداری» و «لانه و قفس» آشغال‌دانی‌اند و استفاده نمی‌شوند).
         private static readonly HashSet<string> SafeLeafKinds = new HashSet<string>
         {
             "dry_food", "wet_food", "treat", "toy", "pad", "shampoo", "clothes", "food", "supplement", "flea"
@@ -286,20 +272,17 @@ namespace Application.Services.ProductSrvs.ProductSrv
             Tokenize(text).Where(t => t.Length >= 2 && !StopWords.Contains(t) && !SpeciesWords.ContainsKey(t) && !t.Any(char.IsDigit)
                 && t != "غذا" && t != "غذای");
 
-        // ───────────── سازگاری نوع ─────────────
 
         private static readonly HashSet<string> FoodFamily = new HashSet<string> { "food", "dry_food", "wet_food" };
 
         public static bool KindsCompatible(string a, string b)
         {
             if (a == b) return true;
-            // «food» عمومی با غذای خشک/مرطوب سازگار است اما خشک با مرطوب نه
             if (a == "food" && FoodFamily.Contains(b)) return true;
             if (b == "food" && FoodFamily.Contains(a)) return true;
             return false;
         }
 
-        // ───────────── کالاهای مکمل (در کنارش خریداری شده) ─────────────
 
         private static readonly Dictionary<string, (string Kind, int Weight)[]> ComplementMap = new Dictionary<string, (string, int)[]>
         {
@@ -341,7 +324,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             ["hideout"] = new[] { ("perch", 7), ("toy", 7) },
         };
 
-        // نوع‌هایی که فقط برای بعضی حیوان‌ها معنی دارند (پد توالت برای گربه/پرنده پیشنهاد نمی‌شود)
         private static readonly Dictionary<string, PetSpecies> KindSpecies = new Dictionary<string, PetSpecies>
         {
             ["pad"] = PetSpecies.Dog | PetSpecies.Small,
@@ -365,7 +347,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
         public static IReadOnlyList<(string Kind, int Weight)> Complements(string kind) =>
             kind != null && ComplementMap.TryGetValue(kind, out var list) ? list : Array.Empty<(string, int)>();
 
-        // ───────────── کمکی‌های امتیازدهی ─────────────
 
         private static bool IsAvailable(ProductCandidate c) => c.StatusId == AvailableStatusId && c.Price > 0;
 
@@ -379,7 +360,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
         private static double Popularity(ProductCandidate c) =>
             Math.Min(4, Math.Log(1 + Math.Max(0, c.SellCount))) + Math.Max(0, Math.Min(5, c.RateAvg)) / 5.0 * 2;
 
-        // برند «نامشخص/عمومی» (همان برندی که اکثر کاتالوگ را پر کرده) نشانه‌ی شباهت نیست
         private static HashSet<long> CommonBrands(IReadOnlyList<ProductCandidate> pool)
         {
             var common = new HashSet<long>();
@@ -389,7 +369,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return common;
         }
 
-        // ───────────── مشابه ─────────────
 
         public static List<long> Similar(ProductCandidate source, IReadOnlyList<ProductCandidate> pool, int take)
         {
@@ -413,18 +392,16 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
                 if (src.Kind != null && cp.Kind != null)
                 {
-                    if (!KindsCompatible(src.Kind, cp.Kind)) continue;          // خاک گربه ≠ پد سگ، قطعی
+                    if (!KindsCompatible(src.Kind, cp.Kind)) continue;
                     score += 30;
                 }
                 else if (src.Kind != null || cp.Kind != null)
                 {
-                    // یکی‌شان نوعش مشخص نیست: فقط با شباهت نامِ بالا قبول می‌کنیم
                     if (sim < 0.4) continue;
                     score += 5;
                 }
                 else
                 {
-                    // هیچ‌کدام نوع نداشتند (مثلاً غذای برندی در برگِ غذا): دسته‌ی برگ یکی باشد و کمی شباهت نام
                     if (!sameLeaf || sim < 0.15) continue;
                     score += 12;
                 }
@@ -450,7 +427,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 .Take(take).Select(x => x.Item.Id).ToList();
         }
 
-        // ───────────── در کنارش خریداری شده ─────────────
 
         /// <param name="coPurchase">productId → تعداد سفارش‌های پرداخت‌شده‌ای که هم‌زمان با محصول مبدأ خریده شده</param>
         public static List<long> BoughtTogether(ProductCandidate source, IReadOnlyList<ProductCandidate> pool,
@@ -465,18 +441,17 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
             foreach (var cand in pool)
             {
-                if (cand.Id == source.Id || !IsAvailable(cand)) continue;     // کالای ناموجود پیشنهاد خرید نیست
+                if (cand.Id == source.Id || !IsAvailable(cand)) continue;
                 var cp = Profile(cand);
-                if (cp.Kind == null) continue;                                  // نوع نامشخص = پیشنهاد نمی‌دهیم
+                if (cp.Kind == null) continue;
                 if (!SpeciesCompatible(src.Species, cp.Species)) continue;
                 if (!KindFitsSpecies(cp.Kind, cp.Species)) continue;
-                if (src.Kind != null && KindsCompatible(src.Kind, cp.Kind)) continue; // هم‌نوع = «مشابه» است نه «مکمل»
+                if (src.Kind != null && KindsCompatible(src.Kind, cp.Kind)) continue;
 
                 coPurchase.TryGetValue(cand.Id, out var support);
                 var hasWeight = complements.TryGetValue(cp.Kind, out var weight);
                 if (!hasWeight)
                 {
-                    // کالایی که در جدول مکمل نیست، فقط با شواهد واقعی خرید هم‌زمان (حداقل ۳ سفارش) و فقط وقتی نوع مبدأ مشخص نیست
                     if (src.Kind != null || support < 3) continue;
                     weight = 3;
                 }
@@ -489,7 +464,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 list.Add((cand, score));
             }
 
-            // هر نوع حداکثر ۲ کالا (۱ اگر جای کم است)؛ نوع‌ها به ترتیب وزن، دور اول بهترینِ هر نوع، دور دوم دومی‌ها
             var order = byKind.Keys.OrderByDescending(k => complements.TryGetValue(k, out var w) ? w : 0).ThenBy(k => k, StringComparer.Ordinal).ToList();
             foreach (var k in order) byKind[k] = byKind[k].OrderByDescending(x => x.Score).ThenBy(x => x.Item.Id).ToList();
             var result = new List<long>();
@@ -503,7 +477,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return result;
         }
 
-        // ───────────── «چیزی را فراموش نکردید؟» (پیشنهاد مکمل برای کل سبد) ─────────────
 
         public sealed class CartSuggestion
         {
@@ -524,7 +497,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var result = new List<CartSuggestion>();
             if (cart == null || cart.Count == 0 || pool == null || take <= 0) return result;
             coPurchase ??= new Dictionary<long, int>();
-            // alsoInCart: بقیه‌ی اقلام سبد (فروشگاه‌های دیگر) — فقط برای «دوباره پیشنهاد نده»؛ نامزدکننده نیستند
             var everything = alsoInCart == null ? cart : cart.Concat(alsoInCart).GroupBy(c => c.Id).Select(g => g.First()).ToList();
             var cartIds = new HashSet<long>(everything.Select(c => c.Id));
             var items = cart.Select(c => (Item: c, Profile: Profile(c))).ToList();
@@ -538,8 +510,8 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 var cp = Profile(cand);
                 if (cp.Kind == null) continue;
                 if (!KindFitsSpecies(cp.Kind, cp.Species)) continue;
-                if (haveKinds.Any(k => KindsCompatible(k, cp.Kind))) continue;       // این نوع را الان در سبد دارد
-                if (maxCartPrice > 0 && cand.Price > 4.0 * maxCartPrice) continue;     // پیشنهادِ «وسوسه‌ای» نباید از کل سبد گران‌تر باشد
+                if (haveKinds.Any(k => KindsCompatible(k, cp.Kind))) continue;
+                if (maxCartPrice > 0 && cand.Price > 4.0 * maxCartPrice) continue;
 
                 double score = 0; var nominators = 0; var bestWeight = -1; long forId = 0;
                 foreach (var (item, profile) in items)
@@ -554,7 +526,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 coPurchase.TryGetValue(cand.Id, out var support);
                 if (nominators == 0)
                 {
-                    // فقط با شواهد قوی خرید هم‌زمان (حداقل ۴ سفارش) و حیوان سازگار با دست‌کم یکی از اقلام سبد
                     if (support < 4 || !items.Any(i => SpeciesCompatible(i.Profile.Species, cp.Species))) continue;
                     score += 6; forId = cart[0].Id;
                 }

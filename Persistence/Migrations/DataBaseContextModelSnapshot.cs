@@ -268,6 +268,10 @@ namespace Persistence.Migrations
                     b.Property<string>("AddressValue")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("BuildingNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<long>("CityId")
                         .HasColumnType("bigint");
 

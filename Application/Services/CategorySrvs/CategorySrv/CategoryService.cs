@@ -12,7 +12,7 @@ using Entities.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -83,12 +83,7 @@ namespace Application.Services.CategorySrv
         public CategorySearchDto Search(CategoryInputDto baseInputDto)
         {
             var model = _baseQuery.Include(s => s.Picture).Include(s => s.Icon).Include(s => s.Children.Where(s => s.Active && s.Deleted == false)).AsQueryable();
-            //if (baseInputDto.ParentId.HasValue)
-            //{
-            //    var ids = GetAllChildrenIds(baseInputDto.ParentId.Value);
-            //    model = model.Where(s =>ids.Contains(s.Id));
 
-            //}
             model = model.Where(s => s.ParentId == baseInputDto.ParentId);
 
             if (baseInputDto.Available == true)
@@ -275,7 +270,6 @@ namespace Application.Services.CategorySrv
         private List<CategorySiteMapDto> GetCat(string categoryLabel)
         {
             var categoryids = string.Join(',', GetAllChildrenIds(categoryLabel));
-            //var categories = _context.Categories.Where(s => categoryids.Contains(s.Id)).Select(s=>new CategorySiteMapDto() { Id=s.Id,Label=s.Label,Name=s.Name,UpdateDate=s.UpdateDate}).ToList();
             string sqlQuery = $"SELECT TOP (1000) [Id],[Label],[Name],[UpdateDate] FROM [Categories] where Id in ({categoryids})";
             var connection = new SqlConnection(connectionString);
             var categories = connection.Query<CategorySiteMapDto>(sqlQuery).ToList();
@@ -340,8 +334,6 @@ WHERE ct.Id IS NOT NULL;  -- اطمینان از وجود رکوردها
 
         private CategoryChildrenMinVDto BuildTree(List<CategoryChildrenMinVDto> categories, long parentId)
         {
-            // JOINهای چندزبانه‌ی SeoFieldLang می‌توانند یک دسته را چند ردیف کنند؛ SingleOrDefault روی ردیف تکراری
-            // exception می‌داد و کل منو «SomethingWentWrong» می‌شد. هر دسته فقط یک‌بار (اولین ردیف) می‌ماند.
             categories = categories.GroupBy(c => c.Id).Select(g => g.First()).ToList();
             var parentCategory = categories.FirstOrDefault(c => c.Id == parentId);
             if (parentCategory != null)

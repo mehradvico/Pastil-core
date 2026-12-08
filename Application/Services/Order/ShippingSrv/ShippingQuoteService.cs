@@ -9,7 +9,7 @@ using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -97,7 +97,6 @@ namespace Application.Services.Order.ShippingSrv
                     continue;
                 }
 
-                // میاره همیشه با برآورد زنده‌ی خودش قیمت می‌گیرد؛ اگر ردیف ارسال فروشگاه LivePricing=false باشد، قبلاً قیمت ثابت (BasePrice، معمولاً ۰) و «رایگان» می‌شد.
                 if (delivery.ShippingProvider != ShippingProviderEnum.Miare && (!delivery.LivePricing || delivery.ShippingProvider == ShippingProviderEnum.None))
                 {
                     var staticDelivery = _deliveryService.GetDelivery(cart, delivery, storeId);
@@ -129,7 +128,6 @@ namespace Application.Services.Order.ShippingSrv
                     continue;
                 }
 
-                // میاره: مقصد خارج از محدوده (مثلاً شهر دیگر) اصلاً استعلام نمی‌شود؛ area_coverage میاره فقط مبدأ را می‌سنجد
                 var maxDistanceKm = GetMaxDistanceKm(delivery.ShippingProvider);
                 if (maxDistanceKm > 0)
                 {
@@ -166,7 +164,6 @@ namespace Application.Services.Order.ShippingSrv
                         ShippingPaymentModeEnum.ReceiverPays, providerResult.Price,
                         providerResult.ExternalQuoteId, now, cancellationToken));
 
-                // اکسپرس فقط میاره و پیش‌پرداخت است؛ در طرح ارسال رایگان، اضافه اکسپرس را هم پاستیل تأمین می‌کند.
                 if (delivery.ShippingProvider == ShippingProviderEnum.Miare && (delivery.AllowPrepaid || freePastilCourier) &&
                     await IsExpressAvailableAsync(cartStore, cart, cancellationToken))
                 {
@@ -264,7 +261,6 @@ namespace Application.Services.Order.ShippingSrv
                  !TipaxShippingProvider.MatchesQuotedCities(quote.ExternalQuoteId, quote.CartStore.Store.CityId, quote.Address.CityId)))
                 return new BaseResultDto(false, Resource.Notification.ShippingCartAddressChangedRefetchQuote);
 
-            // ارسال با میاره بدون روز و بازه‌ی معتبر انتخاب نمی‌شود؛ روش‌های دیگر (پست و ...) زمان‌بندی ندارند
             var requiresSlot = quote.Provider == ShippingProviderEnum.Miare && !quote.IsExpress;
             if (quote.IsExpress && !await IsExpressStoreAvailableAsync(quote.CartStore.StoreId, cancellationToken))
                 return new BaseResultDto(false, Resource.Notification.ShippingExpressNotAvailable);
@@ -374,7 +370,6 @@ namespace Application.Services.Order.ShippingSrv
         private Task<bool> IsExpressStoreAvailableAsync(long storeId, CancellationToken cancellationToken) =>
             _workingHourService.ExpressAvailableStoreIds(DateTime.UtcNow).ContainsAsync(storeId, cancellationToken);
 
-        // استعلام اکسپرس علاوه بر مجوز لحظه‌ای فروشگاه، به مختصات و فاصلهٔ مجاز نیاز دارد.
         private async Task<bool> IsExpressAvailableAsync(CartStore cartStore, Cart cart, CancellationToken cancellationToken)
         {
             if (cartStore.Store?.Location == null || cart.Address?.Location == null)
@@ -387,7 +382,6 @@ namespace Application.Services.Order.ShippingSrv
             return await IsExpressStoreAvailableAsync(cartStore.StoreId, cancellationToken);
         }
 
-        // اضافه‌ی اکسپرس = مبلغ سطح boost میاره (طبق GET /boost-levels/)؛ اگر Boost/سطحی نبود، مبلغ ثابت پاستیل
         private async Task<double> GetExpressSurchargeAsync(IShippingProvider provider, CancellationToken cancellationToken)
         {
             (int Level, double Amount)? boost = null;
@@ -507,7 +501,6 @@ namespace Application.Services.Order.ShippingSrv
             var value = $"{cartStore.Id}:{address.Id}:{delivery.Id}:{cartStore.ItemCount}:{cartStore.Price}";
             if (delivery.ShippingProvider == ShippingProviderEnum.Tipax)
             {
-                // شناسه و جمع سبد ممکن است با تعویض یک کالای هم‌قیمت ثابت بماند.
                 value = JsonSerializer.Serialize(new
                 {
                     cartStore.Id, AddressId = address.Id, DeliveryId = delivery.Id, cartStore.Price,

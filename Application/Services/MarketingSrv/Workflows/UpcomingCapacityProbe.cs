@@ -2,7 +2,7 @@ using Application.Services.ClinicSrvs.ClinicReserveSrv.Iface;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
 using Application.Services.GroomerSrvs.GroomerReserveSrv.Iface;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -12,7 +12,6 @@ namespace Application.Services.MarketingSrv.Workflows
 {
     public interface IUpcomingCapacityProbe
     {
-        // null = failed/incomplete inspection; it must never be interpreted as no capacity.
         Task<bool?> HasAvailabilityAsync(string kind, long venueId, DateTime from, CancellationToken ct = default);
     }
     public class UpcomingCapacityProbe : IUpcomingCapacityProbe

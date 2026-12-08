@@ -26,7 +26,6 @@ namespace Application.Services.MarketingSrv
                     var last = group.Max(e => e.CreateDate);
                     if (!MessageAutomationRules.InWindow(utc, last.AddHours(1), TimeSpan.FromDays(1))) continue;
                     if (events.Any(e => e.UserId == group.Key.UserId && e.SessionId == group.Key.SessionId && e.Type == "flow_done" && e.Screen == flow && e.CreateDate >= first)) continue;
-                    // Reservation timestamps use server local time; activity timestamps are UTC.
                     var local = DateTime.SpecifyKind(first, DateTimeKind.Utc).ToLocalTime();
                     if (await HasReservationSinceAsync(group.Key.UserId, kind, local, ct)) continue;
                     Add("PushAutomationRES2", group.Key.UserId, $"abandoned-reserve:{kind}:{group.Key.SessionId}:{last.Ticks}", "/reserve", marketing: true, priority: 5,
@@ -121,7 +120,6 @@ namespace Application.Services.MarketingSrv
                     !await _context.PansionReserves.AnyAsync(r => r.BookerId == first.UserId && !r.IsCancel, ct))
                     Add("PushAutomationCRS2", first.UserId, "first-order-services:" + first.Id, "/clinic", marketing: true, priority: 70);
             }
-            // Only consumable categories with an observed personal buying interval; no invented pet ration.
             var items = await _context.ProductOrderItems.AsNoTracking().Where(i => !i.Deleted && !i.ProductOrderStore.Deleted && orderIds.Contains(i.ProductOrderStore.ProductOrderId) &&
                 (i.ProductItem.Product.Category.Name.Contains("غذا") || i.ProductItem.Product.Category.Name.Contains("خاک") || i.ProductItem.Product.Category.Name.Contains("تشویقی")))
                 .Select(i => new { OrderId = i.ProductOrderStore.ProductOrderId, i.ProductItem.ProductId, i.ProductItem.Product.Name, Category = i.ProductItem.Product.Category.Name }).ToListAsync(ct);

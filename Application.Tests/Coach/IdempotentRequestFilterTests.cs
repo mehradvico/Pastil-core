@@ -1,4 +1,4 @@
-using Api.Filter;
+using Api.Filters;
 using Application.Common.Dto.Result;
 using Application.Common.Interface;
 using Application.Services.Dto;
@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Persistence.Interface;
 using Xunit;
 
 namespace Application.Tests.Coach;

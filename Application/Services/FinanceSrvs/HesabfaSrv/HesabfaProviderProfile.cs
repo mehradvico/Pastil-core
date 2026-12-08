@@ -32,8 +32,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 ["Phone"] = Phone, ["Address"] = Address, ["City"] = City,
                 ["State"] = State, ["Country"] = Country, ["Title"] = Title
             };
-            // The live API enforces Address <= 250 UTF-16 units. Keep the full value
-            // in an empty Note rather than silently losing the rest of the address.
             if (Address?.Length > 250)
             {
                 var end = char.IsHighSurrogate(Address[248]) ? 248 : 249;
@@ -52,8 +50,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
 
     public static class HesabfaProviderProfileRules
     {
-        // Copy all documented writable fields before updating by Code. Computed balances
-        // (Liability/Credits) and unrelated account data are never submitted.
         private static readonly string[] Writable =
         {
             "Code", "Name", "Company", "FirstName", "LastName", "ContactType", "NationalCode", "EconomicCode",
@@ -81,7 +77,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             foreach (var field in source.Fields())
             {
                 if (!compatibleLocation && (field.Key == "Address" || field.Key == "Note" || field.Key == "State" || field.Key == "Country")) continue;
-                // Do not let Company silently convert an existing natural person into a legal person.
                 if (field.Key == "Company" && (source.ContactType != 2 || Value(existing, "ContactType") == "1")) continue;
                 if (field.Key == "NationalCode" && source.ContactType != 0
                     && int.TryParse(Value(existing, "ContactType"), out var type) && type != 0 && type != source.ContactType) continue;

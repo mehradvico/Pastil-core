@@ -5,7 +5,7 @@ using Entities.Entities.ClinicField;
 using Entities.Entities.CoachField;
 using Entities.Entities.ServiceCatalogField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,16 +17,13 @@ namespace Application.Services.CommunicationSrvs.ConsultationOnlineSrv
     {
         public bool Online { get; set; }
         public DateTime? ExpiresAt { get; set; }
-        // فقط در پاسخ عمومی (نمای کاربر): چند نفر از تیم همین کلینیک/مدرسه الان آنلاین‌اند
         public int OnlineStaffCount { get; set; }
     }
 
     public interface IConsultationOnlineService
     {
-        // وضعیت من (کاربر جاری) در یک مرکز (ارائه‌دهنده / کلینیک / مربی)؛ مالک باید صریح باشد
         Task<BaseResultDto<ConsultationOnlineStatusDto>> GetMineAsync(long userId, ConsultationOwner? owner);
         Task<BaseResultDto<ConsultationOnlineStatusDto>> SetMineAsync(long userId, ConsultationOwner? owner, bool online);
-        // وضعیت عمومی یک مرکز برای صفحه‌ی خرید مشاوره
         Task<ConsultationOnlineStatusDto> GetPublicAsync(ConsultationOwner owner);
     }
 
@@ -41,7 +38,6 @@ namespace Application.Services.CommunicationSrvs.ConsultationOnlineSrv
 
         private sealed record Flag(bool Online, DateTime? ExpiresAt);
 
-        // نوع مالک از مسیر صریح درخواست می‌آید.
         private static ConsultationOwnerKind KindOf(ConsultationOwner? owner) => owner?.Kind ?? ConsultationOwnerKind.Provider;
 
         private async Task<List<Flag>> MyFlagsAsync(long userId, ConsultationOwner? owner)
@@ -100,7 +96,6 @@ namespace Application.Services.CommunicationSrvs.ConsultationOnlineSrv
             }
         }
 
-        // ردیفی (فعال یا غیرفعال) برای کاربر در جدول عضویت مرکز هست؟ تا ردیف عمداً غیرفعال‌شده را دوباره نسازیم
         private Task<bool> HasAnyMembershipRowAsync(long userId, ConsultationOwner owner)
         {
             var id = owner.Id;
@@ -140,7 +135,6 @@ namespace Application.Services.CommunicationSrvs.ConsultationOnlineSrv
 
                 if (rows.Count == 0)
                 {
-                    // مالک بدون عضویتِ صریح (مرکز تازه‌کار بدون همکار): پیش‌فرض آفلاین، نه خطا
                     if (owner.HasValue && await ConsultationOwners.IsOwnerAsync(_context, userId, owner.Value))
                         return new BaseResultDto<ConsultationOnlineStatusDto>(true, new ConsultationOnlineStatusDto { Online = false, ExpiresAt = null });
 
@@ -176,13 +170,10 @@ namespace Application.Services.CommunicationSrvs.ConsultationOnlineSrv
 
                 if (affected == 0)
                 {
-                    // مالک بدون عضویتِ صریح: بدون تغییر schema، یک ردیفِ خودمالکی در جدول عضویت می‌سازیم
-                    // تا این و دفعات بعد از همان مسیر معمولی آپدیت شود.
                     if (!owner.HasValue || !await ConsultationOwners.IsOwnerAsync(_context, userId, owner.Value))
                         return new BaseResultDto<ConsultationOnlineStatusDto>(false, Resource.Notification.AccessDenied, null);
 
                     if (await HasAnyMembershipRowAsync(userId, owner.Value))
-                        // ردیفی هست ولی Active/UserAccept نیست؛ عمداً غیرفعال شده - دخالت نکن
                         return new BaseResultDto<ConsultationOnlineStatusDto>(false, Resource.Notification.AccessDenied, null);
 
                     await AddSelfMembershipAsync(userId, owner.Value, online, expiresAt);

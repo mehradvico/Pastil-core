@@ -4,6 +4,6 @@ namespace Application.Common.Enumerable.Code
     {
         ServiceDeliveryType_Online = 37,
         ServiceDeliveryType_InPerson = 38,
-        ServiceDeliveryType_InPlace = 39 // in place of customer
+        ServiceDeliveryType_InPlace = 39
     }
 }

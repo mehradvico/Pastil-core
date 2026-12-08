@@ -5,13 +5,6 @@ using System.Linq;
 
 namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
 {
-    // قواعد خالص (بدون دیتابیس) گزارش مالی خریدهای مشاوره؛ با تست واحد پوشش داده می‌شود.
-    //
-    // حسابداری:
-    //   - «پرداخت‌شده» = Paid / Active / Completed  → مبلغ نزد پاستیل است و NetPaid حساب می‌شود.
-    //   - Refunded → مبلغ به کیف پول کاربر برگشته (RefundedAmount)؛ در NetPaid نیست.
-    //   - PendingPayment / Expired / Cancelled → هیچ پولی جابه‌جا نشده (یا هنوز بازپرداخت نشده)؛ در NetPaid نیست.
-    //   - سهم کلینیک/پاستیل فقط برای خریدهای Completed قابل تسویه است (خدمت کامل ارائه شده و دیگر قابل بازپرداخت نیست).
     public static class ConsultationAdminReport
     {
         public readonly record struct StatusGroup(

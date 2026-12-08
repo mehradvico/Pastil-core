@@ -5,7 +5,7 @@ using Application.Services.ProductSrvs.StoreUserSrv.Dto;
 using Application.Services.StoreSrvs.StoreUserSrv.Iface;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;

@@ -15,14 +15,11 @@ namespace Application.Services.ServerMonitoringAlerts
         public double DiskPercent { get; set; } = 90;
         public double LoadPercent { get; set; } = 90;
         public double ContainerMemoryPercent { get; set; } = 90;
-        // تعداد بررسی‌های متوالیِ خارج از حد برای فعال شدن هشدار (جلوگیری از هشدار کاذب لحظه‌ای)
         public int BreachChecks { get; set; } = 3;
         public int ContainerDownChecks { get; set; } = 2;
         public int AgentDownChecks { get; set; } = 3;
         public int ClearChecks { get; set; } = 2;
-        // تا وقتی مشکل پابرجاست، هر چند دقیقه یک‌بار یادآوری می‌شود (۰ = بدون یادآوری)
         public int RepeatMinutes { get; set; } = 180;
-        // کانتینری که این‌قدر ساعت غایب بماند «برداشته‌شده» تلقی و فراموش می‌شود
         public int ForgetContainerAfterHours { get; set; } = 24;
         public string[] IgnoredContainers { get; set; } = Array.Empty<string>();
     }

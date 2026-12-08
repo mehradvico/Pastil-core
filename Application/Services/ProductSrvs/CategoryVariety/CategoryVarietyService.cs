@@ -3,7 +3,7 @@ using Application.Services.ProductSrvs.CategoryVariety.Dto;
 using Application.Services.ProductSrvs.CategoryVariety.Iface;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;

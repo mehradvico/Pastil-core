@@ -1,6 +1,5 @@
 namespace Entities.Entities.PastilClubField
 {
-    // One versioned row. All monetary values are integer toman; percentages are basis points.
     public class ClubLoyaltySettings
     {
         public int Id { get; set; } = 1;

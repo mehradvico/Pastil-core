@@ -1,7 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Common.Helpers;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -60,12 +60,10 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             var lastDay = dto.ToDate?.Date;
             if (from.HasValue && lastDay.HasValue && from.Value > lastDay.Value)
                 return new(false, "تاریخ شروع نباید بعد از تاریخ پایان باشد.", null);
-            // Inclusive calendar dates; avoid overflow for an unbounded maximum date.
             DateTime? to = lastDay.HasValue && lastDay.Value < DateTime.MaxValue.Date ? lastDay.Value.AddDays(1) : null;
             try
             {
                 var sources = new List<CompletedRevenueSourceDto>();
-                // Sequential aggregate queries share one DbContext; never load full order/reservation tables.
                 var orderFacts = CompletedRevenueQueries.Orders(_context.ProductOrders.AsNoTracking());
                 var orderRow = await AggregateAsync("ProductOrder", orderFacts, from, to, ct);
                 var orderIds = CompletedRevenueQueries.InPeriod(orderFacts, from, to).Select(x => x.OrderId);
@@ -112,7 +110,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     CompletedRevenueQueries.Orders(_context.ProductOrders.AsNoTracking()), from, to);
                 await AddTrendFactsAsync(orders, daily, from, ct);
 
-                // The dashboard's existing totals cover these eight categories (including ProductOrder).
                 foreach (var (source, facts) in ServiceFacts())
                 {
                     if (source != "ConsultationPurchase")

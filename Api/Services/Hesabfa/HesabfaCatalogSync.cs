@@ -135,7 +135,6 @@ public sealed partial class HesabfaSyncService
                 }
                 catch (HesabfaException)
                 {
-                    // A timed-out batch may have succeeded. Reconcile the namespace before retrying any create.
                     saved = await ReadCatalogAsync(ct);
                 }
                 foreach (var change in batch)

@@ -9,7 +9,6 @@ using Application.Services.Dto;
 using AutoMapper;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -59,7 +58,6 @@ namespace Application.Services.PermissionSrv
 
         public BaseResultDto Menu()
         {
-            // ادمین اصلی بدون ردیف مجوز همه‌ی منو را می‌بیند؛ نقش «مدیر» و بقیه فقط منوی مجوزهای نقش خودشان را
             var isAdmin = _currentUser.IsSuperAdmin;
             var roleId = _currentUser.RoleId;
 
@@ -80,7 +78,6 @@ namespace Application.Services.PermissionSrv
                 })
                 .ToList();
 
-            // «نقش‌ها»، «دسترسی‌ها»، مرچنت، کیف پول و ... فقط برای ادمین اصلی است؛ بقیه‌ی ادمین‌ها حتی اگر ردیف مجوزش را داشته باشند منویش را نمی‌بینند
             if (!isAdmin)
             {
                 foreach (var node in all.Where(n => Application.Common.Security.SuperAdminControllers.Contains(n.Controller)))
@@ -94,7 +91,6 @@ namespace Application.Services.PermissionSrv
 
             List<MenuNode> ChildrenOf(long id) => children.GetValueOrDefault(id) ?? new List<MenuNode>();
 
-            // آیتم منوی یک کنترلر + زیرمنوهای همان کنترلر (actionهای IsMenu)، مثل رفتار قبلی.
             PermissionMenuDto ToDto(MenuNode node, bool withChildren) => new PermissionMenuDto
             {
                 Name = node.Name,
@@ -113,8 +109,6 @@ namespace Application.Services.PermissionSrv
                     : new List<PermissionMenuDto>()
             };
 
-            // درخت دسترسی‌ها حالا چندسطحی است (گروه ← بخش ← زیربخش)؛ سایدبار اما فقط «گروه ← صفحه» است.
-            // پس هر کنترلرِ منو‌دار در هر عمقی، به ترتیب درخت، مستقیم زیر گروه خودش نمایش داده می‌شود.
             void CollectMenuItems(MenuNode parent, List<PermissionMenuDto> target)
             {
                 foreach (var child in ChildrenOf(parent.Id))
@@ -134,7 +128,6 @@ namespace Application.Services.PermissionSrv
             {
                 var dto = ToDto(group, false);
                 CollectMenuItems(group, dto.Children);
-                // تیتر گروه عملیاتی ندارد و برای نمایش صفحه‌های مجاز داخلش به مجوز جدا نیاز ندارد.
                 if (group.Granted || (string.IsNullOrWhiteSpace(group.Controller) && dto.Children.Count > 0))
                     menu.Add(dto);
             }

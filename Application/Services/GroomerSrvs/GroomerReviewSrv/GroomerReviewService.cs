@@ -7,7 +7,7 @@ using Application.Services.GroomerSrvs.GroomerSrv.Iface;
 using Entities.Entities.GroomerField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -124,7 +124,6 @@ namespace Application.Services.GroomerSrvs.GroomerReviewSrv
                 }
                 catch (DbUpdateException)
                 {
-                    // ثبت هم‌زمان دو نظر برای یک رزرو (ایندکس یکتا)
                     return Fail(Resource.Notification.GroomerReviewAlreadyExists);
                 }
                 return await FindAsync(comment.Id);

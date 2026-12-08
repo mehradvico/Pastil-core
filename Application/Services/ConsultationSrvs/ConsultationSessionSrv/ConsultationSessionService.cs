@@ -10,7 +10,7 @@ using Application.Services.ConsultationSrvs.ConsultationSessionSrv.Iface;
 using Application.Services.Filing.PictureSrv.Dto;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,7 +18,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
 {
-    // شروع/ورود نماینده و پنجره‌ی زمانی مشاوره. طراحی: backend/Docs/ONLINE_CONSULTATION_PACKAGES_FA.md §۵.۳ و §۵.۵
     public class ConsultationSessionService : IConsultationSessionService
     {
         private const int CompleteBatchSize = 100;
@@ -35,15 +34,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
             _notifications = notifications;
         }
 
-        // کلینیک‌هایی که کاربر نماینده‌ی مجازشان است: مالک، یا هر عضو فعال و تأییدشده‌ی تیم کلینیک (اپراتور/دکتر/…).
-        // قبلاً فقط کسی که رویش «خدمت مشاوره آنلاین» (Assistance ۱۵) فعال بود حساب می‌شد؛ اپراتورهایی که این خدمت
-        // رویشان فعال نیست هیچ‌وقت اجازه‌ی دیدن/شروع/تخصیص مشاوره را نداشتند (درخواست:
-        // CONSULTATION_ASSIGN_TO_OPERATOR_REQUEST_FA.md). حالا عضویت ساده در تیم کلینیک کافی است.
-        // (نمایندگی قدیمی، کلینیک مستقل و مربی مستقل هر سه؛ مالک یا عضو فعال و تأییدشده‌ی تیم)
         private Task<AgentOwnerIds> AgentOwnersAsync(long userId) => ConsultationOwners.OwnerIdsOfAgentAsync(_context, userId);
 
-        // اعضای قابل‌تخصیص یک کلینیک (مالک + همه‌ی اعضای فعال و تأییدشده‌ی تیم)؛ هم برای ساخت assignableAgents
-        // و هم برای اعتبارسنجی targetUserId در AssignAsync استفاده می‌شود تا دو جا رفتار متفاوت نداشته باشند.
         private Task<List<long>> AssignableUserIdsAsync(ConsultationOwner owner) => ConsultationOwners.AgentUserIdsAsync(_context, owner);
 
         private async Task<bool> IsOwnerAsync(long userId, ConsultationPurchase purchase)
@@ -57,7 +49,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
             try
             {
                 var agentOwners = await AgentOwnersAsync(agentUserId);
-                // فقط نماینده‌ی مجاز همان کلینیک/مربی/نمایندگی (مالک یا عضو تیم) این خرید را پیدا می‌کند
                 var purchase = await agentOwners.Filter(_context.ConsultationPurchases.AsNoTracking())
                     .Where(s => s.Id == purchaseId)
                     .Select(s => new { s.Id, s.UserId, s.ClinicId })
@@ -96,7 +87,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
 
                 var owned = await ConsultationOwners.OwnedIdsAsync(_context, agentUserId);
 
-                // مالک هر کلینیک: فهرست نمایندگان قابل تخصیص (مالک + همه‌ی اعضای فعال و تأییدشده‌ی تیم، از جمله اپراتورها)
                 var assignable = new Dictionary<ConsultationOwner, List<ConsultationAssignableAgentVDto>>();
                 foreach (var ownedOwner in owned.All().Where(o => rows.Any(r => ConsultationOwner.Of(r) == o)))
                 {
@@ -108,7 +98,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 var agentNames = (await _context.Users.AsNoTracking().Where(u => agentIds.Contains(u.Id)).ToListAsync())
                     .ToDictionary(u => u.Id, u => $"{u.FirstName} {u.LastName}".Trim());
 
-                // پت‌های انتخاب‌شده‌ی هر خرید (از ۲۰۲۶-۱۰-۲۷)؛ برای خریدهای قدیمی‌تر که پتی ندارند، همه‌ی پت‌های مشتری
                 var purchaseIds = rows.Select(r => r.Id).ToList();
                 var selectedPets = (await _context.ConsultationPurchasePets.AsNoTracking()
                         .Where(p => purchaseIds.Contains(p.ConsultationPurchaseId) && p.UserPet.UserId == p.ConsultationPurchase.UserId)
@@ -153,7 +142,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                     UserPicture = ToPictureVDto(s.User?.Picture),
                     AgentUserId = s.AgentUserId,
                     AgentName = s.AgentUserId.HasValue && agentNames.TryGetValue(s.AgentUserId.Value, out var an) ? an : null,
-                    // تخصیص‌یافته به دیگری ⇒ فقط او یا مالک «شروع» را می‌بیند
                     CanStart = (s.IsChatReservation ? ConsultationPurchaseRules.CanStartChatReservation(s.Status, s.StartDeadline, now)
                                : ConsultationPurchaseRules.CanStart(s.Status, s.StartDeadline, now, s.ScheduledStart)) &&
                                (!s.AgentUserId.HasValue || s.AgentUserId == agentUserId || owned.Contains(s)),
@@ -179,7 +167,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
         {
             try
             {
-                // خواندن خرید و مجوزها نیز داخل تراکنش است تا انتقال/لغو/شروع همزمان بر داده قدیمی تکیه نکند.
                 await using var transaction = _context.CurrentTransaction == null
                     ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
                     : null;
@@ -203,7 +190,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                         return Fail(Resource.Notification.ResourceManager.GetString("ConsultationReservationChanged"));
                 }
 
-                // تخصیص‌یافته به نماینده‌ی دیگر: فقط او یا مالک می‌تواند شروع کند
                 if (purchase.Status == (int)ConsultationPurchaseStatusEnum.Paid && purchase.AgentUserId.HasValue &&
                     purchase.AgentUserId != agentUserId && !await IsOwnerAsync(agentUserId, purchase))
                     return Fail(Resource.Notification.AccessDenied);
@@ -216,13 +202,11 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 if (!(purchase.IsChatReservation ? ConsultationPurchaseRules.CanStartChatReservation(purchase.Status, purchase.StartDeadline, now)
                     : ConsultationPurchaseRules.CanStart(purchase.Status, purchase.StartDeadline, now)))
                     return Fail(Resource.Notification.ConsultationStartDeadlinePassed);
-                // رزرو ساعت‌دار: قبل از ۱۰ دقیقه مانده به ساعت رزرو شروع نمی‌شود (کاربر هنوز منتظر ساعت خودش است)
                 if (!Application.Services.ConsultationSrvs.ConsultationBookingSrv.ConsultationBookingRules.IsStartAllowed(purchase.ScheduledStart, now))
                     return Fail(Resource.Notification.ConsultationBookingTooEarly);
 
                 var expire = ConsultationPurchaseRules.ComputeExpireDate(now, purchase.DurationMinutes);
 
-                // تراکنش یکپارچه: جلسه‌ی آنلاین + گذار اتمی خرید. اگر همزمان نماینده‌ی دیگری یا لغو کاربر برنده شد، هیچ جلسه‌ای باقی نمی‌ماند.
                 var session = new OnlineSession
                 {
                     InitiatorUserId = agentUserId,
@@ -258,13 +242,13 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                         .SetProperty(s => s.ExpireDate, (DateTime?)expire)
                         .SetProperty(s => s.OnlineSessionId, (long?)session.Id));
                 if (affected == 0)
-                    return Fail(Resource.Notification.ConsultationAlreadyStarted); // dispose ⇒ rollback جلسه‌ی ساخته‌شده
+                    return Fail(Resource.Notification.ConsultationAlreadyStarted);
 
                 if (transaction != null)
                     await transaction.CommitAsync();
 
                 await NotifyUserAsync(purchase, agentUserId, session.Id);
-                try { await _notifications.NotifyTakenByColleagueAsync(purchase.Id, agentUserId); } catch { /* best-effort */ }
+                try { await _notifications.NotifyTakenByColleagueAsync(purchase.Id, agentUserId); } catch {   }
 
                 return new BaseResultDto<ConsultationSessionInfoVDto>(true, ToInfo(purchase, session.Id, now, expire, now));
             }
@@ -309,7 +293,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
 
                 if (targetUserId.HasValue && targetUserId.Value != ownerUserId)
                 {
-                    try { await _notifications.NotifyAssignedAsync(purchaseId, targetUserId.Value); } catch { /* best-effort */ }
+                    try { await _notifications.NotifyAssignedAsync(purchaseId, targetUserId.Value); } catch {   }
                 }
                 return new BaseResultDto<bool>(true, true);
             }
@@ -359,7 +343,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 if (purchase.AgentUserId != agentUserId && !isOwner)
                     return Fail(Resource.Notification.AccessDenied);
 
-                // فقط مشاوره‌ی «در جریان»؛ گذار اتمی تا اگر همزمان job پایان پنجره اجرا شد دوبار تکمیل نشود
                 var active = (int)ConsultationPurchaseStatusEnum.Active;
                 var now = DateTime.Now;
                 var affected = await _context.ConsultationPurchases
@@ -441,7 +424,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                     if (affected == 0)
                         continue;
 
-                    // بستن جلسه‌ی آنلاین: دیگر پیامی ارسال/تماسی برقرار نمی‌شود (خواندن تاریخچه‌ی چت باز می‌ماند)
                     if (item.OnlineSessionId.HasValue)
                     {
                         await _context.OnlineSessions
@@ -452,13 +434,11 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 }
                 catch
                 {
-                    // خطا روی یک خرید بقیه را متوقف نکند؛ اجرای بعدی دوباره تلاش می‌کند
                 }
             }
             return completed;
         }
 
-        // خبر شروع به کاربر: چت ⇒ دعوت به گفتگو، تلفنی ⇒ اطلاع تماس؛ تماس صوتی/تصویری با اتصال نماینده به هاب زنگ می‌خورد
         private async Task NotifyUserAsync(ConsultationPurchase purchase, long agentUserId, long sessionId)
         {
             try
@@ -472,7 +452,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
             }
             catch
             {
-                // نتیجه‌ی اعلان نباید شروع مشاوره را خراب کند
             }
         }
 

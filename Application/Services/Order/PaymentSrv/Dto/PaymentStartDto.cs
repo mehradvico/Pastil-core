@@ -37,7 +37,6 @@ namespace Application.Services.Order.PaymentSrv.Dto
         public string CallBackTypeLabel { get; set; }
         public string CallBackId { get; set; }
         public string CallbackUrl { get; set; }
-        // توکن/Authority که درگاه هنگام شروع داد؛ در Payment.Token ذخیره می‌شود تا callback فقط نتیجه‌ی همین پرداخت را بپذیرد
         public string GatewayToken { get; set; }
         public UserMinVDto User { get; set; }
     }

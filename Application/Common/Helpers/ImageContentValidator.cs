@@ -7,8 +7,6 @@ using System.Threading.Tasks;
 
 namespace Application.Common.Helpers
 {
-    // اعتبارسنجی تصویر روی مرز اعتماد: پسوند به‌تنهایی قابل اعتماد نیست، پس بایت‌های ابتدای فایل هم
-    // بررسی می‌شوند. یک نسخه برای همه‌ی مسیرهای آپلود تصویر تا قواعد از هم جدا نیفتند.
     public static class ImageContentValidator
     {
         public static readonly string[] AllowedExtensions = { ".jpg", ".jpeg", ".png", ".webp" };

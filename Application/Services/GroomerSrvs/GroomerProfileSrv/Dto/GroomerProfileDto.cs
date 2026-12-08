@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.GroomerSrvs.GroomerProfileSrv.Dto
 {
-    // ---- پرسنل
     public class GroomerStaffAddDto
     {
         public long GroomerId { get; set; }
@@ -22,7 +21,6 @@ namespace Application.Services.GroomerSrvs.GroomerProfileSrv.Dto
 
     public class GroomerStaffVDto
     {
-        // نقش/تخصص‌ها (۲۰۲۶-۱۰-۲۸): ExpertiseId = اصلی؛ ExpertiseName = متن آماده‌ی نمایش («دامپزشک، جراح»)
         public long? ExpertiseId { get; set; }
         public List<Application.Services.ServiceCatalogSrvs.ExpertiseSrv.Dto.ExpertiseVDto> Expertises { get; set; } = new();
         public string ExpertiseName { get; set; }
@@ -49,7 +47,6 @@ namespace Application.Services.GroomerSrvs.GroomerProfileSrv.Dto
         public System.DateTime? InviteDate { get; set; }
     }
 
-    // ---- ساعت کاری
     public class GroomerTimeInputDto
     {
         public long WeekDayId { get; set; }
@@ -69,7 +66,6 @@ namespace Application.Services.GroomerSrvs.GroomerProfileSrv.Dto
         public string WeekDayName { get; set; }
     }
 
-    // ---- محدوده‌ی پوشش
     public class GroomerZoneInputDto
     {
         public long StateId { get; set; }
@@ -87,7 +83,6 @@ namespace Application.Services.GroomerSrvs.GroomerProfileSrv.Dto
         public string NeighborhoodName { get; set; }
     }
 
-    // ---- گالری
     public class GroomerPictureAddDto
     {
         public long GroomerId { get; set; }

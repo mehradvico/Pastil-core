@@ -76,7 +76,6 @@ namespace Application.Common.Privacy
                 return;
             }
 
-            // فقط گراف DTOهای خود برنامه (نه نوع‌های فریمورک) پیمایش می‌شود
             if (type.Namespace == null || !type.Namespace.StartsWith("Application", StringComparison.Ordinal))
                 return;
 

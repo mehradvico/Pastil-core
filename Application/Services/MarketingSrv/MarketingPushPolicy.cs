@@ -1,6 +1,6 @@
 using Application.Common.Enumerable.Code;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using Entities.Entities;
 using System;
 using System.Linq;
@@ -26,7 +26,6 @@ namespace Application.Services.MarketingSrv
             if (!MarketingQuietHours.IsPushAllowed(tehran)) return false;
             var now = DateTime.Now;
             var start = now.AddDays(-7);
-            // Someone currently using the app does not need an interruption to return to it.
             var activeSince = DateTime.UtcNow.AddMinutes(-30);
             if (await context.UserActivityEvents.AsNoTracking().AnyAsync(e => e.UserId == userId && e.CreateDate >= activeSince)) return false;
             var contacts = await context.PushNotifications.AsNoTracking().Where(n => n.UserId == userId && n.CreateDate > start &&

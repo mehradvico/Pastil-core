@@ -9,7 +9,7 @@ using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,8 +17,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Accounting.PetMicrochipSrv
 {
-    // جستجوی پت با میکروچیپ از «ارتباط با ما» + درخواست پیگیری توسط پاستیل. طراحی: backend/Docs/PET_MICROCHIP_LOOKUP_FA.md
-    // قاعده‌ی امنیتی: هیچ مشخصات مالک (نام/موبایل/ایمیل/شناسه) و اطلاعات درمانی در پاسخ عمومی نیست؛ فقط ادمین مالک را می‌بیند.
     public class PetMicrochipService : IPetMicrochipService
     {
         private const int MaxFollowUpsPerMobilePerDay = 5;
@@ -165,7 +163,6 @@ namespace Application.Services.Accounting.PetMicrochipSrv
 
                 try
                 {
-                    // اعلان + پوش به ادمین‌ها؛ شکست اعلان نباید ثبت درخواست را خراب کند
                     await _noticeService.CreateAsync(new NoticeCreateDto
                     {
                         Label = NoticeTypeLabels.PetMicrochipFollowUpRequested,

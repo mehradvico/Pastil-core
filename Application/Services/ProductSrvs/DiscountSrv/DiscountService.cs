@@ -8,7 +8,7 @@ using Application.Services.StoreSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -87,7 +87,6 @@ namespace Application.Services.ProductSrvs.DiscountSrv
             {
                 if (item.FundedByPastil)
                 {
-                    // تخفیفِ سهم پاستیل فقط توسط ادمین؛ و فعال‌کردنش دوباره باید زیر سقفِ سهم پاستیل باشد
                     if (!byAdmin)
                         return new BaseResultDto(false, Resource.Notification.DiscountPastilOnlyAdmin);
                     if (discount.Active)
@@ -140,7 +139,6 @@ namespace Application.Services.ProductSrvs.DiscountSrv
         {
             try
             {
-                // فقط ادمین می‌تواند تخفیفِ سهم پاستیل بسازد؛ هرچه فروشنده در بدنه بفرستد نادیده گرفته می‌شود
                 if (!byAdmin)
                     discount.FundedByPastil = false;
                 if (discount.EndDate != null)

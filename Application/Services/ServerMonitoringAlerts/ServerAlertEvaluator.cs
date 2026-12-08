@@ -37,7 +37,6 @@ namespace Application.Services.ServerMonitoringAlerts
             Step(messages, nowUtc, "agent-down", true, _options.AgentDownChecks,
                 Resource.Notification.MonitorAlertAgentDownName,
                 Resource.Notification.MonitorAlertAgentDownBody);
-            // وقتی عامل در دسترس نیست درباره‌ی بقیه چیزی نمی‌دانیم؛ حالتشان را دست نمی‌زنیم.
             return messages;
         }
 
@@ -109,7 +108,6 @@ namespace Application.Services.ServerMonitoringAlerts
                     string.Format(CultureInfo.InvariantCulture, Resource.Notification.MonitorAlertContainerDownName, name),
                     string.Format(CultureInfo.InvariantCulture, Resource.Notification.MonitorAlertContainerDownBody, name));
 
-                // کانتینر غایب دیگر حافظه ندارد؛ هشدار حافظه‌اش بی‌صدا بسته می‌شود.
                 if (missing) _states.Remove("container-mem:" + name);
             }
         }

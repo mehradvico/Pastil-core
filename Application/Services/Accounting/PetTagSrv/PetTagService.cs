@@ -7,7 +7,7 @@ using ClosedXML.Excel;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -183,8 +183,6 @@ namespace Application.Services.Accounting.PetTagSrv
             if (userPet == null || userPet.UserId != currentUserId)
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
-            // هر پت فقط یک‌بار و برای همیشه می‌تواند به یک کد قلاده متصل شود؛
-            // این از اتصال دوباره/جابه‌جایی کد بین پت‌ها جلوگیری می‌کند.
             var petAlreadyTagged = await _context.PetTags
                 .AnyAsync(item => item.UserPetId == userPetId && !item.Deleted);
 
@@ -297,7 +295,6 @@ namespace Application.Services.Accounting.PetTagSrv
                 }
                 catch
                 {
-                    // اگر ساخت QR برای یک ردیف شکست بخورد، بقیه‌ی اطلاعات همچنان توی ردیف قرار می‌گیره
                 }
 
                 worksheet.Cell(row, 2).Value = i + 1;

@@ -9,7 +9,7 @@ using Application.Services.Setting.NoticeSrv;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -89,7 +89,6 @@ namespace Application.Services.CoachSrvs
                 await _sms.SendMessageAsync(MessageTypeEnum.ServiceReserveForProvider, r.OwnerMobile, null,
                     token1: r.ServiceName, token2: r.BookerFirstName);
 
-                // رزرو آنلاین: دو یادآور زمان‌بندی‌شده (۱۰ دقیقه قبل و سر ساعت) برای مربی
                 if (r.Mode == (int)Entities.Entities.CoachField.CoachServiceModeEnum.Online)
                 {
                     var targetUserId = r.AssigneeUserId ?? r.OwnerId;
@@ -177,7 +176,6 @@ namespace Application.Services.CoachSrvs
                     token1: Rules.SmsText(r.CoachName), token2: Rules.JalaliDate(oldDoDate), token3: date,
                     token4: Rules.SmsTime(r.DoDate),
                     token5: Rules.SmsText(byOwner ? Resource.Notification.CoachRescheduleReasonByOwner : Resource.Notification.CoachRescheduleReasonBySupport));
-                // وقتی خود مربی زمان را عوض کرده، به خودش خبر نمی‌دهیم؛ فقط اگر ادمین عوض کرده.
                 if (!byOwner)
                 {
                     await _push.SendPushAsync(PushTypeEnum.PushCoachReserveRescheduledForCoach, r.OwnerId,

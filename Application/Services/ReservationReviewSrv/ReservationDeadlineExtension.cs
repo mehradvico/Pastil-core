@@ -66,8 +66,6 @@ namespace Application.Services.ReservationReviewSrv
             var deadline = (previous.HasValue && previous > now ? previous.Value : now).AddMinutes(dto.Minutes);
             foreach (var refund in currentRefunds.Where(r => r.SourceKey == source))
             {
-                // Archive the obligation instead of deleting it. A later cancellation needs
-                // the canonical key to create a fresh refund request.
                 refund.SourceKey = source + ":archived:" + refund.Id;
                 if (refund.Status == "pending")
                 {
@@ -97,8 +95,6 @@ namespace Application.Services.ReservationReviewSrv
             return new(true, "مهلت پاسخ تمدید شد؛ رزرو منتظر تأیید ارائه‌دهنده است.");
         }
 
-        // Recovery reserves capacity again. Conservatively require manual review when
-        // another paid booking occupies this venue's interval; never oversell a slot.
         private async Task<bool> HasRecoveryConflictAsync(string kind, long id, object reserve, CancellationToken ct)
         {
             var start = Property(reserve, "DoDate") as DateTime? ?? Property(reserve, "FromDate") as DateTime?;

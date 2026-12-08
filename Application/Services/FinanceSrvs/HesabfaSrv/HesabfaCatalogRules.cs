@@ -44,7 +44,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             {
                 var leftPath = left.ToString().Split(':').Select(x => x.Trim()).ToArray();
                 var rightPath = right.ToString().Split(':').Select(x => x.Trim()).ToArray();
-                // Documented goods root is plural; live readback uses the singular root.
                 if (leftPath[0] == "کالاها") leftPath[0] = "کالا";
                 if (rightPath[0] == "کالاها") rightPath[0] = "کالا";
                 return leftPath.SequenceEqual(rightPath);

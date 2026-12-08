@@ -4,7 +4,7 @@ using Application.Services.Order.ShippingSrv.Iface;
 using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,7 +13,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Order.ShippingSrv
 {
-    // ساعت کاری هفتگی و بازهٔ پذیرش سفارش اکسپرس هر فروشگاه
     public class StoreWorkingHourService : IStoreWorkingHourService
     {
         private readonly IDataBaseContext _context;
@@ -31,7 +30,6 @@ namespace Application.Services.Order.ShippingSrv
                 .Where(item => item.StoreId == storeId)
                 .ToListAsync(cancellationToken);
             var list = rows
-                // ترتیب هفته‌ی ایرانی: شنبه اول
                 .OrderBy(item => ((int)item.DayOfWeek + 1) % 7)
                 .Select(item => new StoreWorkingHourDto
                 {
@@ -78,7 +76,6 @@ namespace Application.Services.Order.ShippingSrv
                 return stores.Where(store => false).Select(store => store.Id);
 
             var local = ShippingSlotRules.ToTehran(nowUtc);
-            // مقایسهٔ یک ساعت جلوتر معادل بازهٔ [شروع − ۱ ساعت، پایان − ۱ ساعت) است و پیش‌گشایشِ شب قبل را هم پوشش می‌دهد.
             var workingTime = local.AddHours(1);
             var today = local.Date;
             var workingDate = workingTime.Date;

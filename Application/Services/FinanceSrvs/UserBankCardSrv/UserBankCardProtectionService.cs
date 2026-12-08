@@ -1,8 +1,8 @@
 using Application.Services.FinanceSrvs.UserBankCardSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
-using Persistence.Security;
+using Application.Common.Interface;
+using Application.Common.Security;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -35,8 +35,6 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
 
             while (true)
             {
-                // فقط رکوردهایی که شاخص کور ندارند (یعنی هنوز توسط این مسیر/ثبت جدید محافظت نشده‌اند)؛ با cursor روی Id تا رکورد
-                // بدون شماره کارت باعث حلقه‌ی بی‌پایان نشود.
                 var batch = await _context.UserBankCards
                     .AsTracking()
                     .Where(x => x.Id > lastId && x.CardNumberHash == null)
@@ -56,7 +54,6 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
                     var digits = new string(item.CardNumber.Where(char.IsDigit).ToArray());
                     item.CardNumberHash = SensitiveDataProtector.BlindIndex(digits);
 
-                    // مقدار در حافظه ساده است (converter موقع خواندن رمز را باز کرده)؛ علامت‌گذاری تغییر باعث می‌شود موقع ذخیره با converter رمز شود
                     var entry = ((DbContext)_context).Entry(item);
                     entry.Property(x => x.CardNumber).IsModified = true;
                     entry.Property(x => x.ShebaNumber).IsModified = true;

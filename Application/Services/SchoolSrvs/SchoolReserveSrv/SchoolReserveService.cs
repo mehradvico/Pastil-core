@@ -21,7 +21,6 @@ using Entities.Entities.SchoolField;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -67,7 +66,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
         }
         private readonly Application.Services.TripSrv.TripSrv.Iface.ITripService _tripService;
 
-        // null یعنی ظرفیت نامحدود
         public async Task<int?> GetRemainingCapacityAsync(long schoolCourseId)
         {
             var course = await _context.SchoolCourses.AsNoTracking().FirstOrDefaultAsync(c => c.Id == schoolCourseId);
@@ -128,8 +126,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             return new SchoolReserveSearchDto(baseSearchDto, model, mapper);
         }
 
-        // ثبت‌نام پت در یک دوره - ظرفیت داخل یک تراکنش Serializable چک می‌شود تا در صورت
-        // درخواست هم‌زمان چند کاربر برای آخرین جای خالی، رزرو اضافه بر ظرفیت ثبت نشود.
         public override async Task<BaseResultDto<SchoolReserveDto>> InsertAsyncDto(SchoolReserveDto dto)
         {
             if (dto == null)
@@ -154,7 +150,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                     return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.InvalidData, dto);
                 }
 
-                // پیش‌نیاز: همین پت باید دوره‌ی پیش‌نیاز را «کامل‌شده» داشته باشد
                 if (course.PrerequisiteCourseId.HasValue)
                 {
                     var complete = (int)SchoolReserveStatusEnum.Complete;
@@ -181,7 +176,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                     if (!enrollment.Open)
                         return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.SchoolCourseRegistrationClosed, dto);
 
-                    // اگر نگه‌داشتنِ جای این ثبت‌نام تمام شده، تلاش دوباره فقط وقتی ممکن است که هنوز جایی خالی باشد
                     if (course.Capacity.HasValue)
                     {
                         var othersTaking = await SchoolCourseRules.SeatTakers(
@@ -190,9 +184,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                             return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.SchoolCourseCapacityFull, dto);
                     }
 
-                    // ثبت‌نامِ پرداخت‌نشده‌ی قبلی (کاربر از درگاه برگشت یا اصلاً به درگاه نرسید): به‌جای «قبلاً رزرو شده»
-                    // همان ثبت‌نام برای پرداخت دوباره برمی‌گردد. تلاش‌های درگاهِ رهاشده کنار گذاشته می‌شوند و مبلغ مثل یک
-                    // ثبت‌نام تازه از قیمت فعلی دوره شروع می‌شود (صفحه‌ی نهایی‌سازی کیف پول/تخفیف را دوباره اعمال می‌کند).
                     var retryState = await PaymentAttemptRules.ReleaseForRetryAsync(
                         _context, PaymentCallbackTypeEnum.SchoolReserve.ToString(), existing.Id.ToString());
                     if (retryState == PaymentAttemptRules.TargetState.Paid)
@@ -212,13 +203,12 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                     existing.RebatePrice = 0;
                     existing.FromWallet = false;
                     existing.WalletPrice = 0;
-                    existing.CreateDate = DateTime.Now; // جای دوره دوباره برای UnpaidSeatHold نگه داشته می‌شود
+                    existing.CreateDate = DateTime.Now;
                     await _context.SaveChangesAsync();
                     await transaction.CommitAsync();
                     return new BaseResultDto<SchoolReserveDto>(true, mapper.Map<SchoolReserveDto>(existing));
                 }
 
-                // بعد از شروع جلسه‌ی اول فقط طبق LateEnrollmentMode (بسته / قیمت کامل / قیمت نسبی)
                 if (!enrollment.Open)
                     return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.SchoolCourseRegistrationClosed, dto);
 
@@ -234,7 +224,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                 var item = mapper.Map<SchoolReserve>(dto);
                 item.OwnerDecision = SchoolReserveRules.AcceptanceNotRequired;
                 item.OwnerDecisionDate = null;
-                // تخفیف از بدنه پذیرفته نمی‌شود (RebatePrice منفی + حذف کد، مبلغ را پایین می‌آورد)؛ فقط SetRebateCode
                 item.RebateId = null;
                 item.RebatePrice = 0;
                 item.Price = enrollment.Price;
@@ -251,7 +240,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                     await _context.GetNextBusinessCodeNumberAsync());
 
                 await _context.SchoolReserves.AddAsync(item);
-                // ثبت‌نام کرد: از لیست انتظار همین دوره بیرون می‌آید
                 await _context.SchoolCourseWaitlists
                     .Where(w => w.SchoolCourseId == dto.SchoolCourseId && w.UserPetId == dto.UserPetId && !w.Deleted)
                     .ExecuteUpdateAsync(x => x.SetProperty(w => w.Deleted, true));
@@ -268,10 +256,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             }
         }
 
-        // این متد همیشه از داخل PaymentService.ApplyAndMapPaymentAsync صدا زده می‌شود که خودش از
-        // قبل یک تراکنش Serializable باز کرده - باز کردن یک تراکنش تو در تو روی همان DbContext
-        // در حالت تست (پرداخت آنی درون همان درخواست) خطا می‌داد، پس فقط وقتی تراکنش فعالی از
-        // بیرون نیامده، خودمان یکی باز می‌کنیم.
         public async Task<BaseResultDto> SchoolReservePaymentCallback(long? reserveId, bool fromWallet = false)
         {
             if (_context.CurrentTransaction != null)
@@ -374,7 +358,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             if (financialLock != null)
                 return financialLock;
 
-            // پایه‌ی تخفیف همان Price سرور (قیمت دوره) است، نه PaymentPrice + RebatePrice
             var originalPrice = item.Price;
             var schoolId = await _context.SchoolCourses.AsNoTracking()
                 .Where(course => course.Id == item.SchoolCourseId).Select(course => course.SchoolId).FirstAsync();
@@ -468,8 +451,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             return new BaseResultDto(isSuccess: true, val: Resource.Notification.Success);
         }
 
-        // تغییر کیف پول/تخفیف توسط خود کاربر: تلاش درگاهِ رهاشده (برگشت بدون پرداخت / نرسیدن به درگاه) دیگر قفل نمی‌کند و
-        // کنار گذاشته می‌شود؛ فقط پرداخت موفق («قبلاً پرداخت شده») یا callbackِ در حال verify جلوی تغییر مبلغ را می‌گیرد.
         private Task<BaseResultDto> GuardFinancialChangeAsync(long reserveId)
         {
             return Application.Services.Order.PaymentSrv.PaymentAttemptRules.GuardUserRetryAsync(
@@ -530,7 +511,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                     await _context.SchoolProgresses.AnyAsync(p => p.SchoolReserveId == model.Id)))))
                 return new BaseResultDto(false, Resource.Notification.YouCanNotCancelThisReservation);
 
-            // سیاست لغو دوره: کاربر طبق فاصله تا جلسه‌ی اول درصدی پس می‌گیرد؛ لغو ادمین همیشه ۱۰۰٪
             var refundPercent = 100;
             if (!isAdmin && !pendingAcceptance)
             {
@@ -549,8 +529,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             model.StatusId = (int)SchoolReserveStatusEnum.Cancelled;
             if (approval == null)
                 await ReservationCancellationCases.CloseForCancellationAsync(_context, "school", model.Id);
-            // سهم‌ها فقط وقتی تغییر می‌کنند که هنوز در تسویه‌ای پرداخت نشده باشند؛ برگشت جزئی ⇒ سهم‌ها به نسبت مبلغ نگه‌داشته‌شده
-            // (ثبت‌نام لغوشده با سهم مثبت همچنان در تسویه‌ی مدرسه می‌آید — SettlementSources)
             if (!model.Permitted)
             {
                 var keptRatio = model.PaymentPrice > 0 ? Math.Max(0, paid - refundAmount) / model.PaymentPrice : 0;
@@ -567,13 +545,11 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                 await transaction.CommitAsync();
 
             await _tripService.CancelLinkedTripForSchoolReserveAsync(model.Id);
-            // یک جا خالی شد: به لیست انتظار خبر می‌دهیم (خطا لغو را برنمی‌گرداند)
             try { await Application.Services.SchoolSrvs.SchoolWaitlistSrv.SchoolWaitlistNotifier.NotifySeatOpenAsync(_context, _pushNotificationService, model.SchoolCourseId, DateTime.Now); }
             catch (Exception ex) { _logger.LogError(ex, "Waitlist notify failed for school course {CourseId}.", model.SchoolCourseId); }
             return new BaseResultDto(true, refundAmount > 0 ? "رزرو لغو شد و درخواست بازپرداخت برای بررسی ادمین ثبت شد." : Resource.Notification.Success);
         }
 
-        // درخواست بازپرداخت کل/بخشی طبق سیاست لغو؛ واریز کیف پول فقط پس از تأیید ادمین انجام می‌شود.
         private async Task<bool> RefundAsync(SchoolReserve reserve, double amount, DateTime? dueAt)
         {
             var elapsed = dueAt.HasValue ? Math.Max(0, (DateTime.Now - dueAt.Value).TotalMinutes) : 0;
@@ -582,7 +558,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                 "school", reserve.Id, reserve.BookerId, amount, SchoolReserveRules.RefundLedgerName(reserve.Id), reason, dueAt);
         }
 
-        // مدرسه‌ی صاحب دوره می‌تواند ثبت‌نام «پرداخت‌شده» و لغو‌نشده‌ی خودش را «کامل‌شده» کند؛ تغییرات دیگر فقط ادمین
         public async Task<BaseResultDto> CompleteByProviderAsync(long id, long ownedSchoolId, Application.Services.ReserveCompleteSrv.ReserveCompleteDto completion = null, long? actorUserId = null)
         {
             var belongs = await _context.SchoolReserves.AnyAsync(r => r.Id == id && r.SchoolCourse.SchoolId == ownedSchoolId);
@@ -624,7 +599,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             return new(true, "ثبت‌نام منتقل‌شده توسط مدرسه تأیید شد.");
         }
 
-        // شروع دوره را ارائه‌دهنده ثبت می‌کند، چون دوره‌ی حضوری تاریخ ثبت‌شده ندارد
         public async Task<BaseResultDto> StartByProviderAsync(long id, long ownedSchoolId)
         {
             await using var tx = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
@@ -672,7 +646,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
             var now = DateTime.Now;
             var windowEnd = now.AddMinutes(10);
 
-            // فقط جلسات دوره‌های زنده (Live) که در ۱۰ دقیقه‌ی آینده شروع می‌شوند و هنوز پوششان نرفته.
             var dueSessions = await _context.SchoolCourseSessions
                 .Include(s => s.SchoolCourse)
                 .AsTracking()

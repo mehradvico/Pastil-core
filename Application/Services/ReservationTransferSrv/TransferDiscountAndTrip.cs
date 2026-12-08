@@ -22,7 +22,6 @@ public sealed partial class ReservationTransferService
         var rebateId = source.RebateId ?? await _db.ReservationTransfers.AsNoTracking()
             .Where(x => x.Kind == kind && x.ReserveId == source.Row.Id).OrderBy(x => x.Id).Select(x => x.SourceRebateId).FirstOrDefaultAsync(ct);
         if (rebateId == null) return TransferDiscount.None;
-        // The coupon was redeemed by this reservation. Its use count must not consume or reject a second redemption.
         var code = await _db.Rebate.AsNoTracking().Include(x => x.ClubCoupon).ThenInclude(x => x.RewardRedemption)
             .ThenInclude(x => x.RewardTemplate).ThenInclude(x => x.Targets).SingleOrDefaultAsync(x => x.Id == rebateId, ct);
         if (code == null || !code.Active || code.Deleted || (code.UserId.HasValue && code.UserId != source.Row.BookerId) ||
@@ -107,7 +106,6 @@ public sealed partial class ReservationTransferService
             trip.TripStartDateTime = departure;
             trip.ScheduledDispatched = false;
             trip.DriverReminderSentDate = null;
-            // A stored length belongs to the former route. The driver uses the new destination for navigation.
             trip.RouteLength = 0;
             if (!trip.IsPaid) trip.PaymentPrice = trip.Price = fare;
         });

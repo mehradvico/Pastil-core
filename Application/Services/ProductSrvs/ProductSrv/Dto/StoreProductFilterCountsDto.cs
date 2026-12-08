@@ -9,7 +9,6 @@ namespace Application.Services.ProductSrvs.ProductSrv.Dto
 
     public class StoreProductFilterCountsDto
     {
-        // Each count respects search and the other filters, excluding its own selection.
         public StoreProductFilterCountDto Picture { get; set; }
         public StoreProductFilterCountDto Available { get; set; }
         public StoreProductFilterCountDto Price { get; set; }

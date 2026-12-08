@@ -36,7 +36,7 @@ using System.Threading;
 using System.Diagnostics;
 using System.Linq;
 using Application.Common.Enumerable;
-using Persistence.Interface;
+using Application.Common.Interface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -83,17 +83,13 @@ namespace Application.Services.CommonSrv.SearchSrv
         private static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan SearchCacheDuration = TimeSpan.FromMinutes(5);
 
-        // جستجو گلوگاه اصلی زیر بار بود (۱۰ کاربر هم‌زمان ⇒ تا ۱۲ ثانیه): نتیجه‌ی هر q نرمال‌شده ۵ دقیقه کش می‌شود، اول بدون فازی
-        // اجرا می‌شود (فازی فقط وقتی هیچ نتیجه‌ای نبود) و کل کار سقف ۳ ثانیه دارد؛ بعد از آن بخش‌های تمام‌شده برمی‌گردند، نه اتصال معلق.
         public async Task<BaseResultDto<SearchDto>> SearchAsync(SearchRequestDto request, CancellationToken cancellationToken = default)
         {
             var stopwatch = Stopwatch.StartNew();
             var originalQuery = request.Q?.Trim() ?? string.Empty;
-            // [StringLength] روی Q به‌خاطر SuppressModelStateInvalidFilter اعمال نمی‌شد؛ عبارت ۵۰۰۰ حرفی هم پردازش می‌شد
             if (originalQuery.Length > SearchRequestDto.MaxQueryLength)
                 return new BaseResultDto<SearchDto>(false, Resource.Notification.SearchQueryTooLong, new SearchDto());
 
-            // هر کلمه با معادل‌های واقعی‌اش در کاتالوگ گسترش می‌یابد («مکسی» ← «ماکسی»، غلط املایی، «maxi»، کیبورد اشتباه)
             var plan = _vocabulary.Global.Plan(originalQuery);
             request.Q = plan.NormalizedQuery;
             request.WordGroups = SmartSearchTerms.WordGroups(plan);
@@ -141,7 +137,6 @@ namespace Application.Services.CommonSrv.SearchSrv
                 }
             }
 
-            // شیء کش‌شده بین درخواست‌ها مشترک است؛ فیلدهای مخصوص همین پاسخ روی یک کپی نوشته می‌شوند
             var response = result.ShallowCopy();
             response.Query = originalQuery;
             response.FromCache = fromCache;
@@ -186,7 +181,6 @@ namespace Application.Services.CommonSrv.SearchSrv
             CancellationToken timeoutToken,
             CancellationToken requestToken)
         {
-            // محصولات هم در scope جدا اجرا می‌شوند تا پرس‌وجوی جامانده بعد از timeout روی DbContext همین درخواست (ثبت آمار) کار نکند
             var productsT = request.ProductCount > 0
                 ? RunScoped<IProductService, SearchProductDto>(s => s.SearchMinAsync(request, timeoutToken))
                 : Task.FromResult<List<SearchProductDto>>(null);
@@ -254,7 +248,6 @@ namespace Application.Services.CommonSrv.SearchSrv
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // یک بخش خراب کل جستجو را ۵۰۰ نمی‌کند؛ بقیه‌ی بخش‌ها برمی‌گردند
                 isPartial = true;
                 _logger.LogError(exception, "A search group failed for query {Query}.", request.Q);
             }
@@ -342,7 +335,6 @@ namespace Application.Services.CommonSrv.SearchSrv
             var suggestions = await SuggestCoreAsync(q, take, cancellationToken);
             if (suggestions.Count == 0)
             {
-                // «مکسی» پیشنهادی ندارد ولی «ماکسی» دارد: با معادل واقعیِ کلمه‌ها دوباره امتحان می‌شود
                 var plan = _vocabulary.Products.Plan(q);
                 var corrected = string.Join(" ", plan.Words
                     .Where(word => !plan.IgnoredWords.Contains(word.Word))
@@ -357,8 +349,6 @@ namespace Application.Services.CommonSrv.SearchSrv
         private async Task<List<string>> SuggestCoreAsync(string q, int take, CancellationToken cancellationToken)
         {
 
-            // دقیقاً همان فیلتری که لیست محصولات فروشگاه (ProductService.BaseSaerch با Available=true) اعمال می‌کند،
-            // از جمله !Deleted؛ بدون آن محصول حذف‌شده پیشنهاد می‌شد ولی در لیست نبود.
             var availableLabel = ProductStatusEnum.ProductStatus_Available.ToString();
             var products = await _context.Products
                 .AsNoTracking()
@@ -370,7 +360,6 @@ namespace Application.Services.CommonSrv.SearchSrv
                 .Take(300)
                 .ToListAsync(cancellationToken);
 
-            // امتیاز: محصولِ موجود ۳، ناموجود ۱؛ عبارت‌های پرتکرار و موجود بالاتر می‌آیند
             var score = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var product in products)
             {
@@ -383,8 +372,7 @@ namespace Application.Services.CommonSrv.SearchSrv
                     var idx = name.IndexOf(q, from, StringComparison.OrdinalIgnoreCase);
                     if (idx < 0) break;
                     from = idx + 1;
-                    if (idx > 0 && name[idx - 1] != ' ') continue; // فقط ابتدای کلمه
-                    // عبارت‌ها عیناً زیررشته‌ی نام می‌مانند (بدون نرمال‌سازی فاصله) تا Contains لیست حتماً پیدایشان کند
+                    if (idx > 0 && name[idx - 1] != ' ') continue;
                     var end = name.IndexOf(' ', idx + q.Length);
                     if (end < 0) end = name.Length;
                     var one = name[idx..end].Trim();

@@ -12,7 +12,7 @@ using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -117,7 +117,6 @@ namespace Application.Services.ReminderSrvs.ReminderSrv
 
         public async Task<BaseResultDto> DeleteUserAsync(long id, long userId)
         {
-            // حذف نرم با یک UPDATE مستقیم؛ فقط وقتی موفق است که ردیفی واقعاً تغییر کرده باشد (نه صرفاً «پیدا شد»).
             var affected = await _context.Reminders
                 .Where(reminder =>
                     reminder.Id == id &&
@@ -156,7 +155,6 @@ namespace Application.Services.ReminderSrvs.ReminderSrv
                 if (dto.ReminderCycleId <= 0 || dto.UserPetId <= 0)
                     return new BaseResultDto<ReminderDto>(false, Resource.Notification.InvalidData, dto);
 
-                // هر یادآور یا «نوع» دارد یا «متن دلخواه»؛ هیچ‌کدام نامعتبر است و اگر متن دلخواه باشد نوع ذخیره نمی‌شود.
                 if (dto.ReminderTypeId <= 0)
                     dto.ReminderTypeId = null;
                 if (dto.CustomText != null)
@@ -192,7 +190,6 @@ namespace Application.Services.ReminderSrvs.ReminderSrv
                 if (!userPetExists)
                     return new BaseResultDto<ReminderDto>(false, Resource.Notification.NothingFound, dto);
 
-                // یادآور تکراری (همان پت + نوع + چرخه + روز) مجاز است: کاربر می‌تواند با متن/ساعت متفاوت هر تعداد یادآور بسازد.
                 var startDate = dto.StartDate.Date;
 
                 var item = mapper.Map<Reminder>(dto);

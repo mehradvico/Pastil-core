@@ -112,13 +112,11 @@ public sealed class ServerMonitoringAgentClient
             return (0, null);
         }
 
-        // AgentUrl points at ".../snapshot"; the sibling routes live next to it.
         var uri = new Uri(snapshotUri, relativePath);
         try
         {
             using var request = new HttpRequestMessage(method, uri);
             request.Headers.Add("X-Pastil-Monitor-Token", agentToken);
-            // Restart can take several seconds (the agent itself caps this at ~4s before replying).
             using var response = await _httpClientFactory.CreateClient(HttpClientName).SendAsync(request, cancellationToken);
 
             JsonElement? body = null;

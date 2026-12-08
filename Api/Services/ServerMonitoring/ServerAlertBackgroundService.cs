@@ -48,7 +48,6 @@ public sealed class ServerAlertBackgroundService : BackgroundService
             }
             catch (Exception exception)
             {
-                // یک بررسی ناموفق نباید حلقه‌ی هشدار را بکشد.
                 _logger.LogError(exception, "Server alert check failed.");
             }
         }

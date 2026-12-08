@@ -21,7 +21,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Application.Services.ProviderSrvs.ProviderSrv.Iface;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -163,7 +163,6 @@ namespace Application.Services.ProductSrvs.StoreSrv
                     {
                         return new BaseResultDto<StoreDto>(isSuccess: false, val1: Resource.Notification.TheNameIsDuplicate, val2: nameof(dto.Name), dto);
                     }
-                    // هر فروشگاه باید ارائه‌دهنده داشته باشد (تسویه و حسابداری روی ارائه‌دهنده است).
                     if ((dto.ProviderId ?? 0) <= 0 || !await _context.Providers.AnyAsync(p => p.Id == dto.ProviderId.Value && !p.Deleted))
                         return new BaseResultDto<StoreDto>(isSuccess: false, val1: Resource.Notification.StoreProviderRequired, val2: nameof(dto.ProviderId), dto);
                     var item = mapper.Map<Store>(dto);
@@ -377,8 +376,6 @@ namespace Application.Services.ProductSrvs.StoreSrv
             item.ShowToSite = dto.Approved && item.ShowToSite;
             await _context.SaveChangesAsync();
 
-            // با فعال/غیرفعال‌شدن فروشگاه، SystemActive و قیمتِ همه‌ی کالاهایش باید دوباره حساب شود (قبلاً حساب نمی‌شد و کالاهای فروشگاهِ
-            // تازه‌تأییدشده در صفحه‌ی کالا دیده نمی‌شدند چون SystemActive همان ۰ مرحله‌ی قبل از تأیید می‌ماند).
             try
             {
                 await _productService.UpdateProductPriceAsync(Common.Enumerable.ProductUpdateTypeEnum.Store, item.Id.ToString());
@@ -469,7 +466,6 @@ namespace Application.Services.ProductSrvs.StoreSrv
             _productService.UpdateProductPriceAsync(Common.Enumerable.ProductUpdateTypeEnum.Store, id.ToString());
             return del;
         }
-        // فروشگاهِ حذف‌شده نباید نامش را قفل کند (همان قاعده‌ی مسیر ارسال مجدد درخواست).
         bool NameIsUnique(string name) =>
             !_context.Stores.Any(x => !x.Deleted && x.Name == name);
         public async Task SetMaxDiscountAsync(long storeId, int maxDiscount)

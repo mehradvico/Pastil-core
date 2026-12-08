@@ -13,7 +13,6 @@ public sealed record EffectivePetState(DateTimeOffset EvaluatedAtUtc, string Bal
 
 public static class PetStateEvaluator
 {
-    // A read returns a projection. Only an accepted command commits a new checkpoint.
     public static EffectivePetState Evaluate(PetSnapshot snapshot, DateTimeOffset serverNow, BalanceSettings balance)
     {
         if (snapshot.BalanceVersion != balance.BalanceVersion)

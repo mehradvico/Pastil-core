@@ -107,7 +107,7 @@
 ## ۵) فایل‌ها
 - موجودیت: `Entities/Entities/ProductOrder.cs` (`UserReceived`, `UserReceivedDate`, `UserReceiveNote`).
 - سرویس: `ProductOrderService.ConfirmDeliveryAsync` و قفل در `ChangeStatusAsync`؛ قواعد خالص `ProductOrderDeliveryRules`؛ فیلتر `UserDelivery` در `Search`.
-- API: `Api/Areas/EndUser/Controllers/ProductOrderDeliveryController.cs`.
+- API: `Api/Areas/EndUser/Controllers/Orders/ProductOrderDeliveryController.cs`.
 - مپینگ: `AllMap` (`CanConfirmDelivery`؛ فیلدهای تحویل‌گیری هرگز از DTO ورودی روی سفارش نوشته نمی‌شوند).
 - مایگریشن/SQL: `AddProductOrderUserDelivery`، `scripts/AddProductOrderUserDelivery.sql`.
 - تست: `ProductOrderDeliveryRulesTests`.

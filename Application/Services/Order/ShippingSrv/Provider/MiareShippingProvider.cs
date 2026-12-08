@@ -12,14 +12,8 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Order.ShippingSrv.Provider
 {
-    // میاره (Miare) سرویس واقعی پیک/ارسال است — برخلاف سایر ارائه‌دهنده‌ها (AloPeyk/Tipax/SnappBox)
-    // که هنوز فقط حالت تست دارند، این کلاس مستقیماً با API واقعی میاره صحبت می‌کند.
-    // GetQuoteAsync از endpoint استعلام قیمت میاره (روی Base URL جدای Accounting) استفاده می‌کند؛
-    // این فقط یک برآورد است، نه مبلغ نهایی. مبلغ نهایی واقعی («delivery_cost») بعد از تحویل
-    // از طریق Webhook میاره (MiareWebhookController) دریافت می‌شود.
     public class MiareShippingProvider : IShippingProvider, IBoostCapableShippingProvider
     {
-        // سطوح boost کم‌تغییرند (مستند میاره: «به‌ندرت عوض می‌شوند؛ دوره‌ای بگیرید»)؛ بین درخواست‌ها چند دقیقه کش می‌شود
         private static readonly object BoostCacheLock = new();
         private static IReadOnlyList<ShippingBoostLevel> _boostCache;
         private static DateTime _boostCacheExpiresUtc = DateTime.MinValue;
@@ -100,10 +94,8 @@ namespace Application.Services.Order.ShippingSrv.Provider
                     return ShippingProviderQuoteResult.Failed("Miare estimate response did not include a price.");
                 }
 
-                // عدد استعلام میاره همان مبلغ تومانی مشتری است؛ تنظیم قدیمی واحد نباید آن را تقسیم کند.
                 var rawPrice = priceProp.GetDouble();
                 var priceToman = MiareAmountRules.ToToman(rawPrice, providerOptions.AmountUnit);
-                // میاره هیچ‌وقت ارسال رایگان نیست؛ قیمت صفر یعنی برآورد معتبر نیست (مثلاً محیط تست/آدرس نامعتبر) و به‌جای «رایگان» استعلام شکست می‌خورد.
                 if (priceToman <= 0)
                 {
                     _logger.LogWarning("Miare GetQuoteAsync: estimate returned a non-positive price ({Price}).", priceToman);
@@ -124,7 +116,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
             }
         }
 
-        // pickup.deadline: UTC با «Z». میاره آفست با دونقطه («+00:00») را با parse_error رد می‌کند (تست staging)
         public static string FormatDeadline(DateTime utc) =>
             DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -218,19 +209,15 @@ namespace Application.Services.Order.ShippingSrv.Provider
                 {
                     Pickup = new MiarePickup
                     {
-                        // pickup.image برای میاره الزامی است (بدون آن ساخت سفر ۴۰۰ می‌دهد)
                         Image = string.IsNullOrWhiteSpace(request.PickupImageUrl) ? providerOptions.DefaultPickupImageUrl : request.PickupImageUrl,
                         Name = string.IsNullOrWhiteSpace(request.PickupName) ? "فروشگاه" : request.PickupName,
                         PhoneNumber = request.PickupPhone,
-                        // آدرس فروشگاه (محل تحویل‌گیری)، نه آدرس گیرنده؛ اگر ثبت نشده بود به آدرس گیرنده برمی‌گردد
                         Address = string.IsNullOrWhiteSpace(request.PickupAddress) ? request.RecipientAddress : request.PickupAddress,
                         Location = new MiareLocation
                         {
                             Latitude = request.OriginLatitude.Value,
                             Longitude = request.OriginLongitude.Value
                         },
-                        // ساعت تحویل به پیک را فروشنده تعیین می‌کند؛ بدون آن (مسیر قدیمی) ۳۰ دقیقه بعد
-                        // فرمت زمان: میاره آفست با دونقطه («+00:00») را رد می‌کند (parse_error، تست staging) و فقط «Z» یا «+0000» را می‌پذیرد؛ UTC با «Z» می‌فرستیم
                         Deadline = FormatDeadline(request.PickupDeadlineUtc ?? DateTime.UtcNow.AddMinutes(30))
                     },
                     Courses = new[]
@@ -251,7 +238,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
                     }
                 };
 
-                // اکسپرس: boost.level (مستند میاره: اگر Boost برای حساب فعال نباشد درخواست boost رد/نادیده گرفته می‌شود)
                 var boostRequested = request.BoostLevel.GetValueOrDefault() > 0;
                 var boostApplied = boostRequested;
                 body.Boost = boostRequested ? new MiareBoost { Level = request.BoostLevel.Value } : null;
@@ -275,7 +261,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
                 if (boostRequested && WasRejected(response) &&
                     (response.Content ?? string.Empty).Contains("boost", StringComparison.OrdinalIgnoreCase))
                 {
-                    // سفر اکسپرس نباید به‌خاطر boost گیر کند؛ بدون boost دوباره می‌سازیم (پیک با اولویت عادی)
                     _logger.LogWarning("Miare rejected boost level {Level}; creating the express trip without boost. Response: {Body}",
                         request.BoostLevel, response.Content);
                     body.Boost = null;
@@ -283,7 +268,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
                     response = await SendAsync();
                 }
 
-                // مهلت تحویل به پیک نزدیک: «403 {"code":"deadline_too_soon"}»؛ با مهلت دیرتر دوباره می‌سازیم و همان را برمی‌گردانیم
                 var usedDeadline = request.PickupDeadlineUtc ?? DateTime.UtcNow.AddMinutes(30);
                 foreach (var retryLeadMinutes in new[] { 45, 60 })
                 {
@@ -298,7 +282,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
                     response = await SendAsync();
                 }
 
-                // تصویر فروشگاه (مثلاً webp/آدرس غیرقابل‌دسترس) ممکن است رد شود؛ یک‌بار با تصویر پیش‌فرض دوباره می‌سازیم تا سفر گیر نکند
                 if (WasRejected(response) &&
                     !string.IsNullOrWhiteSpace(request.PickupImageUrl) &&
                     !string.Equals(body.Pickup.Image, providerOptions.DefaultPickupImageUrl, StringComparison.Ordinal) &&
@@ -312,8 +295,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
 
                 if (!response.IsSuccessful || string.IsNullOrWhiteSpace(response.Content))
                 {
-                    // دلیل واقعی رد شدن (۴۰۰ اعتبارسنجی فیلدها و...) قبلاً گم می‌شد: فقط detail/code خوانده می‌شد و فروشنده/ادمین
-                    // «Miare request failed.» می‌دید. حالا کد HTTP و بدنه‌ی پاسخ (بدون درخواست/کلید) در Shipment.FailureReason و لاگ می‌آید.
                     var reason = DescribeFailure(response);
                     _logger.LogWarning("Miare create trip failed for bill {BillNumber}. {Reason}", body.Courses[0].BillNumber, reason);
                     return new ShippingProviderShipmentResult
@@ -349,7 +330,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
             }
             catch (Exception exception)
             {
-                // قبلاً بی‌صدا فقط exception.Message («Object reference not set...») ذخیره می‌شد و ردی در لاگ نبود
                 _logger.LogError(exception, "Miare create trip threw for bill {BillNumber}.", request.BillNumber);
                 return new ShippingProviderShipmentResult
                 {
@@ -395,7 +375,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
             }
         }
 
-        // وضعیت فعلی سفر برای جبران وب‌هوک‌های نرسیده (GET Trip طبق مستند میاره).
         public async Task<string> GetTripSnapshotAsync(string tripId, CancellationToken cancellationToken = default)
         {
             var options = _options.Miare;
@@ -415,7 +394,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
             return response.Content;
         }
 
-        // پاسخ میاره: boost: null یعنی نادیده گرفته شد؛ شیء با level>0 یعنی اعمال شد؛ نبودن کلید = نامعلوم (اعمال‌شده فرض می‌شود)
         private static bool BoostWasApplied(JsonElement root)
         {
             if (!root.TryGetProperty("boost", out var boost)) return true;
@@ -441,7 +419,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
             }
             catch (JsonException)
             {
-                // پاسخ JSON معتبر نبود، از پیام خام صرف‌نظر می‌کنیم.
             }
 
             return null;
@@ -450,7 +427,6 @@ namespace Application.Services.Order.ShippingSrv.Provider
         private static bool IsDeadlineTooSoon(string content) =>
             !string.IsNullOrWhiteSpace(content) && content.Contains("deadline_too_soon", StringComparison.OrdinalIgnoreCase);
 
-        // «HTTP 400: <پیام/بدنه‌ی خام تا ۶۰۰ نویسه>»؛ خطای ساختاریافته‌ی فیلدها ({"pickup":{"image":["..."]}}) همان بدنه‌ی خام است
         private static string DescribeFailure(RestResponse response)
         {
             var content = response.Content?.Trim();

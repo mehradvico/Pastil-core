@@ -4,7 +4,7 @@ using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.SchoolSrvs.SchoolCourseSrv;
 using Entities.Entities.SchoolField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,7 +21,6 @@ namespace Application.Services.SchoolSrvs.SchoolWaitlistSrv
         public long UserPetId { get; set; }
         public string PetName { get; set; }
         public DateTime CreateDate { get; set; }
-        // جایگاه در صف (۱ = اول)
         public int Position { get; set; }
         public DateTime? NotifiedDate { get; set; }
     }
@@ -105,7 +104,6 @@ namespace Application.Services.SchoolSrvs.SchoolWaitlistSrv
                     PetName = w.UserPet.Name,
                     CreateDate = w.CreateDate,
                     NotifiedDate = w.NotifiedDate,
-                    // جایگاه = تعداد ردیف‌های فعالِ زودترِ همان دوره + ۱
                     Position = _context.SchoolCourseWaitlists.Count(o => o.SchoolCourseId == w.SchoolCourseId && !o.Deleted
                         && (o.CreateDate < w.CreateDate || (o.CreateDate == w.CreateDate && o.Id < w.Id))) + 1,
                 })

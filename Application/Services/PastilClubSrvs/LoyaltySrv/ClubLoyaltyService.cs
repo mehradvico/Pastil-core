@@ -1,6 +1,6 @@
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -77,7 +77,6 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
             var id = Key(source, sourceKey);
             var snapshot = await _context.ClubOrderPointSnapshots.AsTracking()
                 .SingleOrDefaultAsync(s => s.Id == id && s.UserId == userId, cancellationToken);
-            // An order without a payment snapshot must never acquire today's rate retroactively.
             if (snapshot == null || snapshot.Reversed || snapshot.Awarded) return 0;
             if (!snapshot.CompletedAtUtc.HasValue)
             {
@@ -122,7 +121,6 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
                 CommissionShareBps = snapshot.CommissionShareBps, PointValue = snapshot.PointValue, MinimumPaidForPoints = snapshot.MinimumPaidForPoints };
             snapshot.Cap = ClubLoyaltyPolicy.Cap(snapshot.Gross, commission, frozen);
             snapshot.PointsToEarn = ClubLoyaltyPolicy.Points(snapshot.PaidItems, snapshot.Cap, snapshot.DiscountTotal, snapshot.TierRateBps, frozen);
-            // The caller saves the reduced order and its incentives in the same transaction.
         }
 
         public async Task<Application.Common.Dto.Result.BaseResultDto<ClubLoyaltySettings>> UpdateSettingsAsync(

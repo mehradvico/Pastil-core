@@ -29,7 +29,6 @@ public sealed partial class HesabfaSyncService
             {
                 if (year.Closed)
                     throw new HesabfaException($"سال مالی {year.YearId} ({year.Name}) دارای سوابق پاستیل و بسته است؛ ابتدا وضعیت این سال در حسابفا تعیین شود.");
-                // Validate currency and account mappings for every target before any write.
                 var connection = await _client.ForYear(year.YearId).ReadConnectionAsync(ct);
                 if (connection.Closed || connection.StartDate != year.StartDate || connection.EndDate != year.EndDate)
                     throw new HesabfaException("سال مالی حین بررسی تغییر کرده است؛ پیش‌نمایش سوابق دوباره دریافت شود.");
@@ -99,7 +98,6 @@ public sealed partial class HesabfaSyncService
         try
         {
             using var gate = connection.AcquireDistributedLock("hesabfa-lock:" + AccountId, TimeSpan.FromSeconds(10));
-            // Revalidate the complete coverage in the worker, including changes since queueing.
             var preview = await PreviewHistoryAsync(ct);
             progress.TotalYears = preview.Years.Count;
             progress.TotalDays = preview.TotalDays;

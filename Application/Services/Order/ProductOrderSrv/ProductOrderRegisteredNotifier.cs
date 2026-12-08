@@ -8,7 +8,7 @@ using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,7 +16,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Order.ProductOrderSrv
 {
-    // همه‌ی مقدارها از قبل خوانده شده‌اند تا این کار بعد از Commit و در scope جدا (بدون موجودیت‌های tracked درخواست) اجرا شود.
     public sealed class ProductOrderRegisteredNotification
     {
         public long UserId { get; set; }
@@ -35,7 +34,6 @@ namespace Application.Services.Order.ProductOrderSrv
         Task NotifyAsync(ProductOrderRegisteredNotification data);
     }
 
-    // پیامک ثبت سفارش (کاربر و فروشگاه‌ها)، پوش فروشگاه/ادمین و اعلان ادمین. هر مرحله مستقل و best-effort است.
     public sealed class ProductOrderRegisteredNotifier : IProductOrderRegisteredNotifier
     {
         private readonly IDataBaseContext _context;
@@ -74,7 +72,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 }
             }), data);
 
-            // توکن کاوه‌نگار فاصله نمی‌پذیرد و حداکثر ۱۰۰ کاراکتر است.
             var smsStoreNames = (data.StoreNamesText ?? string.Empty).Replace("، ", "،").Replace(' ', '‌');
             if (smsStoreNames.Length > 100)
                 smsStoreNames = smsStoreNames[..100];
@@ -113,7 +110,6 @@ namespace Application.Services.Order.ProductOrderSrv
             }
         }
 
-        // پوش ثبت سفارش فقط برای فروشگاه (کاربران همان فروشگاه‌ها) و ادمین؛ برای مشتری پوش نمی‌رود.
         private async Task SendPushesAsync(ProductOrderRegisteredNotification data)
         {
             var storeUserIds = await _context.Stores.AsNoTracking()

@@ -7,7 +7,7 @@ using Application.Services.ClinicSrvs.ClinicSrv.Iface;
 using Entities.Entities.ClinicField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -124,7 +124,6 @@ namespace Application.Services.ClinicSrvs.ClinicReviewSrv
                 }
                 catch (DbUpdateException)
                 {
-                    // ثبت هم‌زمان دو نظر برای یک رزرو (ایندکس یکتا)
                     return Fail(Resource.Notification.ClinicReviewAlreadyExists);
                 }
                 return await FindAsync(comment.Id);

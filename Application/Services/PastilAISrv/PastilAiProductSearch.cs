@@ -26,7 +26,6 @@ namespace Application.Services.PastilAISrv
         public PastilAiProductSearch(string question, string selectedSpecies = null)
         {
             var text = ProductRelationEngine.Normalize(question);
-            // محاورهٔ کاربر و نام رسمی حیوان در کاتالوگ به یک گونه اشاره می‌کنند.
             text = Regex.Replace(text, @"\b(سگ|گربه|خرگوش|همستر|پرنده)(?:م|ت|ش|مون|تون|شون|ها)\b", "$1");
             text = Regex.Replace(text, @"\bگرب(?:م|ت|ش)\b", "گربه");
             text = Regex.Replace(text, @"\b(?:خوراک|غذای)\b", "غذا");
@@ -37,7 +36,6 @@ namespace Application.Services.PastilAISrv
                 ?? text.Split(' ').FirstOrDefault(t => t is "بند" or "خشک" or "پوچ" or "شانه");
         }
 
-        // تاریخچه از قدیم به جدید است. فقط پاسخ‌های مشخصاتیِ متوالی را به موضوع خرید وصل کن.
         public static string ResolveQuestion(string message, IEnumerable<string> previousUserMessages)
         {
             if (!IsProductDetail(message)) return message;
@@ -66,12 +64,10 @@ namespace Application.Services.PastilAISrv
                 RequestsForm(value);
         }
 
-        // پیام‌های قدیمی ممکن است وعدهٔ فرم داشته باشند ولی پیش‌نویس همراهشان ذخیره نشده باشد.
         public static bool MentionsPreparedForm(string answer) =>
             answer?.Contains("فرم") == true && Regex.IsMatch(ProductRelationEngine.Normalize(answer),
                 @"فرم درخواست (?:این )?محصول.{0,100}?آماده (?:کردم|کرده ?ام|شده|است)");
 
-        // اگر مدل شناسه نداد، فقط وقتی تک‌تک مشخصات خود سؤال در دادهٔ محصول هستند کارت بده.
         public bool CoversQueryWords(ProductCandidate product)
         {
             if (Term == null || queryWords.Length == 0 || queryWords.Any(w => w.Any(char.IsDigit))) return false;

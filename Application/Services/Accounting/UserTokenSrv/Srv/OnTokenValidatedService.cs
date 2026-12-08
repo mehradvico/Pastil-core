@@ -48,16 +48,12 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 return;
             }
 
-            // ادمین اصلی فقط از همین‌جا (بعد از تطبیق با رکورد دیتابیس، نه فقط claim توکن) نشانه می‌گیرد؛ policyهای «AdminArea» و
-            // «SuperAdminOnly» و فیلتر Hangfire به همین نشانه (fail-closed) تکیه می‌کنند و کلاینت نمی‌تواند آن را جعل کند.
             if (isSuperAdmin)
             {
                 context.HttpContext.Items[SuperAdminIdentity.VerifiedItemKey] = true;
                 return;
             }
 
-            // هر نقش دیگری (از جمله «مدیر») روی ناحیه‌ی Admin فقط وقتی به اینجا می‌رسد که CheckUser مجوز RolePermission همین
-            // controller/action را تأیید کرده باشد؛ policy «AdminArea» به همین نشانه (fail-closed) تکیه می‌کند.
             if (string.Equals(area, "admin", System.StringComparison.OrdinalIgnoreCase))
                 context.HttpContext.Items["Pastil.AdminAreaPermissionVerified"] = true;
         }

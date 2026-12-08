@@ -10,7 +10,7 @@ using Entities.Entities;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -148,7 +148,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
                         return new BaseResultDto<WalletDto>(false, Resource.Notification.InsufficientFunds, dto);
                     }
 
-                    // هر تراکنش شرح دارد: اگر سازنده Name نداد، از روی مرجع (رزرو/سفارش/پرداخت با کدش) ساخته می‌شود
                     if (string.IsNullOrWhiteSpace(dto.Name))
                         dto.Name = _descriptionService.Describe(dto);
 
@@ -276,8 +275,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
             {
                 if (!complete)
                 {
-                    // A failed gateway callback must only release an old pending hold.
-                    // It must never create or delete a completed wallet debit.
                     if (item.Painding && !item.Deleted)
                     {
                         item.Deleted = true;
@@ -571,7 +568,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
                 UserId = payment.UserId,
                 PaymentId = payment.Id,
                 Painding = false,
-                // شرح از روی پرداخت ساخته می‌شود: «شارژ کیف پول توسط کاربر (پرداخت PAY-…)»
                 Name = null,
             };
             var result = await InsertAsyncDto(walletDto);

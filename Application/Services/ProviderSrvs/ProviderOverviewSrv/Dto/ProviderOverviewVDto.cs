@@ -42,7 +42,6 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
         public double RateAvg { get; set; }
         public int RateCount { get; set; }
 
-        // حسابداری این نمایندگی
         public int ItemCount { get; set; }
         public double ServiceAmount { get; set; }
         public double FinalProviderShare { get; set; }
@@ -50,7 +49,6 @@ namespace Application.Services.ProviderSrvs.ProviderOverviewSrv.Dto
         public double SiteShare { get; set; }
         public double SettledShare { get; set; }
         public double UnsettledShare { get; set; }
-        // فقط Store: سفارش‌هایی که مشتری «تحویل نگرفتم» زده (قبل از تسویه باید بررسی شوند)
         public int NotReceivedCount { get; set; }
 
     }

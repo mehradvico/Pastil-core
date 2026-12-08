@@ -24,7 +24,6 @@ namespace Application.Maping
             CreateMap<Clinic, SearchClinicDto>();
             CreateMap<Entities.Entities.Security.User, ClinicOwnerVDto>();
             CreateMap<Entities.Entities.ProviderField.Provider, ClinicProviderVDto>();
-            // گفتگوی رزرو کلینیک
             CreateMap<ClinicReserveMessage, ClinicReserveMessageDto>();
             CreateMap<ClinicReserveMessageDto, ClinicReserveMessage>()
                 .ForMember(x => x.DeliveredDate, x => x.Ignore()).ForMember(x => x.ReadDate, x => x.Ignore())

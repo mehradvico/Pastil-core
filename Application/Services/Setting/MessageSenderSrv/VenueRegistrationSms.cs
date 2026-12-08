@@ -2,7 +2,7 @@ using Application.Common.Enumerable.Message;
 using Application.Services.Setting.MessageSenderSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Globalization;
 using System.Linq;

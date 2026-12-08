@@ -5,7 +5,7 @@ using Application.Services.LocationFields.ParkPictureSrv.Iface;
 using AutoMapper;
 using Entities.Entities.LocationField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;

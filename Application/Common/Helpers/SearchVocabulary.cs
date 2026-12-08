@@ -129,7 +129,6 @@ namespace Application.Common.Helpers
             return new SearchVocabulary(entries);
         }
 
-        // همان تبدیلی که کوئری لیست محصولات روی ستون انجام می‌دهد (REPLACE ي/ك)
         private static string ToLikeForm(string raw) => raw.Replace('ي', 'ی').Replace('ك', 'ک');
 
         private Dictionary<string, List<int>> BuildCodeIndex()
@@ -217,7 +216,6 @@ namespace Application.Common.Helpers
             return false;
         }
 
-        // زبان کیبورد اشتباه بوده: فقط وقتی قبول می‌شود که «همه‌ی» کلمه‌های تبدیل‌شده واقعاً در کاتالوگ باشند
         private string[] TryKeyboardSwap(string rawQuery)
         {
             var hasLatin = rawQuery.Any(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z');
@@ -245,7 +243,6 @@ namespace Application.Common.Helpers
             var latin = SearchPhonetics.IsLatinWord(word);
             var key = SearchPhonetics.SoundKey(word);
 
-            // ۱) خودِ کلمه در کاتالوگ هست؟ (و شکل‌های خامی که LIKE ساده پیدایشان نمی‌کند، مثل «آرایش» برای «ارایش»)
             var direct = false;
             var hiddenRaws = new List<string>();
             for (var i = 0; i < _tokens.Length; i++)
@@ -261,7 +258,6 @@ namespace Application.Common.Helpers
                 }
             }
 
-            // ۲) همان کلمه با «ا/و/ی» کمتر یا بیشتر: همیشه اضافه می‌شود، حتی وقتی خودِ کلمه هم نتیجه دارد
             var variants = !latin && !hasDigit ? VowelVariants(key, word) : new List<int>();
 
             var tokens = variants.Select(i => _tokens[i]).ToList();
@@ -276,7 +272,6 @@ namespace Application.Common.Helpers
                 }
                 else if (!hasDigit)
                 {
-                    // ۳) کلمه در کاتالوگ نیست: فقط حالا سراغ حدس‌زدن می‌رویم
                     var guesses = latin ? GuessLatin(word, key) : GuessPersian(word, key, out split);
                     tokens = guesses.Select(i => _tokens[i]).ToList();
                     if (split != null) corrected = string.Join(" ", split);
@@ -303,7 +298,6 @@ namespace Application.Common.Helpers
             };
         }
 
-        // عبارتِ تک‌جزئی که عبارت کوتاه‌تری را در خودش دارد اضافی است (LIKE '%ماکسی%' خودش «ماکسیمم» را هم می‌گیرد)
         private static List<string[]> Simplify(List<string[]> terms)
         {
             var singles = terms.Where(term => term.Length == 1).Select(term => term[0])
@@ -324,7 +318,6 @@ namespace Application.Common.Helpers
         {
             var found = new List<int>();
             if (key.Length < 4) return found;
-            // هنگام تایپ («گاستر...») هم باید کار کند، ولی فقط برای کلمه‌ی به‌اندازه‌ی کافی بلند
             var allowPrefix = key.Length >= 5;
             var prefixes = new List<int>();
             for (var i = 0; i < _tokens.Length && found.Count < MaxVariants; i++)
@@ -337,7 +330,6 @@ namespace Application.Common.Helpers
                 else if (allowPrefix && prefixes.Count < MaxVariants && SearchPhonetics.IsVowelVariant(key, tokenKey, allowPrefix: true))
                     prefixes.Add(i);
             }
-            // کلمه‌ی کامل («گاسترو») جلوتر از کلمه‌ای است که فقط ابتدایش جور است («گاسترواینتستینال»)
             return found.Concat(prefixes).Take(MaxVariants).ToList();
         }
 
@@ -347,7 +339,6 @@ namespace Application.Common.Helpers
             return split != null ? new List<int>() : Typos(key, latin: false);
         }
 
-        // «خوشخوراک» ← «خوش» + «خوراک» (نیم‌فاصله/فاصله‌ی جاافتاده)
         private string[] SplitJoinedWord(string word)
         {
             if (word.Length < 5) return null;
@@ -358,7 +349,6 @@ namespace Application.Common.Helpers
                 var left = word[..cut];
                 var right = word[cut..];
                 if (!_index.TryGetValue(left, out var leftIndex) || !_index.TryGetValue(right, out var rightIndex)) continue;
-                // تکه‌ی دوحرفی فقط وقتی قبول است که طرف دیگر کلمه‌ی کاملِ بلندی باشد
                 if (Math.Min(left.Length, right.Length) < 3 && Math.Max(left.Length, right.Length) < 4) continue;
                 var score = Math.Min(_counts[leftIndex], _counts[rightIndex]);
                 if (score <= bestScore) continue;
@@ -370,8 +360,6 @@ namespace Application.Common.Helpers
 
         private List<int> Typos(string key, bool latin)
         {
-            // کلمه‌ی کوتاه با یک حرف اختلاف معمولاً کلمه‌ی دیگری است («مینی»/«میشی»)؛ فقط از ۵ حرف به بالا حدس می‌زنیم
-            // و برای ۵–۶ حرفی‌ها حرف اول هم باید یکی باشد.
             var found = new List<int>();
             if (key.Length < 5) return found;
             var max = key.Length >= 9 ? 2 : 1;
@@ -392,7 +380,6 @@ namespace Application.Common.Helpers
                 }
                 found.Add(i);
             }
-            // واژگان به ترتیب پرتکرارترین مرتب است؛ هم‌حرفِ‌اول‌ها جلوتر می‌آیند
             return found
                 .OrderByDescending(i => _keys[i][0] == key[0])
                 .Take(MaxCorrections)
@@ -404,7 +391,6 @@ namespace Application.Common.Helpers
             var persian = SearchPhonetics.SoundKey(SearchPhonetics.LatinToPersian(word));
             if (persian.Length >= 3)
             {
-                // «maxi» ← «ماکسی»: خودِ نویسه‌گردانی یا همان با مصوت کمتر/بیشتر
                 var exact = new List<int>();
                 for (var i = 0; i < _tokens.Length && exact.Count < MaxCorrections; i++)
                     if (!_latin[i] && (_keys[i] == persian || (persian.Length >= 4 && _keys[i].StartsWith(persian, StringComparison.Ordinal))))

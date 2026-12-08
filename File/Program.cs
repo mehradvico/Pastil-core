@@ -13,7 +13,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Persistence.Context;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Text;
 using System.Threading.RateLimiting;
 using Utility.Observability;

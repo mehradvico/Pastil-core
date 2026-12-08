@@ -33,7 +33,6 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
-using Persistence.Interface;
 using System;
 using System.Data;
 using System.Collections.Generic;
@@ -77,42 +76,8 @@ namespace Application.Services.TripSrv.TripSrv
             _dayToDateService = dayToDateService;
             _logger = logger;
         }
-        //public async Task<BaseResultDto<TripVDto>> UpdateVDtoAsync(TripVDto vDto)
-        //{
-        //    var current = _context.Trips.FirstOrDefault(s => s.Id == vDto.Id);
-        //    if (current != null)
-        //    {
-        //        if (current.DriverStatusId != (long)DriverStatusEnum.DriverStatus_Requested || current.TripStatusId != (long)TripStatusEnum.TripStatus_Requested)
-        //        {
-        //            return new BaseResultDto<TripVDto>(false, val: Resource.Notification.Unsuccess, null);
 
-        //        }
-        //    }
-        //    var item = mapper.Map<TripDto>(vDto);
-        //    var update = UpdateDto(item);
-        //    if (update.IsSuccess)
-        //    {
-        //        return await FindAsyncVDto(item.Id);
-        //    }
-        //    else
-        //        return new BaseResultDto<TripVDto>(false, update.Messages, null);
-        //}
-        //public async Task<BaseResultDto> GetCurrentTripForDriverAsync(long driverId)
-        //{
-        //    var trip = await _context.Trips.Include(s => s.FromCity).Include(s => s.DriverStatus).Include(s => s.TripStatus).Include(s => s.Driver).FirstOrDefaultAsync(s => s.DriverId == driverId && s.IsOnline && s.DriverStatus.Label == DriverStatusEnum.DriverStatus_Accepted.ToString() && s.TripStatus.Label == TripStatusEnum.TripStatus_Accepted.ToString());
-        //    return new BaseResultDto<TripVDto>(trip != null, mapper.Map<TripVDto>(trip));
-        //}
-        //public async Task<BaseResultDto<TripVDto>> GetCurrentTripForPassengerAsync(long passengerId, double minute = 10)
-        //{
-        //    var trip = await _context.Trips.Include(s => s.FromCity).Include(s => s.DriverStatus).Include(s => s.TripStatus).Include(s => s.Driver).FirstOrDefaultAsync(s => s.UserPet.UserId == passengerId
-        //    && s.IsOnline
-        //    && ((s.DriverStatusId == (long)DriverStatusEnum.DriverStatus_Accepted
-        //    && s.TripStatusId == (long)TripStatusEnum.TripStatus_Accepted)
-        //    || (s.DriverStatusId == (long)DriverStatusEnum.DriverStatus_Requested
-        //    && s.TripStatusId == (long)TripStatusEnum.TripStatus_Requested && s.CreateDate.AddMinutes(minute) > DateTime.Now)));
 
-        //    return new BaseResultDto<TripVDto>(trip != null, mapper.Map<TripVDto>(trip));
-        //}
 
         public async Task<BaseResultDto<TripVDto>> FindAsyncVDto(long id)
         {
@@ -187,7 +152,7 @@ namespace Application.Services.TripSrv.TripSrv
             }
             if (baseSearchDto.Point != null)
             {
-                var targetLocation = new Point(baseSearchDto.Point.x, baseSearchDto.Point.y) { SRID = 4326 }; // مثلاً یک نقطه در تهران
+                var targetLocation = new Point(baseSearchDto.Point.x, baseSearchDto.Point.y) { SRID = 4326 };
                 model = model.Where(s => s.Origin.Distance(targetLocation) < baseSearchDto.Point.DistanceMeter);
             }
             if (baseSearchDto.ToMinute != null)
@@ -283,45 +248,8 @@ namespace Application.Services.TripSrv.TripSrv
             }
         }
 
-        //public async Task<BaseResultDto<TripVDto>> InsertVDtoAsync(TripVDto vDto)
-        //{
-        //    var dto = mapper.Map<TripDto>(vDto);
-        //    dto.TripStartDateTime = null;
-        //    var item = await InsertAsyncDto(dto);
-        //    if (item.IsSuccess)
-        //        return await FindAsyncVDto(item.Data.Id);
-        //    else
-        //        return new BaseResultDto<TripVDto>(false, null);
 
-        //}
-        //public async Task ChangeTripStatusAsync(long id, TripStatusEnum status)
-        //{
-        //    var item = await _context.Trips.FindAsync(id);
-        //    if (item != null)
-        //    {
 
-        //    }
-        //}
-        //public async Task ChangeTripConnectionIdAsync(TripVDto trip)
-        //{
-        //    var item = await _context.Trips.FindAsync(trip.Id);
-        //    if (item != null)
-        //    {
-        //        item.ConnectionId = trip.ConnectionId;
-        //        _context.Trips.Update(item);
-        //        await _context.SaveChangesAsync();
-        //    }
-        //}
-        //public async Task ChangeTripTokenAsync(TripVDto trip)
-        //{
-        //    var item = await _context.Trips.FindAsync(trip.Id);
-        //    if (item != null)
-        //    {
-        //        item.UserToken = trip.UserToken;
-        //        _context.Trips.Update(item);
-        //        await _context.SaveChangesAsync();
-        //    }
-        //}
         public async Task<BaseResultDto> InsertOrUpdateAsync(TripDto dto)
         {
             Trip trip;
@@ -470,16 +398,6 @@ namespace Application.Services.TripSrv.TripSrv
             return new BaseResultDto<TripVDto>(false, mapper.Map<TripVDto>(item));
         }
 
-        // «سفر جاری» کاربر = سفر تمام‌نشده (درخواست‌شده یا پذیرفته‌شده) که مانع ثبت یک سفر جدید می‌شود.
-        // سه دسته‌ی متفاوت، سه قاعده‌ی متفاوت:
-        //  ۱) رزرو (متصل به رزرو کلینیک/پانسیون/مدرسه، یا سفر تاریخ‌دار مستقل CreateScheduledTripAsync):
-        //     همیشه مسدودکننده است، فارغ از اینکه چقدر تا زمان حرکتش مانده — کاربر تا وقتی این رزرو باز
-        //     است، حق ثبت سفر دیگری را ندارد.
-        //  ۲) سرویس هفتگی پت‌رسان: فقط وقتی واقعاً «در حال انجام» است (راننده پت را تحویل گرفته،
-        //     ProgressStageId >= PetPickedUp) مسدودکننده است. صرفِ داشتن سرویسِ فعال یا حتی سفرِ فردای
-        //     سرویس که هنوز پذیرفته/شروع نشده، کاربر را از گرفتن سفر فوری منع نمی‌کند.
-        //  ۳) سفر فوری معمولی (بدون هیچ اتصالی): طبق رفتار قبلی - بدون TripStartDateTime، یا کمتر از ۳
-        //     ساعت تا حرکتش مانده.
         private static System.Linq.Expressions.Expression<Func<Trip, bool>> TripCurrentForUser(long userId, DateTime now)
         {
             var requested = (long)TripStatusEnum.TripStatus_Requested;
@@ -499,10 +417,6 @@ namespace Application.Services.TripSrv.TripSrv
                 );
         }
 
-        // راننده‌ای که یک سفر رزروشده/سرویسِ پذیرفته‌شده دارد که کمتر از ۱ ساعت تا زمان حرکتش مانده، «مشغول»
-        // حساب می‌شود: نه چیز جدیدی می‌تواند Accept کند، نه در لیست TripAvailable چیزی می‌بیند — تا برای آن سفر
-        // آماده بماند. excludeTripId برای وقتی است که خودِ همین سفر در حال Accept شدن است (نباید خودش را
-        // مسدودکننده‌ی خودش حساب کند).
         private async Task<bool> DriverIsInUpcomingBusyWindowAsync(long driverId, long? excludeTripId = null)
         {
             var accepted = (long)TripStatusEnum.TripStatus_Accepted;
@@ -524,7 +438,6 @@ namespace Application.Services.TripSrv.TripSrv
             return result;
         }
 
-        // برنامه‌ی هفتگیِ سرویس را روی نوبت‌های سرویس می‌گذارد (برای اپ راننده؛ بدون قیمت/اطلاعات شخصی)
         private async Task AttachServiceInfoAsync(IEnumerable<TripVDto> trips)
         {
             var list = trips?.Where(t => t != null && t.PetResanServiceScheduleId.HasValue).ToList();
@@ -656,16 +569,11 @@ namespace Application.Services.TripSrv.TripSrv
             {
                 if (driver.OnlineExpiresAtUtc.HasValue && driver.OnlineExpiresAtUtc.Value <= DateTime.UtcNow)
                     return new BaseResultDto<TripDriverChangeStatusDto>(false, "برای دریافت سفر دوباره آنلاین شوید.", dto);
-                // راننده‌ای که یک سفر رزروشده/سرویسِ پذیرفته‌شده‌ی دیگر دارد و کمتر از ۱ ساعت تا حرکتش مانده،
-                // نمی‌تواند چیز جدیدی Accept کند — باید برای همان سفر آماده بماند.
                 if (await DriverIsInUpcomingBusyWindowAsync(dto.DriverId, dto.Id))
                 {
                     return new BaseResultDto<TripDriverChangeStatusDto>(false, Resource.Notification.DriverHasUpcomingScheduledTrip, dto);
                 }
 
-                // آپدیت اتمیک با شرط DriverId == null در همون UPDATE — جلوگیری از race condition
-                // وقتی چند راننده هم‌زمان می‌زنن قبول؛ فقط اولی که واقعاً commit بشه برنده‌ست.
-                // راننده‌ای که قبلاً این سفر (یا نسخه‌ی قبلی‌اش) را رد/لغو کرده، دیگر نمی‌تواند آن را بپذیرد.
                 var claimedRows = await _context.Trips
                     .Where(t => t.Id == dto.Id
                         && t.DriverId == null
@@ -695,8 +603,6 @@ namespace Application.Services.TripSrv.TripSrv
             }
             else if (dto.DriverStatusId == (long)DriverStatusEnum.DriverStatus_Rejected)
             {
-                // این سفر همچنان بدون‌راننده باقی می‌ماند و برای بقیه‌ی راننده‌ها نمایش داده می‌شود — فقط
-                // برای همین راننده (به‌صورت جداگانه، نه یک فیلد مشترک روی خود سفر) دیگر نمایش داده نمی‌شود.
                 var stillOpen = await _context.Trips.AnyAsync(t => t.Id == dto.Id
                     && t.DriverId == null
                     && t.TripStatusId == (long)TripStatusEnum.TripStatus_Requested);
@@ -747,8 +653,6 @@ namespace Application.Services.TripSrv.TripSrv
             }
             else if (dto.TripStatusId == (long)TripStatusEnum.TripStatus_Canceled)
             {
-                // لغو سفر دیگر از این endpoint عمومی ممکن نیست — باید دلیل لغو ثبت شود (از UpdateTripUserStatusController.Put
-                // به CancelByUserAsync/EndUser/TripUserCancel منتقل شده).
                 return new BaseResultDto<TripUserChangeStatusDto>(false, Resource.Notification.PleaseChangeTheStatus, dto);
             }
             else
@@ -790,7 +694,6 @@ namespace Application.Services.TripSrv.TripSrv
             if (trip.DriverId.HasValue || trip.TripStatusId != (long)TripStatusEnum.TripStatus_Requested)
                 return new BaseResultDto<TripAdminChooseDriverDto>(false, Resource.Notification.ThisTripHasBeenReservedForAnotherDriver, dto);
 
-            // سفرِ همراه رزرو تا وقتی رزرو پرداخت نشده راننده نمی‌گیرد.
             if (trip.PaidWithReserve && !trip.IsPaid)
                 return new BaseResultDto<TripAdminChooseDriverDto>(false, Resource.Notification.TripPaidWithReserve, dto);
 
@@ -878,7 +781,6 @@ namespace Application.Services.TripSrv.TripSrv
             }
             else
             {
-                // برگشت به «درخواست‌شده»: راننده آزاد و پیشرفت مسیر صفر می‌شود؛ فیلدهای لغو پاک می‌شوند.
                 trip.DriverId = null;
                 trip.DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested;
                 trip.ProgressStageId = (int)TripProgressStageEnum.None;
@@ -907,14 +809,11 @@ namespace Application.Services.TripSrv.TripSrv
 
             await CancelTripByAdminCoreAsync(trip, initiator, dto.Detail, notifyUser: true);
 
-            // فقط همین نوبت لغو می‌شود؛ اگر سرویس هفتگی هنوز فعال است نوبت هفته‌ی بعد ساخته می‌شود
-            // (برای توقف کل سرویس: AdminCancelPetResanServiceAsync)
             if (trip.PetResanServiceScheduleId.HasValue)
                 await CreateNextServiceOccurrenceAsync(trip.Id);
             return await FindAsyncVDto(trip.Id);
         }
 
-        // لغو + برگشت پول + پوش راننده (و در صورت خواست، کاربر)؛ مشترک بین لغو یک سفر و لغو کل سرویس هفتگی
         private async Task CancelTripByAdminCoreAsync(Trip trip, TripCancelInitiatorEnum initiator, string detail, bool notifyUser)
         {
             var previousDriverId = trip.DriverId;
@@ -991,7 +890,6 @@ namespace Application.Services.TripSrv.TripSrv
                 }
                 finally
                 {
-                    // هر سرویس با context تمیز؛ موجودیت‌های ردیابی‌شده‌ی سرویس قبلی نباید در ذخیره‌ی بعدی بیایند
                     (_context as DbContext)?.ChangeTracker.Clear();
                 }
             }
@@ -1009,7 +907,6 @@ namespace Application.Services.TripSrv.TripSrv
             if (service == null)
                 return -1;
 
-            // اول غیرفعال: CreateNextServiceOccurrenceAsync و GenerateUpcomingOccurrencesAsync سرویس غیرفعال را رد می‌کنند
             if (service.Active || !service.CancelDate.HasValue)
             {
                 service.Active = false;
@@ -1017,8 +914,6 @@ namespace Application.Services.TripSrv.TripSrv
                 await _context.SaveChangesAsync();
             }
 
-            // نوبت‌های درخواست‌شده (هر زمان) و پذیرفته‌شده‌ای که زمانشان نرسیده و راننده هنوز به مبدا نرسیده
-            // (پذیرش با EnRouteOrigin ثبت می‌شود)؛ سفرِ در جریان دست نمی‌خورد
             var now = DateTime.Now;
             var tripIds = await _context.Trips.AsNoTracking()
                 .Where(t => t.PetResanServiceSchedule.PetResanServiceId == service.Id
@@ -1044,12 +939,10 @@ namespace Application.Services.TripSrv.TripSrv
                 }
                 catch (Exception ex)
                 {
-                    // یک نوبت مشکل‌دار نباید بقیه را نگه دارد؛ سرویس به‌هرحال غیرفعال شده و نوبت تازه‌ای ساخته نمی‌شود
                     _logger.LogError(ex, "Canceling occurrence {TripId} of weekly service {ServiceId} failed.", tripId, service.Id);
                 }
             }
 
-            // یک پوش برای کاربر، نه یکی برای هر نوبت
             if (canceled > 0)
             {
                 try
@@ -1088,7 +981,6 @@ namespace Application.Services.TripSrv.TripSrv
                         && t.TripStartDateTime > now))
                     return false;
 
-                // نوبت‌های تمام‌شده (تکمیل/لغو)؛ لغو System در نوبت سرویس فقط از job لغو خودکارِ بی‌راننده می‌آید
                 var finished = await _context.Trips.AsNoTracking()
                     .Where(t => t.PetResanServiceSchedule.PetResanServiceId == serviceId.Value
                         && t.TripStartDateTime != null
@@ -1115,14 +1007,11 @@ namespace Application.Services.TripSrv.TripSrv
             }
             catch (Exception ex)
             {
-                // در خطا مثل قبل نوبت هفته‌ی بعد ساخته می‌شود؛ لغو خودِ سفر نباید به‌خاطر این بررسی شکست بخورد
                 _logger.LogError(ex, "Checking auto-stop for the weekly service of trip {TripId} failed.", tripId);
                 return false;
             }
         }
 
-        // لغو خودکار سفر پت‌رسانِ متصل، وقتی خودِ رزرو (خدمت/پانسیون/مدرسه) لغو می‌شود؛ بی‌صدا نادیده می‌گیرد اگر
-        // سفری نبود یا قبلاً تمام/لغو شده بود — چیزی نباید لغوِ خودِ رزرو را متوقف کند.
 
         public Task CancelLinkedTripForClinicReserveAsync(long clinicReserveId) =>
             CancelLinkedTripAsync(t => t.ClinicReserveId == clinicReserveId);
@@ -1139,7 +1028,6 @@ namespace Application.Services.TripSrv.TripSrv
         public Task CancelLinkedTripForCoachReserveAsync(long coachReserveId) =>
             CancelLinkedTripAsync(t => t.CoachReserveId == coachReserveId);
 
-        // بستن بی‌صدا (بدون پوش و برگشت پول): فقط برای سفرِ همراه رزرو که هنوز پولی برایش گرفته نشده.
         private static Task<int> SilentCancelAsync(IQueryable<Trip> trips) =>
             trips.ExecuteUpdateAsync(setters => setters
                 .SetProperty(t => t.TripStatusId, (long)TripStatusEnum.TripStatus_Canceled)
@@ -1192,7 +1080,6 @@ namespace Application.Services.TripSrv.TripSrv
             return new BaseResultDto(true);
         }
 
-        // اعلام سفر به راننده‌ها + اعلان «درخواست راننده» برای ادمین.
         private async Task AnnounceLinkedTripAsync(Trip trip)
         {
             await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
@@ -1228,14 +1115,12 @@ namespace Application.Services.TripSrv.TripSrv
                             System.Linq.Expressions.Expression.Property(reserveMatch.Parameters[0], nameof(Trip.TripStatusId)))),
                     reserveMatch.Parameters);
 
-                // لغو رزرو پس از تحویل پت به مرکز نباید مسیر برگشت را ببندد.
                 var tripId = await _context.Trips.AsNoTracking().Where(predicate)
                     .Where(t => !t.RoundTrip || !t.IsReturnLeg)
                     .Select(t => (long?)t.Id).FirstOrDefaultAsync();
                 if (!tripId.HasValue)
                     return;
 
-                // سفرِ همراه رزرو که هنوز پولش گرفته نشده: بی‌صدا بسته می‌شود.
                 if (await SilentCancelAsync(_context.Trips.Where(t => t.Id == tripId.Value && t.PaidWithReserve && !t.IsPaid)) > 0)
                     return;
 
@@ -1298,19 +1183,8 @@ namespace Application.Services.TripSrv.TripSrv
             return await FindAsyncVDto(trip.Id);
         }
 
-        // Job هر ۲۰ دقیقه: وقتی کاربر مستقیماً یک راننده‌ی مشخص را انتخاب کرده (Trip.DriverId پر است) و
-        // آن راننده بعد از ۳۰ دقیقه هنوز نه قبول کرده نه رد، به ادمین پیامک می‌دهد.
-        // نسخه‌ی قبلی فیلتر وضعیت سفر نداشت و برای هر سفر قدیمی/لغوشده هم هر ۲۰ دقیقه دوباره پیامک می‌فرستاد؛
-        // حالا: فقط سفرهای هنوز-درخواستی (TripStatus_Requested) و در ۲۴ ساعت اخیر، هر سفر فقط یک‌بار
-        // (ردیف پیامک قبلی با همان سه توکن نشانه‌ی ارسال است — بدون نیاز به ستون جدید).
-        // پیامک به ادمین حذف شد؛ job (DriverAccept) برای سازگاری با HangFire باقی مانده و فعلاً کاری انجام نمی‌دهد.
         public Task SyncDriverAcceptAsync() => Task.CompletedTask;
 
-        // Job هر دقیقه: سفر درخواست‌شده‌ای (فوری، رزرو یا نوبت سرویس) که ۱۰ دقیقه از ثبتش گذشته و هنوز راننده‌ای قبولش
-        // نکرده ⇒ اعلان پنل به ادمین (TripDriverSelectionRequired) تا دستی راننده انتخاب کند. اگر تا مهلت
-        // AutoCancelUnassignedTripsAsync (پایین‌تر) رسیدگی نشود سفر لغو می‌شود (TripDriverTimeoutRules).
-        // برای سفر فوری همان پوش قبلی «ادمین در جریان است» هم به کاربر می‌رود (قبلاً بعد از ۲ دقیقه).
-        // Idempotent: Notice با DeduplicationKey و پوش با چک PushNotifications قبلی (Token1=TripId).
         private static readonly TimeSpan AdminNoticeLookback = TimeSpan.FromMinutes(40);
 
         public async Task NotifyAdminForUnassignedTripsAsync()
@@ -1445,8 +1319,6 @@ namespace Application.Services.TripSrv.TripSrv
             return new BaseResultDto(isSuccess: true, val: Resource.Notification.Success);
         }
 
-        // تغییر کیف پول/تخفیف توسط خود کاربر: تلاش درگاهِ رهاشده (برگشت بدون پرداخت / نرسیدن به درگاه) دیگر قفل نمی‌کند و
-        // کنار گذاشته می‌شود؛ فقط پرداخت موفق («قبلاً پرداخت شده») یا callbackِ در حال verify جلوی تغییر مبلغ را می‌گیرد.
         private Task<BaseResultDto> GuardFinancialChangeAsync(long id)
         {
             return Application.Services.Order.PaymentSrv.PaymentAttemptRules.GuardUserRetryAsync(
@@ -1459,10 +1331,8 @@ namespace Application.Services.TripSrv.TripSrv
             var trip = await _context.Trips.AsTracking().FirstOrDefaultAsync(s => s.Id == dto.Id);
             if (trip.TripStatusId == (long)TripStatusEnum.TripStatus_Compeleted)
             {
-                //var sharePercent = _adminSettingHelper.SharePrice.TripDriverShare;
                 var total = trip.PaymentPrice;
 
-                //trip.DriverShare = (total * sharePercent) / 100;
                 trip.SiteShare = total - trip.DriverShare;
             }
             else
@@ -1474,7 +1344,6 @@ namespace Application.Services.TripSrv.TripSrv
             return new BaseResultDto<TripShareDto>(true, Resource.Notification.Success, dto);
         }
 
-        // ===================== پت‌رسان =====================
 
         private static readonly TripProgressStageEnum[] ProgressOrder =
         {
@@ -1498,7 +1367,6 @@ namespace Application.Services.TripSrv.TripSrv
                 trip.TripPets.Add(new TripPet { UserPetId = petId });
             }
 
-            // فیلد قدیمی UserPetId برای سازگاری با کدهای قبلی (گزارش‌گیری سریع) به‌عنوان اولین پت نگه داشته می‌شود.
             trip.UserPetId = ids.FirstOrDefault();
         }
 
@@ -1589,9 +1457,6 @@ namespace Application.Services.TripSrv.TripSrv
                     .Select(e => e.DriverId)
                     .ToListAsync();
 
-                // اگر کاربر نوع خودرو مشخص نکرده باشد (VehicleTypeId == null)، همه‌ی راننده‌ها
-                // (سواری و وانت) سفر را می‌بینند - جدا کردن سواری/وانت فقط وقتی که کاربر
-                // صریحاً یک نوع را درخواست کرده باشد اعمال می‌شود.
                 var vehicleTypeId = await _context.Trips
                     .Where(t => t.Id == tripId)
                     .Select(t => t.VehicleTypeId)
@@ -1624,14 +1489,9 @@ namespace Application.Services.TripSrv.TripSrv
                 .Select(d => d.OnlineExpiresAtUtc).FirstOrDefaultAsync();
             if (onlineUntil.HasValue && onlineUntil.Value <= DateTime.UtcNow)
                 return new BaseResultDto<List<TripVDto>>(true, new List<TripVDto>());
-            // راننده‌ای که کمتر از ۱ ساعت تا سفر رزروشده/سرویسِ پذیرفته‌شده‌اش مانده، اصلاً چیز جدیدی
-            // نمی‌بیند — باید برای همان آماده بماند (سازگار با گاردِ Accept در UpdateTripDriverStatusAsync).
             if (await DriverIsInUpcomingBusyWindowAsync(driverId))
                 return new BaseResultDto<List<TripVDto>>(true, new List<TripVDto>());
 
-            // نوع خودروی همین راننده - برای فیلتر سفرهایی که کاربر صریحاً یک نوع خودرو
-            // (سواری/وانت) درخواست کرده؛ سفرهای بدون نوع مشخص (VehicleTypeId == null)
-            // برای همه‌ی راننده‌ها نمایش داده می‌شوند.
             var driverVehicleTypeId = await _context.Drivers
                 .Where(d => d.Id == driverId)
                 .Select(d => d.VehicleTypeId)
@@ -1697,7 +1557,6 @@ namespace Application.Services.TripSrv.TripSrv
         {
             var accepted = (long)TripStatusEnum.TripStatus_Accepted;
             var now = DateTime.Now;
-            // نوبت‌های سرویس هفتگی ۶۰ دقیقه قبل (به راننده و کاربر)، بقیه‌ی سفرهای رزروی ۳۰ دقیقه قبل (فقط راننده)
             var serviceWindowEnd = now.AddMinutes(ServiceReminderLeadMinutes);
             var otherWindowEnd = now.AddMinutes(30);
 
@@ -1752,7 +1611,6 @@ namespace Application.Services.TripSrv.TripSrv
                 {
                     try
                     {
-                        // یادآوری کاربر هم یک‌بار برای هر نوبت (بدون ستون جدید: ردیف پوش قبلی با Token2 = شناسه‌ی سفر)
                         var tripIdToken = trip.Id.ToString();
                         var alreadySent = await _context.PushNotifications.AnyAsync(p =>
                             p.UserId == trip.UserId
@@ -1951,7 +1809,6 @@ namespace Application.Services.TripSrv.TripSrv
 
             if (targetStage == TripProgressStageEnum.ArrivedDestination && trip.RoundTrip && !trip.IsReturnLeg)
             {
-                // سفر رفت‌وبرگشت: پایان مسیر رفت — مسیر برگشت با مبدا/مقصد جابه‌جا‌شده دوباره شروع می‌شود.
                 (trip.Origin, trip.Destination) = (trip.Destination, trip.Origin);
                 (trip.FromAddress, trip.ToAddress) = (trip.ToAddress, trip.FromAddress);
                 trip.IsReturnLeg = true;
@@ -1967,9 +1824,6 @@ namespace Application.Services.TripSrv.TripSrv
                 isFinalArrival = false;
             }
 
-            // رسیدن به مقصدِ نهایی (تک‌مسیره، یا مسیر برگشتِ رفت‌وبرگشت) = پایان کار سفر: وضعیت سفر «تکمیل‌شده» می‌شود،
-            // سهم راننده/سایت با کمیسیون همان راننده ثبت می‌شود و سفر از «سفر جاری» راننده و کاربر خارج می‌شود.
-            // قبلاً فقط ProgressStageId عوض می‌شد و سفر برای همیشه «پذیرفته‌شده» (باز) می‌ماند مگر کلاینت جداگانه وضعیت را می‌زد.
             if (targetStage == TripProgressStageEnum.ArrivedDestination && isFinalArrival)
             {
                 trip.TripStatusId = (long)TripStatusEnum.TripStatus_Compeleted;
@@ -2179,8 +2033,6 @@ namespace Application.Services.TripSrv.TripSrv
             if (reserve == null)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.NothingFound, null);
 
-            // رزرو لغوشده/ردشده/منقضی سفر نمی‌گیرد. رزروِ هنوز پرداخت‌نشده مجاز است: سفر «همراه رزرو» ثبت و با همان پرداخت رزرو
-            // حساب می‌شود (PaidWithReserve)؛ رزروِ پرداخت‌شده مثل قبل پرداخت جدا دارد.
             if (reserve.IsCancel ||
                 reserve.OwnerDecision == (int)Application.Common.Enumerable.Code.PansionReserveOwnerDecisionEnum.Rejected ||
                 reserve.OwnerDecision == (int)Application.Common.Enumerable.Code.PansionReserveOwnerDecisionEnum.Expired)
@@ -2271,7 +2123,6 @@ namespace Application.Services.TripSrv.TripSrv
             await _context.SaveChangesAsync();
             await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
 
-            // سفرِ همراه رزرو بعد از پرداخت رزرو به راننده‌ها اعلام می‌شود (ConfirmBundledTripPaidAsync).
             if (!trip.PaidWithReserve)
                 await AnnounceLinkedTripAsync(trip);
 
@@ -2288,7 +2139,6 @@ namespace Application.Services.TripSrv.TripSrv
             dropOffAt = default;
             errorMessage = null;
 
-            // حالت از خود رزرو خوانده می‌شود؛ یک مرکز می‌تواند هم پانسیون باشد هم مهد.
             if (reserve.SchoolCreateDate.HasValue)
             {
                 if (ReservationScheduleValidator.TryGetServiceStartDateTime(reserve.SchoolCreateDate.Value, reserve.StartTime, out dropOffAt))
@@ -2636,7 +2486,6 @@ namespace Application.Services.TripSrv.TripSrv
             if (!await VenueTripOptionsAvailableAsync(optionIds))
                 return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.InvalidData, null);
 
-            // Older clients omit this field and retain the round-trip behavior of the previous release.
             var roundTrip = request.RoundTrip ?? true;
             double price;
             try
@@ -2807,7 +2656,6 @@ namespace Application.Services.TripSrv.TripSrv
             if (reserve == null)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.NothingFound, null);
 
-            // پترسان فقط برای دوره حضوری و اولین جلسه آینده معنا دارد؛ ویدیو و کلاس آنلاین مقصد فیزیکی ندارند.
             if (reserve.SchoolCourse?.CourseTypeId != 3)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.InvalidData, null);
             var session = reserve.SchoolCourse.SchoolCourseSessions?
@@ -2883,14 +2731,6 @@ namespace Application.Services.TripSrv.TripSrv
                 : new BaseResultDto<TripVDto>(true, mapper.Map<TripVDto>(trip));
         }
 
-        // Job زمان‌بندی‌شده (Hangfire، روزی یک‌بار): برنامه‌های هفتگیِ فعالِ «سرویس پت‌رسان» رو می‌خونه
-        // و برای «فردا» یک Trip واقعی می‌سازه، اگه از قبل برای همون تاریخ ساخته نشده باشه. این Trip
-        // درست مثل بقیه‌ی حالت‌های پت‌رسان IsOnline=true و DriverId=null داره، پس از همون لحظه‌ی ساخت
-        // در GET /api/Driver/TripAvailable به همه‌ی رانندگان Broadcast می‌شه — هیچ تخصیص دستیِ اجباری
-        // در مسیر عادی نیست (اگه تا موعد حرکت هیچ راننده‌ای قبول نکنه، DispatchScheduledTripsAsync پایین‌تر
-        // به ادمین یادآوری می‌ده تا از پنل TripChooseDriver دستی انتخاب کنه — این فقط یک fallback است).
-        // هزینه هم بلافاصله و خودکار از کیف‌پول کسر می‌شه؛ اگه موجودی کافی نبود، همون occurrence
-        // کنسل می‌شه و به کاربر اطلاع داده می‌شه، بدون این‌که به بقیه‌ی سرویس آسیبی بزنه.
         private static readonly Dictionary<DayOfWeek, int> PetResanServiceWeekDayNumbers = new()
         {
             [DayOfWeek.Saturday] = 1,
@@ -2902,9 +2742,6 @@ namespace Application.Services.TripSrv.TripSrv
             [DayOfWeek.Friday] = 7
         };
 
-        // سرویس هفتگی بدون job شبانه: سفر نوبت‌ها هنگام «ثبت سرویس» ساخته می‌شود تا راننده‌ها همان لحظه قبول کنند؛
-        // نوبت هفته‌ی بعدِ هر ردیف هم با تکمیل/لغو نوبت قبلی ساخته می‌شود (CreateNextServiceOccurrenceAsync).
-        // حداقل فاصله‌ی زمانی تا حرکتِ اولین نوبت، برای فرصت قبول راننده.
         private const int ServiceMinLeadMinutes = 60;
         private const int ServiceReminderLeadMinutes = 60;
 
@@ -2943,7 +2780,6 @@ namespace Application.Services.TripSrv.TripSrv
                 if (await _context.Trips.AnyAsync(t => t.PetResanServiceScheduleId == schedule.Id && t.TripStartDateTime > runStart))
                     continue;
 
-                // نزدیک‌ترین تاریخِ همین روز هفته (از تاریخ شروع سرویس) که ساعت رفتش حداقل ServiceMinLeadMinutes بعد باشد
                 DateTime? date = null;
                 var from = service.StartDate.Date > today ? service.StartDate.Date : today;
                 for (var offset = 0; offset < 15; offset++)
@@ -2965,8 +2801,6 @@ namespace Application.Services.TripSrv.TripSrv
             return await CountAndBroadcastNewOccurrencesAsync(runStart);
         }
 
-        // رفت (و در صورت وجود ReturnTime برگشت) یک ردیف را برای یک تاریخ می‌سازد.
-        // بدون ReturnTime: یک سفر «رفت‌وبرگشت»؛ با ReturnTime: دو سفر یک‌طرفه‌ی جدا (برگشت با IsReturnLeg=true).
         private async Task GenerateScheduleOccurrencesAsync(
             Entities.Entities.PetResanServiceField.PetResanServiceSchedule schedule,
             Entities.Entities.PetResanServiceField.PetResanService service,
@@ -2993,7 +2827,6 @@ namespace Application.Services.TripSrv.TripSrv
             }
         }
 
-        // فقط نوبت‌هایی که الان واقعاً در TripAvailable قابل قبول‌اند؛ یک پوش تجمیعی به رانندگان می‌رود.
         private async Task<int> CountAndBroadcastNewOccurrencesAsync(DateTime runStart)
         {
             var created = await _context.Trips.AsNoTracking().CountAsync(t =>
@@ -3006,8 +2839,6 @@ namespace Application.Services.TripSrv.TripSrv
             return created;
         }
 
-        // بعد از تکمیل یا لغو یک نوبتِ سرویس، همان ردیف/جهت را برای هفته‌ی بعد می‌سازد (جایگزین job شبانه).
-        // خطا هرگز مانع تکمیل/لغو خودِ سفر نمی‌شود.
         private async Task CreateNextServiceOccurrenceAsync(long tripId)
         {
             try
@@ -3048,10 +2879,6 @@ namespace Application.Services.TripSrv.TripSrv
             }
         }
 
-        // Job روزانه (۲ ساعت قبل از job ساخت نوبت‌ها): نوبت‌های فردای سرویس‌های هفتگی‌ای که قرار است از کیف پول
-        // کسر شوند (یعنی در همان سرویس قبلاً یک سفر پرداخت‌شده هست) را جمع می‌زند و اگر موجودی کیف پول کاربر
-        // کمتر از مجموع است، یک پوش «کیف پول را شارژ کنید» می‌فرستد — تا نوبت به‌خاطر کمبود موجودی لغو نشود.
-        // مجموع بر اساس کاربر است (چند سرویس یک کیف پول مشترک دارند). اولین پرداخت هر سرویس با خود کاربر است و اینجا نمی‌آید.
         public async Task SendPetResanWalletTopUpRemindersAsync()
         {
             var tomorrow = DateTime.Today.AddDays(1);
@@ -3138,7 +2965,6 @@ namespace Application.Services.TripSrv.TripSrv
             }
         }
 
-        // حداکثر یک پوش «شارژ کیف پول» در روز برای هر کاربر (هم از job یادآوری و هم از لغوِ کمبود موجودی).
         private async Task SendPetResanWalletTopUpPushOnceAsync(long userId, double shortfall)
         {
             var today = DateTime.Today;
@@ -3154,8 +2980,6 @@ namespace Application.Services.TripSrv.TripSrv
                 token1: Math.Ceiling(shortfall).ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        // یک پوش تجمیعی «N سفر جدید» به همه‌ی رانندگان فعال (نه یک پوش برای هر نوبت)؛ نوبت‌های سرویس هفتگی نوع
-        // خودرو ندارند و مستثنی‌سازی راننده هم ندارند، پس همه‌ی رانندگان تأییدشده مخاطب‌اند.
         private async Task BroadcastServiceOccurrencesAsync(int count)
         {
             try
@@ -3179,10 +3003,6 @@ namespace Application.Services.TripSrv.TripSrv
             }
         }
 
-        // یک leg از سرویس پت‌رسان هفتگی (رفت، برگشت، یا رفت‌وبرگشتِ قدیمی) را قیمت می‌گذارد، Trip می‌سازد و از
-        // کیف پول کسر می‌کند. تکرار (idempotency) با یکتاییِ (PetResanServiceScheduleId, TripStartDateTime) تضمین
-        // می‌شود — رفت و برگشت چون ساعتِ دقیقشان فرق دارد با هم تداخل نمی‌کنند، ولی اجرای دوباره‌ی همین Job برای
-        // همان روز هیچ‌کدام را تکراری نمی‌سازد.
         private async Task GenerateOnePetResanTripAsync(
             Entities.Entities.PetResanServiceField.PetResanServiceSchedule schedule,
             Entities.Entities.PetResanServiceField.PetResanService service,
@@ -3257,8 +3077,6 @@ namespace Application.Services.TripSrv.TripSrv
                 : new List<long> { service.UserPetId };
             ApplyTripPets(trip, servicePetIds, null);
 
-            // اولین پرداخت هر سرویس را خود کاربر انجام می‌دهد (بعد از قبول راننده، مثل بقیه‌ی حالت‌های پت‌رسان)؛
-            // فقط نوبت‌های بعدی، وقتی پرداختِ قبلی در همین سرویس وجود دارد، از کیف پول کسر می‌شوند.
             var hasPaidTripBefore = await _context.Trips.AnyAsync(t =>
                 t.PetResanServiceSchedule.PetResanServiceId == service.Id && t.IsPaid);
 
@@ -3322,8 +3140,6 @@ namespace Application.Services.TripSrv.TripSrv
             }
             else
             {
-                // موجودی کافی نیست: نوبت لغو نمی‌شود (وگرنه زنجیره‌ی نوبت‌های بعدی هم قطع می‌شد)؛ مثل اولین سفر پرداخت‌نشده
-                // برای رانندگان نمایش داده می‌شود و کاربر بعد از قبول راننده خودش پرداخت می‌کند. پوش شارژ کیف پول هم می‌رود.
                 trip.FromWallet = false;
                 trip.WalletPrice = 0;
                 await _context.SaveChangesAsync();
@@ -3366,7 +3182,6 @@ namespace Application.Services.TripSrv.TripSrv
         {
             var now = DateTime.Now;
             var earlyWarningThreshold = now.AddHours(1);
-            // ۱) هشدار زودهنگام (۱ ساعت مانده) - فقط Notice/push (بدون SMS، بدون تغییر ScheduledDispatched)
             var earlyWarningDue = await _context.Trips
                 .Where(t =>
                     t.TripStartDateTime.HasValue &&
@@ -3390,7 +3205,6 @@ namespace Application.Services.TripSrv.TripSrv
                 }
             }
 
-            // ۲) هشدار نهایی (موعد حرکت رسیده)
             var due = await _context.Trips
                 .Where(t =>
                     t.TripStartDateTime.HasValue &&
@@ -3422,16 +3236,11 @@ namespace Application.Services.TripSrv.TripSrv
             await _context.SaveChangesAsync();
         }
 
-        // Job هر دقیقه: سفر درخواست‌شده‌ای که تا مهلتش (TripDriverTimeoutRules.CancelAt: فوری ۳۰ دقیقه بعد از ثبت، رزرو/سرویس
-        // ۳۰ دقیقه مانده به حرکت) هیچ راننده‌ای نگرفته، لغو خودکار (System) می‌شود. هر سفر در تراکنش خودش و با UPDATE شرطی
-        // (هنوز Requested) لغو می‌شود تا با قبولِ هم‌زمان راننده یا انتخاب دستی ادمین تداخل نکند. مبلغ پرداخت‌شده (نوبت‌های سرویس
-        // از کیف پول پیش‌پرداخت می‌شوند) به کیف پول برمی‌گردد. لغو نوبت سرویس نوبت هفته‌ی بعد را می‌سازد (مثل لغو دستی ادمین).
         public async Task AutoCancelUnassignedTripsAsync()
         {
             var now = DateTime.Now;
             var earliestCandidate = now - TripDriverTimeoutRules.CancelAfterRequest;
 
-            // سفرِ همراه رزرو که رزروش تا موعد حرکت پرداخت نشد (پرداخت رها شده): بی‌صدا بسته می‌شود.
             try
             {
                 await SilentCancelAsync(_context.Trips.Where(t =>
@@ -3515,13 +3324,11 @@ namespace Application.Services.TripSrv.TripSrv
 
             try
             {
-                // سفر فوری: کاربر صفحه‌ی «راننده پیدا نشد» (درخواست از ادمین/ثبت دوباره) را می‌بیند؛ رزرو/سرویس: پوش لغو سفر
                 if (TripDriverTimeoutRules.IsInstant(trip.ScheduledDepartureAt, trip.PetResanServiceScheduleId))
                     await _pushNotificationService.SendPushAsync(PushTypeEnum.PushTripNoDriverTryAnotherOption, trip.UserId, token1: trip.Id.ToString());
                 else
                     await _pushNotificationService.SendPushAsync(PushTypeEnum.PushTripCanceled, trip.UserId);
 
-                // درخواست مستقیم به یک راننده که هنوز جواب نداده بود
                 if (trip.DriverId.HasValue)
                 {
                     var driver = await _context.Drivers.AsNoTracking().FirstOrDefaultAsync(d => d.Id == trip.DriverId.Value);
@@ -3537,13 +3344,10 @@ namespace Application.Services.TripSrv.TripSrv
             if (refunded > 0)
                 _logger.LogInformation("Auto-canceled trip {TripId}: {Amount} refunded to wallet of user {UserId}.", trip.Id, refunded, trip.UserId);
 
-            // دو روزِ پشت‌سرهم بی‌راننده ⇒ توقف سرویس؛ وگرنه نوبت هفته‌ی بعد (StopServiceAfterRepeatedNoDriverAsync)
             if (trip.PetResanServiceScheduleId.HasValue && !await StopServiceAfterRepeatedNoDriverAsync(trip.Id))
                 await CreateNextServiceOccurrenceAsync(trip.Id);
         }
 
-        // هر لغو سفر (کاربر، راننده، ادمین، لغو رزرو متصل، لغو خودکار) لغو و برگشت پول را با هم ذخیره می‌کند. اگر تراکنشی از بیرون
-        // باز است (مثلاً لغو رزرو پانسیون/مدرسه/خدمت) داخل همان انجام می‌شود، وگرنه تراکنش Serializable خودش.
         private async Task<double> SaveCancellationWithRefundAsync(Trip trip)
         {
             if (_context.CurrentTransaction != null)
@@ -3561,10 +3365,6 @@ namespace Application.Services.TripSrv.TripSrv
             return refunded;
         }
 
-        // مبلغ پرداخت‌شده‌ی سفر لغوشده به کیف پول: کسرهای قطعی کیف پول برای همین سفر + پرداخت درگاهِ آنلاینِ اعمال‌شده (APPLIED یا
-        // LEGACY_APPLIED؛ نه TEST_ و نه پرداخت نقدی/دستی). پرداخت موفقی که هنوز اعمال نشده این‌جا حساب نمی‌شود: آن را
-        // RefundUnappliedToWalletAsync جدا برمی‌گرداند (وگرنه دوبار برمی‌گشت). یک‌بار برای هر سفر (ردیف دفتر TripCancelRefund:{id}).
-        // باید داخل تراکنش صدا زده شود.
         private async Task<double> RefundCanceledTripToWalletAsync(Trip trip)
         {
             var ledgerName = Application.Services.ProductSrvs.WalletSrv.WalletDescriptionRules.TripCancelRefundName(trip.Id);
@@ -3581,7 +3381,6 @@ namespace Application.Services.TripSrv.TripSrv
                             (p.TripId == trip.Id || (p.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.Trip) && p.CallBackId == tripIdText)))
                 .SumAsync(p => (double?)p.Amount) ?? 0;
 
-            // سفرِ همراه رزرو: پولش داخل پرداختِ خودِ رزرو بوده (ردیف Payment به نام رزرو ثبت شده)، پس مبلغ برگشتی همان مبلغ سفر است.
             var amount = trip.PaidWithReserve ? (trip.IsPaid ? trip.PaymentPrice : 0) : walletPaid + gatewayPaid;
             if (amount <= 0)
                 return 0;

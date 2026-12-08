@@ -11,8 +11,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ProductSrvs.AiProductMatchSrv
 {
-    // آپلود واقعی تصویر را (طبق تصمیم ۰.۶ سند طرح پیاده‌سازی) به سرویس جدای File می‌سپارد، نه
-    // پردازش در‌جا داخل Api — چون Api و File در Production دو Container/دامنه‌ی جدا هستند.
     public class AiProductMatchFileClient : IAiProductMatchFileClient
     {
         private readonly HttpClient _httpClient;
@@ -46,7 +44,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 using var streamContent = new StreamContent(stream);
                 streamContent.Headers.ContentType = new MediaTypeHeaderValue(
                     string.IsNullOrWhiteSpace(image.ContentType) ? "application/octet-stream" : image.ContentType);
-                // نام فیلد باید دقیقاً "PictureFile" باشد — همان چیزی که File/Controllers/PictureUploadController.cs انتظار دارد
                 content.Add(streamContent, "PictureFile", image.FileName);
 
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"{fileBaseUrl}/api/PictureUpload")

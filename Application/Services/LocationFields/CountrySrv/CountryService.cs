@@ -5,7 +5,7 @@ using Application.Services.LocationFields.CountrySrv.Dto;
 using Application.Services.LocationFields.CountrySrv.Iface;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 
 namespace Application.Services.LocationFields.CountrySrv

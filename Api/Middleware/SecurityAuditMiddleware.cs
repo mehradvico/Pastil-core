@@ -41,7 +41,6 @@ namespace Api.Middleware
             }
             catch
             {
-                // ثبت لاگ نباید پاسخ را بشکند
             }
         }
     }

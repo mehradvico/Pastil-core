@@ -1,7 +1,7 @@
 using Application.Common.Dto.Result;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -25,7 +25,6 @@ namespace Application.Services.ReservationReviewSrv
             var owns = _context.CurrentTransaction == null;
             await using var tx = owns ? await _context.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
             await _context.AcquireTransactionLockAsync("reserve-refund:" + sourceKey, cancellationToken: ct);
-            // Honor old credits too: enabling the approval policy never creates a second historical refund.
             var existing = await _context.ReservationRefundRequests.AsNoTracking().FirstOrDefaultAsync(r => r.SourceKey == sourceKey, ct);
             if (existing != null)
             {
@@ -36,7 +35,6 @@ namespace Application.Services.ReservationReviewSrv
                 .Select(w => new { w.IsIncrease, w.Painding, w.Amount }).FirstOrDefaultAsync(ct);
             if (legacy != null)
             {
-                // An unspendable legacy pending row is a reconciliation conflict, never a completed refund.
                 if (owns) await tx.CommitAsync(ct);
                 return legacy.IsIncrease && !legacy.Painding && legacy.Amount == amount;
             }
@@ -53,7 +51,6 @@ namespace Application.Services.ReservationReviewSrv
             return true;
         }
 
-        // Only called by the Admin area's permission-checked controller.
         public async Task<BaseResultDto> DecideAsync(long requestId, long adminId, bool approve, string note, CancellationToken ct = default)
         {
             note = note?.Trim();
@@ -73,8 +70,6 @@ namespace Application.Services.ReservationReviewSrv
             if (!double.IsFinite(request.Amount) || request.Amount <= 0)
                 return new BaseResultDto(false, "مبلغ بازپرداخت معتبر نیست.");
             await _context.AcquireTransactionLockAsync("reserve-refund:" + request.SourceKey, cancellationToken: ct);
-            // A deadline extension can withdraw this obligation while this decision
-            // waits for the source lock. Never credit a stale pending request.
             await _context.Entry(request).ReloadAsync(ct);
             if (request.Status != "pending")
                 return new BaseResultDto(false, "این درخواست دیگر در انتظار بررسی نیست؛ اطلاعات را به‌روزرسانی کنید.");
@@ -89,8 +84,6 @@ namespace Application.Services.ReservationReviewSrv
                 {
                     wallet = new Wallet { Name = request.SourceKey, UserId = request.UserId, Amount = request.Amount,
                         IsIncrease = true, Painding = false, CreateDate = now };
-                    // Wallet target references have unique indexes and belong to the original debit.
-                    // Refunds link through ReservationRefundRequest.WalletId and immutable SourceKey.
                     _context.Wallets.Add(wallet);
                     await _context.SaveChangesAsync(ct);
                 }

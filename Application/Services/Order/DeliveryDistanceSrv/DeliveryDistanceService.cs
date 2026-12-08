@@ -4,7 +4,7 @@ using Application.Services.Order.DeliveryDistanceSrv.iface;
 using Application.Services.Order.DeliverySrv.Dto;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 
 namespace Application.Services.Content.DeliveryDistanceSrv

@@ -65,7 +65,7 @@ public class PetResanServiceAdminCancelGuardTests
     [Fact]
     public void Admin_can_reach_the_service_cancel_from_the_trip_controller()
     {
-        var controller = Read("Api/Areas/Admin/Controllers/TripChangeStatusController.cs");
+        var controller = Read("Api/Areas/Admin/Controllers/Trips/TripChangeStatusController.cs");
         Assert.Contains("[HttpPost(\"cancel-service\")]", controller);
         Assert.Contains("AdminCancelPetResanServiceAsync", controller);
     }

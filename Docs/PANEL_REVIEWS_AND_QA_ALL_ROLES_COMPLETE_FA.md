@@ -201,7 +201,7 @@ Authorization: Bearer <seller-token>
 
 ## ۹. منابع اصلی در مخزن
 
-- کنترلرهای پنلی: [`Seller/StoreCommentController.cs`](../Api/Areas/Seller/Controllers/StoreCommentController.cs)، [`Companion/CompanionCommentController.cs`](../Api/Areas/Companion/Controllers/CompanionCommentController.cs)، [`Companion/CompanionReserveCommentController.cs`](../Api/Areas/Companion/Controllers/CompanionReserveCommentController.cs).
+- کنترلرهای پنلی: [`Seller/StoreCommentController.cs`](../Api/Areas/Seller/Controllers/Stores/StoreCommentController.cs)، [`Companion/CompanionCommentController.cs`](../Api/Areas/Companion/Controllers/CompanionCommentController.cs)، [`Companion/CompanionReserveCommentController.cs`](../Api/Areas/Companion/Controllers/CompanionReserveCommentController.cs).
 - سرویس‌های نظر: [`StoreCommentService.cs`](../Application/Services/ProductSrvs/StoreCommentSrv/StoreCommentService.cs)، [`CompanionCommentService.cs`](../Application/Services/CompanionSrvs/CompanionCommentSrv/CompanionCommentService.cs)، [`CompanionReserveCommentService.cs`](../Application/Services/CompanionSrvs/CompanionReserveCommentSrv/CompanionReserveCommentService.cs).
 - DTO مشترک: [`CommentDto.cs`](../Application/Services/CommonSrv/CommentSrv/Dto/CommentDto.cs)، [`CommentVDto.cs`](../Application/Services/CommonSrv/CommentSrv/Dto/CommentVDto.cs)، [`BaseInputDto.cs`](../Application/Common/Dto/Input/BaseInputDto.cs)، [`BaseSearchDto.cs`](../Application/Common/Dto/Result/BaseSearchDto.cs).
 - پرسش‌وپاسخ: [`DiscussionQuestionService.cs`](../Application/Services/Content/DiscussionQuestionSrv/DiscussionQuestionService.cs)، [`DiscussionAnswerService.cs`](../Application/Services/Content/DiscussionAnswerSrv/DiscussionAnswerService.cs).

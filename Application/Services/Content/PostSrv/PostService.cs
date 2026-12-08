@@ -18,7 +18,6 @@ using Entities.Entities.CommonField;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -299,8 +298,6 @@ namespace Application.Services.Content.PostSrv
                     }
                 }
 
-                // دسترسی به Endpoint توسط Permission کنترل می‌شود؛ ویرایش همیشه روی همان پست انجام می‌شود.
-                // فیلد Edited دیگر نباید باعث مسدود شدن ویرایش یا ساخت نسخه فرزند شود.
                 return UpdatingDto(dto);
             }
             catch (Exception ex)
@@ -566,11 +563,6 @@ namespace Application.Services.Content.PostSrv
         }
         public BaseResultDto GetSiteMap()
         {
-            // فقط پست‌هایی که صفحه‌شان واقعاً عمومی است (همان شرط FindAsyncVDto): فعال، تأییدشده و زمان انتشارشان رسیده.
-            // زمان انتشار در دیتابیس به وقت تهران ذخیره می‌شود؛ ساعت سیستم سرور ممکن است UTC باشد.
-            // سایت‌مپ و صفحهٔ مقاله باید یک ساعت مبنا داشته باشند.
-            // LEFT JOIN: پست بدون دسته هم صفحهٔ عمومی دارد. noindex ها در سایت‌مپ نمی‌آیند.
-            // UpdateDate برای lastmod: دیرترینِ زمان انتشار و آخرین ویرایش (پستِ ویرایش‌نشده UpdateDate خالی/0001 دارد).
             const string sqlQuery = @"SELECT p.Id, p.Name, p.Slug,
                 CASE WHEN p.UpdateDate > p.PublishDate THEN p.UpdateDate ELSE p.PublishDate END AS UpdateDate,
                 c.Label AS CategoryName

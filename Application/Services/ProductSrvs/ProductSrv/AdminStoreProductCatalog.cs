@@ -3,7 +3,7 @@ using Application.Services.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 
 namespace Application.Services.ProductSrvs.ProductSrv
@@ -45,7 +45,6 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
         internal static StoreProductFilterCountsDto Counts(IQueryable<State> states, ProductInputDto dto)
         {
-            // At most sixteen groups; never fetch the complete store catalog to filter in the panel.
             var groups = states.GroupBy(s => new { s.HasPicture, s.IsAvailable, s.HasPrice, s.HasStock })
                 .Select(g => new { g.Key.HasPicture, g.Key.IsAvailable, g.Key.HasPrice, g.Key.HasStock, Count = g.Count() })
                 .ToList();

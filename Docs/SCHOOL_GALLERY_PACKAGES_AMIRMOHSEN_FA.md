@@ -15,7 +15,7 @@
 ### پیاده‌سازی
 دقیقاً معادل `PansionPicture` ساخته شد:
 - `Application/Services/SchoolSrvs/SchoolPictureSrv/SchoolPictureService.cs` + DTOها (`SchoolPictureDto`, `SchoolPictureVDto`, `SchoolPictureInputDto`, `SchoolPictureSearchDto`)
-- `Api/Areas/Admin/Controllers/SchoolPictureController.cs`
+- `Api/Areas/Admin/Controllers/School/SchoolPictureController.cs`
 - `Api/Areas/Companion/Controllers/SchoolPictureController.cs` (نماینده فقط روی گالری مدرسه‌ی خودش دسترسی دارد — چک مالکیت `School.CompanionId == CurrentUser.CompanionId` روی هر عملیات)
 
 ### Endpointها (ناحیه‌ی Companion — اپ نماینده)

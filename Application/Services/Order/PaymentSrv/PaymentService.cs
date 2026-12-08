@@ -34,7 +34,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -153,7 +152,6 @@ namespace Application.Services.Order.PaymentSrv
                 if (!TryGetIdempotencyKey(out var idempotencyKey, out var idempotencyError))
                     return new BaseResultDto(false, idempotencyError);
 
-                // این فیلدها را فقط سرور و درگاه پر می‌کنند؛ مقداری که کلاینت در بدنه‌ی PaymentStartDto فرستاده دور ریخته می‌شود
                 dto.PaymentCode = null;
                 dto.PaymentUrl = null;
                 dto.PaymentIsLink = false;
@@ -198,8 +196,6 @@ namespace Application.Services.Order.PaymentSrv
                 if (!isInternalSettlement && (!dto.MerchantId.HasValue || dto.MerchantId.Value <= 0))
                     return new BaseResultDto(false, Resource.Notification.PleaseSelectTheMerchant);
 
-                // Public gateways follow the automatic policy; test/other IDs still
-                // pass the same authorization rules as the public merchant list.
                 if (!isInternalSettlement)
                 {
                     var payer = _currentUserHelper.CurrentUser;
@@ -247,10 +243,6 @@ namespace Application.Services.Order.PaymentSrv
                         var check = await new TransferSettlementService(_context).VerifyAsync(dto.CallBackId, dto.UserId.Value, dto.GrossAmount, true);
                         if (!check.IsSuccess) return check;
                     }
-                    // تلاش نیمه‌کاره‌ی قبلی همین هدف (برگشت از درگاه بدون پرداخت / نرسیدن به درگاه) کاربر را قفل نمی‌کند:
-                    // کنار گذاشته می‌شود و پرداخت تازه با لینک درگاه تازه ساخته می‌شود. (تکرار همان درخواست با همان
-                    // Idempotency-Key بالاتر همان لینک قبلی را برمی‌گرداند و به این‌جا نمی‌رسد.)
-                    // فقط پرداخت موفق («قبلاً پرداخت شده») یا callbackِ در حال verify (چند ثانیه) جلوی تلاش تازه را می‌گیرد.
                     var targetState = await PaymentAttemptRules.ReleaseForRetryAsync(_context, dto.CallBackTypeLabel, dto.CallBackId);
                     if (targetState != PaymentAttemptRules.TargetState.Free)
                     {
@@ -305,8 +297,6 @@ namespace Application.Services.Order.PaymentSrv
                     item.GatewayStatus = "WALLET_APPROVED";
                 }
 
-                // Opt-in only after the additive table is installed. The claim never determines
-                // the purchase owner; it must match the already validated target's real Vendor.
                 await _context.Payments.AddAsync(item);
                 if (_configuration.GetValue<bool>("AnalyticsAttribution:Enabled"))
                 {
@@ -314,8 +304,6 @@ namespace Application.Services.Order.PaymentSrv
                         _httpContextAccessor.HttpContext?.Request.Headers[Application.Common.Analytics.AttributionRules.HeaderName].ToString());
                     if (attribution != null) _context.Set<PaymentLinkAttribution>().Add(attribution);
                 }
-                // Independent opt-in; existing deployments do not query or write the optional table.
-                // Capture context only at creation, never on replay, gateway callback or settlement.
                 if (_configuration.GetValue<bool>("AnalyticsAttribution:CaptureSession"))
                 {
                     var context = await Application.Common.Analytics.PaymentAnalyticsContextCapture.CreateAsync(_context, item,
@@ -348,12 +336,9 @@ namespace Application.Services.Order.PaymentSrv
                     return new BaseResultDto(false, item.Description);
                 }
 
-                // توکن داخل مسیر (نه query): هر درگاه پارامترهای خودش را بی‌دردسر به انتهای آدرس اضافه می‌کند.
-                // شکل قدیمی ?callbackToken= هم در CallbackController پذیرفته می‌شود (پرداخت‌های در جریانِ قبل از انتشار).
                 dto.CallbackUrl = $"{paymentBaseUrl}/callback/{item.Id}/{item.CallbackToken}";
                 var startResult = await _merchantService.StartAsync(dto);
 
-                // Callback and reconciliation must use the provider that actually issued the token.
                 item.MerchantId = dto.MerchantId;
                 item.PaymentUrl = dto.PaymentUrl;
                 item.PaymentIsLink = dto.PaymentIsLink;
@@ -407,7 +392,6 @@ namespace Application.Services.Order.PaymentSrv
                     await _context.SaveChangesAsync();
                 }
 
-                // جزئیات exception فقط در لاگ بالا؛ به کاربر/کلاینت پیام عمومی
                 return new BaseResultDto(false, Resource.Notification.Unsuccess);
             }
         }
@@ -597,7 +581,6 @@ namespace Application.Services.Order.PaymentSrv
 
                 if (payment.IsSuccess == false)
                 {
-                    // درگاهِ یک تلاش کنارگذاشته‌شده پرداخت شد: verify نمی‌شود تا بانک مبلغ را برگرداند؛ کاربر باید دلیلش را بداند
                     var failMessage = payment.GatewayStatus == PaymentAttemptRules.SupersededGatewayStatus
                         ? Resource.Notification.PaymentAttemptSuperseded
                         : payment.GatewayStatus == "REFUND_PENDING_ADMIN"
@@ -619,11 +602,8 @@ namespace Application.Services.Order.PaymentSrv
 
                 if (payment.IsSuccess != true)
                 {
-                    // قبل از verify با بانک «در حال تأیید» علامت می‌خورد تا تلاش تازه‌ی هم‌زمانِ کاربر این پرداخت را کنار نگذارد
-                    // (وگرنه بانک پول را قطعی می‌کرد و پرداختِ کنارگذاشته روی رزرو/سفارش اعمال نمی‌شد).
                     if (!await PaymentAttemptRules.TryMarkVerifyingAsync(_context, payment.Id))
                     {
-                        // بین خواندن و علامت‌زدن، تلاش تازه‌ی کاربر این پرداخت را کنار گذاشت یا callback دیگری نتیجه را ثبت کرد
                         await _context.Entry(payment).ReloadAsync();
                         if (payment.AppliedDate.HasValue)
                             return new BaseResultDto<PaymentDto>(true, await MapPaymentForDisplayAsync(payment));
@@ -649,13 +629,10 @@ namespace Application.Services.Order.PaymentSrv
                         }
                         finally
                         {
-                            // اگر نتیجه‌ای ثبت نشد (خطای تنظیمات/exception)، علامت برداشته می‌شود تا تلاش بعدی کاربر قفل نماند
                             await PaymentAttemptRules.ClearVerifyingAsync(_context, payment.Id);
                         }
                         if (!callbackResult.IsSuccess && callbackResult.Code == (int)ResultCodeEnum.PaymentVerificationPending)
                         {
-                            // جواب بانک نرسید: پرداخت ناموفق نیست (پول ممکن است کسر شده باشد)؛ سفارش/کیف پول دست نمی‌خورد و
-                            // job تطبیق بعد از چند دقیقه verify را دوباره می‌زند.
                             _logger.LogWarning("Payment {PaymentId} verification is pending (no definitive answer from the gateway).", payment.Id);
                             return new BaseResultDto<PaymentDto>(
                                 false,
@@ -683,8 +660,6 @@ namespace Application.Services.Order.PaymentSrv
                     "Payment callback failed while applying payment {PaymentId} to its target.",
                     paymentId);
 
-                // استثنا ممکن است بعد از ثبت واقعی رخ داده باشد (مثلاً موقع ساخت پاسخ/اعلان‌ها): وضعیت ماندگار را از دیتابیس
-                // می‌خوانیم و اگر پرداخت اعمال شده به کاربر «ناموفق» نشان نمی‌دهیم.
                 try
                 {
                     (_context as DbContext)?.ChangeTracker.Clear();
@@ -703,9 +678,7 @@ namespace Application.Services.Order.PaymentSrv
         private async Task<BaseResultDto<PaymentDto>> ApplyAndMapPaymentAsync(
             Entities.Entities.Payment payment)
         {
-            // کارهای جانبیِ ثبت‌شده‌ی تلاشِ قبلیِ ناموفق (مثلاً در job تطبیق که چند پرداخت را با یک scope می‌گذراند) نباید اجرا شوند
             _postCommit.Clear();
-            // تا پایان اعمال، پوش‌هایی که داخل تراکنش فرستاده می‌شوند (مثلاً ثبت سفارش اکسپرس) به بعد از Commit می‌روند
             _postCommit.Activate();
             try
             {
@@ -732,17 +705,12 @@ namespace Application.Services.Order.PaymentSrv
             if (payment.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.ProductOrder) &&
                 (payment.CallBackId ?? payment.ProductOrderId) is { Length: > 0 } orderId)
             {
-                // Take an update lock before reading either the payment or the order. Two callbacks
-                // for this order must not both take shared locks and then try to upgrade them.
                 await _context.ProductOrders
                     .FromSqlInterpolated($"SELECT * FROM ProductOrders WITH (UPDLOCK, ROWLOCK) WHERE Id = {orderId}")
                     .AsNoTracking()
                     .Select(order => order.Id)
                     .SingleOrDefaultAsync();
             }
-            // The callback path already tracked this entity before entering the
-            // transaction. Reload it under Serializable isolation so a duplicate
-            // callback cannot apply a stale, already-applied payment a second time.
             await _context.Entry(payment).ReloadAsync();
             var lockedPayment = payment;
             if (lockedPayment == null || lockedPayment.IsSuccess != true)
@@ -757,8 +725,6 @@ namespace Application.Services.Order.PaymentSrv
                 return new BaseResultDto<PaymentDto>(true, await MapPaymentForDisplayAsync(lockedPayment));
             }
 
-            // هر هدف فقط یک پرداخت اعمال‌شده دارد. پرداخت تأییدشده‌ی دوم برای همان هدف (پرداخت تکراری) قبلاً بی‌صدا «موفق» می‌شد
-            // چون callback هدف برای موردِ پرداخت‌شده true برمی‌گرداند؛ حالا اعمال نمی‌شود و مبلغش به کیف پول برمی‌گردد.
             if (!string.IsNullOrWhiteSpace(lockedPayment.CallBackId) &&
                 await _context.Payments.AsNoTracking().AnyAsync(s =>
                     s.Id != lockedPayment.Id &&
@@ -818,7 +784,6 @@ namespace Application.Services.Order.PaymentSrv
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            // پیامک/پوش/اعلان‌های این پرداخت فقط بعد از Commit موفق و در پس‌زمینه می‌روند؛ کاربر منتظرشان نمی‌ماند
             _postCommit.Flush();
             if (applyWatch.ElapsedMilliseconds > 5000)
                 _logger.LogWarning("Applying payment {PaymentId} ({Target}) took {Ms} ms.", lockedPayment.Id, lockedPayment.CallBackTypeLabel, applyWatch.ElapsedMilliseconds);
@@ -831,13 +796,10 @@ namespace Application.Services.Order.PaymentSrv
 
         private const string GatewaySuccessStatus = "SUCCESS";
         private const string RefundedToWalletStatus = "REFUNDED_TO_WALLET";
-        // برگشت وجه از طریق بانک (فعلاً پارسیان): در حال انجام / انجام شد / جواب قطعی نیامد (نیاز به پیگیری پشتیبانی)
         private const string ReversingStatus = "REVERSING";
         private const string ReversedStatus = "REVERSED";
         private const string ReverseUnknownStatus = "REVERSE_UNKNOWN";
         private const int ReconcileBatchSize = 50;
-        // کاربر حداقل ۱۰ دقیقه فرصت دارد خودش از درگاه برگردد؛ بعد از عمر درگاه (۳۰ دقیقه) callback پرداخت را EXPIRED می‌کند
-        // verify ناموفقِ job ذخیره نمی‌شود (کاربر ممکن است هنوز در درگاه باشد)، پس ۳ دقیقه امن است؛ job هر ۵ دقیقه اجرا می‌شود
         private static readonly TimeSpan ReconcileAfter = TimeSpan.FromMinutes(3);
 
         public async Task<int> ReconcileUnconfirmedAsync()
@@ -862,7 +824,6 @@ namespace Application.Services.Order.PaymentSrv
                 .ToListAsync();
 
             var applied = 0;
-            // The bank result is durable before the business transaction. A stopped callback can leave money in between those steps.
             var verifiedTransfers = await _context.Payments.AsNoTracking()
                 .Where(p => p.CallBackTypeLabel == TransferSettlementService.CallbackLabel && p.IsSuccess == true &&
                     p.AppliedDate == null && (p.GatewayStatus == GatewaySuccessStatus || p.GatewayStatus == "WALLET_APPROVED"))
@@ -884,7 +845,6 @@ namespace Application.Services.Order.PaymentSrv
                     var payment = await FindAsync(id);
                     if (payment == null || payment.IsSuccess != null)
                         continue;
-                    // همان قفل callback: اگر کاربر همین لحظه برگشت، فقط یکی verify می‌کند و تلاش تازه کنارش نمی‌گذارد
                     if (!await PaymentAttemptRules.TryMarkVerifyingAsync(_context, payment.Id))
                         continue;
 
@@ -910,20 +870,16 @@ namespace Application.Services.Order.PaymentSrv
                 }
                 catch (Exception exception)
                 {
-                    // یک پرداخت خراب بقیه را متوقف نمی‌کند؛ اجرای بعدی (تا پایان عمر درگاه) دوباره تلاش می‌کند
                     _logger.LogError(exception, "Reconciling unconfirmed payment {PaymentId} failed.", id);
                 }
                 finally
                 {
-                    // هر پرداخت با context تمیز؛ موجودیت‌های tracked پرداخت قبلی در ذخیره‌ی بعدی نمی‌آیند
                     (_context as DbContext)?.ChangeTracker.Clear();
                 }
             }
             return applied;
         }
 
-        // پرداخت تأییدشده‌ای که اعمال نشد: اول (فقط پارسیان) برگشت وجه به کارت از طریق بانک — مستند پارسیان این را الزامی می‌داند —
-        // و اگر بانک قطعاً رد کرد یا درگاه پشتیبانی نمی‌کند، برگشت به کیف پول. خروجی پیام کاربر است؛ null = هیچ برگشتی انجام نشد.
         private async Task<string> RefundUnappliedAsync(Entities.Entities.Payment payment)
         {
             if (payment.GatewayStatus != GatewaySuccessStatus || !payment.IsOnline || payment.Amount <= 0 || payment.AppliedDate.HasValue)
@@ -944,10 +900,8 @@ namespace Application.Services.Order.PaymentSrv
             if (!isParsian)
                 return null;
 
-            // اعمالِ rollback‌شده ممکن است موجودیت‌های tracked نیمه‌کاره گذاشته باشد
             _context.Entry(payment).Context.ChangeTracker.Clear();
 
-            // claim: فقط یک درخواست هم‌زمان برگشت می‌زند؛ تماس بانک بیرون از تراکنش دیتابیس است
             var claimed = await _context.Payments
                 .Where(s => s.Id == payment.Id && s.IsSuccess == true && s.AppliedDate == null && s.GatewayStatus == GatewaySuccessStatus)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.GatewayStatus, ReversingStatus));
@@ -961,7 +915,6 @@ namespace Application.Services.Order.PaymentSrv
             }
             catch (Exception exception)
             {
-                // خطای پیش از تماس بانک (تنظیمات/رمزگشایی): برگشت انجام نشده، کیف پول جایگزین است
                 _logger.LogError(exception, "Reversing payment {PaymentId} at the bank failed before reaching the gateway.", payment.Id);
                 reverse = new BaseResultDto(false);
             }
@@ -982,30 +935,23 @@ namespace Application.Services.Order.PaymentSrv
                         payment.Id, payment.CallBackTypeLabel, payment.CallBackId, payment.Amount);
                     return Resource.Notification.PaymentReversedToCard;
                 }
-                // ممکن است برگشت انجام شده باشد: کیف پول شارژ نمی‌شود تا پول دوبار برنگردد؛ پشتیبانی با گزارش فروش پارسیان تطبیق می‌دهد
                 _logger.LogError(
                     "Reversing payment {PaymentId} ({CallbackType}/{CallbackId}, {Amount}) got no definitive answer; status {Status} needs manual reconciliation.",
                     payment.Id, payment.CallBackTypeLabel, payment.CallBackId, payment.Amount, ReverseUnknownStatus);
                 return Resource.Notification.PaymentReverseInReview;
             }
 
-            // بانک قطعاً رد کرد (مثلاً گذشتن مهلت برگشت): پول نزد ما است و به کیف پول برمی‌گردد
             await _context.Payments.Where(s => s.Id == payment.Id && s.GatewayStatus == ReversingStatus)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.GatewayStatus, GatewaySuccessStatus));
             _logger.LogWarning("Bank reversal of payment {PaymentId} was refused ({Reason}); falling back to wallet refund.", payment.Id, reverse.Messages);
             return null;
         }
 
-        // بانک پول را قطعی کرده ولی اعمال روی هدف شکست خورد (مبلغ هدف عوض شده، کیف پول کافی نبود، هدف لغو شد، ...):
-        // به‌جای رها کردن پولِ گرفته‌شده، کل مبلغ درگاه یک‌بار (ردیف دفتر PaymentRefund:{id}) به کیف پول کاربر برمی‌گردد و پرداخت
-        // IsSuccess=false می‌شود تا هدف دوباره قابل پرداخت باشد و این پرداخت هرگز بعداً اعمال نشود. فقط درگاه واقعی (نه TEST_ / کیف پول).
-        // exception (خطای گذرا) به این‌جا نمی‌رسد: بالا می‌رود تا رفرش صفحه‌ی callback دوباره اعمال را امتحان کند.
         private async Task<bool> RefundUnappliedToWalletAsync(Entities.Entities.Payment payment)
         {
             if (payment.GatewayStatus != GatewaySuccessStatus || !payment.IsOnline || payment.Amount <= 0 || payment.AppliedDate.HasValue)
                 return false;
 
-            // اعمالِ rollback‌شده ممکن است موجودیت‌های tracked نیمه‌کاره (رزرو/سفارش) گذاشته باشد؛ SaveChanges بعدی نباید آن‌ها را ذخیره کند
             _context.Entry(payment).Context.ChangeTracker.Clear();
 
             var reservationKind = ReservationRefundKind(payment);
@@ -1073,8 +1019,6 @@ namespace Application.Services.Order.PaymentSrv
             _ => null
         };
 
-        // پرداخت تستی (درگاه تستی پاستیل / حالت تست) پول واقعی ندارد: هدفش «تسویه‌شده» علامت می‌خورد تا در تسویه‌ی
-        // نماینده/فروشگاه سهمی بابتش پرداخت نشود. داخل تراکنش اعمال صدا زده می‌شود.
         private async Task MarkTestTargetSettledAsync(Entities.Entities.Payment payment)
         {
             var label = payment.CallBackTypeLabel;
@@ -1282,7 +1226,6 @@ namespace Application.Services.Order.PaymentSrv
             if (!pansionRebateValidation.IsSuccess)
                 return pansionRebateValidation;
 
-            // پت‌رسانِ همراه رزرو (اگر ثبت شده): هزینه‌اش با همین پرداخت گرفته می‌شود (یک پرداخت برای رزرو + سفر).
             var bundled = await PendingBundledTripAsync(PaymentCallbackTypeEnum.PansionReserve, reservedetail.Id);
             var bundledPay = bundled == null ? 0 : (bundled.PaymentPrice > 0 ? bundled.PaymentPrice : bundled.Price);
             var totalPay = reservedetail.PaymentPrice + bundledPay;
@@ -1573,7 +1516,6 @@ namespace Application.Services.Order.PaymentSrv
                 PaymentCallbackTypeEnum.SchoolReserve, reservedetail.Id.ToString());
             if (schoolBlocked != null)
                 return schoolBlocked;
-            // ثبت‌نامِ پرداخت‌نشده‌ای که جلسه‌ی اول دوره‌اش شروع شده دیگر پرداخت نمی‌شود
             if (!await Application.Services.SchoolSrvs.SchoolCourseSrv.SchoolCourseRules.IsRegistrationOpenAsync(_context, reservedetail.SchoolCourseId, Application.Common.Helpers.VenueBookingDates.TehranNow()))
                 return new BaseResultDto(false, Resource.Notification.SchoolCourseRegistrationClosed);
             ScopePaymentTarget(dto, PaymentCallbackTypeEnum.SchoolReserve, null);
@@ -1633,10 +1575,6 @@ namespace Application.Services.Order.PaymentSrv
             return await StartPayment(dto);
         }
 
-        // پرداخت «سبد رزرو»: یک پرداخت واحد برای مجموع چند رزرو مستقل (هر کدام برای یک خدمت متفاوت اما
-        // همگی متعلق به یک نمایندگی) که با هم در یک سبد ثبت شده‌اند. مبلغ کیف پول یک‌بار و روی مجموع کل
-        // سبد محاسبه می‌شود (نه جداگانه برای هر عضو) تا از over-commitment جمع کیف‌پول جلوگیری شود، سپس
-        // بین اعضا (بر اساس Id صعودی) توزیع می‌شود. نسخه اول: بدون پشتیبانی از کد تخفیف مشترک روی سبد.
 
         public async Task<BaseResultDto> InsertTripPaymentAsyncDto(PaymentStartDto dto)
         {
@@ -1774,7 +1712,6 @@ namespace Application.Services.Order.PaymentSrv
             return await _context.Payments.Include(s => s.User).Include(s => s.Type).Include(s => s.ProductOrder).Include(s => s.Merchant).ThenInclude(s => s.Bank).AsTracking().SingleOrDefaultAsync(s => s.Id == id);
         }
 
-        // در بدنه‌ی PaymentStartDto فرستاده دور ریخته می‌شود. (Pansion/School/Batch روی Payment ستون جدا ندارند.)
         private static void ScopePaymentTarget(PaymentStartDto dto, PaymentCallbackTypeEnum target, long? targetId)
         {
             dto.ProductOrderId = null;
@@ -1782,8 +1719,6 @@ namespace Application.Services.Order.PaymentSrv
             dto.CargoId = target == PaymentCallbackTypeEnum.Cargo ? targetId : null;
         }
 
-        // ورودی مشترک پرداخت هر هدف: لغوشده ⇒ پیام لغو؛ پرداخت‌شده ⇒ «قبلاً پرداخت شده» (کد ۲۰)؛ وگرنه تلاش‌های رهاشده‌ی قبلی
-        // همین‌جا (قبل از بازمحاسبه‌ی سهم کیف پول روی خود هدف) کنار گذاشته می‌شوند. null یعنی پرداخت تازه می‌تواند شروع شود.
         private async Task<BaseResultDto> GuardRetryAsync(
             bool isCancelled, bool isPaid, string alreadyPaidMessage, PaymentCallbackTypeEnum target, string callBackId)
         {
@@ -2021,7 +1956,6 @@ namespace Application.Services.Order.PaymentSrv
             return new BaseResultDto(false, Resource.Notification.InvalidData);
         }
 
-        // ---------------------------------------------------------------- پت‌رسانِ همراه رزرو
 
         private async Task<BaseResultDto> PrepareVenueTripCheckoutAsync(PaymentStartDto dto, PaymentCallbackTypeEnum type,
             long reserveId, long userPetId, DateTime appointmentAt, bool eligible, Trip legacyTrip)
@@ -2182,14 +2116,12 @@ namespace Application.Services.Order.PaymentSrv
             return reserveResult;
         }
 
-        // سفرِ «منتظر پرداخت رزرو» (tracked)؛ null اگر نباشد.
         private Task<Entities.Entities.Trip> PendingBundledTripAsync(PaymentCallbackTypeEnum type, long reserveId) =>
             Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper
                 .PendingBundled(_context.Trips.AsTracking(), type, reserveId)
                 .OrderByDescending(t => t.Id)
                 .FirstOrDefaultAsync();
 
-        // مبلغ و سهم کیف پولِ سفرِ همراه رزرو برای اعتبارسنجی Snapshot پرداخت.
         private async Task<(double Payable, double Wallet)> BundledSnapshotAsync(PaymentCallbackTypeEnum type, long reserveId)
         {
             var row = await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper
@@ -2203,7 +2135,6 @@ namespace Application.Services.Order.PaymentSrv
             return (payable, row.WalletPrice);
         }
 
-        // بعد از اعمالِ موفقِ پرداخت رزرو، سفرِ همراهش هم «پرداخت‌شده» و به راننده‌ها اعلام می‌شود (در همان تراکنش؛ شکست = برگشت کل).
         private async Task<BaseResultDto> WithBundledTripAsync(PaymentCallbackTypeEnum type, long reserveId, bool useWallet, BaseResultDto reserveResult)
         {
             if (reserveResult == null || !reserveResult.IsSuccess)
@@ -2369,7 +2300,6 @@ namespace Application.Services.Order.PaymentSrv
                 {
                     return ManualPaymentTargetResult.Fail(Resource.Notification.PaymentReserveAlreadyPaid);
                 }
-                // پت‌رسانِ همراه رزرو هم با همین پرداخت تسویه می‌شود.
                 var bundledManual = await BundledSnapshotAsync(PaymentCallbackTypeEnum.PansionReserve, referenceId);
                 return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId);
             }
@@ -2392,7 +2322,6 @@ namespace Application.Services.Order.PaymentSrv
                 {
                     return ManualPaymentTargetResult.Fail(Resource.Notification.GroomerReserveCannotCancel);
                 }
-                // پت‌رسانِ همراه رزرو هم با همین پرداخت تسویه می‌شود.
                 var bundledManual = await BundledSnapshotAsync(PaymentCallbackTypeEnum.GroomerReserve, referenceId);
                 return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId,
                     rebateId: item.RebateId, rebateAmount: item.RebatePrice);
@@ -2416,7 +2345,6 @@ namespace Application.Services.Order.PaymentSrv
                 {
                     return ManualPaymentTargetResult.Fail(Resource.Notification.ClinicReserveCannotCancel);
                 }
-                // پت‌رسانِ همراه رزرو هم با همین پرداخت تسویه می‌شود.
                 var bundledManual = await BundledSnapshotAsync(PaymentCallbackTypeEnum.ClinicReserve, referenceId);
                 return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId,
                     rebateId: item.RebateId, rebateAmount: item.RebatePrice);
@@ -2439,7 +2367,6 @@ namespace Application.Services.Order.PaymentSrv
                 {
                     return ManualPaymentTargetResult.Fail(Resource.Notification.CoachReserveCannotCancel);
                 }
-                // پت‌رسانِ همراه رزرو هم با همین پرداخت تسویه می‌شود.
                 var bundledManual = await BundledSnapshotAsync(PaymentCallbackTypeEnum.CoachReserve, referenceId);
                 return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId,
                     rebateId: item.RebateId, rebateAmount: item.RebatePrice);
@@ -2600,7 +2527,6 @@ namespace Application.Services.Order.PaymentSrv
             {
                 var requestedBank = await _context.Merchants.AsNoTracking()
                     .Where(s => s.Id == requestedId.Value).Select(s => (long?)s.BankId).FirstOrDefaultAsync();
-                // Keep invalid and test IDs for the existing authorization check.
                 if (!requestedBank.HasValue ||
                     !Application.Services.Order.MerchantSrv.MerchantGatewayRules.IsPublicBank(requestedBank.Value))
                     return requestedId;
@@ -2619,8 +2545,6 @@ namespace Application.Services.Order.PaymentSrv
             var sameMerchant = payment.MerchantId == dto.MerchantId;
             if (!sameMerchant && payment.MerchantId.HasValue && dto.MerchantId.HasValue)
             {
-                // Public gateways are one automatic routing policy. A fallback must not
-                // turn a replay into a different checkout. Test/other merchants stay distinct.
                 var banks = await _context.Merchants.AsNoTracking()
                     .Where(s => s.Id == payment.MerchantId.Value || s.Id == dto.MerchantId.Value)
                     .Select(s => s.BankId).ToListAsync();

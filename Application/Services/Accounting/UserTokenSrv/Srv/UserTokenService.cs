@@ -8,7 +8,7 @@ using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -113,7 +113,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
 
         }
 
-        // Old binaries only look up SHA256(rawToken). A bound refresh cannot enter their bearer-only path.
         private static string HashRefresh(string value) =>
             value.StartsWith("p1.", StringComparison.Ordinal) ? "p1:" + value.Tosha256Hash() : value.Tosha256Hash();
 
@@ -150,7 +149,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             if (operation.HasValue && installationKeyHash != null)
             {
                 await _context.AcquireTransactionLockAsync($"refresh-op:{installationKeyHash}:{operation:D}");
-                // Lock the account before touching receipt rows. Rotations, replay and logout use this order.
             }
             if (match != null)
             {
@@ -205,7 +203,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             source.EncryptedReplacement = recovery.Seal(source, next);
             if (operation.HasValue && source.RotatedFromTokenId.HasValue)
             {
-                // Keep the operation identity for subsequent DPoP retries.
                 await _context.UserTokens.Where(x => x.Id == source.RotatedFromTokenId)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.EncryptedReplacement, (string)null)
                         .SetProperty(x => x.RecoverUntilUtc, (DateTime?)null));
@@ -252,7 +249,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             if (successor.RefreshTokenExp <= DateTime.UtcNow) return new SessionError(SessionError.Expired);
             if (source.RecoverUntilUtc <= DateTime.UtcNow || source.RecoverUntilUtc == null)
                 return new SessionError(SessionError.Window);
-            // An absent/corrupt envelope before expiry is an infrastructure error. Never mint on recovery.
             return new BaseResultDto<UserTokenDto>(true, recovery.Open(source));
         }
         private CreateUserTokenDto CreateUserTokenDto(User user, bool isAdmin = false)
@@ -274,7 +270,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             return createToken;
         }
 
-        // پنجره‌ی refresh نشست «بدون مرا به خاطر بسپار» (idle timeout)؛ نشست ماندگار پنجره‌ای بلندتر دارد.
         private int GetNonPersistentRefreshMinutes(User user)
         {
             var configuredValue = user.Role.Label == RoleEnum.Admin.ToString()
@@ -283,8 +278,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             return Convert.ToInt32(configuredValue);
         }
 
-        // نشستِ پنل ماندگار (remember-me) بوده اگر طول پنجره‌ی refreshش از پنجره‌ی غیرماندگار بیشتر باشد
-        // (ستون جدیدی برای «به خاطر بسپار» نداریم؛ از همین اختلاف طول استنباط می‌شود).
         private bool WasRemembered(UserToken token, User user)
         {
             var nonPersistent = GetNonPersistentRefreshMinutes(user);
@@ -296,7 +289,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             bool isAdmin,
             bool rememberMe)
         {
-            // پنل + «مرا به خاطر بسپار»: پنجره‌ی لغزنده‌ی ماندگار ولی معقول (پیش‌فرض ۷ روز = همان وعده‌ی UI صفحه‌ی ورود پنل، قبلاً یک سال).
             if (isAdmin && rememberMe)
             {
                 return int.TryParse(
@@ -323,7 +315,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
         }
         public async Task<int> PurgeExpiredAsync()
         {
-            // ۳۰ روز نگهداری بعد از انقضا: بسیار بیشتر از پنجره‌ی تشخیص «استفاده‌ی مجدد از refresh token» (چند ثانیه) است
             var cutoff = DateTime.UtcNow.AddDays(-30);
             return await _context.UserTokens
                 .Where(token => token.RefreshTokenExp < cutoff)
@@ -372,7 +363,6 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 return new SessionError(SessionError.Proof);
             await using var tx = await _context.BeginTransactionAsync(IsolationLevel.ReadCommitted);
             await _context.AcquireTransactionLockAsync($"user-session:{row.UserId}");
-            // Reread after the lock: a concurrent first rotation may just have assigned a legacy family.
             var source = await _context.UserTokens.Where(x => x.Id == row.Id)
                 .Select(x => new { x.SessionId, x.Deleted, x.RefreshTokenExp, x.RecoverUntilUtc }).SingleOrDefaultAsync();
             if (source == null) return new SessionError(SessionError.Token);

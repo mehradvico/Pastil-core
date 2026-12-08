@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Payment.Health;
 using Persistence.Context;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Utility.Observability;

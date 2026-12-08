@@ -3,8 +3,6 @@ using System;
 
 namespace Entities.Entities
 {
-    // یک راننده که یک سفرِ مشخص را رد کرده یا (پس از پذیرفتن) لغو کرده — این سفر دیگر برای همان راننده
-    // نمایش داده نمی‌شود. هنگام ثبت درخواست جدید بعد از لغوِ راننده، این ردیف‌ها به سفر جدید هم منتقل می‌شوند.
     public class TripDriverExclusion : Id_Field
     {
         public long TripId { get; set; }

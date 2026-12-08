@@ -3,7 +3,7 @@ using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,8 +23,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
         Task<BaseResultDto<Summary>> GetAsync(FinanceReportInputDto dto);
     }
 
-    // گزارش مالی یکپارچه: همه‌ی پولی که کاربر پرداخت کرده (درگاه + کیف پول) به تفکیک منبع، همراه سهم سایت و شریک.
-    // منبع حقیقت: جدول Payments (درگاه‌های موفق) و دفتر Wallets (برداشت‌ها و اعتبارها).
     public class FinanceReportService : IFinanceReportService
     {
         private readonly IDataBaseContext _context;
@@ -47,7 +45,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 if (from.HasValue) { payments = payments.Where(p => p.CreateDate >= from.Value); wallets = wallets.Where(w => w.CreateDate >= from.Value); }
                 if (to.HasValue) { payments = payments.Where(p => p.CreateDate < to.Value); wallets = wallets.Where(w => w.CreateDate < to.Value); }
 
-                // درگاه: به تفکیک منبع
                 var gateway = (await payments
                     .GroupBy(p => p.CallBackTypeLabel)
                     .Select(g => new { Label = g.Key, Count = g.Count(), Amount = g.Sum(x => x.Amount) })
@@ -70,8 +67,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     ["PastilAI"] = await debits.Where(w => w.PastilAiSubscriptionId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                 };
 
-                // Transfer installments have their own payment label and wallet debits without a reserve FK.
-                // Attribute the installments retained by a no-show to the same source as the retained share.
                 var noShowTransferPayments = from transfer in _context.Set<ReservationTransferSettlement>().AsNoTracking()
                                              join noShow in _context.Set<ReservationNoShow>().AsNoTracking()
                                                  on new { transfer.Kind, transfer.ReserveId } equals new { noShow.Kind, noShow.ReserveId }
@@ -97,7 +92,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     walletSpent[source] += row.Amount;
                 }
 
-                // سهم سایت هر منبع (از ستون‌های SiteShare ثبت‌شده‌ی رکوردهای معتبر)
 
                 var orders = _context.ProductOrders.AsNoTracking().Where(o => !o.Deleted && o.IsPaid &&
                     o.ProductOrderStateId != (long)ProductOrderStateEnum.ProductOrderState_Canceled);
@@ -133,7 +127,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 var orderDelivery = await _context.ProductOrderStores.AsNoTracking()
                     .Where(s => !s.Deleted && financialOrderIds.Contains(s.ProductOrderId))
                     .SumAsync(s => (double?)s.DeliveryPrice) ?? 0;
-                // DeliveryPrice remains the full courier obligation; subsidies reduce only Pastil's share.
                 var siteShare = new Dictionary<string, double>
                 {
                     ["ProductOrder"] = (await orders.SumAsync(x => (double?)x.SiteShare) ?? 0) - orderDelivery,
@@ -166,7 +159,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     var gatewayPaid = g?.Amount ?? 0;
                     var spent = walletSpent[key];
                     var received = Received(gatewayPaid, spent);
-                    // بیمه، بار و اشتراک هوش مصنوعی مستقیم درآمد سایت‌اند
                     var site = siteShare.TryGetValue(key, out var s) ? s : received;
                     rows.Add(new SourceRow
                     {
@@ -187,7 +179,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     });
                 }
 
-                // اعتبارهای کیف پول بدون پرداخت درگاهی = بازپرداخت/تعدیل؛ شارژ درگاهی جدا
                 var refunded = await wallets.Where(w => w.IsIncrease && w.PaymentId == null).SumAsync(w => (double?)w.Amount) ?? 0;
                 var topUps = gateway.TryGetValue(PaymentCallbackTypeEnum.Wallet.ToString(), out var t) ? t.Amount : 0;
 

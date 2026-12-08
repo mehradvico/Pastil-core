@@ -1,5 +1,5 @@
 using Api.Areas.Provider.Controllers;
-using Api.Services.AiProductMatch;
+using Application.Services.ProductSrvs.AiProductMatchSrv;
 using Application.Common.Interface;
 using Application.Services.Dto;
 using Application.Services.ProductSrvs.AiProductMatchSrv.Iface;
@@ -109,7 +109,7 @@ public class ReserveInvoiceAnalyzeTests(ClinicLocalDbFixture fixture) : IClassFi
               {"name":"ردیف ناخوانا","netAmount":1230,"matchedPackageId":99999999}]}
             """;
         var owner = new Owner(world.Seed.OwnerUserId);
-        var analyzer = new ReserveInvoiceAnalyzeController(db, owner, new InvoiceReader(ocr), new AiProductMatchExecutionGate());
+        var analyzer = new ReserveInvoiceAnalyzeController(new ReserveInvoiceAnalysisService(db, new InvoiceReader(ocr), new AiProductMatchExecutionGate()), owner);
         var file = new FormFile(new MemoryStream([0xff, 0xd8, 0xff]), 0, 3, "file", "receipt.jpg");
         var draft = Data(await analyzer.Analyze("clinic", id, default, file: file, currency: "IRR"));
         var rows = draft.GetProperty("items");
@@ -131,7 +131,7 @@ public class ReserveInvoiceAnalyzeTests(ClinicLocalDbFixture fixture) : IClassFi
         Assert.Equal(6230400m, draft.GetProperty("finalAmount").GetDecimal());
         Assert.False(await db.ReserveInvoices.AnyAsync(i => i.ReserveId == id));
 
-        var invoices = new ReserveInvoiceController(db, owner);
+        var invoices = new ReserveInvoiceController(new ReserveInvoiceService(db), owner);
         var uploaded = Data(await invoices.Upload("clinic", id, default, file: file));
         Assert.Equal(uploaded.GetProperty("contentSha256").GetString(), draft.GetProperty("contentSha256").GetString());
         var storedId = uploaded.GetProperty("id").GetInt64();

@@ -6,14 +6,8 @@ using System.Threading.Tasks;
 
 namespace Application.Common.PostCommit
 {
-    // کارهای جانبیِ best-effort (پیامک، پوش، اعلان ادمین) که نباید داخل تراکنش دیتابیس و پشت سر کاربر اجرا شوند: کاربر در صفحه‌ی
-    // نتیجه‌ی پرداخت منتظر می‌ماند و تراکنش Serializable تا پایان تماس‌های شبکه قفل نگه داشته می‌شد (پوش از سرور ایران ممکن است
-    // ده‌ها ثانیه معلق شود). سرویس‌ها کار را اینجا ثبت می‌کنند؛ فقط بعد از Commit موفق (PaymentService) در پس‌زمینه و با
-    // scope تازه‌ی DI اجرا می‌شود. اگر تراکنش برگردد، Clear/عدم Flush یعنی هیچ‌کدام اجرا نمی‌شوند.
     public interface IPostCommitQueue
     {
-        // فقط وقتی «فعال» است سرویس‌هایی مثل Push کار کندشان را به بعد از Commit می‌اندازند (PaymentService داخل
-        // ApplyAndMapPaymentAsync فعال می‌کند و Flush می‌کند)؛ در بقیه‌ی تراکنش‌ها رفتار قبلی (ارسال هم‌زمان) می‌ماند.
         bool IsActive { get; }
         void Activate();
         void Deactivate();

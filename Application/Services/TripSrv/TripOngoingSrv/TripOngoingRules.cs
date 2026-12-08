@@ -3,7 +3,6 @@ using System.Globalization;
 
 namespace Application.Services.TripSrv.TripOngoingSrv
 {
-    // قواعد خالص اعلان ماندگار سفر پت‌رسان (بدون دیتابیس/شبکه) تا تست‌پذیر باشد.
     public static class TripOngoingRules
     {
         /// <summary>سرعت متوسط درون‌شهری برای تخمین زمان رسیدن از فاصله‌ی رانندگی (کیلومتر بر ساعت).</summary>
@@ -27,7 +26,6 @@ namespace Application.Services.TripSrv.TripOngoingSrv
             return Math.Max(1, (int)Math.Ceiling(distanceKm / AverageSpeedKmh * 60));
         }
 
-        // «۹ دقیقه»؛ بدون موقعیت قابل اعتماد: «نامشخص»
         public static string EtaText(int? minutes, DateTime now)
         {
             if (minutes == null) return "نامشخص";
@@ -55,7 +53,6 @@ namespace Application.Services.TripSrv.TripOngoingSrv
             return new string(chars);
         }
 
-        // کلید اعلان: شناسه‌ی سفر (مسیر رفت) یا شناسه + r (مسیر برگشتِ رفت‌وبرگشت) تا هر مسیر اعلان و پایان جدا داشته باشد
         public static string TripKey(long tripId, bool isReturnLeg = false)
             => tripId.ToString(CultureInfo.InvariantCulture) + (isReturnLeg ? "r" : string.Empty);
 

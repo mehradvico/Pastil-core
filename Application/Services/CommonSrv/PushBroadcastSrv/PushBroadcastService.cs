@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -66,17 +66,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             var vapid = new VapidDetails("mailto:admin@pastil.pet", _vapid.PublicKey, _vapid.PrivateKey);
 
             var payloadDto = _mapper.Map<PushPayloadDto>(msg);
-            // Icon مپ‌شده از AutoMapper همون Picture.Url خامه - یه مسیر نسبی روی فایل‌سرور
-            // (مثلاً "/Media/2026/8/27")، بدون GuidName/Extension و بدون دامنه‌ی file.pastil.pet.
-            // هر فرانت (پنل/وب‌اپ/سایت) قبل از نمایش این مسیر رو با showImageBaseUrl کامل می‌کنه،
-            // ولی نوتیفیکیشن مستقیم توسط مرورگر/اندروید fetch میشه و کسی این کار رو براش
-            // انجام نمی‌ده؛ در نتیجه آیکون‌های سفارشی آپلودشده از پنل همیشه ۴۰۴ می‌خوردن و
-            // اندروید یه آواتار حرف اول دامنه ("A" از app.pastil.pet) نشون می‌داد.
             payloadDto.Icon = BuildAbsolutePictureUrl(msg.Picture);
-            // Must match PushNotificationService's camelCase policy: the browser-side
-            // service worker reads payload.url/icon/tag (lowercase) — without this,
-            // Url/Icon/Tag serialize PascalCase and the SW's lookup silently misses
-            // them, so every notification click falls back to the home route.
             var payload = JsonSerializer.Serialize(payloadDto, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
             var subsQuery = _context.Set<Entities.Entities.PushSubscription>().Include(x => x.User).Where(x => x.IsActive);
@@ -87,7 +77,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             }
             else
             {
-                // مخاطب از «Label» کد نوع پیام تشخیص داده می‌شود (نه شناسه‌ی عددی)؛ نوع ناشناخته هرگز به «همه» تبدیل نمی‌شود
                 var audience = await ResolveAudienceAsync(msg.PushMessageTypeId);
                 if (audience == null)
                 {
@@ -110,9 +99,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
 
             var subs = await subsQuery.AsTracking().ToListAsync();
 
-            // بدون این، حالت «مخاطب هیچ دستگاه ثبت‌شده‌ای ندارد» یک پاسخ موفق با
-            // «موفق: ۰ | ناموفق: ۰» برمی‌گرداند و در پنل شبیه ارسال موفق دیده می‌شود،
-            // در حالی که عملاً هیچ‌چیز نرفته. این حالت باید صریحاً خطا باشد.
             if (subs.Count == 0)
                 return new BaseResultDto(false, Resource.Notification.PushBroadcastNoActiveSubscription);
 
@@ -127,8 +113,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 PushNotification scheduledContact = null;
                 if (scheduledPattern != null)
                 {
-                    // Recurring panel campaigns share the same quiet hours and rolling allowance
-                    // as app reminders. Manual operator broadcasts retain their explicit workflow.
                     if (!recipient.Key.HasValue) continue;
                     scheduledContact = await MarketingPushPolicy.ReserveScheduledBroadcastAsync(_context, recipient.Key.Value, msg, scheduledPattern, contactDate);
                     if (scheduledContact == null) continue;
@@ -176,8 +160,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             return new BaseResultDto<PushBroadcastVDto>(true, counts);
         }
 
-        // دقیقاً همون ترکیب‌بندی که webapp/panel/website توی getPicUrl انجام می‌دن:
-        // {FileBaseUrl}{Url}/{GuidName}{Extension} - بدون این یعنی مسیر نسبی خام به Notification API داده میشه.
         private string BuildAbsolutePictureUrl(Picture picture)
         {
             if (picture == null || string.IsNullOrWhiteSpace(picture.GuidName))
@@ -188,7 +170,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             return $"{fileBaseUrl}{(path.StartsWith("/") ? path : "/" + path)}";
         }
 
-        // شناسه‌ی Code در دیتابیس لزوماً برابر مقدار enum نیست؛ اول Label (مثل PushMessageType_Provider) خوانده می‌شود
         private async Task<PushMessageTypeEnum?> ResolveAudienceAsync(long typeId)
         {
             var label = await _context.Codes.AsNoTracking().Where(c => c.Id == typeId).Select(c => c.Label).FirstOrDefaultAsync();
@@ -197,15 +178,11 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             return null;
         }
 
-        // «نقش» واقعی کاربر از روی رابطه‌هایش تعیین می‌شود: کاربران همیشه با RoleId=مشتری ساخته می‌شوند و نماینده/فروشنده
-        // بودن با مالکیت کلینیک/فروشگاه یا عضویت در آن‌هاست، نه با RoleId. (RoleId هم برای نقش‌های دستی حفظ شده است.)
         private IQueryable<Entities.Entities.PushSubscription> ApplyTypeFilter(IQueryable<Entities.Entities.PushSubscription> query, PushMessageTypeEnum type)
         {
 
-            // مالک پانسیون: کاربر ارائه‌دهنده، وگرنه مالک نمایندگی (پانسیون قدیمی)
             var pansionOwners = _context.Pansions.Where(p => p.Active && !p.Deleted && p.Provider != null)
                 .Select(p => p.Provider.UserId);
-            // کاربران اپ ارائه‌دهنده (سیستم جدید)؛ هم‌راستا با UserTokenService.IsPartnerAsync
             var providerUsers = _context.Providers.Where(p => !p.Deleted && p.Active).Select(p => p.UserId)
                 .Concat(_context.ProviderUsers.Where(u => !u.Deleted && u.Active && u.UserAccept == true && !u.Provider.Deleted && u.Provider.Active).Select(u => u.UserId))
                 .Concat(_context.Clinics.Where(c => !c.Deleted).Select(c => c.OwnerId))
@@ -215,7 +192,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 .Concat(_context.CoachUsers.Where(u => !u.Deleted && u.Active && u.UserAccept == true).Select(u => u.UserId))
                 .Concat(_context.GroomerUsers.Where(u => !u.Deleted && u.Active && u.UserAccept == true).Select(u => u.UserId));
 
-            // ارائه‌دهنده‌ی دارای نقش X: صاحب Provider و همکار پذیرفته‌شده‌ی آن، به شرط نقش تأییدشده (ProviderRoleAssignment)
             IQueryable<long> RoleMembers(string roleLabel) =>
                 _context.ProviderRoleAssignments
                     .Where(a => !a.Deleted && a.Approved && a.ProviderRole.Label == roleLabel && !a.Provider.Deleted && a.Provider.Active)
@@ -237,8 +213,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                     return query.Where(x => x.UserId != null && x.User.RoleId == (long)RoleEnum.Operator);
 
                 case PushMessageTypeEnum.PushMessageType_Provider:
-                    // مخاطب «ارائه‌دهندگان» (برچسب Code همچنان PushMessageType_Provider است): هر کسی که با اپ ارائه‌دهنده کار می‌کند —
-                    // همان تعریف IsPartnerAsync: صاحب Provider، همکار پذیرفته‌شده‌ی Provider، صاحب/پرسنل پذیرفته‌شده‌ی کلینیک/مربی/آرایشگاه،
                     return query.Where(x => x.UserId != null && (
                         x.User.RoleId == (long)RoleEnum.Provider ||
                         providerUsers.Contains(x.UserId.Value)));
@@ -285,21 +259,18 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 case PushMessageTypeEnum.PushMessageType_School:
                 {
                     var members = RoleMembers(ProviderRoleLabels.School);
-                    // مالک مدرسه: ارائه‌دهنده، وگرنه مالک نمایندگی (مدرسه‌ی قدیمی)
                     var owners = _context.Schools.Where(sc => sc.Active && !sc.Deleted && sc.ProviderId != null)
                         .Select(sc => sc.Provider.UserId);
                     return query.Where(x => x.UserId != null && (owners.Contains(x.UserId.Value) || members.Contains(x.UserId.Value)));
                 }
 
                 case PushMessageTypeEnum.PushMessageType_EndUser:
-                    // فقط مشتری‌های معمولی: نه ادمین/اپراتور، نه نماینده/کارمند کلینیک، نه فروشنده
                     return query.Where(x => x.UserId != null &&
                         x.User.RoleId == (long)RoleEnum.Customer &&
                         !providerUsers.Contains(x.UserId.Value) &&
                         !x.User.Stores.Any(s => s.Active && !s.Deleted));
 
                 default:
-                    // نوع ناشناخته: هیچ‌کس (fail-closed)؛ قبلاً همه را برمی‌گرداند
                     return query.Where(x => false);
             }
         }

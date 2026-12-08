@@ -6,7 +6,6 @@
         public int resultCode { get; set; }
         public string ResultDescription { get; set; }
         public bool Success { get; set; }
-        // جزئیات تراکنش verifyشده؛ برای تطبیق مبلغ و ترمینال با همین پرداخت (نام OrginalAmount عیناً نام فیلد SEP است)
         public SamanKishTransactionDetailDto TransactionDetail { get; set; }
 
     }

@@ -71,8 +71,6 @@ namespace Application.Services.MarketingSrv
                 Add("PushAutomationPAY4", sub.UserId, "ai-expiry:" + sub.Id + (sub.EndDateUtc <= utc.AddDays(1) ? ":last" : ":three"), "/ai", marketing: true,
                     tokens: new[] { sub.EndDateUtc.Value.AddMinutes(210).ToJalaliDateTime() });
 
-            // Inactivity is based on the latest activity of any type, including token refresh/login;
-            // a heartbeat/session_start alone must not cause a false win-back.
             var inactive = await _context.UserActivityEvents.AsNoTracking().GroupBy(e => e.UserId)
                 .Select(g => new { UserId = g.Key, Last = g.Max(e => e.CreateDate) })
                 .Where(x => x.Last <= utc.AddDays(-14) && x.Last > utc.AddDays(-30)).ToListAsync(ct);

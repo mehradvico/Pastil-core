@@ -15,7 +15,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public long? UserPetId { get; set; }
         public long? PansionId { get; set; }
         public long? ProviderId { get; set; }
-        // فقط پنل/اپ ارائه‌دهنده: رزرو پانسیون‌های «این کاربر»؛ سمت کنترلر از کاربر پر می‌شود
         public long? OwnerUserId { get; set; }
         public long? StatusId { get; set; }
         public bool? IsDaycare { get; set; }

@@ -10,7 +10,6 @@ using Application.Services.ClinicSrvs.ClinicReserveMessageReactionSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -171,8 +170,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveMessageReactionSrv
 
                 await _context.SaveChangesAsync();
 
-                // پوش اختصاصی برای ری‌اکشن نداریم (برخلاف پاستیل‌مچ) - سمت کلاینت با همون Polling
-                // ۴۵۰۰ms سینک می‌شه؛ فقط پیام جدید Push می‌گیره، نه ری‌اکشن.
                 return new BaseResultDto<ClinicReserveMessageReactionDto>(true, mapper.Map<ClinicReserveMessageReactionDto>(item));
             }
             catch (Exception ex)

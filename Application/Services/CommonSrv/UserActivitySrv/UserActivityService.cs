@@ -1,7 +1,7 @@
 using Application.Common.Dto.Result;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,7 +20,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
         private const int MaxBatch = 100;
         private const int MaxEventsPerAnalysis = 50000;
         private static readonly string[] AllowedTypes = { "screen", "click", "action", "flow_step", "flow_done", "session_start", "heartbeat" };
-        // ایران از ۱۴۰۱ ساعت تابستانی ندارد؛ آفست ثابت ۳:۳۰.
         private static readonly TimeSpan Tehran = TimeSpan.FromMinutes(210);
 
         private readonly IDataBaseContext _context;
@@ -67,7 +66,7 @@ namespace Application.Services.CommonSrv.UserActivitySrv
         {
             var nowUtc = DateTime.UtcNow;
             var today = (nowUtc + Tehran).Date;
-            DateTime startLocal, endLocal; // endLocal انحصاری
+            DateTime startLocal, endLocal;
             if (from.HasValue)
             {
                 startLocal = from.Value.Date;
@@ -102,9 +101,7 @@ namespace Application.Services.CommonSrv.UserActivitySrv
                 .Select(x => (DateTime?)x.CreateDate)
                 .FirstOrDefaultAsync();
 
-            // فعالیت‌های همه‌ی بخش‌ها که بدون ردیابی کلاینت هم در دیتابیس ثبت شده‌اند.
             var acts = await CollectDomainActivityAsync(userId, fromUtc, toUtc);
-            // اقدام‌هایی که اپ صریحاً گزارش کرده (مثل «ویرایش پروفایل») که ردّ دیتابیسی ندارند.
             var clientActions = await _context.UserActivityEvents.AsNoTracking()
                 .Where(x => x.UserId == userId && x.Type == "action" && x.CreateDate >= fromUtc && x.CreateDate < toUtc)
                 .OrderByDescending(x => x.CreateDate).Take(1000)
@@ -137,7 +134,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
                 day.Events++;
                 if (login) day.Logins++;
                 if (action) day.Actions++;
-                // شنبه=0 ... جمعه=6
                 var dow = ((int)local.DayOfWeek + 1) % 7;
                 result.Heatmap[dow][local.Hour]++;
             }
@@ -163,7 +159,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
                 }
             }
 
-            // دقیقه‌های حضور = طول نشست‌ها (سقف ۲ ساعت برای هر نشست تا نشست‌های رهاشده عدد را باد نکنند).
             foreach (var s in sessions.Values)
             {
                 var mins = (int)Math.Min(120, Math.Max(1, (s.max - s.min).TotalMinutes));
@@ -302,7 +297,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
             return list;
         }
 
-        // رهاشدن واقعی از رکوردهای دیتابیس: پرداخت ناموفق، سفارش پرداخت‌نشده، رزرو بدون پرداخت.
         private async Task<List<FlowInstanceDto>> CollectDbFlowsAsync(long userId, DateTime from, DateTime to)
         {
             var list = new List<FlowInstanceDto>();
@@ -351,7 +345,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
             return list;
         }
 
-        // مسیر حرکت: رویدادها به ترتیب زمان؛ با ۳۰ دقیقه سکوت یا تغییر نشست، سفر جدید شروع می‌شود.
         private static List<JourneyDto> BuildJourneys(List<(string Type, string Screen, string Target, Guid? SessionId, DateTime At)> evs)
         {
             var journeys = new List<JourneyDto>();
@@ -384,7 +377,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
 
         private const int PerSourceCap = 500;
 
-        // هر منبع یک کوئری سبک روی «تاریخ ایجاد» رکوردهای کاربر است؛ ترتیب اجرا ترتیبی است (DbContext thread-safe نیست).
         private async Task<List<(DateTime At, string Module, string Action)>> CollectDomainActivityAsync(long userId, DateTime from, DateTime to)
         {
             var acts = new List<(DateTime At, string Module, string Action)>();
@@ -398,7 +390,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
 
             var petIds = db.UserPets.AsNoTracking().Where(p => p.UserId == userId).Select(p => p.Id);
 
-            // فروشگاه و مالی
             await Add("فروشگاه", "ثبت سفارش", db.ProductOrders.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("فروشگاه", "ایجاد/به‌روزرسانی سبد خرید", db.Carts.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("فروشگاه", "گزارش مشکل محصول", db.ProductReports.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
@@ -408,7 +399,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
             await Add("مالی", "تراکنش کیف پول", db.Wallets.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("مالی", "ثبت کارت بانکی", db.UserBankCards.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
 
-            // خدمات
             await Add("پت‌رسان", "درخواست سفر", db.Trips.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("پت‌رسان", "ارسال محموله", db.Cargoes.AsNoTracking().Where(x => petIds.Contains(x.UserPetId) && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("پت‌رسان", "سرویس هفتگی", db.PetResanServices.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
@@ -420,18 +410,15 @@ namespace Application.Services.CommonSrv.UserActivitySrv
             await Add("مشاوره", "خرید مشاوره", db.ConsultationPurchases.AsNoTracking().Where(x => x.UserId == userId && x.PaidDate != null && x.PaidDate >= from && x.PaidDate < to).Select(x => x.PaidDate.Value));
             await Add("میکروچیپ", "درخواست میکروچیپ", db.PetMicrochipRequests.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
 
-            // پاستیل AI
             await Add("پاستیل AI", "شروع گفتگو", db.PastilAiConversations.AsNoTracking().Where(x => x.UserId == userId && x.CreateDateUtc >= from && x.CreateDateUtc < to).Select(x => x.CreateDateUtc));
             await Add("پاستیل AI", "خرید/فعال‌سازی اشتراک", db.PastilAiSubscriptions.AsNoTracking().Where(x => x.UserId == userId && x.CreateDateUtc >= from && x.CreateDateUtc < to).Select(x => x.CreateDateUtc));
             await Add("پاستیل AI", "ارسال پیام به AI", db.PastilAiMessages.AsNoTracking().Where(x => x.Conversation.UserId == userId && x.CreateDateUtc >= from && x.CreateDateUtc < to).Select(x => x.CreateDateUtc));
 
-            // پاستیل مچ
             var profileIds = db.PastilMatchProfiles.AsNoTracking().Where(x => petIds.Contains(x.UserPetId)).Select(x => x.Id);
             await Add("پاستیل مچ", "ساخت/ثبت پروفایل مچ", db.PastilMatchProfiles.AsNoTracking().Where(x => petIds.Contains(x.UserPetId) && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("پاستیل مچ", "ارسال درخواست مچ", db.PastilMatchRequests.AsNoTracking().Where(x => profileIds.Contains(x.SenderProfileId) && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("پاستیل مچ", "ارسال پیام در چت مچ", db.PastilMatchMessages.AsNoTracking().Where(x => x.SenderProfileId != null && profileIds.Contains(x.SenderProfileId.Value) && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
 
-            // پت، خاطره، محتوا و پشتیبانی
             await Add("خاطرات", "ثبت خاطره", db.UserMemories.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("محتوا", "نوشتن دیدگاه", db.Comments.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
             await Add("محتوا", "ثبت پست", db.Posts.AsNoTracking().Where(x => x.UserId == userId && x.CreateDate >= from && x.CreateDate < to).Select(x => x.CreateDate));
@@ -444,7 +431,6 @@ namespace Application.Services.CommonSrv.UserActivitySrv
             return acts;
         }
 
-        // vico (قبلاً zand) = برچسب توکن‌های وب‌اپ/اپ موبایل؛ panel:<hash> = ورود به پنل ادمین (هش شناسه‌ی دستگاه).
         private static string DeviceLabel(string name)
         {
             if (string.IsNullOrWhiteSpace(name)) return null;

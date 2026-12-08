@@ -11,7 +11,7 @@ using Application.Services.TripSrv.TripStopSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -110,16 +110,11 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
             var item = await _context.PriceCalculations.FirstOrDefaultAsync(s => s.Deleted == false && s.FromTime <= hour && s.ToTime >= hour);
             return mapper.Map<PriceCalculationVDto>(item);
         }
-        // مبلغ پایه‌ی هر درخواست پت‌رسان (تومان): بدون توجه به مسافت، این مبلغ اول حساب می‌شود و
-        // هزینه‌ی متری، رفت‌وبرگشت، توقف، گزینه‌ها، پت اضافه و وانت روی آن اضافه می‌شود.
         public const double RequestBasePrice = 500_000;
         public const double DefaultExtraPetPrice = 100_000;
 
         public async Task<double> CalculateTripPrice(TripDto tripDto)
         {
-            // برای سفرهای زمان‌بندی‌شده (رزرو پت‌رسان)، نرخ باید بر اساس ساعتِ حرکتِ واقعی سفر
-            // محاسبه بشه، نه ساعتِ لحظه‌ی ثبت درخواست — وگرنه یه رزرو نیمه‌شب برای فردا صبح با
-            // نرخ نیمه‌شب حساب می‌شه.
             var referenceHour = (tripDto.TripStartDateTime ?? DateTime.Now).Hour;
             var priceCalculation = await GetForHour(referenceHour);
             if (priceCalculation == null)
@@ -130,7 +125,6 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
             var distanceMeter = await _geographyService.GetDrivingDistanceAsync(tripDto.Origin, tripDto.Destination, false, true);
             if (tripDto.SecondDestination != null && tripDto.SecondDestination.x > 0)
                 distanceMeter += await _geographyService.GetDrivingDistanceAsync(tripDto.Destination, tripDto.SecondDestination, false, true);
-            // رفت‌وبرگشت دیگر مسافت را دوبرابر نمی‌کند؛ در انتها نصف «کل هزینه» به مبلغ اضافه می‌شود.
             price = distanceMeter * priceCalculation.Price;
             if (tripDto.TripStopId.HasValue)
             {
@@ -140,9 +134,6 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
                     price += tripStop.Price;
                 }
             }
-            // توقف در مسیر: تعرفه‌ی «زمان انتظار ۵ دقیقه‌ای» از پنل (/admin/tripstop) خوانده می‌شود و
-            // فرانت ۵ دقیقه‌ـ۵ دقیقه اضافه می‌کند؛ ۶۰ دقیقه = ۱۲ × قیمت آن تعرفه.
-            // (ستون StopPrice در PriceCalculation دیگر در محاسبه نقشی ندارد.)
             if (tripDto.StopMinutes.HasValue && tripDto.StopMinutes.Value > 0)
             {
                 var unit = await _context.TripStops.AsNoTracking()
@@ -163,20 +154,16 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
             }
             price += optionsTotal;
 
-            // چند پت در یک سفر: پت اول رایگان است، از پت دوم به بعد هر پت اضافه یک‌بار DefaultExtraPetPrice اضافه می‌کند.
             var petIds = (tripDto.UserPetIds != null && tripDto.UserPetIds.Any())
                 ? tripDto.UserPetIds.Distinct().ToList()
                 : (tripDto.UserPetId.HasValue ? new System.Collections.Generic.List<long> { tripDto.UserPetId.Value } : new System.Collections.Generic.List<long>());
             var extraPetCount = System.Math.Max(0, petIds.Count - 1);
             if (extraPetCount > 0)
             {
-                // هر پت اضافه: مبلغ ثابت پت اضافه (۱۰۰٬۰۰۰ تومان) + نصفِ هزینه‌ی گزینه‌های
-                // انتخاب‌شده‌ی سفر که دوباره برای همان پت اعمال می‌شود.
-                var extraPetFee = DefaultExtraPetPrice; // مبلغ ثابت (ستون ExtraPetPrice دیگر در محاسبه نقشی ندارد)
+                var extraPetFee = DefaultExtraPetPrice;
                 price += extraPetCount * (extraPetFee + optionsTotal / 2);
             }
 
-            // نوع خودرو: فقط وقتی کاربر صراحتاً «وانت» را انتخاب کرده (نه «فرقی نداره»)، مبلغ ثابت اضافه می‌شود.
             if (tripDto.VehicleTypeId.HasValue)
             {
                 var vehicleTypeName = await _context.Codes.AsNoTracking()
@@ -187,10 +174,7 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
                     price += priceCalculation.PickupVehicleExtraPrice;
             }
 
-            // مبلغ پایه‌ی درخواست، جدا از هزینه‌های محاسبه‌شده‌ی بالا
             var total = RequestBasePrice + price;
-            // رفت‌وبرگشت: نصف کل هزینه‌ی سفر (مبلغ پایه + همه‌ی هزینه‌ها) به مبلغ کل اضافه می‌شود.
-            // مثال: ۵۰۰٬۰۰۰ + ۶۰۰٬۰۰۰ = ۱٬۱۰۰٬۰۰۰ ← با رفت‌وبرگشت: ۱٬۶۵۰٬۰۰۰
             return tripDto.RoundTrip ? total + total / 2 : total;
         }
     }

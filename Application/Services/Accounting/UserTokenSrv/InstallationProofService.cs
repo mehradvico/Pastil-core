@@ -10,12 +10,11 @@ using Application.Common.Security;
 using Entities.Entities.Security;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Threading.Tasks;
 
 namespace Application.Services.Accounting.UserTokenSrv;
 
-// DPoP token-endpoint profile. Access tokens used at resource endpoints remain Bearer.
 public sealed class InstallationProofService(IDataBaseContext db, RefreshRecoveryProtection protection, ISecurityAudit audit)
 {
     public static string Digest(string value) =>
@@ -36,7 +35,6 @@ public sealed class InstallationProofService(IDataBaseContext db, RefreshRecover
             audit.Failure("InstallationProof", detail: "invalid_signature_or_claims");
             return null;
         }
-        // Reserve the nonce separately. Even a failed business operation needs a fresh signature on retry.
         await using var tx = await db.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         await db.AcquireTransactionLockAsync($"dpop:{proof.Id:D}");
         if (!Fresh(proof.IssuedAt) || await db.UsedInstallationProofs.AnyAsync(p => p.Id == proof.Id))

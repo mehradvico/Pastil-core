@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -46,7 +46,6 @@ namespace Application.Services.Setting.NoticeSrv
                 || string.IsNullOrWhiteSpace(dto.Keys.P256dh) || string.IsNullOrWhiteSpace(dto.Keys.Auth))
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
 
-            // AsTracking اجباری: DataBaseContext سراسری NoTracking است (همان نکته‌ی PushSubscriptionService)
             var sub = await _context.PushSubscriptions.AsTracking().FirstOrDefaultAsync(x => x.Endpoint == dto.Endpoint);
             var userAgent = dto.UserAgent?.Length > MaxUserAgentLength ? dto.UserAgent[..MaxUserAgentLength] : dto.UserAgent;
             if (sub == null)
@@ -124,7 +123,6 @@ namespace Application.Services.Setting.NoticeSrv
             var vapid = new VapidDetails("mailto:admin@pastil.pet", _vapid.PublicKey, _vapid.PrivateKey);
             var client = new WebPushClient();
 
-            // دستگاه‌ها هم‌زمان؛ یک endpoint کند/غیرقابل‌دسترس بقیه را عقب نمی‌اندازد
             var results = await Task.WhenAll(subs.Select(s => SendAsync(client, vapid, payload, s)));
             for (var i = 0; i < subs.Count; i++)
             {

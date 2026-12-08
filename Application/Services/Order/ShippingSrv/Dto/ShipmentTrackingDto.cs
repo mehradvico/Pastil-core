@@ -3,8 +3,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.Order.ShippingSrv.Dto
 {
-    // ردیابی مرسوله‌ی پیک (میاره) برای مشتری و فروشنده. زمان‌ها UTC با Kind=Utc (JSON با Z).
-    // قرارداد کامل برای اپ/وب‌اپ: backend/Docs/MIARE_COURIER_TRACKING_FA.md
     public class ShipmentTrackingVDto
     {
         public long ShipmentId { get; set; }

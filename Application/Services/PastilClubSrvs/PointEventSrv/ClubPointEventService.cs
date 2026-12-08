@@ -6,7 +6,7 @@ using Application.Services.PastilClubSrvs.PointSrv.Iface;
 using Application.Services.PastilClubSrvs.LoyaltySrv;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -66,7 +66,6 @@ namespace Application.Services.PastilClubSrvs.PointEventSrv
                 return result;
             }
 
-            // Referral awards are tied to a paid completed order, never to signup.
             if (dto.EventType is ClubPointEventTypeEnum.UserReferralReferrer or ClubPointEventTypeEnum.UserReferralReferee or ClubPointEventTypeEnum.BusinessReferralUser)
                 return new BaseResultDto<ClubPointTransactionVDto>(true, null);
 

@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 
 namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
 {
-    // قواعد اعتبارسنجی یک پکیج مشاوره‌ی نام‌دار؛ مستقل از دیتابیس تا با تست واحد پوشش داده شود.
     public static class ConsultationPackageRules
     {
         public const int NameMinLength = 2;
@@ -27,7 +26,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
 
         private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
 
-        // نام: trim، فاصله‌های پشت‌سرهم یکی، «ي/ك» عربی به «ی/ک» فارسی (تا «مشاوره» با دو کیبورد دو نام جدا حساب نشود)
         public static string NormalizeName(string name) =>
             Spaces.Replace((name ?? string.Empty).Replace('ي', 'ی').Replace('ك', 'ک').Trim(), " ");
 
@@ -37,7 +35,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
             return text.Length == 0 ? null : text;
         }
 
-        // کلید مقایسه‌ی نام برای تشخیص نام تکراری زیر یک کانال (بدون حساسیت به حروف/فاصله‌ی اضافه)
         public static string NameKey(string name) => NormalizeName(name).ToLowerInvariant();
 
         public static Problem Validate(ConsultationPackageItemDto item)
@@ -61,7 +58,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
             if (double.IsNaN(item.Price) || double.IsInfinity(item.Price) || item.Price < 0)
                 return Problem.InvalidPrice;
 
-            // پکیج رایگان/بی‌قیمت نباید برای کاربر باز شود
             if (item.Active && item.Price <= 0)
                 return Problem.ActiveWithoutPrice;
 

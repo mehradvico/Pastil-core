@@ -3,7 +3,7 @@ using Application.Services.PastilClubSrvs.BenefitSrv.Dto;
 using Application.Services.PastilClubSrvs.BenefitSrv.Iface;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;

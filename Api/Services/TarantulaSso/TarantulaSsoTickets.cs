@@ -23,7 +23,6 @@ public sealed class TarantulaSsoTickets
         lock(gate)
         {
             foreach(var key in entries.Where(row=>row.Value.ExpiresAt<=DateTimeOffset.UtcNow).Select(row=>row.Key).ToArray())entries.Remove(key);
-            // Bound simultaneous handoffs per core admin without growing memory indefinitely.
             var owned=entries.Where(row=>row.Value.UserId==ticket.UserId).OrderBy(row=>row.Value.ExpiresAt).ToArray();
             foreach(var row in owned.Take(Math.Max(0,owned.Length-1)))entries.Remove(row.Key);
             if(entries.Count>=128)return null;

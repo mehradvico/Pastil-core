@@ -1,7 +1,7 @@
 using Application.Common.Enumerable.Code;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -23,8 +23,6 @@ internal static class TransferOnlineReminders
             (n.PushPattern.PushType.Label == before || n.PushPattern.PushType.Label == atTime)).ExecuteDeleteAsync(ct);
     }
 
-    // A previous appointment may already have sent both reminders. Recreate them from the
-    // destination reservation within its approval transaction, even when no old rows survived.
     internal static async Task QueueOnApprovalAsync(IDataBaseContext db, string kind, long id, DateTime now, CancellationToken ct)
     {
         if (!await db.ReservationTransfers.AnyAsync(t => t.Kind == kind && t.ReserveId == id, ct)) return;

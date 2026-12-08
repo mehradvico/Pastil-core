@@ -33,7 +33,6 @@ namespace Application.Common.Security
                            || uri.Host.EndsWith("." + TrustedRootDomain, StringComparison.OrdinalIgnoreCase));
             }
 
-            // مسیر نسبی بدون اسلش ابتدایی، مثل Media/2026/9/20/file.webp
             return true;
         }
 

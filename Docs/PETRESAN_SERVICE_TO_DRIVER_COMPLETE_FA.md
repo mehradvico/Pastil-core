@@ -289,10 +289,10 @@ ORDER BY sch.Id, t.TripStartDateTime DESC;
 
 ## ۸. منابع کد و نکتهٔ نسخه
 
-- [کنترلر سرویس کاربر](../Api/Areas/EndUser/Controllers/PetResanServiceController.cs) و [سرویس ثبت، اعتبارسنجی و قیمت](../Application/Services/TripSrv/PetResanServiceSrv/PetResanServiceService.cs)
+- [کنترلر سرویس کاربر](../Api/Areas/EndUser/Controllers/Trips/PetResanServiceController.cs) و [سرویس ثبت، اعتبارسنجی و قیمت](../Application/Services/TripSrv/PetResanServiceSrv/PetResanServiceService.cs)
 - [تعریف ورودی](../Application/Services/TripSrv/PetResanServiceSrv/Dto/PetResanServiceCreateDto.cs)، [خروجی برنامه](../Application/Services/TripSrv/PetResanServiceSrv/Dto/PetResanServiceVDto.cs)، [خروجی Trip](../Application/Services/TripSrv/TripSrv/Dto/TripVDto.cs)
 - [ساخت نوبت، کیف پول، Broadcast، فهرست و پذیرش راننده](../Application/Services/TripSrv/TripSrv/TripService.cs)؛ تابع‌های `GenerateUpcomingOccurrencesAsync`, `CreateNextServiceOccurrenceAsync`, `GenerateOnePetResanTripAsync`, `GetAvailableTripsForDriverAsync`, `UpdateTripDriverStatusAsync`
-- [ثبت jobها](../Api/Program.cs)، [قواعد ساعت تهران](../Application/Services/TripSrv/TripSrv/PetResanServiceTripRules.cs)، [کنترلر لیست آزاد راننده](../Api/Areas/Driver/Controllers/TripAvailableController.cs)
+- [ثبت jobها](../Api/Program.cs)، [قواعد ساعت تهران](../Application/Services/TripSrv/TripSrv/PetResanServiceTripRules.cs)، [کنترلر لیست آزاد راننده](../Api/Areas/Driver/Controllers/Trips/TripAvailableController.cs)
 - [اسکریپت بررسی موجود پس از استقرار](../scripts/Check-PetResanServiceAfterDeploy.sql)
 
 برخی توضیح‌ها/کامنت‌ها و مستندات قدیمی مخزن هنوز می‌گویند نوبت سرویس فقط با ادمین به راننده می‌رسد یا اولین نوبت هم از کیف پول کسر می‌شود. پیاده‌سازی `TripService` در commit بالا چنین نیست؛ برای عیب‌یابی این نسخه، شرط واقعی `TripAvailable` و شاخهٔ «اولین پرداخت پس از قبول راننده» ملاک‌اند.

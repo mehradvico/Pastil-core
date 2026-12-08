@@ -1,6 +1,6 @@
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -21,7 +21,6 @@ public static class PaymentAttributionCapture
             var stores = await db.ProductOrderStores.AsNoTracking()
                 .Where(row => row.ProductOrderId == orderId && !row.Deleted && row.ProductOrder.UserId == owner)
                 .Select(row => row.StoreId).Distinct().Take(2).ToListAsync();
-            // A payment covering multiple vendors cannot be fully credited to one of them.
             if (stores.Count != 1) return null;
             vendor = stores[0];
         }

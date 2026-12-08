@@ -5,9 +5,9 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
     /// <summary>وضعیت یک بسته داخل رزرو کلینیک (هم‌ارز ReservationPackageItemStatusEnum).</summary>
     public enum ClinicReserveItemStatusEnum
     {
-        Pending = 1,   // در انتظار تأیید کلینیک
-        Approved = 2,  // تأییدشده
-        Cancelled = 3  // لغوشده؛ سهم پرداختی به کیف پول کاربر برگشته
+        Pending = 1,
+        Approved = 2,
+        Cancelled = 3
     }
 
     /// <summary>قواعد خالص تأیید/لغو تکی بسته‌های رزرو کلینیک و محاسبه‌ی بازپرداخت.</summary>

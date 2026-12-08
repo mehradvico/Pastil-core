@@ -5,7 +5,7 @@ using AutoMapper;
 using Application.Services.ProviderSrvs.ProviderSubscriptionSyncSrv.Iface;
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -61,7 +61,6 @@ namespace Application.Services.ProviderSrvs.ProviderSubscriptionSrv
             if (plan == null)
                 return new BaseResultDto<ProviderSubscriptionVDto>(false, Resource.Notification.SubscriptionPlanNotFound, null);
 
-            // اشتراک‌هایی که در لحظه‌ی شروع جدید هنوز باز هستند، همان‌جا بسته می‌شوند.
             var overlapping = await _context.ProviderSubscriptions
                 .Where(x => x.ProviderId == dto.ProviderId && !x.Deleted && x.EndDate > dto.StartDate)
                 .ToListAsync();

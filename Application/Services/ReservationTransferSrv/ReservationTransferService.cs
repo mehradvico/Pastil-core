@@ -7,7 +7,7 @@ using Application.Services.TripSrv.PriceCalculationSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -42,6 +42,14 @@ public sealed partial class ReservationTransferService
         _finance = new TransferSettlementService(db);
         _logger = logger;
         _calls = calls;
+    }
+
+    public async Task<object> HistoryAsync(string kind, long id, CancellationToken ct)
+    {
+        return await _db.ReservationTransfers.AsNoTracking().Where(x => x.Kind == kind && x.ReserveId == id)
+            .OrderByDescending(x => x.Id)
+            .Select(x => new { x.Id, x.AdminId, x.CreatedAt, x.Reason, x.FromVenueId, x.ToVenueId,
+                x.SourceJson, x.DestinationJson, x.PreviewJson }).ToListAsync(ct);
     }
 
     private async Task<BaseResultDto<T>> RunAsync<T>(Func<Task<T>> work)

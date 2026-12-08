@@ -9,7 +9,7 @@ using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;

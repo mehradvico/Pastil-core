@@ -2,7 +2,7 @@
 using Application.Services.Content.PostHashtagSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 
 namespace Application.Services.Content.PostHashtagSrv
@@ -24,7 +24,6 @@ namespace Application.Services.Content.PostHashtagSrv
         {
             var item = hashtagService.GetOrAddByName(hashtag);
             post.Hashtags.Add(item);
-            //item.posts.Add(post);
             _context.SaveChanges();
         }
 

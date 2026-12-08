@@ -27,7 +27,6 @@ namespace Application.Services.ReserveCompleteSrv
         public long? MatchedPackageId { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public ReserveInvoiceLineSuggestion Suggestion { get; internal set; }
-        // Kept for clients of the original image analysis response.
         public long? PackageId => MatchedPackageId;
         public decimal? Price => TotalAmount;
     }
@@ -107,7 +106,6 @@ namespace Application.Services.ReserveCompleteSrv
                     MatchedPackageId = row.MatchedPackageId
                 });
             }
-            // Header values are evidence from the invoice. Never replace them with catalog totals or infer missing tax.
             return output;
         }
 
@@ -125,7 +123,7 @@ namespace Application.Services.ReserveCompleteSrv
                 var inRange = expectedUnit switch
                 {
                     "%" => number is >= 0 and <= 100,
-                    null => number is > 0 and <= 1000000, // quantity
+                    null => number is > 0 and <= 1000000,
                     _ => number is >= 0 and <= MaximumAmount
                 };
                 if (inRange) return number;
@@ -163,7 +161,6 @@ namespace Application.Services.ReserveCompleteSrv
             return result;
         }
 
-        // Validate the grouping before removing separators. Decimal.TryParse alone accepts "12,34" as 1234.
         private static readonly Regex PrintedNumber = new(
             @"^(?<value>[+-]?(?:[0-9]+|[0-9]{1,3}(?:[, ][0-9]{3})+)(?:\.[0-9]+)?)\s*(?<unit>IRR|IRT|ریال|﷼|تومان|تومن|%)?$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);

@@ -55,7 +55,6 @@ namespace Api.HangFire
             {
                 _recurringJobManager.AddOrUpdate("ExpiredDiscount1", () => SyncExpiredDiscountAsync(), "1 0 * * *");
                 _recurringJobManager.AddOrUpdate("ExpiredDiscount2", () => SyncExpiredDiscountAsync(), "0 */6 * * *");
-                //_recurringJobManager.AddOrUpdate("ExpiredDiscount2", () => SyncExpiredDiscountAsync(), "*/30 * * * * *");
             });
         }
 
@@ -65,8 +64,6 @@ namespace Api.HangFire
             {
                 var tehranTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
                     OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
-                // همان ثبت Api/Program.cs (ساعتی): قبلاً اینجا زمان‌بندی دیگری ("0 9-11 * * *")
-                // با همان نام ثبت می‌شد و با هر فراخوانی دستی زمان‌بندی اصلی را بازنویسی می‌کرد.
                 _recurringJobManager.AddOrUpdate(
                     "Reminder",
                     () => _reminderService.SyncReminderAsync(),

@@ -19,26 +19,20 @@ using System.Xml.Linq;
 
 namespace Application.Services.Order.PaymentGatewaySrv.Gateways
 {
-    // مستندات تاپ: سند ۱۰۰۱۰۱ (خرید)، ۱۰۰۱۱۱ (تأیید)، ۱۰۰۱۲۱ (برگشت) — pgw.pec.ir/Content/Document/IPG
     public class ParsianGateway : IPaymentGateway
     {
         public MerchantEnum Provider => MerchantEnum.parsian;
 
-        // namespace/SOAPAction طبق WSDL با S بزرگ است (pec.Shaparak.ir)؛ ASMX حساس به حروف است و با s کوچک تأیید هرگز موفق نمی‌شد
         private const string ConfirmUrl = "https://pec.shaparak.ir/NewIPGServices/Confirm/ConfirmService.asmx";
         private const string ConfirmNamespace = "https://pec.Shaparak.ir/NewIPGServices/Confirm/ConfirmService";
         private const string ReverseUrl = "https://pec.shaparak.ir/NewIPGServices/Reverse/ReversalService.asmx";
         private const string ReverseNamespace = "https://pec.Shaparak.ir/NewIPGServices/Reversal/ReversalService";
-        // کاربر روی صفحه‌ی بانک «انصراف» زد
         private const string CancelledStatus = "-138";
 
-        // OrderId نزد پارسیان یکتا کنترل می‌شود (‎-112 = تکراری). Payment.Id خام با شناسه‌هایی که قبلاً روی همین پذیرنده
-        // فرستاده شده بود (نسخه‌ی قبلی/پایانه‌ی تست) برخورد کرد؛ این پایه آن را به بازه‌ای می‌برد که پیش‌تر استفاده نشده.
         public const long OrderIdBase = 7_000_000_000_000;
 
         public static long ToOrderId(long paymentId) => OrderIdBase + paymentId;
 
-        // طبق مستند، خطای ارتباطی در تأیید/برگشت باید دست‌کم یک‌بار تکرار شود؛ بعد از آن جواب قطعی نداریم (IsPending)
         private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
         private const int MaxAttempts = 2;
@@ -69,8 +63,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                     CallBackUrl = dto.CallbackUrl
                 };
 
-                // Bound the whole start call, including opening the SOAP channel.
-                // finally aborts the channel before starting the fallback provider.
                 var response = await client.SalePaymentRequestAsync(request).WaitAsync(StartTimeout);
 
                 var result = response.Body?.SalePaymentRequestResult;
@@ -95,7 +87,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             }
             catch (Exception ex)
             {
-                // جزئیات فقط در لاگ؛ متن exception (با stack trace) به کاربر برنمی‌گردد
                 _logger.LogError(ex, "Parsian start failed for payment {PaymentId}.", dto.PaymentId);
                 return Fail(Resource.Notification.ErrorOnStartPayment, unavailable: true);
             }
@@ -119,7 +110,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
         {
             try
             {
-                // بانک نتیجه را form-urlencoded با POST می‌فرستد؛ query فقط برای سازگاری
                 var status = Field(request, "status", "Status");
                 var token = Field(request, "Token", "token");
                 var rrn = Field(request, "RRN", "rrn");
@@ -129,17 +119,12 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                 if (string.IsNullOrWhiteSpace(token))
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.InvalidData };
 
-                // توکن باید همانی باشد که پارسیان موقع شروع برای همین پرداخت داد (Payment.Token)؛ وگرنه توکنِ یک پرداخت
-                // ارزان‌تر روی callback پرداخت گران‌تر confirm می‌شد. پرداخت‌های قبل از این انتشار توکن ذخیره‌شده ندارند (حداکثر ۳۰ دقیقه).
                 if (!string.IsNullOrWhiteSpace(payment.Token) &&
                     !string.Equals(payment.Token.Trim(), token.Trim(), StringComparison.Ordinal))
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.InvalidData };
-                // شکل قدیمی (Payment.Id خام) هم برای پرداخت‌های شروع‌شده قبل از این انتشار پذیرفته می‌شود
                 if (!string.IsNullOrWhiteSpace(orderId) &&
                     orderId.Trim() != ToOrderId(payment.Id).ToString() && orderId.Trim() != payment.Id.ToString())
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.InvalidData };
-                // Amount با جداکننده‌ی هزارگان می‌آید ("10,000")؛ قبلاً parse نمی‌شد و این بررسی بی‌صدا رد می‌شد.
-                // قالب ناشناخته رد نمی‌کند (بایندِ توکن کافی است) ولی لاگ می‌شود تا قالب واقعی دیده شود.
                 if (!string.IsNullOrWhiteSpace(amountStr))
                 {
                     if (!TryParseAmount(amountStr, out var callbackAmount))
@@ -150,7 +135,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                 if (!long.TryParse(token.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var tokenValue) || tokenValue <= 0)
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.InvalidData };
 
-                // تراکنش فقط با status=0 و RRN>0 موفق است؛ در غیر این صورت (از جمله ‎-138 انصراف) نباید تأیید زده شود
                 var paid = status?.Trim() == "0" &&
                            long.TryParse(rrn?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var rrnValue) && rrnValue > 0;
                 if (!paid)
@@ -167,7 +151,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                 var confirm = await CallAsync(ConfirmUrl, ConfirmNamespace, "ConfirmPayment", merchant.Username, tokenValue, payment.Id);
                 if (confirm.Status == null)
                 {
-                    // جواب قطعی نرسید: پول ممکن است قطعی شده باشد؛ «ناموفق» ثبت نمی‌شود تا رفرش callback دوباره تأیید را امتحان کند
                     return new GatewayCallbackResultDto
                     {
                         IsSuccess = false,
@@ -206,9 +189,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             }
         }
 
-        // برگشت وجه تراکنشِ تأییدشده‌ای که خدمتش ارائه نمی‌شود (سند ۱۰۰۱۲۱). فقط قبل از پایان روز مالی شاپرک ممکن است.
-        //  IsSuccess = برگشت انجام شد؛ IsPending = جواب قطعی نرسید (ممکن است انجام شده باشد، نباید دوباره پول داد)؛
-        //  هیچ‌کدام = بانک قطعاً رد کرد و پول نزد ما است.
         public async Task<GatewayCallbackResultDto> ReverseAsync(Payment payment, Merchant merchant)
         {
             var token = payment?.Token?.Trim();
@@ -227,7 +207,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             };
         }
 
-        // Status == null یعنی جواب قطعی نیامد (تایم‌اوت، خطای شبکه، SOAP fault، پاسخ نامعتبر)
         private async Task<(string Status, string Rrn)> CallAsync(string url, string ns, string method, string loginAccount, long token, long paymentId)
         {
             var resultName = method == "ReversalRequest" ? "ReversalRequestResult" : method + "Result";
@@ -304,7 +283,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             return null;
         }
 
-        // "10,000" / "10٬000" / "10,000.00" / "10000" → 10000 (ریال)
         public static bool TryParseAmount(string value, out long amount)
         {
             amount = 0;

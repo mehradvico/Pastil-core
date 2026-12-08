@@ -10,7 +10,7 @@ using Entities.Entities.ProviderField;
 using Application.Services.ServiceCatalogSrvs.AssistanceSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,7 +33,6 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
             _reviewNotifier = reviewNotifier;
         }
 
-        // ------------------------------------------------------------------ لیست
 
         public async Task<BaseResultDto<List<CoachServiceVDto>>> ListManageAsync(long coachId, long? ownerUserId)
         {
@@ -53,11 +52,9 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                 .Where(s => s.CoachId == coachId && !s.Deleted && s.Active && s.Approved
                             && s.Coach.Active && s.Coach.Approved && !s.Coach.Deleted);
             var list = await ProjectAsync(query, petSize, onlyActivePackages: true);
-            // خدمتی که برای این سایز هیچ بسته‌ی قابل‌رزرو ندارد نمایش داده نمی‌شود.
             return new BaseResultDto<List<CoachServiceVDto>>(true, list.Where(s => s.Packages.Count > 0).ToList());
         }
 
-        // ------------------------------------------------------------------ خدمت
 
         public async Task<BaseResultDto<CoachServiceVDto>> AddServiceAsync(CoachServiceInputDto dto, long? ownerUserId)
         {
@@ -76,7 +73,6 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                     .Where(a => a.Id == dto.AssistanceId && a.Active && !a.Deleted).FirstOrDefaultAsync();
                 if (assistance == null)
                     return new BaseResultDto<CoachServiceVDto>(false, Resource.Notification.CoachServiceAssistanceInvalid, null);
-                // خدمت فقط برای مراکزِ نقشِ مالکش قابل ثبت است (کلینیک خدمت مربی/آرایشگاه را نمی‌گیرد و برعکس).
                 if (!AssistanceRoleRules.IsAllowedForRole(assistance, ProviderRoleLabels.Coach))
                     return new BaseResultDto<CoachServiceVDto>(false, Resource.Notification.AssistanceNotForRole, null);
                 if (await _context.CoachServices.AnyAsync(s => s.CoachId == dto.CoachId && s.AssistanceId == dto.AssistanceId && !s.Deleted))
@@ -89,12 +85,10 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                     DurationMinutes = dto.DurationMinutes,
                     Description = dto.Description?.Trim(),
                     Active = true,
-                    // خدمتِ تعریف‌شده توسط مالک تا تأیید ادمین قابل رزرو نیست؛ ادمین مستقیم تأییدشده می‌سازد.
                     Approved = !ownerUserId.HasValue,
                 };
                 await _context.CoachServices.AddAsync(service);
                 await _context.SaveChangesAsync();
-                // خدمتِ تعریف‌شده توسط مالک منتظر تأیید است: اعلان ادمین
                 if (ownerUserId.HasValue && _reviewNotifier != null)
                     await _reviewNotifier.ServiceSubmittedAsync("Coach", dto.CoachId, service.Id, ownerUserId);
 
@@ -178,7 +172,6 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
             var wanted = (userIds ?? Array.Empty<long>()).Where(id => id > 0).Distinct().ToList();
-            // فقط مالک و پرسنل فعالِ همین مربی می‌توانند گرومرِ یک خدمت باشند.
             var allowed = await _context.CoachUsers.AsNoTracking()
                 .Where(u => u.CoachId == service.CoachId && !u.Deleted && u.Active && u.UserAccept == true)
                 .Select(u => u.UserId).ToListAsync();
@@ -199,7 +192,6 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ بسته‌ی قیمتی
 
         public async Task<BaseResultDto<CoachServicePackageVDto>> AddPackageAsync(CoachServicePackageInputDto dto, long? ownerUserId)
         {
@@ -324,7 +316,6 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ کمکی
 
         private async Task<long?> OwnerOfCoachAsync(long coachId) =>
             await _context.Coaches.AsNoTracking().Where(g => g.Id == coachId && !g.Deleted).Select(g => (long?)g.OwnerId).FirstOrDefaultAsync();
@@ -360,10 +351,8 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                     return Resource.Notification.CoachValueOutOfRange;
                 if (types.Any(x => x.DailyPrice is < 0 || (x.DailyPrice.HasValue && (double.IsNaN(x.DailyPrice.Value) || double.IsInfinity(x.DailyPrice.Value)))))
                     return Resource.Notification.CoachPackagePriceInvalid;
-                // پانسیون آموزشی (۳۸) با پانسیون روزانه باید تعداد روز داشته باشد.
                 if (types.Any(x => CoachReserveRules.IsBoardingMode(x.Mode) && x.DailyPrice is > 0 && !(x.StayDays is > 0)))
                     return Resource.Notification.CoachPackageBoardingDaysRequired;
-                // پیش‌پرداخت حداکثر کل مبلغ (پانسیون آموزشی: هزینه‌ی دوره + روزانه × روز). پانسیون آموزشی می‌تواند هزینه‌ی دوره‌ی صفر داشته باشد اگر پانسیون روزانه دارد.
                 if (types.Any(x => x.PrePaymentPrice < 0 || double.IsNaN(x.Price) || double.IsInfinity(x.Price) || x.Price < 0 ||
                                    (CoachReserveRules.IsBoardingMode(x.Mode) ? x.Price <= 0 && !(x.DailyPrice is > 0) : x.Price <= 0)))
                     return Resource.Notification.CoachPackagePriceInvalid;
@@ -401,7 +390,6 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                 .Select(x => new CoachPackageTypeDto
                 {
                     Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, SessionCount = x.SessionCount,
-                    // تعداد روز و پانسیون روزانه فقط برای پانسیون آموزشی (۳۸)؛ صفر = ندارد.
                     StayDays = CoachReserveRules.IsBoardingMode(x.Mode) && x.StayDays is > 0 ? x.StayDays : null,
                     DailyPrice = CoachReserveRules.IsBoardingMode(x.Mode) && x.DailyPrice is > 0 ? x.DailyPrice : null,
                 })

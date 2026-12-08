@@ -11,7 +11,7 @@ using Entities.Entities;
 using Entities.Entities.PansionField;
 using Entities.Entities.SchoolField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,7 +43,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             _bankCards = bankCards;
         }
 
-        // ------------------------------------------------------------------ مدل‌های داخلی
 
         private sealed class Totals
         {
@@ -101,7 +100,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             public DateTime? Last { get; set; }
         }
 
-        // ------------------------------------------------------------------ لیست
 
         public async Task<ProviderFinanceSearchVDto> SearchAsync(ProviderFinanceInputDto input)
         {
@@ -302,7 +300,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             return stores.Concat(groomers).Concat(clinics).Concat(coaches).Concat(schools).Concat(pansions).ToList();
         }
 
-        // ------------------------------------------------------------------ جزئیات
 
         public async Task<BaseResultDto<ProviderFinanceDetailVDto>> GetDetailAsync(long providerId)
         {
@@ -372,7 +369,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 venues.Add(ToVenue(SettlementKindEnum.Coach, g.Id, g.Name, g.Active, g.Deleted, t));
             }
 
-            // مدرسه‌ها: هر مدرسه یک ردیف، مجموعشان استخر «مدرسه»
             var schoolPool = new Totals();
             var schoolRows = await _context.Schools.AsNoTracking()
                 .Where(s => s.ProviderId == providerId)
@@ -389,7 +385,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 venues.Add(ToVenue(SettlementKindEnum.School, s.Id, s.Name, s.Active, s.Deleted, t));
             }
 
-            // پانسیون‌ها: هر پانسیون یک ردیف، مجموعشان استخر «پانسیون»
             var pansionPool = new Totals();
             var pansionRows = await _context.Pansions.AsNoTracking()
                 .Where(s => s.ProviderId == providerId)
@@ -514,7 +509,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .ToList();
         }
 
-        // ------------------------------------------------------------------ پیش‌نمایش تسویه
 
         public async Task<BaseResultDto<ProviderTransactionSearchVDto>> GetTransactionsAsync(long providerId, ProviderTransactionInputDto input)
         {
@@ -525,7 +519,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 return new BaseResultDto<ProviderTransactionSearchVDto>(false, Resource.Notification.ProviderNotFound, null);
 
             var items = new List<ProviderPendingItemVDto>();
-            // DbContext is shared: materialize each source sequentially.
             foreach (var kind in SettlementSources.ActivityKinds)
             {
                 if (input.Kind.HasValue && input.Kind.Value != kind) continue;
@@ -941,7 +934,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 .Select(s => new { s.Id, s.Name })
                 .ToListAsync();
 
-            // سفارشی که چند فروشگاهِ همین ارائه‌دهنده دارد فقط یک‌بار شمرده می‌شود (همان‌طور که ثبت تسویه می‌پردازد).
             var seen = new Dictionary<string, ProviderPendingItemVDto>();
             var items = new List<ProviderPendingItemVDto>();
             foreach (var s in stores)
@@ -991,7 +983,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             return items;
         }
 
-        // ------------------------------------------------------------------ تجمیع از دیتابیس
 
         /// <summary>مجموع هر نمایندگی از چهار منبع تسویه (رزرو خدمت، پانسیون، مشاوره، مدرسه).</summary>
 

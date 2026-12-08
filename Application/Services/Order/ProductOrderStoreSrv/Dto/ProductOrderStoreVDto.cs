@@ -31,7 +31,6 @@ namespace Application.Services.Order.ProductOrderStoreSrv.Dto
         public double PaymentPrice { get; set; }
         public DeliveryVDto Delivery { get; set; }
 
-        // مرسوله (AutoMapper از Shipment.* پر می‌کند؛ فقط وقتی Shipment همراه سفارش لود شده باشد)
         public Entities.Entities.ShippingField.ShipmentStatusEnum? ShipmentStatus { get; set; }
         public System.DateTime? ShipmentSlotStartUtc { get; set; }
         public System.DateTime? ShipmentSlotEndUtc { get; set; }

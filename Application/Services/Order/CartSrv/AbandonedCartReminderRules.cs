@@ -2,10 +2,6 @@ using System;
 
 namespace Application.Services.Order.CartSrv
 {
-    // قواعد خالص یادآوری «سبد خرید رها شده»، نسبی به آخرین کالای افزوده‌شده (تأیید ۱۴۰۵/۰۸/۲۳):
-    //   پوش اول ۱ ساعت بعد، پوش دوم ۳ ساعت بعد (و دست‌کم ۲ ساعت بعد از پوش اول).
-    // هر کالای تازه در سبد شمارش را از نو شروع می‌کند؛ سبد خالی (سفارش یا حذف) هیچ یادآوری نمی‌گیرد.
-    // ساعت سکوت در MarketingQuietHours است. طراحی: backend/Docs/ABANDONED_CART_REMINDER_FA.md
     public static class AbandonedCartReminderRules
     {
         public const int MaxPushes = 2;
@@ -21,7 +17,6 @@ namespace Application.Services.Order.CartSrv
 
         public const int ProductNameMaxLength = 30;
 
-        // شماره‌ی پوشی که الان باید برود (۱ یا ۲) یا ۰. pushesSent/lastPushAt: پوش‌های سبد رها شده بعد از آخرین فعالیت.
         public static int NextPush(DateTime lastActivity, DateTime now, int pushesSent, DateTime? lastPushAt)
         {
             var age = now - lastActivity;
@@ -33,7 +28,6 @@ namespace Application.Services.Order.CartSrv
             return age >= SecondPushIdle && gapOk ? 2 : 0;
         }
 
-        // نام کالا در متن پوش/پیامک: فاصله‌های اضافه حذف و از آخرین فاصله‌ی قبل از سقف طول بریده می‌شود تا وسط کلمه قطع نشود.
         public static string ShortProductName(string name)
         {
             var clean = string.Join(' ', (name ?? string.Empty).Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
@@ -44,7 +38,6 @@ namespace Application.Services.Order.CartSrv
             return (lastSpace > 10 ? cut.Substring(0, lastSpace) : cut).TrimEnd() + "…";
         }
 
-        // فقط نام کوچک (اولین کلمه)؛ null یعنی «نام پیش‌فرض» جایگزین شود.
         public static string FirstNameOnly(string firstName)
         {
             var parts = (firstName ?? string.Empty).Split((char[])null, StringSplitOptions.RemoveEmptyEntries);

@@ -3,7 +3,7 @@ using Application.Services.Accounting.UserPetSrv;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,8 +17,6 @@ namespace Application.Services.MarketingSrv
         Task<int> RunAsync(CancellationToken cancellationToken = default);
     }
 
-    // Only current, due events are dispatched. No future notification is queued, so cancellation,
-    // rescheduling and completed actions are evaluated again on every run.
     public partial class MessageAutomationService : IMessageAutomationService
     {
         private readonly IDataBaseContext _context;

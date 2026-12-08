@@ -9,7 +9,7 @@ using Entities.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -37,7 +37,6 @@ namespace Application.Services.Content.StoryItemSrv
         public async Task<BaseResultDto<StoryItemVDto>> FindAsyncVDto(long id, bool view = true)
         {
 
-            // File (ویدیوی استوری) هم Include می‌شود؛ قبلاً جزئیات استوری ویدیویی بدون file برمی‌گشت و وب‌اپ صفحه‌ی سیاه نشان می‌داد.
             var item = await _baseQuery.Include(s => s.Picture).Include(s => s.File).Include(s => s.Clinic).ThenInclude(s => s.Picture).Include(s => s.Coach).ThenInclude(s => s.Picture).Include(s => s.Groomer).ThenInclude(s => s.Picture).Include(s => s.School).ThenInclude(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).ThenInclude(s => s.Picture).Include(s => s.Pansion).Include(s => s.Store).FirstOrDefaultAsync(s => s.Id == id);
             if (item != null)
             {
@@ -66,8 +65,6 @@ namespace Application.Services.Content.StoryItemSrv
         public BaseSearchDto<StoryItemVDto> Search(StoryItemInputDto searchDto)
         {
             var now = DateTime.Now;
-            // Picture/File قبلاً اینجا Include نمی‌شدن؛ یعنی حتی با PictureId/FileId معتبر،
-            // نویگیشن‌شون توی نتیجه‌ی لیست همیشه null برمی‌گشت و پنل هیچ تصویری نداشت نشون بده.
             var query = _context.StoryItems.Include(s => s.Clinic).ThenInclude(s => s.Picture).Include(s => s.Coach).ThenInclude(s => s.Picture).Include(s => s.Groomer).ThenInclude(s => s.Picture).Include(s => s.School).ThenInclude(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).ThenInclude(s => s.Picture).Include(s => s.Pansion).Include(s => s.Store).Include(s => s.StoryGroup).Include(s => s.Picture).Include(s => s.File).AsQueryable().Where(s => !s.Deleted);
 
             if (searchDto.Available.HasValue)
@@ -128,9 +125,6 @@ namespace Application.Services.Content.StoryItemSrv
         }
 
 
-        // تمدید استوری منقضی‌شده: چون UpdateDto عمومی هیچ‌جا ExpireDate/CreateDate رو
-        // دوباره از روی DayCount محاسبه نمی‌کنه (فقط InsertAsyncDto این کارو موقع ساخت
-        // انجام می‌ده)، ادمین قبلاً هیچ راهی برای زنده‌کردن یه استوری منقضی‌شده نداشت.
         public async Task<BaseResultDto<StoryItemDto>> RenewAsyncDto(StoryItemRenewDto dto)
         {
             try

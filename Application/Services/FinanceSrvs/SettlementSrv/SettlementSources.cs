@@ -3,7 +3,7 @@ using Entities.Entities;
 using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.PansionField;
 using Entities.Entities.SchoolField;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -121,8 +121,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                     && o.ProductOrderStateId != (long)Application.Common.Enumerable.ProductOrderStateEnum.ProductOrderState_Canceled
                     && (o.StoreShare != 0 || o.SiteShare != 0));
 
-        // An order-wide share is safe only when every store belongs to the same provider.
-        // Multi-provider orders have no persisted per-provider allocation yet.
         public static IQueryable<ProductOrder> StoreOrders(IDataBaseContext context, IReadOnlyCollection<long> storeIds)
             => CompletedStoreOrders(context)
                 .Where(o => o.ProductOrderStores.Any(s => !s.Deleted && storeIds.Contains(s.StoreId))

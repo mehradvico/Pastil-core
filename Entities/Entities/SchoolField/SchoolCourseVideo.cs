@@ -2,8 +2,6 @@ using Entities.Entities.CommonField;
 
 namespace Entities.Entities.SchoolField
 {
-    // یک ویدیوی آموزشی متعلق به یک دوره‌ی ضبط‌شده (Video) - فایل واقعی روی سرویس File آپلود
-    // و فقط FileId اینجا نگه داشته می‌شود، دقیقاً مثل الگوی PostFile.
     public class SchoolCourseVideo : Name_Field
     {
         public System.DateTime UpdateDate { get; set; }

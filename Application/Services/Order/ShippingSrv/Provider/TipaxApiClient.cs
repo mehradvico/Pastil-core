@@ -28,7 +28,6 @@ internal sealed class TipaxException : Exception
     }
 }
 
-// Token and city catalog caches are shared by the API requests and the background reconciler.
 public sealed class TipaxApiClient
 {
     internal const string ClientName = "TipaxV4";
@@ -73,7 +72,6 @@ public sealed class TipaxApiClient
 
     private void CheckCredentials()
     {
-        // Never transmit carrier passwords to another host, including an accidentally mismatched environment.
         bool isLive = SameEndpoint(_options.BaseUrl, "https://omapi.tipax.ir/") &&
                       SameEndpoint(_options.TokenUrl, "https://igtgatewayapi.tipax.ir/Token");
         bool isSandbox = SameEndpoint(_options.BaseUrl, "https://omtestapi.tipax.ir/") &&
@@ -98,8 +96,6 @@ public sealed class TipaxApiClient
         }
         catch (TipaxException ex) when (ex.Unauthorized)
         {
-            // An explicit 401 is a rejected authentication, so a renewed bearer can be sent once.
-            // A timeout, an ambiguous response or a server error never replays a mutation.
             token = await BearerAsync(token, ct);
             return await SendAsync(method, uri, payload, token.Access, ct, mutation);
         }
@@ -122,7 +118,7 @@ public sealed class TipaxApiClient
                         new { token = current.Access, refreshToken = current.Refresh }, null, ct, false);
                     return _token = ParseToken(refreshed);
                 }
-                catch (TipaxException) { /* An expired refresh token requires a fresh gateway login. */ }
+                catch (TipaxException) {   }
             }
             var login = await SendAsync(HttpMethod.Post, new Uri(_options.TokenUrl),
                 new { username = _options.Username, password = _options.Password, grant_type = "password" }, null, ct, false);
@@ -139,7 +135,6 @@ public sealed class TipaxApiClient
             (type != null && !string.Equals(type, "bearer", StringComparison.OrdinalIgnoreCase)))
             throw new TipaxException(InvalidResponse);
         int seconds = GetInt(data, "expires_in");
-        // Without a published expiry use this token for the current call only.
         var expires = DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(seconds - (long)Math.Min(60, seconds / 5), 0, 86400));
         return new Token(access, GetString(data, "refresh_token"), expires);
     }
@@ -159,8 +154,6 @@ public sealed class TipaxApiClient
             if (!response.IsSuccessStatusCode)
             {
                 var status = (int)response.StatusCode;
-                // A duplicate trace error can be returned as 400/409 after a prior acceptance.
-                // A lookup by our stored trace must precede any new registration attempt.
                 bool duplicate = status == 400 && (await response.Content.ReadAsStringAsync(ct))
                     .Contains("DuplicateTraceCode", StringComparison.OrdinalIgnoreCase);
                 throw new TipaxException($"تیپاکس درخواست را نپذیرفت (HTTP {status}).",
@@ -261,9 +254,6 @@ public sealed class TipaxApiClient
         if (!ValidReference(code) || (byBarcode && code != trackingCode)) return null;
         var primaryTrace = GetString(parcel, "traceCode");
         var secondaryTrace = GetString(parcel, "secondaryTraceCode");
-        // Both tracking routes return OmTrackingListDto whose two trace fields are nullable.
-        // The second route is already keyed by our unique trace. A single result may omit its echo,
-        // but a contradictory echo, a different requested barcode or multiple packages is ambiguous.
         if (!string.IsNullOrEmpty(traceCode) &&
             ((!string.IsNullOrEmpty(primaryTrace) && primaryTrace != traceCode) ||
              (!string.IsNullOrEmpty(secondaryTrace) && secondaryTrace != traceCode))) return null;

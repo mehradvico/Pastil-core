@@ -40,11 +40,5 @@ namespace Application.Common.Helpers
         {
             return input.ToString("yyyy/MM/dd");
         }
-        //public static string ToPersian(this DateTime datetime)
-        //{
-        //    if (datetime != default(DateTime))
-        //        return Number.ConvertToLatin(Calendar.ConvertToPersian(datetime).Simple.ToString());
-        //    return "";
-        //}
     }
 }

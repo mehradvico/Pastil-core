@@ -1,13 +1,12 @@
 using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace Application.Services.ProductSrvs.WalletSrv
 {
-    // کدهای نمایشی مرجع‌های تراکنش‌ها را دسته‌ای (یک پرس‌وجو برای هر نوع) می‌خواند و شرح را با WalletDescriptionRules می‌سازد
     public class WalletDescriptionService : IWalletDescriptionService
     {
         private readonly IDataBaseContext _context;

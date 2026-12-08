@@ -7,7 +7,6 @@ using Application.Services.PermissionSrv;
 using Application.Tests.Coach;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using Xunit;
 
 namespace Application.Tests.Security;

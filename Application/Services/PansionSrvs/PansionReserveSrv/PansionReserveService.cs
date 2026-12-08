@@ -28,7 +28,6 @@ using Entities.Entities.PansionField;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -90,11 +89,9 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             if (item != null)
             {
                 var vdto = mapper.Map<PansionReserveVDto>(item);
-                // سفر پت‌رسانِ متصل (اگر بود). PaidWithReserve: هزینه‌اش با همین پرداخت رزرو گرفته می‌شود.
                 var trips = await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper.ForPansionReservesAsync(_context, new[] { vdto.Id });
                 vdto.PetResanTrip = trips.TryGetValue(vdto.Id, out var trip) ? trip : null;
                 vdto.TotalPrice = vdto.PaymentPrice + (vdto.PetResanTrip?.Payable() ?? 0);
-                // مرکز فقط مبلغ رزرو خودش را می‌بیند.
                 if (ownerUserId.HasValue)
                 {
                     vdto.PetResanTrip?.HideAmounts();
@@ -133,7 +130,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             {
                 model = model.Where(s => s.Pansion.ProviderId == baseSearchDto.ProviderId.Value);
             }
-            // پنل/اپ ارائه‌دهنده: رزرو همه‌ی پانسیون‌های «این کاربر»؛ سمت کنترلر از کاربر پر می‌شود
             if (baseSearchDto.OwnerUserId.HasValue)
             {
                 var owned = Application.Services.PansionSrvs.PansionOwnershipSrv.PansionOwnershipService.OwnedPansionIds(_context, baseSearchDto.OwnerUserId.Value, approvedOnly: false);
@@ -145,7 +141,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
             if (baseSearchDto.IsDaycare.HasValue)
             {
-                // نوع رزرو از خودش؛ مرکز می‌تواند هر دو خدمت را داشته باشد.
                 model = baseSearchDto.IsDaycare.Value
                     ? model.Where(s => s.SchoolCreateDate != null)
                     : model.Where(s => s.SchoolCreateDate == null);
@@ -195,8 +190,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                         return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.UnpaidDebtLocked, dto);
 
                     var item = mapper.Map<PansionReserve>(dto);
-                    // مبالغ مالی از بدنه پذیرفته نمی‌شوند: RebatePrice منفی + حذف کد تخفیف قبلاً مبلغ قابل پرداخت را پایین می‌آورد.
-                    // تخفیف فقط با SetRebateCode و کیف پول فقط با SetWallet روی رزرو می‌نشیند.
                     item.RebateId = null;
                     item.RebatePrice = 0;
                     item.Discount = 0;
@@ -227,8 +220,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                         return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.InvalidData, dto);
                     }
 
-                    // پت‌های دارای بیماری خاص فقط باید در پانسیون عفونی رزرو شوند و پانسیون عفونی
-                    // هم فقط همین پت‌ها را می‌پذیرد - جداسازی کامل برای جلوگیری از سرایت بیماری.
                     var petHasSpecificDisease = !string.IsNullOrWhiteSpace(userPet.SpecificDisease);
                     if (petHasSpecificDisease && !pansion.IsInfectious)
                     {
@@ -238,7 +229,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     {
                         return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.InfectiousPansionOnlyAcceptsSickPets, dto);
                     }
-                    // «حیوانات مجاز پذیرش» مرکز (PansionPets)؛ مرکزی که فهرستی تعریف نکرده همه را می‌پذیرد
                     var pansionPets = await _context.PansionPets.AsNoTracking()
                         .Where(s => s.PansionId == pansion.Id && !s.Deleted)
                         .ToListAsync();
@@ -330,7 +320,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
                         item.FromDate = from;
                         item.ToDate = to;
-                        // DayCount از این به بعد «تعداد شب» است
                         item.DayCount = PansionReserveRules.NightCount(from, to);
                         item.HourCount = 0;
 
@@ -464,7 +453,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 _context, _logger, MessageTypeEnum.AdminNewPansionReserve, reserve.Id);
         }
 
-        // Both registration and successful payment use the same key, including reservations made before an update.
         private Task EnsureRegistrationNoticeAsync(PansionReserve reserve) =>
             RunPostCommitActionAsync(async () =>
             {
@@ -487,7 +475,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     _logger.LogWarning("Admin registration notice was not created for pansion reserve {ReserveId}.", reserve.Id);
             }, reserve.Id, "admin notice");
 
-        // زمان شروع رزرو (برای سقف مهلت پاسخ مرکز): پانسیون = FromDate، مهد = روز + ساعت شروع
         internal static DateTime? ReserveStartAt(PansionReserve reserve)
         {
             if (reserve.SchoolCreateDate.HasValue &&
@@ -508,10 +495,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
         }
 
-        // این متد همیشه از داخل PaymentService.ApplyAndMapPaymentAsync صدا زده می‌شود که خودش از
-        // قبل یک تراکنش Serializable باز کرده - باز کردن یک تراکنش تو در تو روی همان DbContext
-        // در حالت تست (پرداخت آنی درون همان درخواست) خطا می‌داد، پس فقط وقتی تراکنش فعالی از
-        // بیرون نیامده، خودمان یکی باز می‌کنیم.
         public async Task<BaseResultDto> PansionReservePaymentCallback(long? reserveId, bool fromWallet = false)
         {
             if (_context.CurrentTransaction != null)
@@ -536,12 +519,10 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 if (reserve.IsReserved)
                     return new BaseResultDto(true);
 
-                // بین ساخت رزرو و برگشت از درگاه ممکن است روزش گذشته باشد؛ اعمال نمی‌شود و پول درگاه (RefundUnappliedToWalletAsync) به کیف پول برمی‌گردد
                 var reserveDay = reserve.FromDate ?? reserve.SchoolCreateDate;
                 if (reserveDay.HasValue && reserveDay.Value.Date < DateTime.Today)
                     return new BaseResultDto(false, Resource.Notification.PansionReserveDatePassed);
 
-                // حالت رزرو از خودش خوانده می‌شود، چون یک مرکز می‌تواند هم پانسیون باشد هم مهد.
                 var hasOverlap = reserve.SchoolCreateDate.HasValue
                     ? await _context.PansionReserves.AsNoTracking().AnyAsync(s =>
                         s.Id != reserve.Id &&
@@ -592,7 +573,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 var paidStatus = await _codeService.GetIdByLabelAsync(PansionReserveStatusEnum.PansionReserveState_Paid.ToString());
                 reserve.StatusId = paidStatus;
 
-                // از این به بعد رزرو باید توسط مرکز تأیید شود؛ بی‌پاسخی تا مهلت = لغو خودکار و برگشت پول (PansionReserveApprovalService)
                 reserve.OwnerDecision = (int)PansionReserveOwnerDecisionEnum.Pending;
                 reserve.OwnerDecisionDate = null;
                 reserve.OwnerDecisionReason = null;
@@ -672,7 +652,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 return new BaseResultDto<PansionReserveCancelDto>(false, Resource.Notification.InvalidData, dto);
             }
 
-            // برخی نقش‌های سفارشی (مثل مدیر اصلی) به‌جای Label دقیق "Admin"، از طریق پرمیشن‌های
             var isAdmin = _currentUser.CurrentUser.RoleEnum == RoleEnum.Admin.ToString() ||
                 await _context.Roles
                     .Where(r => r.Id == _currentUser.CurrentUser.RoleId)
@@ -725,15 +704,12 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             if (ownerUserId.HasValue && !await Application.Services.PansionSrvs.PansionOwnershipSrv.PansionOwnershipService.OwnedPansionIds(_context, ownerUserId.Value).AnyAsync(id => id == item.PansionId))
                 return new BaseResultDto<PansionReserveStatusDto>(false, Resource.Notification.AccessDenied, dto);
 
-            // فقط رزروِ پرداخت‌شده و لغونشده وضعیت عوض می‌کند و وضعیتِ هدف باید معتبر باشد (Registered با پرداخت تعیین می‌شود).
-            // رزرو پرداخت‌شده با مبلغ صفر (تخفیف کامل/کیف پول) هم قابل تکمیل است: قیمت نهایی در پرداخت ثبت شده است.
             if (!item.IsReserved || item.IsCancel ||
                 (dto.StatusId != (long)PansionReserveStatusEnum.PansionReserveState_Paid &&
                  dto.StatusId != (long)PansionReserveStatusEnum.PansionReserveState_Complete))
             {
                 return new BaseResultDto<PansionReserveStatusDto>(false, Resource.Notification.PansionReserveStatusInvalid, dto);
             }
-            // مرکز فقط می‌تواند «پرداخت‌شده» را «تکمیل» کند؛ برگرداندن وضعیت فقط با ادمین است.
             if (ownerUserId.HasValue &&
                 !(item.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Paid &&
                   dto.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete))
@@ -808,7 +784,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             var financialLock = await GuardFinancialChangeAsync(item.Id);
             if (financialLock != null)
                 return financialLock;
-            // پایه‌ی تخفیف همان Price سرور است، نه PaymentPrice + RebatePrice (که RebatePrice دست‌کاری‌شده می‌توانست آن را پایین بیاورد)
             var originalPrice = item.Price;
             var rebate = _rebateService.GetRebateByCodeAsync(item, dto.RebateCode);
             if (rebate.IsSuccess)
@@ -901,8 +876,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             return new BaseResultDto(isSuccess: true, val: Resource.Notification.Success);
         }
 
-        // تغییر کیف پول/تخفیف توسط خود کاربر: تلاش درگاهِ رهاشده (برگشت بدون پرداخت / نرسیدن به درگاه) دیگر قفل نمی‌کند و
-        // کنار گذاشته می‌شود؛ فقط پرداخت موفق («قبلاً پرداخت شده») یا callbackِ در حال verify جلوی تغییر مبلغ را می‌گیرد.
         private Task<BaseResultDto> GuardFinancialChangeAsync(long reserveId)
         {
             return Application.Services.Order.PaymentSrv.PaymentAttemptRules.GuardUserRetryAsync(

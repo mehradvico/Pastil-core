@@ -3,14 +3,13 @@ using Application.Services.ServiceCatalogSrvs.AssistanceExpertiseSrv.Dto;
 using Application.Services.ServiceCatalogSrvs.AssistanceExpertiseSrv.Iface;
 using Entities.Entities.ServiceCatalogField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
 namespace Application.Services.ServiceCatalogSrvs.AssistanceExpertiseSrv
 {
-    // تخصص‌های مرتبط با هر «خدمت» (مثلاً زایمان). فقط برای پیشنهاد همکار مناسب هنگام تخصیص رزرو استفاده می‌شود.
     public class AssistanceExpertiseService : IAssistanceExpertiseService
     {
         private const int MaxExpertises = 20;

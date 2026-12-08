@@ -138,7 +138,6 @@ namespace Application.Services.MarketingSrv
         {
             var from = now.AddDays(-1);
             var reviews = new List<Review>();
-            // Provider gets a new-review alert; moderation decisions remain in the existing review workflow.
             reviews.AddRange(await _context.ClinicComments.AsNoTracking().Where(c => c.CreateDate >= from)
                 .Select(c => new Review(c.Id, c.Clinic.OwnerId, c.Clinic.Name, c.Rate, c.Text, "clinic", c.Status.Label == "Comment_Accept")).ToListAsync(ct));
             reviews.AddRange(await _context.CoachComments.AsNoTracking().Where(c => c.CreateDate >= from)

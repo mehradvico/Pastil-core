@@ -109,7 +109,6 @@ namespace Application.Services.PastilClubSrvs.PointEventSrv
                 ClubPointSourceTypeEnum.Memory, memoryId, ClubPointEventKeyFactory.BuildMemorySourceKey(userId, memoryDate),
                 string.Format(Resource.Notification.ClubPointMemoryReversedDescription, memoryId)), cancellationToken);
 
-        // Signup only records attribution. The first completed paid order awards the referrer.
         public Task RegistrationReferralCompletedAsync(long newUserId, long referrerUserId,
             bool isBusinessReferral, CancellationToken cancellationToken = default) => Task.CompletedTask;
 

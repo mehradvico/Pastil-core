@@ -10,7 +10,7 @@ using Application.Services.TripSrv.TripSrv.Iface;
 using Entities.Entities.PansionField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -55,7 +55,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 return check;
             if (await ReservationCancellationCases.Open(_context, "pansion", reserveId).AnyAsync(cancellationToken))
                 return new(false, "درخواست لغو در انتظار بررسی مدیر است.");
-            // مهلت گذشته: تأیید پذیرفته نمی‌شود (job انقضا رزرو را لغو و پول را برمی‌گرداند)؛ رد هنوز مجاز است.
             if (PansionReserveApprovalRules.IsOverdue(reserve.OwnerDecision, reserve.OwnerApprovalDeadline, DateTime.Now))
                 return new BaseResultDto(false, Resource.Notification.PansionReserveApprovalDeadlinePassed);
 
@@ -107,7 +106,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 await transaction.RollbackAsync(cancellationToken);
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
             }
-            // منتظر پاسخ از مسیر «رد» می‌رود؛ این مسیر برای تأییدشده/بدون‌نیاز‌به‌تأیید و تکمیل‌نشده است
             if (!reserve.IsReserved || reserve.IsCancel ||
                 reserve.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete ||
                 (approval == null && !PansionReserveApprovalRules.CanComplete(reserve.OwnerDecision)))
@@ -169,7 +167,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
         }
 
-        // لغو رزرو + ثبت درخواست بازپرداخت کل مبلغ پرداخت‌شده کاربر (در یک تراکنش؛ اگر درخواست بازپرداخت ثبت نشد، لغو هم نمی‌شود)
         private async Task<BaseResultDto> CancelWithRefundAsync(
             long reserveId, long? ownerUserId, PansionReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
@@ -188,7 +185,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
 
             var now = DateTime.Now;
-            // An expiry job may have selected this reservation before an admin extended it.
             if (decision == PansionReserveOwnerDecisionEnum.Expired &&
                 (!reserve.OwnerApprovalDeadline.HasValue || reserve.OwnerApprovalDeadline.Value > now))
                 return new BaseResultDto(false, "مهلت پاسخ این رزرو هنوز تمام نشده است.");
@@ -246,7 +242,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 .AsTracking()
                 .FirstOrDefaultAsync(r => r.Id == reserveId, ct);
 
-        // مالک = کاربر ارائه‌دهنده‌ی پانسیون یا مالک نمایندگیِ پانسیون قدیمی (فعال و تأییدشده)
         private Task<bool> IsOwnerAsync(long pansionId, long ownerUserId, CancellationToken ct) =>
             Application.Services.PansionSrvs.PansionOwnershipSrv.PansionOwnershipService.OwnedPansionIds(_context, ownerUserId).AnyAsync(id => id == pansionId, ct);
 

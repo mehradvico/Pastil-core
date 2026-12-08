@@ -17,7 +17,6 @@ using AutoMapper;
 using DocumentFormat.OpenXml.Bibliography;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -161,32 +160,11 @@ namespace Application.Services.Content.CargoSrv
                 var fromState = await _context.States.AsNoTracking().FirstOrDefaultAsync(x => x.Id == dto.FromStateId);
                 var toState = await _context.States.AsNoTracking().FirstOrDefaultAsync(x => x.Id == dto.ToStateId);
 
-                //var defaultDomesticPrice = _adminSettingHelper.CargoPrice.DefaultDomesticPrice;
-                //var defaultForeignPrice = _adminSettingHelper.CargoPrice.DefaultForeignPrice;
-                //var notAccompanyPrice = _adminSettingHelper.CargoPrice.NotAccompanyPrice;
-                //var returnPrice = _adminSettingHelper.CargoPrice.ReturnPrice;
 
-                //double defaultPrice = fromState.CountryId == toState.CountryId
-                //    ? defaultDomesticPrice
-                //    : defaultForeignPrice;
 
-                //double totalPrice = defaultPrice;
-                //item.DefaultPrice = defaultPrice;
 
-                //if (!dto.Accompany)
-                //{
-                //    totalPrice += notAccompanyPrice;
-                //    item.NotAccompanyPrice = notAccompanyPrice;
-                //}
 
-                //if (dto.DateReturn.HasValue)
-                //{
-                //    totalPrice += returnPrice;
-                //    item.ReturnPrice = returnPrice;
-                //}
                 item.RebateId = null;
-                // Over-posting: قیمت را ادمین بعد از بررسی درخواست تعیین می‌کند (Price==0 یعنی «قیمت نهایی هنوز نیست»)؛
-                // هیچ فیلد مالی از بدنه‌ی کلاینت پذیرفته نمی‌شود.
                 item.Price = 0;
                 item.DefaultPrice = 0;
                 item.NotAccompanyPrice = null;
@@ -356,8 +334,6 @@ namespace Application.Services.Content.CargoSrv
             return new BaseResultDto(isSuccess: true, val: Resource.Notification.Success);
         }
 
-        // تغییر کیف پول/تخفیف توسط خود کاربر: تلاش درگاهِ رهاشده (برگشت بدون پرداخت / نرسیدن به درگاه) دیگر قفل نمی‌کند و
-        // کنار گذاشته می‌شود؛ فقط پرداخت موفق («قبلاً پرداخت شده») یا callbackِ در حال verify جلوی تغییر مبلغ را می‌گیرد.
         private Task<BaseResultDto> GuardFinancialChangeAsync(long id)
         {
             return Application.Services.Order.PaymentSrv.PaymentAttemptRules.GuardUserRetryAsync(

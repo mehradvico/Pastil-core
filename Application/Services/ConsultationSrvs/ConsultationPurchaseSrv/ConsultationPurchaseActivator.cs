@@ -7,7 +7,7 @@ using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 
@@ -15,8 +15,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
 {
-    // اثر پرداخت روی خرید مشاوره؛ توسط PaymentService صدا زده می‌شود (الگوی PastilAiSubscriptionActivator).
-    // idempotent: callback تکراری درگاه دوباره برداشت/تخفیف اعمال نمی‌کند.
     public class ConsultationPurchaseActivator : IConsultationPurchaseActivator
     {
         private readonly IDataBaseContext _context;
@@ -34,8 +32,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
 
         public async Task<BaseResultDto> ActivateAfterPaymentAsync(long purchaseId, long paymentId)
         {
-            // PaymentService (callback/تسویه‌ی داخلی) این متد را داخل تراکنش خودش صدا می‌زند و تراکنش تودرتو روی یک اتصال ممکن نیست؛
-            // پس فقط اگر تراکنش جاری نیست خودمان می‌سازیم (همان الگوی WalletService.InsertUpdateReferenceAsync).
             await using var transaction = _context.CurrentTransaction == null
                 ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
                 : null;
@@ -46,7 +42,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             if (purchase == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-            // قبلاً با همین پرداخت اعمال شده: تکرار callback
             if (purchase.Status != (int)ConsultationPurchaseStatusEnum.PendingPayment)
                 return new BaseResultDto(purchase.PaymentId == paymentId && purchase.PaidDate.HasValue);
 
@@ -76,11 +71,9 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             purchase.PaymentId = paymentId;
             purchase.Status = (int)ConsultationPurchaseStatusEnum.Paid;
             purchase.PaidDate = now;
-            // رزرو چت جدید: ۶۰ دقیقه تا اولین پیام، سپس رسیدگی ادمین؛ بقیه: قواعد قبلی ساعت‌دار/فوری.
             purchase.StartDeadline = purchase.IsChatReservation ? now + ConsultationRules.ChatResponseDeadline : purchase.ScheduledStart.HasValue
                 ? ConsultationBookingSrv.ConsultationBookingRules.StartDeadline(purchase.ScheduledStart.Value)
                 : ConsultationPurchaseRules.ComputeStartDeadline(now);
-            // درصد کارمزد همان لحظه‌ی خرید از پکیج کپی شده؛ پیش‌فرض ۰٪ ⇒ کل مبلغ سهم کلینیک
             var shares = ConsultationPurchaseRules.ComputeShares(purchase.PaymentPrice, purchase.CommissionPercent);
             purchase.SiteShare = shares.Site;
             purchase.ProviderShare = shares.Provider;
@@ -96,8 +89,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             return new BaseResultDto(true);
         }
 
-        // اعلان خرید (نماینده‌ها + کاربر) در scope جدا و با ۳ ثانیه تأخیر، چون PaymentService این متد را داخل تراکنش خودش صدا می‌زند
-        // و باید commit شود تا اعلان «پرداخت‌شده» را ببیند. اگر پروسه ری‌استارت شود، job ConsultationNotifyPurchases جبران می‌کند.
         private void ScheduleNotification(long purchaseId)
         {
             _ = Task.Run(async () =>
@@ -110,14 +101,12 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 }
                 catch
                 {
-                    // اعلان نباید روی پرداخت اثر بگذارد؛ job اطمینان دوباره تلاش می‌کند
                 }
             });
         }
 
         public async Task<BaseResultDto> MarkPaymentFailedAsync(long purchaseId, long paymentId)
         {
-            // فقط از «در انتظار پرداخت»؛ خریدی که پرداخت شده هرگز به خاطر یک callback ناموفق دیرهنگام لغو نمی‌شود
             var affected = await _context.ConsultationPurchases
                 .Where(s => s.Id == purchaseId && s.Status == (int)ConsultationPurchaseStatusEnum.PendingPayment)
                 .ExecuteUpdateAsync(setters => setters

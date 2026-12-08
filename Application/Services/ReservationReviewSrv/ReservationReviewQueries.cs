@@ -1,5 +1,6 @@
 using Application.Common.Dto.Result;
 using Application.Services.ReserveRescheduleSrv;
+using Application.Services.ReserveCompleteSrv;
 using Application.Common.Helpers;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,22 @@ namespace Application.Services.ReservationReviewSrv
         private static object Property(object reserve, string name) => reserve?.GetType().GetProperty(name)?.GetValue(reserve);
         public async Task<bool> ExistsAsync(string kind, long id, CancellationToken ct = default) =>
             await LoadReserveAsync(kind, id, ct) != null;
+
+        public async Task<BaseResultDto<object>> PackageCatalogAsync(string kind, long id, CancellationToken ct)
+        {
+            if (!await ExistsAsync(kind, id, ct))
+                return new BaseResultDto<object>(false, Resource.Notification.NothingFound, null);
+
+            return new BaseResultDto<object>(true, await ReserveInvoiceCatalog.LoadAsync(_context, kind, id, ct));
+        }
+
+        public async Task<ReserveInvoice> FindInvoiceAsync(string kind, long id, CancellationToken ct)
+        {
+            if (!ValidKind(kind) || !await ExistsAsync(kind, id, ct))
+                return null;
+
+            return await _context.ReserveInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Kind == kind && i.ReserveId == id, ct);
+        }
 
         public async Task<BaseResultDto<ReservationReviewVDto>> ReviewAsync(string kind, long id, CancellationToken ct = default)
         {
@@ -193,7 +210,6 @@ namespace Application.Services.ReservationReviewSrv
                 } : null,
                 RefundRequests = requests.Select(r => new RefundRequestVDto(r.Id, r.Amount, r.Status, r.Reason, r.CreatedAt, r.DueAt,
                     r.DecidedAt, r.DecidedByUserId, r.DecisionNote, r.WalletId)).ToList(),
-                // A replacement and the closure of its predecessor share the same timestamp.
                 Timeline = events.OrderBy(e => e.OccurredAt).ThenBy(e => e.Type == "reschedule" ? "reschedule" : e.Id).ToList()
             });
         }

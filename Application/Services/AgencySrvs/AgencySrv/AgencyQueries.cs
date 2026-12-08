@@ -1,7 +1,7 @@
 using Application.Common.Enumerable;
 using Application.Services.AgencySrvs.AgencySrv.Dto;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -68,8 +68,6 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 RateCount = s.RateCount,
                 GoldAccountDate = null,
                 SilverAccountDate = null,
-                // فروشگاه مالک مستقیم ندارد؛ اولین کاربر وصل‌شده (StoreUser) نمایش داده می‌شود.
-                // مالک فروشگاه کاربر ارائه‌دهنده‌ی آن است؛ فروشگاه بدون ارائه‌دهنده از اولین کاربرِ فروشگاه (رفتار قدیمی)
                 OwnerId = s.Provider != null ? s.Provider.UserId : s.Users.OrderBy(u => u.Id).Select(u => u.Id).FirstOrDefault(),
                 OwnerFirstName = s.Provider != null ? s.Provider.User.FirstName : s.Users.OrderBy(u => u.Id).Select(u => u.FirstName).FirstOrDefault(),
                 OwnerLastName = s.Provider != null ? s.Provider.User.LastName : s.Users.OrderBy(u => u.Id).Select(u => u.LastName).FirstOrDefault(),
@@ -159,7 +157,6 @@ namespace Application.Services.AgencySrvs.AgencySrv
             if (input.ProviderRoleId.HasValue)
                 model = model.Where(g => g.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value));
             var now = DateTime.Now;
-            // کلینیک «شخصی» نیست.
             if (input.IsPersonal == true)
                 model = model.Where(g => false);
             if (input.GoldAccount == true && input.SilverAccount == true)
@@ -217,7 +214,6 @@ namespace Application.Services.AgencySrvs.AgencySrv
             if (input.ProviderRoleId.HasValue)
                 model = model.Where(g => g.Provider.RoleAssignments.Any(a => !a.Deleted && a.ProviderRoleId == input.ProviderRoleId.Value));
             var now = DateTime.Now;
-            // مربی «شخصی» نیست.
             if (input.IsPersonal == true)
                 model = model.Where(g => false);
             if (input.GoldAccount == true && input.SilverAccount == true)
@@ -258,7 +254,6 @@ namespace Application.Services.AgencySrvs.AgencySrv
             });
         }
 
-        // پانسیون (۲۰۲۶-۱۱-۰۳) و مدرسه مالکشان ارائه‌دهنده است؛ پانسیون/مدرسه‌ی قدیمی بدون ارائه‌دهنده از نمایندگی‌اش.
         public static IQueryable<AgencyRow> Pansions(IDataBaseContext context, AgencyInputDto input)
         {
             var model = context.Pansions.Where(p => !p.Deleted);
@@ -388,7 +383,6 @@ namespace Application.Services.AgencySrvs.AgencySrv
             return sort switch
             {
                 SortEnum.Old => model.OrderBy(x => x.Id).ThenBy(x => x.Kind),
-                // اولویت ویژه: طلایی، بعد نقره‌ای، بعد بقیه (فروشگاه‌ها حساب ویژه ندارند و بعد از آن‌ها می‌آیند)
                 SortEnum.MorePriority => model
                     .OrderBy(x => x.GoldAccountDate != null && x.GoldAccountDate > now ? 0 : x.SilverAccountDate != null && x.SilverAccountDate > now ? 1 : 2)
                     .ThenByDescending(x => x.Id).ThenBy(x => x.Kind),

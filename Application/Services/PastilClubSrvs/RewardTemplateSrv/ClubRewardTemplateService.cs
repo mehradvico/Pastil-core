@@ -4,7 +4,7 @@ using Application.Services.PastilClubSrvs.RewardTemplateSrv.Dto;
 using Application.Services.PastilClubSrvs.RewardTemplateSrv.Iface;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -129,8 +129,6 @@ namespace Application.Services.PastilClubSrvs.RewardTemplateSrv
             if (dto == null ||
                 string.IsNullOrWhiteSpace(dto.Name) ||
                 string.IsNullOrWhiteSpace(dto.Title) ||
-                // امتیاز صفر فقط برای هدیه‌ای که سیستم خودش به کاربر خاص می‌دهد (هدیه‌ی تکمیل پروفایل پت)؛ وگرنه پیشنهاد
-                // خودکار همگانی یا دستی، جایزه‌ی مجانی برای همه می‌شد
                 dto.PointCost < 0 ||
                 dto.PointCost == 0 && (dto.IsAutomationAllowed || dto.IsManualAllowed) ||
                 !Enum.IsDefined(dto.RewardType) ||

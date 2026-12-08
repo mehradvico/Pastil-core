@@ -72,7 +72,6 @@ namespace Api.Middleware
                 return false;
             }
 
-            // Normalize host bits accepted by the previous IPNetwork implementation.
             var addressBytes = prefix.GetAddressBytes();
             var completeBytes = prefixLength / 8;
             var remainingBits = prefixLength % 8;

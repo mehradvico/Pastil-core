@@ -47,11 +47,9 @@ namespace Entities.Entities.GroomerField
         public int RateCount { get; set; }
         public string SearchKey { get; set; }
 
-        // اشتراک (از ProviderSubscriptionSync همگام می‌شود؛ الماس مثل طلایی)
         public DateTime? GoldAccountDate { get; set; }
         public DateTime? SilverAccountDate { get; set; }
 
-        // ---- فیلدهای جدید آرایشگاه ----
         public string Regulations { get; set; }
         public int? EstablishedYear { get; set; }
         public string LicenseNumber { get; set; }

@@ -1,6 +1,6 @@
 using Entities.Entities.ServiceCatalogField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -30,7 +30,6 @@ namespace Application.Services.ServiceCatalogSrvs.ExpertiseSrv
             return ids.Select(id => rows.First(r => r.Id == id)).ToList();
         }
 
-        // متن نمایشی نقش‌ها: «دامپزشک، جراح»
         public static string JoinNames(IEnumerable<string> names)
         {
             var list = (names ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).Distinct().ToList();

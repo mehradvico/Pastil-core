@@ -35,7 +35,6 @@ namespace Entities.Entities
         public Delivery Delivery { get; set; }
         public ICollection<CartStore> CartStores { get; set; }
         public PastilClubField.ClubFreeDeliveryBenefit ClubFreeDeliveryBenefit { get; set; }
-        //public ICollection<CartItem> CartItems { get; set; }
 
     }
 }

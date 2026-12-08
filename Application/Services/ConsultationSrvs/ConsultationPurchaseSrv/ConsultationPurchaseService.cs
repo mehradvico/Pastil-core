@@ -14,7 +14,7 @@ using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 
@@ -23,8 +23,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
 {
-    // خرید پکیج مشاوره آنلاین (کاربر): ساخت خرید، شروع پرداخت (درگاه/کیف پول/تخفیف)، لغو و بازپرداخت.
-    // الگو: PastilAiPlanService.PurchaseAsync. طراحی: backend/Docs/ONLINE_CONSULTATION_PACKAGES_FA.md
     public class ConsultationPurchaseService : IConsultationPurchaseService
     {
         private const string CancelReasonUser = "UserCancelled";
@@ -80,7 +78,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 if (!clinicOpen)
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-                // پکیج «قابل رزرو»: ساعت الزامی است و آنلاین‌بودن نماینده «همین الان» شرط نیست (مشاوره در ساعت رزرو انجام می‌شود)
                 var chatReservation = ConsultationPurchaseRules.IsChatReservation(package.ChannelId, package.ClinicId, package.CoachId);
                 var bookable = package.Bookable && !chatReservation;
                 DateTime? scheduledStart = null;
@@ -88,14 +85,11 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 {
                     if (!dto.ScheduledStart.HasValue)
                         return new BaseResultDto(false, Resource.Notification.ConsultationBookingTimeRequired);
-                    // ساعت دیواری سرور (ایران). اگر کلاینت با Z/UTC فرستاده باشد به ساعت محلی سرور تبدیل می‌شود؛ بدون آفست همان ساعت دیواری است.
                     var requested = dto.ScheduledStart.Value;
                     scheduledStart = DateTime.SpecifyKind(requested.Kind == DateTimeKind.Utc ? requested.ToLocalTime() : requested, DateTimeKind.Unspecified);
                 }
                 else if (!chatReservation)
                 {
-                    // الان هیچ نماینده/مربی‌ای آنلاین نیست: نمی‌توان پکیج آنلاین این کلینیک/مدرسه را خرید
-                    // (اجباری سمت سرور؛ فرانت هم باید صفحه‌ی پکیج را وقتی آفلاین است پیش‌تر مسدود کند)
                     var providerOnline = await _onlineService.GetPublicAsync(packageOwner.Value);
                     if (!providerOnline.Online)
                         return new BaseResultDto(false, Resource.Notification.ConsultationProviderOffline);
@@ -105,7 +99,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 if (user == null)
                     return new BaseResultDto(false, Resource.Notification.UserNotFound);
 
-                // مشاوره برای پت(های) خود کاربر خریده می‌شود؛ نماینده پروفایل و سابقه‌ی همین پت‌ها را می‌بیند
                 var petIds = ConsultationPurchaseRules.NormalizePetIds(dto.UserPetIds);
                 if (petIds == null)
                     return new BaseResultDto(false, Resource.Notification.ConsultationPetRequired);
@@ -117,10 +110,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 var paid = (int)ConsultationPurchaseStatusEnum.Paid;
                 var active = (int)ConsultationPurchaseStatusEnum.Active;
                 var purchaseLabel = PaymentCallbackTypeEnum.ConsultationPurchase.ToString();
-                // هر مورد «قبلاً خریداری‌شده» با کد ۲۰ و شناسه‌ی همان خرید برمی‌گردد تا فرانت به‌جای خطا جزئیاتش را نشان دهد
                 if (bookable)
                 {
-                    // همین پکیج و همین ساعت قبلاً پرداخت شده (مثلاً کاربر بعد از پرداخت موفق دوباره «خرید» را زد)
                     var samePurchaseId = await _context.ConsultationPurchases.AsNoTracking()
                         .Where(s => s.UserId == userId && s.ConsultationPackageId == package.Id &&
                                     s.ScheduledStart == scheduledStart && (s.Status == paid || s.Status == active))
@@ -131,8 +122,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 }
                 else
                 {
-                    // خرید تکراری اشتباهی: همان کلینیک و همان کانال، در حالی که یکی پرداخت‌شده/در جریان دارد
-                    // (رزروهای ساعت‌دار آینده مانع خرید فوری نیستند؛ فقط خرید فوریِ باز حساب می‌شود)
                     var sameChannelId = await _context.ConsultationPurchases.AsNoTracking()
                         .ForOwner(packageOwner.Value).Where(s => s.UserId == userId && s.ChannelId == package.ChannelId &&
                                     s.ScheduledStart == null && (s.Status == paid || s.Status == active))
@@ -141,8 +130,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     if (sameChannelId.HasValue)
                         return PaymentAttemptRules.AlreadyPaid(Resource.Notification.ConsultationAlreadyInProgress, purchaseLabel, sameChannelId.Value.ToString());
 
-                    // تا وقتی زمانِ یک مشاوره‌ی فوریِ خریداری‌شده تمام نشده (منتظر شروع و در مهلت، یا در جریان و پنجره‌اش باز)،
-                    // کاربر مشاوره‌ی فوریِ دیگری — با هر کلینیک یا روشی — نمی‌تواند بخرد.
                     var nowForBlock = DateTime.Now;
                     var liveConsultationId = await _context.ConsultationPurchases.AsNoTracking()
                         .Where(s => s.UserId == userId && s.ScheduledStart == null &&
@@ -154,9 +141,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                         return PaymentAttemptRules.AlreadyPaid(Resource.Notification.ConsultationAlreadyInProgress, purchaseLabel, liveConsultationId.Value.ToString());
                 }
 
-                // خریدهای «در انتظار پرداخت» قبلی همین کاربر (برگشت از درگاه بدون پرداخت، نرسیدن به درگاه، قطع شبکه) دیگر قفل نمی‌کنند:
-                // تلاش درگاهشان کنار گذاشته و خودشان لغو می‌شوند (ظرفیت ساعتی که نگه داشته بودند هم آزاد می‌شود) و خرید تازه ساخته می‌شود.
-                // فقط اگر پرداخت یکی از آن‌ها واقعاً موفق شده یا callbackش همین الان در حال verify است، کاربر متوقف می‌شود.
                 var pending = (int)ConsultationPurchaseStatusEnum.PendingPayment;
                 var stalePendingIds = await _context.ConsultationPurchases.AsNoTracking()
                     .Where(s => s.UserId == userId && s.Status == pending)
@@ -198,7 +182,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     rebateDiscount = rebateResult.Data.FinalPrice;
                 }
 
-                // فقط موجودی نقد (اعتبار تبلیغاتی باشگاه برای مشاوره تعریف نشده و در برداشت نهایی اعمال نمی‌شود)
                 var walletBalance = dto.FromWallet ? await _walletService.GetAmountValueAsync(userId) : 0;
                 var amounts = ConsultationPurchaseRules.ComputeAmounts(package.Price, rebateDiscount, dto.FromWallet, walletBalance);
 
@@ -209,8 +192,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 if (!typeId.HasValue)
                     return new BaseResultDto(false, Resource.Notification.PaymentTypeNotConfiguredInSystem);
 
-                // رزرو ساعت‌دار: بررسی ظرفیت اسلات و ساخت خرید در «یک» تراکنش Serializable تا دو کاربر هم‌زمان یک اسلات آخر را نگیرند.
-                // تراکنش قبل از StartPayment commit می‌شود (ظرفیت با وضعیت PendingPayment تا BookingPendingHold نگه داشته می‌شود).
                 await using var bookingTransaction = bookable && _context.CurrentTransaction == null
                     ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
                     : null;
@@ -234,7 +215,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                         return new BaseResultDto(false, Resource.Notification.ConsultationBookingUserBusy);
                 }
 
-                // بسته‌ی بدون درصد، کمیسیون اصلی کلینیک/مربی را می‌گیرد
                 var venueCommission = package.ClinicId.HasValue
                     ? await _context.Clinics.AsNoTracking().Where(c => c.Id == package.ClinicId.Value).Select(c => c.CommissionPercent).FirstOrDefaultAsync()
                     : package.CoachId.HasValue
@@ -306,7 +286,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     .FirstOrDefaultAsync();
                 if (paymentId.HasValue)
                 {
-                    // فقط اگر هنوز خرید بدون پرداخت است؛ اگر پرداخت با کیف پول همان لحظه تکمیل شده (Paid) دست نمی‌خورد
                     await _context.ConsultationPurchases
                         .Where(s => s.Id == purchase.Id && s.PaymentId == null)
                         .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.PaymentId, paymentId));
@@ -362,7 +341,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
         {
             try
             {
-                // رزرو ساعت‌دار: لغو آزاد فقط تا ۲ ساعت قبل از ساعت رزرو (خرید فوری: scheduledStart = null ⇒ محدودیتی نیست)
                 var scheduledStart = await _context.ConsultationPurchases.AsNoTracking()
                     .Where(s => s.Id == id && s.UserId == userId)
                     .Select(s => s.ScheduledStart)
@@ -374,7 +352,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                     ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
                     : null;
 
-                // گذار اتمی: فقط Paid → Cancelled؛ اگر همزمان نماینده «شروع» را زده باشد (Active) هیچ ردیفی تغییر نمی‌کند
                 var affected = await _context.ConsultationPurchases
                     .Where(s => s.Id == id && s.UserId == userId && s.Status == (int)ConsultationPurchaseStatusEnum.Paid)
                     .ExecuteUpdateAsync(setters => setters
@@ -418,7 +395,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 if (purchase == null)
                     return new BaseResultDto(false, Resource.Notification.InvalidData);
 
-                // گذار اتمی؛ اگر همزمان وضعیت عوض شده باشد هیچ ردیفی تغییر نمی‌کند
                 var affected = await _context.ConsultationPurchases
                     .Where(s => s.Id == id && (s.Status == paid || s.Status == active))
                     .ExecuteUpdateAsync(setters => setters
@@ -488,7 +464,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 if (dto == null || dto.Rate < 1 || dto.Rate > 5)
                     return new BaseResultDto(false, Resource.Notification.InvalidData);
 
-                // گذار اتمی: فقط برای مشاوره‌ی «تکمیل‌شده»‌ای که هنوز نظری برایش ثبت نشده - هر کاربر فقط یک‌بار نظر می‌دهد
                 var affected = await _context.ConsultationPurchases
                     .Where(s => s.Id == id && s.UserId == userId &&
                                 s.Status == (int)ConsultationPurchaseStatusEnum.Completed &&
@@ -538,22 +513,20 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                         continue;
 
                     if (!await RefundAsync(id))
-                        continue; // rollback با dispose؛ در اجرای بعدی دوباره تلاش می‌شود
+                        continue;
 
                     if (transaction != null)
                         await transaction.CommitAsync();
                     expired++;
-                    try { await _notifications.NotifyExpiredRefundAsync(id); } catch { /* اعلان بازپرداخت نباید لغو را خراب کند */ }
+                    try { await _notifications.NotifyExpiredRefundAsync(id); } catch {   }
                 }
                 catch
                 {
-                    // یک خرید خراب نباید بقیه را متوقف کند؛ اجرای بعدی job دوباره تلاش می‌کند
                 }
             }
             return expired;
         }
 
-        // بازپرداخت کامل مبلغ پرداخت‌شده به کیف پول؛ idempotent (نام ردیف دفتر + RefundDate). باید داخل تراکنش صدا زده شود.
         private async Task<bool> RefundAsync(long purchaseId)
         {
             var purchase = await _context.ConsultationPurchases.AsNoTracking().FirstOrDefaultAsync(s => s.Id == purchaseId);
@@ -586,14 +559,12 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 .Where(s => s.Id == purchaseId && s.RefundDate == null)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(s => s.Status, (int)ConsultationPurchaseStatusEnum.Refunded)
-                    // خرید بازپرداخت‌شده درآمدی برای کلینیک/پاستیل ندارد؛ مبلغ پرداختی (PaymentPrice) برای سابقه می‌ماند
                     .SetProperty(s => s.ProviderShare, 0d)
                     .SetProperty(s => s.SiteShare, 0d)
                     .SetProperty(s => s.RefundDate, (DateTime?)DateTime.Now));
             return true;
         }
 
-        // پت‌های هر خرید (برای «مشاوره‌های من» کاربر)
         private async Task<Dictionary<long, List<Dto.ConsultationPurchasePetVDto>>> LoadPetsAsync(List<long> purchaseIds)
         {
             if (purchaseIds.Count == 0)
@@ -635,7 +606,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
                 }
                 catch (DbUpdateException)
                 {
-                    // برخورد نادر با ایندکس یکتای PurchaseCode: موجودیت ناموفق را رها و کد جدید امتحان می‌شود
                     _context.Entry(purchase).State = EntityState.Detached;
                     purchase.Id = 0;
                     foreach (var pet in purchase.Pets ?? new List<ConsultationPurchasePet>())

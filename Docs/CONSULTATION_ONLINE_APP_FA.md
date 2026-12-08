@@ -135,6 +135,6 @@ GET /api/EndUser/ConsultationPackage?companionId=123
 - Entity: `Entities/Entities/CompanionField/CompanionUser.cs` → `ConsultationOnline (bool)`, `ConsultationOnlineExpiresAt (DateTime?)`.
 - قاعده‌ی انقضا: `Application/Services/CompanionSrvs/ConsultationOnlineSrv/ConsultationOnlineRules.cs` (پنجره = ۳ ساعت، تابع `IsOnline(flag, expiresAt, now)`).
 - سرویس: `ConsultationOnlineService.cs` (`GetMineAsync`, `SetMineAsync`, `GetPublicAsync`).
-- کنترلرها: `Api/Areas/Companion/Controllers/ConsultationOnlineController.cs`, `Api/Areas/EndUser/Controllers/ConsultationOnlineController.cs`.
+- کنترلرها: `Api/Areas/Companion/Controllers/ConsultationOnlineController.cs`, `Api/Areas/EndUser/Controllers/Consultation/ConsultationOnlineController.cs`.
 - مهاجرت دیتابیس: `ConsultationOnlineStatus`.
 - تست واحد قاعده‌ی انقضا: `Application.Tests/ConsultationOnlineRulesTests.cs`.

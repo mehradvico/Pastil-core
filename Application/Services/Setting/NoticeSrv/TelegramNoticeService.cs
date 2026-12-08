@@ -15,7 +15,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Setting.NoticeSrv
 {
-    // Serialize notices and reports sent to the same Telegram group.
     public sealed class TelegramNoticeService : ITelegramNoticeService
     {
         public const string HttpClientName = "TelegramNotices";
@@ -89,7 +88,6 @@ namespace Application.Services.Setting.NoticeSrv
             var prefix = importanceText + text + "\n\n";
             var links = new[] { new TelegramTextEntity("text_link", prefix.Length, linkText.Length, BuildPanelUrl(navigationUrl)) };
 
-            // Persisted titles/messages are limited to 200/1000 characters and the panel URL to 2000.
             await _gate.WaitAsync(ct);
             try
             {
@@ -138,8 +136,7 @@ namespace Application.Services.Setting.NoticeSrv
             {
                 using var client = _clients.CreateClient(HttpClientName);
                 var messageKey = "user-milestone-" + milestone.ToString(CultureInfo.InvariantCulture);
-                return await SendOnceAsync(client, destination, text, messageKey, entities, TimeSpan.FromMinutes(2), ct,
-                    retryWhenDeliveryIsUnknown: false);
+                return await SendOnceAsync(client, destination, text, messageKey, entities, TimeSpan.FromMinutes(2), ct);
             }
             finally
             {
@@ -163,7 +160,7 @@ namespace Application.Services.Setting.NoticeSrv
         }
 
         private async Task<TimeSpan?> SendOnceAsync(HttpClient client, Destination destination, string text, string messageKey,
-            IReadOnlyList<TelegramTextEntity> entities, TimeSpan retryDelay, CancellationToken ct, bool retryWhenDeliveryIsUnknown = true)
+            IReadOnlyList<TelegramTextEntity> entities, TimeSpan retryDelay, CancellationToken ct)
         {
             var direct = destination.RelaySecret == null;
             var payload = JsonSerializer.Serialize(new
@@ -175,7 +172,6 @@ namespace Application.Services.Setting.NoticeSrv
             }, PayloadOptions);
             try
             {
-                // Pace the next send instead of holding an acknowledged notice open before its database update.
                 var wait = _nextSendUtc - DateTime.UtcNow;
                 if (wait > TimeSpan.Zero)
                     await Task.Delay(wait, ct);
@@ -204,16 +200,13 @@ namespace Application.Services.Setting.NoticeSrv
                     return retryDelay;
                 }
                 var status = (int)response.StatusCode;
-                if (!retryWhenDeliveryIsUnknown && (status == 408 || status >= 500))
-                    return null;
-                return status < 500 ? TimeSpan.FromHours(1) : retryDelay;
+                return status == 408 || status >= 500 ? retryDelay : TimeSpan.FromHours(1);
             }
             catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException || ex is JsonException)
             {
                 ct.ThrowIfCancellationRequested();
-                // Avoid logging the request URL or exception message, which may contain the bot token.
                 _logger.LogWarning("Telegram message {MessageKey} failed ({ExceptionType})", messageKey, ex.GetType().Name);
-                return retryWhenDeliveryIsUnknown ? retryDelay : null;
+                return retryDelay;
             }
         }
     }

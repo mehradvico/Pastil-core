@@ -6,7 +6,7 @@ using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Iface;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -26,10 +26,8 @@ namespace Application.Services.ConsultationSrvs.ConsultationVenueSrv
     /// </summary>
     public interface IVenueConsultationService
     {
-        // عمومی: بسته‌های قابل خرید یک مرکز (مرکز فعال و تأییدشده)
         Task<BaseResultDto<List<ConsultationPackagePublicVDto>>> GetPublicAsync(VenueKind kind, long venueId);
 
-        // مالک/عضو فعال مرکز
         Task<BaseResultDto<List<ConsultationPackageItemDto>>> GetListAsync(VenueKind kind, long venueId, long userId);
         Task<BaseResultDto<ConsultationPackageItemDto>> CreateAsync(VenueKind kind, long venueId, long userId, ConsultationPackageItemDto dto);
         Task<BaseResultDto<ConsultationPackageItemDto>> UpdateAsync(VenueKind kind, long venueId, long userId, ConsultationPackageItemDto dto);
@@ -38,7 +36,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationVenueSrv
         Task<BaseResultDto<ConsultationOnlineStatusDto>> GetOnlineAsync(VenueKind kind, long venueId, long userId);
         Task<BaseResultDto<ConsultationOnlineStatusDto>> SetOnlineAsync(VenueKind kind, long venueId, long userId, bool online);
 
-        // برنامه‌ی هفتگی رزرو مشاوره (پکیج‌های «قابل رزرو»)
         Task<BaseResultDto<List<ConsultationAvailabilityWindowDto>>> GetAvailabilityAsync(VenueKind kind, long venueId, long userId);
         Task<BaseResultDto<List<ConsultationAvailabilityWindowDto>>> SaveAvailabilityAsync(VenueKind kind, long venueId, long userId, List<ConsultationAvailabilityWindowDto> windows);
     }
@@ -141,7 +138,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationVenueSrv
 
         public async Task<BaseResultDto<ConsultationOnlineStatusDto>> SetOnlineAsync(VenueKind kind, long venueId, long userId, bool online)
         {
-            // روشن‌کردن فقط برای مرکز فعال و تأییدشده؛ خاموش‌کردن همیشه آزاد است
             var (owner, error) = await AuthorizeAsync(kind, venueId, userId, requireOpen: online);
             return error != null
                 ? new BaseResultDto<ConsultationOnlineStatusDto>(false, error, null)

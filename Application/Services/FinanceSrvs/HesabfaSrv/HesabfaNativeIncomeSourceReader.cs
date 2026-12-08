@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 
 namespace Application.Services.FinanceSrvs.HesabfaSrv
 {
@@ -30,7 +30,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
         public bool DebtWalletVerified { get; set; }
     }
 
-    // Business fulfillment and wallet tender do not create additional receipts for the same source.
     public sealed class HesabfaNativeIncomeSourceReader
     {
         private readonly IDataBaseContext _db;

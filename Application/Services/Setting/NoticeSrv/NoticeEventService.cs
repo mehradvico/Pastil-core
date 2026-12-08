@@ -11,7 +11,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -53,7 +53,6 @@ namespace Application.Services.Setting.NoticeSrv
                 return new BaseResultDto<NoticeDto>(true, (NoticeDto)null);
             if (dto == null || string.IsNullOrWhiteSpace(dto.Label))
                 return new BaseResultDto<NoticeDto>(false, "Notice label is required.", null);
-            // اعلان «ارسال پیامک» دیگر هرگز ساخته نمی‌شود (رویداد اصلی مثل «ثبت‌نام کاربر جدید» خودش اعلان دارد)
             if (dto.Label == NoticeTypeLabels.SmsSent)
                 return new BaseResultDto<NoticeDto>(true, (NoticeDto)null);
             var noticeType = await _context.NoticeTypes.FirstOrDefaultAsync(x => x.Label == dto.Label && x.IsActive);
@@ -116,7 +115,6 @@ namespace Application.Services.Setting.NoticeSrv
 
         private async Task DispatchAsync(Notice notice)
         {
-            // اعلان «عادی» فقط درون پنل نمایش داده می‌شود (toast + صدا)، بدون پوش سیستمی.
             if (!notice.NoticeType.SendPush)
                 return;
             var dto = _mapper.Map<NoticeVDto>(notice);
@@ -135,7 +133,6 @@ namespace Application.Services.Setting.NoticeSrv
                     services.GetRequiredService<INoticeRealtimePublisher>().PublishAsync(dto));
                 return;
             }
-            // «مهم» و «بحرانی»: پوش سیستمی فقط به دستگاه‌هایی که خودِ ادمین در هدر پنل فعال کرده (Platform=panel)؛ در پس‌زمینه، بدون معطلی درخواست اصلی
             try
             {
                 _panelPush?.QueueNotice(notice.Id, notice.Title, notice.Message, notice.NavigationUrl);

@@ -8,8 +8,6 @@ namespace Application.Services.CommonSrv.CallIceSrv
 {
     public record CallIceServerVDto(string[] Urls, string Username = null, string Credential = null);
 
-    // ساخت iceServers یکسان برای همه‌ی کلاینت‌های تماس (وب‌اپ و اپ). بدون TURN، دو طرف پشت NAT/CGNAT موبایل
-    // سیگنالینگ را رد و بدل می‌کنند ولی مسیر رسانه ساخته نمی‌شود و هر کس فقط دوربین خودش را می‌بیند.
     public static class CallIceRules
     {
         public static List<CallIceServerVDto> Build(CallIceOptions options, long userId, DateTime utcNow)
@@ -25,7 +23,6 @@ namespace Application.Services.CommonSrv.CallIceSrv
 
             if (!string.IsNullOrWhiteSpace(options.TurnSharedSecret))
             {
-                // قرارداد REST کوترن: username = «زمان انقضا (unix):شناسه»، credential = base64(HMAC-SHA1(secret, username))
                 var expiry = new DateTimeOffset(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc))
                     .AddMinutes(Math.Max(1, options.CredentialTtlMinutes)).ToUnixTimeSeconds();
                 var username = $"{expiry}:{userId}";

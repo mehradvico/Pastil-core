@@ -6,7 +6,7 @@ using Application.Services.Order.ProductOrderStoreSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -30,8 +30,6 @@ namespace Application.Services.Order.ProductOrderItemItemSrv
             var item = _context.ProductOrderItems.AsTracking().FirstOrDefault(s => s.Id == dto.Id);
             if (item != null)
             {
-                // فقط توضیحات: تعداد/حذف بدون محاسبه‌ی مبلغ، موجودی و برگشت پول مبلغ سفارش را ناهماهنگ می‌کرد؛
-                // کم/حذف کردن کالا فقط از مسیر Admin|Seller ProductOrderItemAdjust (با برگشت پول به کیف پول) انجام می‌شود.
                 item.Description = dto.Description;
                 _context.ProductOrderItems.Update(item);
                 _context.SaveChanges();

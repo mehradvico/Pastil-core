@@ -3,7 +3,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Dto
     public class GatewayStartResultDto
     {
         public bool IsSuccess { get; set; }
-        // Only start failures without a usable gateway response may switch providers.
         public bool IsUnavailable { get; set; }
         public string ErrorMessage { get; set; }
         public bool PaymentIsLink { get; set; }

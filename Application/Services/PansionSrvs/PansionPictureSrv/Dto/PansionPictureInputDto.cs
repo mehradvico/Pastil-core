@@ -12,7 +12,6 @@ namespace Application.Services.PansionSrvs.PansionPictureSrv.Dto
     {
         public long? PansionId { get; set; }
         public long? ProviderId { get; set; }
-        // فقط پنل/اپ ارائه‌دهنده: پانسیون‌های «این کاربر»؛ سمت کنترلر از کاربر پر می‌شود
         public long? OwnerUserId { get; set; }
     }
 }

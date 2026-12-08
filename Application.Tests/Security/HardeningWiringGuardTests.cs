@@ -30,7 +30,7 @@ public class HardeningWiringGuardTests
     [Fact]
     public void Api_records_security_relevant_http_events_after_authentication()
     {
-        var program = Read("Api/Program.cs");
+        var program = Read("Api/Hosting/ApiPipeline.cs");
         var auth = program.IndexOf("app.UseAuthentication();", StringComparison.Ordinal);
         var audit = program.IndexOf("app.UseMiddleware<Api.Middleware.SecurityAuditMiddleware>();", StringComparison.Ordinal);
         var authorization = program.IndexOf("app.UseAuthorization();", auth, StringComparison.Ordinal);
@@ -52,7 +52,7 @@ public class HardeningWiringGuardTests
     [Fact]
     public void Api_has_a_global_rate_limiter_that_exempts_health_and_hubs()
     {
-        var program = Read("Api/Program.cs");
+        var program = Read("Api/Hosting/ApiRateLimiting.cs");
 
         Assert.Contains("options.GlobalLimiter", program);
         Assert.Contains("StartsWithSegments(\"/health\")", program);
@@ -70,8 +70,14 @@ public class HardeningWiringGuardTests
     }
 
     [Fact]
-    public void Legacy_RealTime_project_refuses_to_start_outside_development()
+    public void Legacy_RealTime_host_is_retired_or_limited_to_development()
     {
+        if (!File.Exists(Path.Combine(Root, "RealTime", "Program.cs")))
+        {
+            Assert.DoesNotContain("RealTime.csproj", Read("Pastil.sln"));
+            return;
+        }
+
         var program = Read("RealTime/Program.cs");
 
         Assert.Contains("if (!builder.Environment.IsDevelopment())", program);

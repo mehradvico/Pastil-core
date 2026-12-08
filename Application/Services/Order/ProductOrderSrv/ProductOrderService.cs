@@ -32,7 +32,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PersianDate.Standard;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -101,7 +101,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.Store).ThenInclude(s => s.Picture)
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.Delivery)
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.Shipment)
-                // لینک پیامک با شماره‌ی سفارش ساخته می‌شود (محدودیت توکن‌های کاوه‌نگار)؛ جست‌وجوی با کد فقط برای خودِ مشتری
                 .Where(s => !s.Deleted && (s.Id == id || (userId != null && s.OrderCode == id)));
             if (userId.HasValue)
                 query = query.Where(s => s.UserId == userId.Value);
@@ -109,8 +108,6 @@ namespace Application.Services.Order.ProductOrderSrv
             if (item != null)
             {
                 var vdto = mapper.Map<ProductOrderVDto>(item);
-                // کد تحویل فقط به خودِ مشتری نشان داده می‌شود؛ فروشنده/ادمین (userId == null) نباید آن را ببینند
-                // و حتی برای مشتری، فقط بعد از تحویل کالا به پیک (ShipmentLifecycleRules.IsCodeVisible)
                 if (vdto.ProductOrderStores != null)
                     foreach (var orderStore in vdto.ProductOrderStores)
                         if (!userId.HasValue || !Application.Services.Order.ShippingSrv.ShipmentLifecycleRules.IsCodeVisible(orderStore.ShipmentStatus))
@@ -122,8 +119,6 @@ namespace Application.Services.Order.ProductOrderSrv
             return new BaseResultDto(false, val: Resource.Notification.ResourceNotFind);
         }
 
-        // زمان «پرداخت» ستون جدا ندارد و برای لغوهای قدیمی (قبل از ستون CancelledDate) هم ردپای کیف پول خوانده می‌شود:
-        // پرداخت = ساخته‌شدن مرسوله بعد از پرداخت (دقیق‌ترین)، وگرنه پرداخت آنلاین موفق، وگرنه برداشت کیف پول؛ لغو = ثبت برگشت پول لغو.
         private async Task FillAdminTimelineDatesAsync(ProductOrder order, ProductOrderVDto vdto)
         {
             try
@@ -173,7 +168,6 @@ namespace Application.Services.Order.ProductOrderSrv
             }
             catch (Exception exception)
             {
-                // تاریخچه فقط نمایشی است؛ خطا نباید باز شدن سفارش را خراب کند
                 _logger.LogWarning(exception, "Admin timeline dates for order {OrderId} failed.", order.Id);
             }
         }
@@ -198,8 +192,6 @@ namespace Application.Services.Order.ProductOrderSrv
                         item.CreateDate,
                         await _context.GetNextBusinessCodeNumberAsync());
 
-                    // رزرو موجودی: بررسی «موجودی در دسترس» و ثبت سفارش زیر قفل‌های هم‌نام روی هر آیتم کالا انجام
-                    // می‌شود تا دو خریدار همزمان هر دو آخرین واحد را نگیرند (جزئیات: StockReservation).
                     var requested = (item.ProductOrderStores ?? new List<ProductOrderStore>())
                         .SelectMany(store => store.ProductOrderItems ?? new List<ProductOrderItem>())
                         .GroupBy(orderItem => orderItem.ProductItemId)
@@ -256,9 +248,6 @@ namespace Application.Services.Order.ProductOrderSrv
             catch (Exception ex)
             {
                 _logger.LogError(ex, "ProductOrder insert failed for userId {UserId}, paymentPrice {PaymentPrice}, storeCount {StoreCount}", dto.UserId, dto.PaymentPrice, dto.ProductOrderStores?.Count ?? 0);
-                // 👈 موقت جهت عیب‌یابی: پیام واقعی Exception (val2) رو هم برمی‌گردونیم تا بدون
-                // نیاز به لاگ سرور علت واقعی شکست insert سفارش رو ببینیم. فرانت‌اند فقط
-                // item1 (پیام عمومی فعلی) رو توی toast نشون می‌ده، پس رفتار کاربر عوض نمی‌شه.
                 var detail = ex.InnerException?.Message ?? ex.Message;
                 return new BaseResultDto<ProductOrderDto>(isSuccess: false, val1: Resource.Notification.Unsuccess, val2: detail, data: dto);
             }
@@ -293,7 +282,6 @@ namespace Application.Services.Order.ProductOrderSrv
             }
             if (baseSearchDto.UserDelivery.HasValue)
             {
-                // 0 = منتظر پاسخ کاربر (ارسال‌شده، پرداخت‌شده، لغو نشده و هنوز پاسخ نداده)، 1 = تحویل گرفته، 2 = تحویل نگرفته
                 var sendLabel = ProductOrderStatusEnum.ProductOrderStatus_Send.ToString();
                 var canceledLabel = ProductOrderStateEnum.ProductOrderState_Canceled.ToString();
                 query = baseSearchDto.UserDelivery.Value switch
@@ -472,9 +460,6 @@ namespace Application.Services.Order.ProductOrderSrv
             {
                 await AddBonusAmountToWalletAsync(productOrder);
             }
-            // ثبت سفارش: ایمیل نمی‌رود (فقط پیامک). نام فروشگاه(ها) در token4 (= %token10 کاوه‌نگار) برای کاربر؛ پیامک فروشگاه فقط نام کاربر و
-            // شماره سفارش دارد و فقط یک‌بار به هر شماره‌ی موبایل می‌رود. پیامک/پوش/اعلان ادمین best-effort است و داخل تراکنش پرداخت
-            // (که کاربر پشتش منتظر است) اجرا نمی‌شود: بعد از Commit موفق در پس‌زمینه می‌رود (PostCommitQueue).
             var notification = new ProductOrderRegisteredNotification
             {
                 UserId = productOrder.UserId,
@@ -485,7 +470,10 @@ namespace Application.Services.Order.ProductOrderSrv
                 NameToken = nameText,
                 StoreNamesText = RegisterOrderStoreNames(productOrder),
                 StoreIds = productOrder.ProductOrderStores.Select(store => store.StoreId).Distinct().ToList(),
+                // Scheduled Miare shipments send their own order confirmation SMS.
                 StoreMobiles = productOrder.ProductOrderStores
+                    .Where(store => store.ShippingProvider != ShippingProviderEnum.Miare
+                        || store.ShippingIsExpress || !store.ShippingSlotId.HasValue || !store.ShippingSlotDate.HasValue)
                     .Select(productOrderStore => productOrderStore.Store?.Mobile?.Trim())
                     .Where(mobile => !string.IsNullOrEmpty(mobile))
                     .Distinct()
@@ -520,7 +508,6 @@ namespace Application.Services.Order.ProductOrderSrv
             order.RebateSiteFundedPercent = shares.CouponSitePercent;
             foreach (var store in order.ProductOrderStores.Where(s => !s.Deleted))
                 store.CommissionPercent ??= store.Store.CommissionPercent;
-            // Legacy storage includes delivery. Finance DTOs expose only SitePure as the site's share.
             order.SiteShare = (double)(shares.SitePure + shares.Delivery);
 
             return Task.CompletedTask;
@@ -531,21 +518,16 @@ namespace Application.Services.Order.ProductOrderSrv
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-            // مقدار باید یکی از وضعیت‌های تعریف‌شده باشد؛ قبلاً هر شناسه‌ی دلخواهی (حتی کدهای نامرتبط) ذخیره می‌شد.
             var statusLabels = Enum.GetNames(typeof(ProductOrderStatusEnum));
             if (!await _context.Codes.AnyAsync(c => c.Id == dto.ProductOrderStatusId && statusLabels.Contains(c.Label)))
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
 
-            // «تحویل داده شد» (نهایی‌شدن سفارش) فقط با تأیید خود کاربر ثبت می‌شود؛ فروشگاه/ادمین نمی‌توانند آن را بزنند
-            // (ConfirmDeliveryAsync / PUT api/EndUser/ProductOrderDelivery). سفارشی که کاربر «تحویل گرفتم» زده هم دیگر عوض نمی‌شود.
             var deliveredId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString());
             if (dto.ProductOrderStatusId == deliveredId && item.ProductOrderStatusId != deliveredId)
                 return new BaseResultDto(false, Resource.Notification.ProductOrderDeliveredOnlyByUser);
             if (!ProductOrderDeliveryRules.StaffMayChangeStatus(item.ProductOrderStatusId, dto.ProductOrderStatusId, deliveredId, item.UserReceived))
                 return new BaseResultDto(false, Resource.Notification.ProductOrderStatusLockedByUserConfirmation);
 
-            // «ارسال» برای سفارش میاره خودکار و با تحویل واقعی کالا به پیک (وب‌هوک) ثبت می‌شود؛ فروشنده نمی‌تواند زودتر دستی بزند
-            // (وگرنه مشتری پیامک «تحویل میاره شد» می‌گیرد در حالی که پیک هنوز نیامده).
             var sendStatusId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Send.ToString());
             if (dto.ProductOrderStatusId == sendStatusId && item.ProductOrderStatusId != sendStatusId &&
                 await _context.ProductOrderStores.AnyAsync(os => os.ProductOrderId == item.Id && !os.Deleted &&
@@ -563,7 +545,6 @@ namespace Application.Services.Order.ProductOrderSrv
             var statusSend = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Send.ToString());
             var statusDelivered = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString());
             var canceledState = await _codeService.GetIdByLabelAsync(ProductOrderStateEnum.ProductOrderState_Canceled.ToString());
-            // مبنای تأیید خودکار ۷ روزه: لحظه‌ی ورود به «ارسال شده» (ثبت دوباره‌ی همان وضعیت ساعت را عوض نمی‌کند؛ خروج از آن پاکش می‌کند)
             if (dto.ProductOrderStatusId == statusSend)
             {
                 if (previousStatusId != statusSend || item.SentDate == null)
@@ -573,11 +554,9 @@ namespace Application.Services.Order.ProductOrderSrv
                 item.SentDate = null;
             if (dto.ProductOrderStatusId == statusProccess)
             {
-                // اولین ورود به «در حال پردازش» (تأیید/آماده‌سازی)؛ ثبت دوباره‌ی همان وضعیت زمان را عوض نمی‌کند
                 item.ProcessingDate ??= DateTime.Now;
                 await _pushNotificationService.SendPushAsync(pushType: PushTypeEnum.PushProccessOrderUser, userId: item.UserId, token1: item.User.FirstName, token2: item.Id);
             }
-            // پوش «ارسال شد» عمومی حذف شد: میاره پوش کد تحویل دارد (ShipmentService) و پست پوش ندارد.
             _context.ProductOrders.Update(item);
             await _context.SaveChangesAsync();
 
@@ -586,16 +565,12 @@ namespace Application.Services.Order.ProductOrderSrv
                 item.IsPaid)
                 await _clubPointIntegrationService.ProductOrderCompletedAsync(item.UserId, item.Id);
 
-            // «ارسال» با پست: پیامک اختصاصی (فقط یک‌بار، با شماره‌ی پیگیری) جای پیامک عمومی تغییر وضعیت می‌نشیند
             var dedicatedShippedSms = dto.ProductOrderStatusId == statusSend && previousStatusId != statusSend
                 && await TrySendPostShippedAsync(item.Id);
-            // Registration/cancellation have dedicated messages. Preparation and delivery status
-            // changes use push/inbox; a repeated status update must not send another SMS.
             if (!dedicatedShippedSms && previousStatusId != statusSend && dto.ProductOrderStatusId == statusSend)
             await _messageSenderService.SendMessageAsync(messageType: MessageTypeEnum.ProductOrderChangeStatus, mobileReceptor: item.User.Mobile, emailReceptor: null, token1: item.User.FirstName, token2: item.OrderCode);
             return new BaseResultDto(true);
         }
-        // تحویل‌گیری توسط خود کاربر (طراحی: backend/Docs/PRODUCT_ORDER_USER_DELIVERY_FA.md)
         public async Task<BaseResultDto> ConfirmDeliveryAsync(string orderId, long userId, bool received, string note)
         {
             try
@@ -620,8 +595,6 @@ namespace Application.Services.Order.ProductOrderSrv
                     .FirstOrDefaultAsync();
                 if (order == null)
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
-                // سفارش میاره با اعلام کد خودکار «تحویل شد» می‌شود؛ ولی پیک گاهی بدون گرفتن کد تحویل صوری می‌زند. تا ۳ ساعت بعد از
-                // تحویل (مهلت گزارش مشکل در میاره) مشتری هنوز می‌تواند «تحویل نگرفتم» بزند.
                 if (!received && order.UserReceived == true &&
                     order.StatusLabel == ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString() &&
                     order.StateLabel != canceledLabel)
@@ -647,7 +620,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 if (received)
                 {
                     var deliveredId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString());
-                    // گذار اتمی: فقط از «ارسال‌شده» و تا وقتی نهایی نشده؛ دوبار کلیک یا هم‌زمانی دوباره چیزی عوض نمی‌کند
                     affected = await _context.ProductOrders
                         .Where(o => o.Id == orderId && o.UserId == userId && o.UserReceived != true && o.ProductOrderStatusId == order.ProductOrderStatusId)
                         .ExecuteUpdateAsync(s => s
@@ -658,10 +630,9 @@ namespace Application.Services.Order.ProductOrderSrv
                     if (affected == 0)
                         return new BaseResultDto(false, Resource.Notification.ProductOrderDeliveryNotAllowed);
 
-                    // همان اثر جانبی «تحویل داده شد» که قبلاً ChangeStatusAsync داشت (امتیاز باشگاه)؛ خطا نباید تأیید کاربر را خراب کند
-                    await NotifyOrderReceivedAsync(orderId); // پیامک/پوش به ادمین و فروشنده
+                    await NotifyOrderReceivedAsync(orderId);
                     try { await _clubPointIntegrationService.ProductOrderCompletedAsync(userId, orderId); }
-                    catch { /* در اجرای بعدی/پشتیبانی جبران می‌شود */ }
+                    catch {   }
                 }
                 else
                 {
@@ -685,8 +656,6 @@ namespace Application.Services.Order.ProductOrderSrv
             }
         }
 
-        // پوش به همه‌ی کاربران فروشگاه(های) سفارش وقتی مشتری «تحویل نگرفتم» می‌زند؛ یک‌بار برای هر سفارش و هر گیرنده.
-        // خطا هرگز ثبت پاسخ مشتری را خراب نمی‌کند.
         private async Task NotifyStoresNotReceivedAsync(string orderId)
         {
             try
@@ -723,14 +692,12 @@ namespace Application.Services.Order.ProductOrderSrv
                         await _pushNotificationService.SendPushAsync(PushTypeEnum.PushProductOrderNotReceivedStore, userId,
                             token1: info.CustomerName, token2: key, token3: info.OrderCode);
                     }
-                    catch { /* یک گیرنده‌ی خراب بقیه را متوقف نکند */ }
+                    catch {   }
                 }
             }
-            catch { /* اعلان فروشگاه best-effort است */ }
+            catch {   }
         }
 
-        // job (هر ساعت): تأیید خودکار تحویل بعد از ۷ روز بدون پاسخ کاربر + هشدار ۲ روز قبل. طراحی: backend/Docs/PRODUCT_ORDER_USER_DELIVERY_FA.md
-        // «تحویل نگرفتم» هرگز خودکار تأیید نمی‌شود. تعداد سفارش‌های خودکار تأییدشده را برمی‌گرداند.
         public async Task<int> AutoConfirmDeliveriesAsync()
         {
             var now = DateTime.Now;
@@ -738,7 +705,6 @@ namespace Application.Services.Order.ProductOrderSrv
             var deliveredId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString());
             var canceledId = await _codeService.GetIdByLabelAsync(ProductOrderStateEnum.ProductOrderState_Canceled.ToString());
 
-            // ۱) سفارش‌های قدیمیِ «ارسال شده» که زمان ارسالشان ثبت نشده: ساعت از همین لحظه شروع می‌شود تا روز اول دیپلوی هیچ سفارشی یک‌جا خودکار تأیید نشود
             await _context.ProductOrders
                 .Where(o => !o.Deleted && o.ProductOrderStatusId == sendId && o.SentDate == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(o => o.SentDate, (DateTime?)now));
@@ -746,7 +712,6 @@ namespace Application.Services.Order.ProductOrderSrv
             var dueBefore = now.AddDays(-ProductOrderDeliveryRules.AutoConfirmAfterDays);
             var warnBefore = now.AddDays(-ProductOrderDeliveryRules.WarnAfterDays);
 
-            // ۲) هشدار (فقط یک‌بار برای هر سفارش): از روز پنجم تا قبل از تأیید خودکار، برای کسی که هنوز پاسخ نداده
             var toWarn = await _context.ProductOrders.AsNoTracking()
                 .Where(o => !o.Deleted && o.IsPaid && o.UserReceived == null && o.ProductOrderStatusId == sendId && o.ProductOrderStateId != canceledId &&
                             o.SentDate != null && o.SentDate > dueBefore && o.SentDate <= warnBefore)
@@ -771,10 +736,9 @@ namespace Application.Services.Order.ProductOrderSrv
                     await _pushNotificationService.SendPushAsync(PushTypeEnum.PushProductOrderAutoDeliveryWarning, order.UserId,
                         token1: null, token2: key, token3: order.OrderCode, token4: atText);
                 }
-                catch { /* اجرای بعدی دوباره تلاش می‌کند */ }
+                catch {   }
             }
 
-            // ۳) تأیید خودکار: گذار اتمی فقط برای «بدون پاسخ» و «ارسال شده»؛ «تحویل نگرفتم» (UserReceived=false) را لمس نمی‌کند
             var due = await _context.ProductOrders.AsNoTracking()
                 .Where(o => !o.Deleted && o.IsPaid && o.UserReceived == null && o.ProductOrderStatusId == sendId && o.ProductOrderStateId != canceledId &&
                             o.SentDate != null && o.SentDate <= dueBefore)
@@ -809,12 +773,11 @@ namespace Application.Services.Order.ProductOrderSrv
                     }
                     catch { }
                 }
-                catch { /* اجرای بعدی دوباره تلاش می‌کند */ }
+                catch {   }
             }
             return confirmed;
         }
 
-        // زمان و عامل لغو را فقط یک‌بار (اولین لغو) ثبت می‌کند؛ byStoreId = شناسه‌ی فروشگاهِ لغوکننده، null = ادمین.
         private static void StampCancellation(ProductOrder order, long? byStoreId)
         {
             if (order.CancelledDate.HasValue)
@@ -868,8 +831,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 productOrder.TrackingCode = order.TrackingCode;
                 _context.ProductOrders.Update(productOrder);
                 _context.SaveChanges();
-                // پیامک رهگیری جدا حذف شد: «تحویل پست داده شد» (ProductOrderShippedPost) فقط یک‌بار و فقط وقتی وضعیت «ارسال» است
-                // می‌رود؛ اگر کد رهگیری بعد از زدن «ارسال» ثبت شود، همین‌جا ارسال می‌شود.
                 var sendId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Send.ToString());
                 if (!string.IsNullOrEmpty(productOrder.TrackingCode) && productOrder.ProductOrderStatusId == sendId)
                     await TrySendPostShippedAsync(productOrder.Id);
@@ -1002,8 +963,6 @@ namespace Application.Services.Order.ProductOrderSrv
             return new BaseResultDto(isSuccess: true, val: Resource.Notification.Success);
         }
 
-        // پیامک «تحویل پست داده شد»: فقط یک‌بار برای هر سفارش، فقط وقتی کد رهگیری ثبت شده و فروشگاهی با ارسال غیرمیاره دارد.
-        // (فروشگاه‌های میاره پیام ارسال خودشان را از ShipmentService می‌گیرند.) true یعنی پیامک اختصاصی فرستاده شد.
         private async Task<bool> TrySendPostShippedAsync(string orderId)
         {
             try
@@ -1023,7 +982,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 if (storeNames.Count == 0)
                     return false;
 
-                // اول claim (گذار اتمی) تا دوبار کلیک/دوبار ثبت کد رهگیری دو پیامک نسازد
                 var now = DateTime.UtcNow;
                 var claimed = await _context.ProductOrders
                     .Where(o => o.Id == orderId && o.PostShippedNotifiedAtUtc == null)
@@ -1031,7 +989,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 if (claimed == 0)
                     return false;
 
-                // قالب کاوه‌نگار: %token = نام، %token2 = شماره سفارش (متن و لینک)، %token3 = شماره پیگیری، %token10 = فروشگاه
                 await _messageSenderService.SendMessageAsync(
                     messageType: MessageTypeEnum.ProductOrderShippedPost,
                     mobileReceptor: order.Mobile,
@@ -1044,11 +1001,10 @@ namespace Application.Services.Order.ProductOrderSrv
             }
             catch
             {
-                return false; // پیامک best-effort است؛ تغییر وضعیت نباید به‌خاطرش خراب شود
+                return false;
             }
         }
 
-        // «تحویل نگرفتم» بعد از تحویل میاره (داخل ۳ ساعت): سفارش به «ارسال» برمی‌گردد، امتیاز باشگاه برگشت می‌خورد، فروشگاه و ادمین خبر می‌شوند.
         private async Task<BaseResultDto> DisputeCourierDeliveryAsync(string orderId, long userId, string note)
         {
             var sendLabel = ProductOrderStatusEnum.ProductOrderStatus_Send.ToString();
@@ -1070,46 +1026,33 @@ namespace Application.Services.Order.ProductOrderSrv
                 return new BaseResultDto(false, Resource.Notification.ProductOrderDeliveryNotAllowed);
 
             try { await _clubPointIntegrationService.ProductOrderReversedAsync(userId, orderId); }
-            catch { /* در پیگیری پشتیبانی جبران می‌شود */ }
+            catch {   }
             await NotifyStoresNotReceivedAsync(orderId);
             await NotifyAdminsNotReceivedAsync(orderId);
             try { await _shipmentService.ReportNotReceivedAsync(orderId); }
-            catch { /* اعلان ادمین best-effort است */ }
+            catch {   }
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
         private sealed class OrderPartyInfo
         {
             public string OrderCode { get; init; }
-            public string CustomerName { get; init; }
-            public List<(long Id, string Name, string Mobile)> Stores { get; init; }
+            public List<long> StoreIds { get; init; }
         }
 
-        private async Task<OrderPartyInfo> LoadOrderPartyInfoAsync(string orderId)
-        {
-            var info = await _context.ProductOrders.AsNoTracking()
+        private Task<OrderPartyInfo> LoadOrderPartyInfoAsync(string orderId) =>
+            _context.ProductOrders.AsNoTracking()
                 .Where(o => o.Id == orderId)
-                .Select(o => new
+                .Select(o => new OrderPartyInfo
                 {
-                    o.OrderCode,
-                    First = o.User.FirstName,
-                    Last = o.User.LastName,
-                    Stores = o.ProductOrderStores.Where(s => !s.Deleted).Select(s => new { s.Store.Id, s.Store.Name, s.Store.Mobile }).ToList()
+                    OrderCode = o.OrderCode,
+                    StoreIds = o.ProductOrderStores.Where(s => !s.Deleted).Select(s => s.StoreId).ToList()
                 })
                 .FirstOrDefaultAsync();
-            if (info == null)
-                return null;
-            return new OrderPartyInfo
-            {
-                OrderCode = info.OrderCode,
-                CustomerName = Application.Services.Order.ShippingSrv.ShipmentLifecycleRules.ForSmsToken($"{info.First} {info.Last}"),
-                Stores = info.Stores.GroupBy(s => s.Id).Select(g => (g.Key, g.First().Name, g.First().Mobile)).ToList()
-            };
-        }
 
-        private async Task PushToOrderStaffAsync(OrderPartyInfo info, string orderId, PushTypeEnum storeType, PushTypeEnum adminType)
+        private async Task PushToOrderStaffAsync(OrderPartyInfo info, PushTypeEnum storeType, PushTypeEnum adminType)
         {
-            var storeIds = info.Stores.Select(s => s.Id).ToList();
+            var storeIds = info.StoreIds;
             var storeUserIds = await _context.Stores.AsNoTracking()
                 .Where(store => storeIds.Contains(store.Id))
                 .SelectMany(store => store.Users)
@@ -1130,31 +1073,21 @@ namespace Application.Services.Order.ProductOrderSrv
         private async Task SendStaffPushSafeAsync(PushTypeEnum type, long userId, string orderCode)
         {
             try { await _pushNotificationService.SendPushAsync(type, userId, token1: orderCode); }
-            catch { /* یک گیرنده‌ی خراب بقیه را متوقف نکند */ }
+            catch {   }
         }
 
-        // مشتری «تحویل گرفتم» زد (وضعیت سفارش همان لحظه «تحویل شد/تکمیل‌شده» شده): پیامک به مالک فروشگاه،
-        // و پوش «سفارش ... با موفقیت به کاربر تحویل داده شد» به کاربران فروشگاه و ادمین‌ها. best-effort: خطا پاسخ مشتری را خراب نمی‌کند.
         private async Task NotifyOrderReceivedAsync(string orderId)
         {
             try
             {
                 var info = await LoadOrderPartyInfoAsync(orderId);
-                if (info == null || info.Stores.Count == 0)
+                if (info == null || info.StoreIds.Count == 0)
                     return;
-                foreach (var store in info.Stores)
-                {
-                    // قالب ProductOrderReceivedStore: %token = نام کاربر، %token2 = شماره سفارش
-                    if (!string.IsNullOrWhiteSpace(store.Mobile))
-                        await _messageSenderService.SendMessageAsync(MessageTypeEnum.ProductOrderReceivedStore, store.Mobile.Trim(), null,
-                            token1: info.CustomerName, token2: info.OrderCode);
-                }
-                await PushToOrderStaffAsync(info, orderId, PushTypeEnum.PushOrderReceivedStore, PushTypeEnum.PushOrderReceivedAdmin);
+                await PushToOrderStaffAsync(info, PushTypeEnum.PushOrderReceivedStore, PushTypeEnum.PushOrderReceivedAdmin);
             }
-            catch { /* اعلان‌ها best-effort است */ }
+            catch {   }
         }
 
-        // مشتری «تحویل نگرفتم» زد: پیامک به ادمین (برای هر فروشگاه) و پوش «سفارش ... در ساعت مقرر به کاربر نرسیده است» به ادمین‌ها.
         private async Task NotifyAdminsNotReceivedAsync(string orderId)
         {
             try
@@ -1169,7 +1102,7 @@ namespace Application.Services.Order.ProductOrderSrv
                 foreach (var userId in adminUserIds)
                     await SendStaffPushSafeAsync(PushTypeEnum.PushShipmentNotReceivedAdmin, userId, info.OrderCode);
             }
-            catch { /* اعلان‌ها best-effort است */ }
+            catch {   }
         }
     }
 }

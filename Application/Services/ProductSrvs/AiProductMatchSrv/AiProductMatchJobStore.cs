@@ -7,7 +7,7 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
     public class AiProductMatchJobState
     {
         public string JobId { get; set; }
-        public string Status { get; set; } // "processing" | "completed" | "failed"
+        public string Status { get; set; }
         public int TotalBatches { get; set; }
         public int CompletedBatches { get; set; }
         public AiProductMatchAnalyzeResultDto Result { get; set; }
@@ -25,9 +25,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
         AiProductMatchJobState Get(string jobId);
     }
 
-    // فقط در حافظه — طول عمر یک Job چند ده ثانیه تا چند دقیقه است و فقط برای گزارش پیشرفت به همون
-    // فروشنده در همون Session استفاده می‌شه. اگه سرور ری‌استارت بشه، Jobهای در حال پردازش گم می‌شن
-    // (فرانت باید دوباره تحلیل رو شروع کنه)؛ برای این حجم و این نوع مصرف، دیتابیس/Redis اضافه‌کاریه.
     public class AiProductMatchJobStore : IAiProductMatchJobStore
     {
         private static readonly TimeSpan JobTtl = TimeSpan.FromMinutes(15);

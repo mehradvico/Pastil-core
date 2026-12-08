@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Xml.Linq;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using Utility.Reflection.Dto;
 using Utility.Reflection.Iface;
 
@@ -69,7 +69,6 @@ namespace Utility.Reflection
                     .Include(x => x.Roles)
                     .ToListAsync(cancellationToken);
 
-                // اول بخش‌های اصلی، بعد کنترلرهای کمکی تا anchor بخش اصلی برای والدشدن آماده باشد.
                 var anchors = new Dictionary<string, Permission>(StringComparer.OrdinalIgnoreCase);
                 foreach (var controller in controllers.OrderBy(x => x.HostController == null ? 0 : 1))
                 {
@@ -82,7 +81,6 @@ namespace Utility.Reflection
                         anchors[controller.Name] = anchor;
                 }
 
-                // Keep historical role grants as records, but retired controllers can never create live menu entries.
                 foreach (var permission in permissions.Where(permission =>
                     string.Equals(permission.Area, "Admin", StringComparison.OrdinalIgnoreCase)
                     && (permission.Controller?.StartsWith("Companion", StringComparison.OrdinalIgnoreCase) == true
@@ -160,8 +158,6 @@ namespace Utility.Reflection
         private static void EnsureUniqueControllerDisplayNames(
             IReadOnlyCollection<ControllerActionInfoDto> controllers)
         {
-            // Related controllers may share an XML summary, even when they are
-            // different permissions under the same parent.
             var duplicateGroups = controllers
                 .GroupBy(controller => $"{controller.ParentId}:{NormalizeKey(controller.Summary)}",
                     StringComparer.OrdinalIgnoreCase)
@@ -220,7 +216,6 @@ namespace Utility.Reflection
                      string.Equals(x.Area, "Admin", StringComparison.OrdinalIgnoreCase)))
                 .ToList();
 
-            // والد anchor: یا گروه (بخش اصلی) یا anchor بخش اصلی (کنترلر کمکی). host تازه‌ساخته هنوز Id ندارد.
             long? anchorParentId = host == null ? controller.ParentId : host.Id == 0 ? null : host.Id;
 
             var anchor = FindPermission(

@@ -10,7 +10,6 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
         Task<Application.Common.Dto.Result.BaseResultDto<ClubLoyaltySettings>> UpdateSettingsAsync(ClubLoyaltySettings input,
             long adminId, CancellationToken cancellationToken = default);
         Task<ClubTierSummary> TierAsync(long userId, CancellationToken cancellationToken = default);
-        // Adds to the caller's context; the payment callback saves it in its own transaction.
         Task CapturePaymentAsync(long userId, ClubPointSourceTypeEnum source, string sourceKey,
             double gross, double commission, double pastilDiscount, double paidItems,
             CancellationToken cancellationToken = default, string commissionSnapshotJson = null);

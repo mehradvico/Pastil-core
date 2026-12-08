@@ -21,7 +21,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv.Iface
         Task<bool> IsEnrolledViewerAsync(long liveSessionId, long userId, long userPetId);
         Task HandleEgressWebhookAsync(string egressId, bool succeeded, string fileUrl);
 
-        // Hangfire recurring jobs
         Task SendClassReminderPushesAsync(CancellationToken cancellationToken);
     }
 }

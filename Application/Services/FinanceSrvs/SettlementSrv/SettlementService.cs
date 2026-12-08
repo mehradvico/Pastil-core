@@ -6,7 +6,7 @@ using Application.Services.FinanceSrvs.SettlementSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -261,7 +261,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
 
         public async Task<SettlementSearchDto> SearchForVenueAsync(SettlementInputDto input, SettlementKindEnum kind, long? venueId, long? userId = null)
         {
-            // فیلترهایی که کلاینت فرستاده نادیده گرفته می‌شود؛ دامنه فقط از هویت کاربر می‌آید.
             input ??= new SettlementInputDto();
             input.StoreId = null;
             input.ProviderId = null;
@@ -280,23 +279,19 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 return Search(input, includeCombined: await IsProviderOwnerAsync(providerId.Value, userId));
             }
 
-            // مکانِ بدون ارائه‌دهنده (نباید پیش بیاید): فقط ردیف‌های قدیمیِ خودش.
             if (kind == SettlementKindEnum.Groomer)
             {
-                // آرایشگاه ستون قدیمی ندارد؛ بدون ارائه‌دهنده چیزی برای نمایش نیست.
                 input.ProviderId = -1;
                 return Search(input);
             }
 
             if (kind == SettlementKindEnum.Clinic)
             {
-                // کلینیک ستون قدیمی ندارد؛ بدون ارائه‌دهنده چیزی برای نمایش نیست.
                 input.ProviderId = -1;
                 return Search(input);
             }
             if (kind == SettlementKindEnum.Coach || kind == SettlementKindEnum.School || kind == SettlementKindEnum.Pansion)
             {
-                // مربی ستون قدیمی ندارد؛ بدون ارائه‌دهنده چیزی برای نمایش نیست.
                 input.ProviderId = -1;
                 return Search(input);
             }
@@ -392,7 +387,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 if (provider == null)
                     return new BaseResultDto<SettlementDto>(false, Resource.Notification.ProviderNotFound, dto);
 
-                // پول فقط به کارت تأییدشده‌ی خودِ ارائه‌دهنده می‌رود؛ کارت کاربر دیگر پذیرفته نمی‌شود.
                 var cardIsValid = await _context.UserBankCards.AsNoTracking()
                     .AnyAsync(c => c.Id == dto.UserBankCardId && c.UserId == provider.UserId && c.Approved && !c.Deleted);
                 if (!cardIsValid)
@@ -433,7 +427,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 if (balance.Net == 0)
                     throw new SettlementRuleException("ماندهٔ حساب صفر است و مبلغی برای واریز وجود ندارد.");
 
-                // Keep the existing history classification for receipts covering just one activity.
                 item.Kind = contributingKinds.Count == 1 ? contributingKinds[0] : SettlementKindEnum.ProviderNet;
                 item.PaidPrice = balance.Net;
                 item.ItemCount = rows.Count;

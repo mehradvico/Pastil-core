@@ -50,7 +50,6 @@ public static class ProviderEndpointPolicy
 
     private static readonly Dictionary<string, ControllerRule> Provider = new(StringComparer.OrdinalIgnoreCase)
     {
-        // ------------------------------------------------ کلینیک
         ["Clinic"] = Of(ProviderRoleLabels.Clinic, Sec.Profile, actions: VenueLifecycleOwnerOnly),
         ["ClinicPicture"] = Of(ProviderRoleLabels.Clinic, Sec.Profile),
         ["ClinicSchedule"] = Of(ProviderRoleLabels.Clinic, Sec.Profile),
@@ -64,13 +63,11 @@ public static class ProviderEndpointPolicy
         ["ClinicUser"] = Of(ProviderRoleLabels.Clinic, Sec.Staff),
         ["ClinicSettlement"] = Of(ProviderRoleLabels.Clinic, Sec.Finance),
 
-        // ------------------------------------------------ مربی
         ["Coach"] = Of(ProviderRoleLabels.Coach, Sec.Profile, actions: VenueLifecycleOwnerOnly),
         ["CoachPicture"] = Of(ProviderRoleLabels.Coach, Sec.Profile),
         ["CoachSchedule"] = Of(ProviderRoleLabels.Coach, Sec.Profile),
         ["CoachService"] = Of(ProviderRoleLabels.Coach, Sec.Service),
           ["CoachReserve"] = Of(ProviderRoleLabels.Coach, Sec.Reserve),
-          // Resource-specific ownership and role permissions are enforced inside the workflow service.
           ["NotificationWorkflow"] = Personal,
         ["CoachConsultationAvailability"] = Of(ProviderRoleLabels.Coach, Sec.Consultation),
         ["CoachConsultationPackage"] = Of(ProviderRoleLabels.Coach, Sec.Consultation),
@@ -79,7 +76,6 @@ public static class ProviderEndpointPolicy
         ["CoachUser"] = Of(ProviderRoleLabels.Coach, Sec.Staff),
         ["CoachSettlement"] = Of(ProviderRoleLabels.Coach, Sec.Finance),
 
-        // ------------------------------------------------ آرایشگاه
         ["Groomer"] = Of(ProviderRoleLabels.Groomer, Sec.Profile, actions: VenueLifecycleOwnerOnly),
         ["GroomerPicture"] = Of(ProviderRoleLabels.Groomer, Sec.Profile),
         ["GroomerSchedule"] = Of(ProviderRoleLabels.Groomer, Sec.Profile),
@@ -90,7 +86,6 @@ public static class ProviderEndpointPolicy
         ["GroomerUser"] = Of(ProviderRoleLabels.Groomer, Sec.Staff),
         ["GroomerSettlement"] = Of(ProviderRoleLabels.Groomer, Sec.Finance),
 
-        // ------------------------------------------------ پانسیون
         ["Pansion"] = Of(ProviderRoleLabels.Pansion, Sec.Profile, actions: VenueLifecycleOwnerOnly),
         ["PansionActive"] = Of(ProviderRoleLabels.Pansion, Sec.Profile),
         ["PansionPicture"] = Of(ProviderRoleLabels.Pansion, Sec.Profile),
@@ -104,7 +99,6 @@ public static class ProviderEndpointPolicy
         ["PansionSettlement"] = Of(ProviderRoleLabels.Pansion, Sec.Finance),
         ["PansionFinance"] = Of(ProviderRoleLabels.Pansion, Sec.Finance),
 
-        // ------------------------------------------------ مدرسه
         ["School"] = Of(ProviderRoleLabels.School, Sec.Profile, actions: VenueLifecycleOwnerOnly),
         ["SchoolActive"] = Of(ProviderRoleLabels.School, Sec.Profile),
         ["SchoolPicture"] = Of(ProviderRoleLabels.School, Sec.Profile),
@@ -112,7 +106,6 @@ public static class ProviderEndpointPolicy
         ["SchoolCourseSession"] = Of(ProviderRoleLabels.School, Sec.Course),
         ["SchoolCourseVideo"] = Of(ProviderRoleLabels.School, Sec.Course),
         ["SchoolCoursePet"] = Of(ProviderRoleLabels.School, Sec.Course),
-        // لایو و حضور/مهارت/کارنامه را مدرسِ دوره هم با هویت خودش انجام می‌دهد (سرویس CanTeachCourse/SchoolOfSession را چک می‌کند)
         ["SchoolCourseLive"] = Of(ProviderRoleLabels.School, Sec.Course, staffAllowed: true),
         ["SchoolTeaching"] = Of(ProviderRoleLabels.School, Sec.Course, staffAllowed: true,
             actions: new Dictionary<string, ProviderEndpointRule>(StringComparer.OrdinalIgnoreCase)
@@ -121,22 +114,18 @@ public static class ProviderEndpointPolicy
                 ["AddInstructor"] = new(ProviderEndpointMode.Permission, Key(ProviderRoleLabels.School, Sec.Course, ProviderPermissionCatalog.Manage)),
                 ["RemoveInstructor"] = new(ProviderEndpointMode.Permission, Key(ProviderRoleLabels.School, Sec.Course, ProviderPermissionCatalog.Manage)),
                 ["Waitlist"] = new(ProviderEndpointMode.Permission, Key(ProviderRoleLabels.School, Sec.Reserve, ProviderPermissionCatalog.View)),
-                // داشبورد درآمد را هم نشان می‌دهد
                 ["Dashboard"] = new(ProviderEndpointMode.Permission, Key(ProviderRoleLabels.School, Sec.Finance, ProviderPermissionCatalog.View)),
             }),
         ["SchoolReserve"] = Of(ProviderRoleLabels.School, Sec.Reserve),
         ["SchoolSettlement"] = Of(ProviderRoleLabels.School, Sec.Finance),
 
-        // ------------------------------------------------ کارهای شخصیِ دکتر/اپراتور/مدرس (همیشه هویت واقعی)
         ["ConsultationOnline"] = Personal,
         ["ConsultationFinance"] = OwnerOnly,
         ["ConsultationSettlement"] = OwnerOnly,
         ["ConsultationSession"] = Personal,
         ["OnlinePrescription"] = Personal,
-        // ثبت دریافت بدهی رزرو: مالک، یا پرسنلِ مسئولِ همان رزرو با هویت خودش (سرویس چک می‌کند). نوع رزرو در بدنه است، پس به کارمند پنل داده نمی‌شود.
         ["ReserveDebt"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
         ["ReservationTransferSettlement"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
-        // دسترسی نهایی با مالک/مسئول همان رزرو در خود کنترلر بررسی می‌شود.
         ["ReserveInvoice"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
         ["ReserveInvoiceAnalyze"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
         ["VenueReservePackage"] = new(ProviderEndpointMode.OwnerOnly, StaffAllowed: true),
@@ -144,15 +133,12 @@ public static class ProviderEndpointPolicy
         ["StaySchoolReserve"] = OwnerOnly,
         ["Rebate"] = OwnerOnly,
 
-        // ------------------------------------------------ جدول‌های پایه
         ["WeekDay"] = LookupReadOnly,
 
-        // ------------------------------------------------ مدیریت کارمندان/نقش‌ها: فقط مالک (هیچ کارمندی حتی با همه‌ی دسترسی‌ها)
         ["ProviderPermission"] = OwnerOnly,
         ["ProviderUserRole"] = OwnerOnly,
         ["ProviderUser"] = OwnerOnly,
 
-        // ------------------------------------------------ مشاورهٔ مستقل ارائه‌دهنده
         ["ConsultationAvailability"] = OwnerOnly,
         ["ConsultationPackage"] = OwnerOnly,
     };
@@ -236,7 +222,6 @@ public static class ProviderEndpointPolicy
             return new ProviderEndpointRule(ProviderEndpointMode.Permission, Key(scope, Sec.Reserve, level));
         }
 
-        // The completion form reads packages through a shared route. Use the reservation's venue scope.
         if (map == Provider && string.Equals(controller, "VenueReservePackage", StringComparison.OrdinalIgnoreCase)
             && action == "Get" && HttpMethods.IsGet(httpMethod))
         {
@@ -252,7 +237,6 @@ public static class ProviderEndpointPolicy
         switch (rule.Mode)
         {
             case ProviderEndpointMode.Permission:
-                // بخشی که «مدیریت» ندارد (حسابداری) برای متد غیرخواندنی کلید ناشناخته می‌سازد → همیشه رد
                 var level = isRead ? ProviderPermissionCatalog.View : ProviderPermissionCatalog.Manage;
                 return new ProviderEndpointRule(ProviderEndpointMode.Permission, Key(rule.Scope, rule.Section, level), rule.StaffAllowed);
             case ProviderEndpointMode.Lookup:

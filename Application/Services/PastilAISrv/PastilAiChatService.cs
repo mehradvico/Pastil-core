@@ -9,7 +9,7 @@ using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NetTopologySuite.Geometries;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Data;
 using System.Text;
 using System;
@@ -303,9 +303,6 @@ namespace Application.Services.PastilAISrv
                     inputType,
                     CancellationToken.None);
 
-                // پیام خام Exception (مثلاً خطای شبکه هنگام بازخوانی تصویر از file.pastil.pet در
-                // LoadMediaDataUrlAsync) هیچ‌وقت مستقیم به کاربر نمایش داده نمی‌شود؛ همون پیام فارسیِ
-                // یکسانی که روی assistant.Content هم ذخیره شد، برگردانده می‌شود.
                 return new BaseResultDto<PastilAiAskResultDto>(
                     false,
                     Resource.Notification.PastilAiResponseUnavailable,
@@ -433,8 +430,6 @@ namespace Application.Services.PastilAISrv
         private async Task<(PastilAiPlan Plan, PastilAiSubscription Subscription)> ResolvePlanAsync(long userId, CancellationToken cancellationToken)
         {
             var now = DateTime.UtcNow;
-            // اشتراکِ خریده‌شده تا پایان مدتش معتبر است حتی اگر ادمین بعداً پلن را غیرفعال کند (قبلاً کاربر به پلن رایگان
-            // برمی‌گشت در حالی که سفارشش «فعال» نشان داده می‌شد). فروش پلن را PurchaseEnabled کنترل می‌کند.
             var subscription = await _context.PastilAiSubscriptions.AsNoTracking().Include(x => x.Plan)
                 .Where(x => x.UserId == userId && x.Status == PastilAiSubscriptionStatus.Active &&
                             x.StartDateUtc <= now && x.EndDateUtc > now)
@@ -491,14 +486,10 @@ namespace Application.Services.PastilAISrv
             var isProductRequest = IsSpecificProductRequest(productQuestion);
             context.OfferProductRequest = !productId.HasValue && isProductRequest &&
                 (term != null || (venueKinds.Count == 0 && productQuestion.Contains("محصول")));
-            // «موجود» یعنی محصول فقط در کاتالوگ ثبت نشده باشد؛ دست‌کم یک آیتم فعال با
-            // موجودیِ قابل فروش در فروشگاه داشته باشد.
             var activeProducts = _context.Products.AsNoTracking().Where(x =>
                 !x.Deleted && x.Active &&
                 x.ProductItems.Any(i =>
                     !i.Deleted && i.Active && i.SystemActive && i.Store.Active && i.Quantity > 0));
-            // بعضی رکوردهای قدیمی Name خالی دارند. Contains("") در SQL همیشه true است؛
-            // بنابراین حتماً پیش از تطبیق نام، خالی نبودن آن را کنترل می‌کنیم.
             var productQuery = productId.HasValue ? activeProducts.Where(x => x.Id == productId.Value)
                 : seed != null ? activeProducts.Where(x => x.Name.Contains(seed) || x.SecondName.Contains(seed) ||
                     x.ProductLabel.Contains(seed) || x.Category.Name.Contains(seed))
@@ -585,8 +576,6 @@ namespace Application.Services.PastilAISrv
 
                 if (isMedicalCareRequest)
                 {
-                    // خدمات درمانی از کلینیک‌های واقعی (Clinics/ClinicServices) می‌آید، نه از «نمایندگی قدیمی»
-                    // همیشه فقط یک مرکز قدیمی معرفی شود. کلینیک‌ها همان ترتیب کارت‌ها را دارند (نزدیکی، پیشنهاد ویژه، امتیاز).
                     var rankedClinics = context.Venues.Where(v => v.Kind == VenueClinic).ToList();
                     if (rankedClinics.Count == 0)
                         rankedClinics = await FindVenuesAsync(new[] { VenueClinic }, location?.Location, cancellationToken);
@@ -638,7 +627,6 @@ namespace Application.Services.PastilAISrv
                             .ToListAsync(cancellationToken);
                         foreach (var x in stores)
                             sb.AppendLine($"پت‌شاپ نزدیک: id={x.Id}، نام={x.Name}، آدرس={x.Address}، فاصله={Math.Round(x.Distance)} متر");
-                        // مراکز نزدیک (کلینیک/آرایشگاه/مربی/پانسیون/مدرسه) از FindVenuesAsync و کارت نمایندگی‌ها می‌آیند؛
                     }
                 }
             }
@@ -651,7 +639,6 @@ namespace Application.Services.PastilAISrv
             PastilAiContext context, PastilAiProviderResponse response, string question)
         {
             var metadata = new PastilAiRecommendationMetadata();
-            // «سفارش بدم» در سؤال خرید با پیگیریِ سفارش یا درخواست یک سرویس فرق دارد.
             var supportQuestion = context.OfferProductRequest
                 ? question.Replace("سفارش بدم", "").Replace("سفارش بدهم", "")
                 : question;
@@ -817,7 +804,6 @@ namespace Application.Services.PastilAISrv
             "ثبت نام", "لاگین", "رمز عبور", "شماره موبایل من", "ویرایش پروفایل", "حذف حساب"
         };
 
-        // «پاستیل» + عبارت پرسشیِ راهنما (مثلاً «چطور توی پاستیل ...»)، حتی اگر واژه‌ی دقیق بالا نباشد
         private static readonly string[] AppHowToKeywords =
         {
             "چطور", "چگونه", "چجوری", "چه جوری", "چطوری", "کجا", "آموزش", "راهنما", "چیست", "چیه"
@@ -868,15 +854,9 @@ namespace Application.Services.PastilAISrv
             var concernsServiceOrFinance = ServiceOrFinancialIntentKeywords.Any(keyword =>
                 normalized.Contains(keyword, StringComparison.OrdinalIgnoreCase));
 
-            // هر سؤال درباره‌ی قابلیت/خدمت داخلی پاستیل (رزرو، پانسیون، کلینیک، پترسان،
-            // امور مالی و ...) باید به تیکت‌سنتر هدایت شود؛ حتی اگر کاربر هنوز واژه‌ی
-            // «مشکل» را نگفته باشد. درخواست واقعی کالا همچنان فقط از مسیر کاتالوگ می‌آید.
             return mentionsPastilApp || concernsServiceOrFinance;
         }
 
-        // علاوه بر عبارات دقیق بالا، ترکیب «حال» + «بد» را هم (بدون توجه به ترتیب/فاصله‌ی کلمات) نشانه‌ی
-        // ناخوشی می‌گیریم؛ چون کاربر می‌تواند به‌جای «حالش بده» جمله‌بندی‌های دیگری هم به‌کار ببرد که
-        // ترتیب کلمات را به هم می‌زند (مثل «حال سگم بده» - اینجا «حال» و «بده» کنار هم نیستند).
         private static bool ContainsMedicalCareIntent(string value) =>
             MedicalCareIntentKeywords.Any(keyword => value.Contains(keyword, StringComparison.OrdinalIgnoreCase)) ||
             (value.Contains("حال", StringComparison.OrdinalIgnoreCase) && value.Contains("بد", StringComparison.OrdinalIgnoreCase));
@@ -917,7 +897,6 @@ namespace Application.Services.PastilAISrv
             };
         }
 
-        // ---------------- پیشنهاد نمایندگی‌های خدماتی (کلینیک/آرایشگاه/مربی/پانسیون/مدرسه) ----------------
 
         private const string VenueClinic = "clinic";
         private const string VenueGroomer = "groomer";
@@ -972,7 +951,6 @@ namespace Application.Services.PastilAISrv
             if (string.IsNullOrWhiteSpace(question)) return kinds;
             var text = NormalizePersian(question);
 
-            // «اصلاح رفتار» کار مربی است، نه آرایشگاه.
             var groomerText = text.Replace("اصلاح رفتار", " ");
             if (ContainsAny(groomerText, GroomerIntentKeywords)) kinds.Add(VenueGroomer);
             if (ContainsAny(text, ClinicIntentKeywords) || ContainsMedicalCareIntent(text)) kinds.Add(VenueClinic);
@@ -998,8 +976,6 @@ namespace Application.Services.PastilAISrv
             CancellationToken cancellationToken)
         {
             var hasLocation = userLocation != null && !userLocation.IsEmpty;
-            // وقتی موقعیت کاربر نداریم یک نقطهٔ ساختگی می‌دهیم تا ترجمهٔ SQL معتبر بماند؛ hasLocation=false
-            // باعث می‌شود فاصله null شود و در ترتیب‌بندی اثری نداشته باشد.
             var point = hasLocation ? userLocation : new Point(0, 0) { SRID = 4326 };
             var result = new List<PastilAiRecommendedVenueDto>();
 
@@ -1055,11 +1031,8 @@ namespace Application.Services.PastilAISrv
                         }),
                     _ => null
                 };
-                // کلینیک/آرایشگاه/مربی: ShowToSite فقط پرچم سایت‌مپ است و لیست عمومی اپ آن را نادیده می‌گیرد
-                // (SearchPublic)؛ پانسیون/مدرسه در لیست عمومی‌شان ShowToSite را لازم دارند.
                 if (rows == null) continue;
 
-                // نزدیک‌ها اول (اگر موقعیت داریم)، بعد نمایندگی‌های پیشنهادی پاستیل، بعد امتیاز و تعداد نظر.
                 var top = await rows
                     .OrderBy(x => x.DistanceMeters != null && x.DistanceMeters <= VenueNearRadiusMeters ? 0 : 1)
                     .ThenByDescending(x => x.Suggested)
@@ -1174,7 +1147,6 @@ namespace Application.Services.PastilAISrv
                 {
                     var question = PastilAiProductSearch.ResolveQuestion(questions[^1], questions.SkipLast(1).TakeLast(6));
                     var search = new PastilAiProductSearch(question);
-                    // پیام‌های ذخیره‌شده فقط نام کارت را دارند. فقط تعارض قطعی را حذف کن.
                     var removed = dto.RecommendedProducts.RemoveAll(p =>
                         search.MatchScore(new ProductCandidate { Name = p.Name }, allowMissingCatalogDetails: true) < 0);
                     if (dto.ProductRequest == null && string.IsNullOrWhiteSpace(dto.ProductRequestText) &&

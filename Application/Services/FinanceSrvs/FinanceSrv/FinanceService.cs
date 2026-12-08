@@ -11,7 +11,7 @@ using DocumentFormat.OpenXml.Vml.Office;
 using Entities.Entities;
 using Entities.Entities.PansionField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -33,7 +33,6 @@ namespace Application.Services.FinanceSrvs.FinanceSrv
 
 
 
-        // تب «مراکز و متخصصین»: هر نوع مرکز از جدول خودش با کمیسیون و تعداد رزرو معتبر (پرداخت‌شده و لغونشده)
         public FinanceSearchDto Search(FinanceInputDto dto)
         {
             var storesQ = _context.Stores.Where(s => !s.Deleted).AsQueryable();
@@ -179,7 +178,6 @@ namespace Application.Services.FinanceSrvs.FinanceSrv
                 if (item == null)
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.NothingFound);
 
-                // سهم پاستیل نمی‌تواند از تخفیفِ فعالِ «سهم پاستیل» همین فروشگاه کمتر شود (وگرنه پاستیل ناخواسته ضرر می‌کند)
                 var maxPastilDiscount = await _context.Discounts.AsNoTracking()
                     .Where(d => d.StoreId == item.Id && d.FundedByPastil && d.Active && !d.Deleted && (!d.EndDate.HasValue || d.EndDate.Value >= DateTime.Now.Date))
                     .Select(d => (int?)d.Percent).MaxAsync() ?? 0;
@@ -208,7 +206,6 @@ namespace Application.Services.FinanceSrvs.FinanceSrv
                 if (dto == null || dto.ConsultationPackageId <= 0 || dto.CommissionPercent < 0 || dto.CommissionPercent > 100)
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.InvalidData);
 
-                // فقط خریدهای بعدی اثر می‌گیرند؛ خریدهای انجام‌شده درصد لحظه‌ی خریدشان را نگه می‌دارند
                 var affected = await _context.ConsultationPackages
                     .Where(x => x.Id == dto.ConsultationPackageId && !x.Deleted)
                     .ExecuteUpdateAsync(setters => setters

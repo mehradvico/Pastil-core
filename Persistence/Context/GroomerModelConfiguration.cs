@@ -120,7 +120,6 @@ namespace Persistence.Context
 
             modelBuilder.Entity<SettlementGroomer>(entity =>
             {
-                // هر رزرو فقط در یک تسویه پرداخت می‌شود.
                 entity.HasIndex(item => item.GroomerReserveId).IsUnique();
                 entity.HasIndex(item => item.SettlementId);
                 entity.HasOne(item => item.Settlement).WithMany().HasForeignKey(item => item.SettlementId).OnDelete(DeleteBehavior.Restrict);
@@ -134,7 +133,6 @@ namespace Persistence.Context
                 entity.Property(item => item.BookerNote).HasMaxLength(500);
                 entity.Property(item => item.CommissionPercent).HasPrecision(5, 2);
                 entity.HasIndex(item => item.ReserveCode).IsUnique().HasFilter("[ReserveCode] IS NOT NULL");
-                // ظرفیت و هم‌پوشانی نوبت‌ها: بر اساس آرایشگاه و بازه‌ی زمانی
                 entity.HasIndex(item => new { item.GroomerId, item.DoDate, item.EndDate });
                 entity.HasIndex(item => new { item.BookerId, item.CreateDate });
                 entity.HasIndex(item => new { item.OwnerDecision, item.OwnerApprovalDeadline });
@@ -173,7 +171,6 @@ namespace Persistence.Context
 
             modelBuilder.Entity<GroomerPortfolioLike>(entity =>
             {
-                // هر کاربر یک لایک برای هر پست؛ لایک هم‌زمان دوباره با خطای یکتایی رد می‌شود نه شمارش دوباره.
                 entity.HasIndex(item => new { item.PostId, item.UserId }).IsUnique();
                 entity.HasOne(item => item.Post).WithMany(post => post.Likes).HasForeignKey(item => item.PostId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Restrict);

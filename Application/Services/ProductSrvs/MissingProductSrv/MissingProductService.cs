@@ -17,7 +17,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -74,7 +74,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             _logger = logger;
         }
 
-        // ================= فروشنده =================
 
         public async Task<BaseResultDto<MissingProductBatchResultDto>> CreateBatchAsync(long storeId, MissingProductBatchInputDto dto)
         {
@@ -95,7 +94,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 if (string.IsNullOrEmpty(key))
                     continue;
 
-                // تکراری داخل همان درخواست هم «قبلاً شناخته‌شده» حساب می‌شود
                 if (candidates.ContainsKey(key))
                 {
                     alreadyKnown++;
@@ -139,7 +137,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 }
                 catch (DbUpdateException ex) when (IsDuplicateKey(ex))
                 {
-                    // درخواست هم‌زمان دیگری بین چک و ثبت همین نام را ساخته؛ تک‌به‌تک دوباره تلاش می‌کنیم
                     foreach (var entity in toInsert)
                         _context.Entry(entity).State = EntityState.Detached;
 
@@ -231,8 +228,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             return new BaseResultDto<MissingProductDto>(true, ToDto(entity));
         }
 
-        // افزودن یک تصویر به فهرست (نه جایگزینی): فروشنده تا ۵ تصویر از محصول می‌گذارد و
-        // ادمین با همان‌ها تصمیم می‌گیرد؛ بعد از تأیید همین‌ها ProductPictureهای محصول کاتالوگ می‌شوند.
         public async Task<BaseResultDto<MissingProductDto>> AddPictureAsync(
             long storeId, long id, IFormFile image, string authorizationHeaderValue, CancellationToken cancellationToken)
         {
@@ -291,8 +286,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             return new BaseResultDto<MissingProductDto>(true, ToDto(await FindOwnAsync(storeId, id, includePicture: true)));
         }
 
-        // PictureId روی خود رکورد فقط «کاور» است و همیشه اولین تصویر فهرست؛ نگه داشتنش یعنی همهٔ
-        // کوئری‌ها/ایندکس‌ها/شرط‌های موجود (از جمله «تصویر دارد یا نه») بدون تغییر کار می‌کنند.
         private static void SyncCover(MissingProduct entity)
             => entity.PictureId = entity.Pictures.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).FirstOrDefault()?.PictureId;
 
@@ -309,7 +302,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
 
             if (string.IsNullOrWhiteSpace(entity.Name))
                 return Fail<MissingProductDto>(MsgNameRequired);
-            // کاور همیشه اولین تصویر فهرست است، پس خالی‌بودنش یعنی هیچ تصویری آپلود نشده.
             if (entity.PictureId == null)
                 return Fail<MissingProductDto>(MsgPictureRequired);
 
@@ -326,7 +318,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
         public async Task<BaseResultDto> DeleteAsync(long storeId, long id)
         {
             var entity = await FindOwnAsync(storeId, id, includePicture: false);
-            // رکورد فروشندهٔ دیگر هم دقیقاً همین پاسخ را می‌گیرد تا وجودش لو نرود
             if (entity == null)
                 return new BaseResultDto(false, MsgNotFound, 3);
 
@@ -338,7 +329,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             return new BaseResultDto(true);
         }
 
-        // ================= ادمین =================
 
         public async Task<BaseResultDto<MissingProductAdminListDto>> SearchAsync(MissingProductAdminSearchDto dto)
         {
@@ -356,7 +346,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             }
             else
             {
-                // پیش‌نویس‌ها خصوصی فروشنده‌اند؛ مگر صراحتاً status=draft خواسته شود
                 query = query.Where(x => x.Status != MissingProductStatus.Draft);
             }
 
@@ -369,7 +358,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
 
             var total = await query.CountAsync();
 
-            // صف بررسی: قدیمی‌ترین ارسال‌شده اول؛ بقیهٔ حالت‌ها جدیدترین اول
             var ordered = string.Equals(dto.Status, "submitted", StringComparison.OrdinalIgnoreCase)
                 ? query.OrderBy(x => x.SubmittedDate).ThenBy(x => x.Id)
                 : query.OrderByDescending(x => x.Id);
@@ -412,7 +400,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             string slug;
             try
             {
-                // همان اعتبارسنجی Label سایر محصولات: فقط حروف انگلیسی/عدد
                 slug = SlugNormalizer.Normalize(dto.ProductLabel);
             }
             catch (ValidationException ex)
@@ -440,7 +427,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             if (officialName.Length > MaxNameLength)
                 return Fail<MissingProductApproveResultDto>(MsgInvalid);
 
-            // رزرو اتمیک: فقط یک ادمین می‌تواند یک درخواست را به «تأییدشده» ببرد؛ از ساخت دوبارهٔ محصول جلوگیری می‌کند
             var now = DateTime.UtcNow;
             var claimed = await _context.MissingProducts
                 .Where(x => x.Id == entity.Id && x.Status == MissingProductStatus.Submitted)
@@ -482,8 +468,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 .Where(x => x.Id == entity.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.ProductId, productId));
 
-            // تصاویر فروشنده (تا ۵ تا) به گالری محصول کاتالوگ منتقل می‌شوند؛ کاور از قبل به‌عنوان
-            // PictureId روی خود محصول نشسته. شکست این مرحله نباید تأیید را باطل کند.
             try
             {
                 var galleryPictureIds = await _context.MissingProductPictures
@@ -504,7 +488,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 _logger.LogError(ex, "MissingProduct {Id}: copying pictures to product {ProductId} failed.", entity.Id, productId);
             }
 
-            // محصول همان لحظه به فروشگاه درخواست‌دهنده هم اضافه می‌شود (اگر قیمت داده بود)؛ شکستش تأیید را باطل نمی‌کند
             var productItemId = await TryCreateStoreItemAsync(entity.Id, entity.StoreId, productId, dto.Price ?? entity.Price, dto.Quantity ?? entity.Quantity);
 
             await NotifyStoreAsync(entity.StoreId, PushTypeEnum.PushMissingProductApproved, officialName, productId.ToString());
@@ -544,7 +527,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             return new BaseResultDto<MissingProductAdminDto>(true, ToAdminDto(entity));
         }
 
-        // درخواست را به محصولی که از قبل در کاتالوگ هست وصل می‌کند؛ محصول تکراری ساخته نمی‌شود.
         public async Task<BaseResultDto<MissingProductApproveResultDto>> LinkAsync(long adminUserId, MissingProductLinkDto dto)
         {
             if (dto == null || dto.Id <= 0 || dto.ProductId <= 0 || dto.Price is < 0 || dto.Quantity is < 0)
@@ -563,7 +545,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             if (entity.Status != MissingProductStatus.Submitted)
                 return Fail<MissingProductApproveResultDto>(MsgNotSubmitted);
 
-            // رزرو اتمیک، مثل تأیید: فقط یک ادمین این درخواست را می‌بندد
             var now = DateTime.UtcNow;
             var claimed = await _context.MissingProducts
                 .Where(x => x.Id == entity.Id && x.Status == MissingProductStatus.Submitted)
@@ -576,7 +557,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             if (claimed == 0)
                 return Fail<MissingProductApproveResultDto>(MsgNotSubmitted);
 
-            // اگر فروشگاه این محصول را از قبل دارد، قیمت/موجودی فعلی‌اش دست نمی‌خورد
             long? productItemId = await _context.ProductItems
                 .Where(x => x.ProductId == product.Id && x.StoreId == entity.StoreId && !x.Deleted)
                 .Select(x => (long?)x.Id)
@@ -604,7 +584,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             });
         }
 
-        // آیتم فروشگاه فقط با قیمت > 0 ساخته می‌شود؛ شکستش تأیید را باطل نمی‌کند
         private async Task<long?> TryCreateStoreItemAsync(long missingProductId, long storeId, long productId, long? price, int? quantity)
         {
             if (price is not > 0)
@@ -644,7 +623,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             }
         }
 
-        // پوش به همهٔ کاربران فعال فروشگاه؛ خطای پوش هیچ‌وقت نتیجهٔ تأیید/رد را خراب نمی‌کند
         private async Task NotifyStoreAsync(long storeId, PushTypeEnum type, string token1, string token2)
         {
             try
@@ -668,7 +646,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             }
         }
 
-        // ================= کمکی =================
 
         private async Task<MissingProduct> FindOwnAsync(long storeId, long id, bool includePicture)
         {
@@ -681,7 +658,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             return await query.FirstOrDefaultAsync();
         }
 
-        // هر ویرایشی روی رکورد ردشده آن را به پیش‌نویس برمی‌گرداند تا دوباره قابل ارسال شود
         private static void MarkEdited(MissingProduct entity)
         {
             entity.UpdateDate = DateTime.UtcNow;
@@ -744,13 +720,11 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             }
             catch (Exception ex)
             {
-                // فهرست «مشابه‌ها» فقط کمک‌بررسی است؛ خطایش نباید نمایش خود درخواست را خراب کند
                 _logger.LogWarning(ex, "MissingProduct similar-product lookup failed.");
                 return new List<MissingProductSimilarProductDto>();
             }
         }
 
-        // بررسی واقعی محتوا (نه فقط پسوند): امضای بایت‌های ابتدای فایل باید jpg/png/webp باشد
         private static bool IsDuplicateKey(DbUpdateException exception)
             => exception.InnerException is SqlException { Number: 2601 or 2627 };
 

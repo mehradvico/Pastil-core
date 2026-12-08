@@ -7,7 +7,6 @@ using Application.Services.Content.DiscussionQuestionSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -101,7 +100,6 @@ namespace Application.Services.Content.DiscussionQuestionSrv
             return result;
         }
 
-        // تعداد پاسخ‌های در انتظار تأیید هر پرسش (برای صف تأیید ادمین؛ یک کوئری برای کل صفحه)
         private void FillPendingAnswerCounts(System.Collections.Generic.List<DiscussionQuestionVDto> list)
         {
             if (list == null || list.Count == 0) return;

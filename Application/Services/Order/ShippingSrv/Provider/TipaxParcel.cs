@@ -4,8 +4,6 @@ using System.Globalization;
 
 namespace Application.Services.Order.ShippingSrv.Provider;
 
-// ShippingQuote.ExternalQuoteId is nvarchar(250). The numeric section is culture-independent
-// and versioned; no addresses, names, phone numbers or credentials enter this snapshot.
 internal sealed record TipaxParcel(
     long LocalOrigin, long LocalDestination, int Origin, int Destination, int Service,
     int Payment, int PackType, int Content, int? Packing, int Grams,

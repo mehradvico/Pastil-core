@@ -23,7 +23,6 @@ public static class PaymentAnalyticsReceiptRules
     {
         if(payment is null||authenticatedUserId<=0||payment.UserId!=authenticatedUserId||payment.IsSuccess!=true||payment.GatewayStatus!="APPLIED"||!payment.AppliedDate.HasValue||payment.Id<=0)return null;
         var at=DateTime.SpecifyKind(payment.AppliedDate.Value,DateTimeKind.Utc);
-        // Old bookmarked callbacks are not a new conversion. This is a browser observation of a recent settled payment.
         if(at<now.UtcDateTime.AddHours(-24)||at>now.UtcDateTime.AddSeconds(60))return null;
         var kind=payment.CallBackTypeLabel switch {"ProductOrder"=>"purchase","ClinicReserve" or "GroomerReserve" or "CoachReserve" or "SchoolReserve" or "PansionReserve"=>"booking_paid",_=>null};
         return kind is null?null:new(payment.Id.ToString(CultureInfo.InvariantCulture),kind,at.ToString("O",CultureInfo.InvariantCulture));

@@ -882,6 +882,7 @@
           "AutoMapper": "15.1.4",
           "ClosedXML": "0.104.2",
           "Dapper": "2.1.35",
+          "Entities": "1.0.0",
           "FirebaseAdmin": "3.1.0",
           "HtmlSanitizer": "9.2.1039",
           "Magick.NET-Q8-AnyCPU": "15.1.0",
@@ -891,7 +892,6 @@
           "Microsoft.EntityFrameworkCore.SqlServer.NetTopologySuite": "10.0.15",
           "NetTopologySuite": "2.6.0",
           "PersianDate": "3.5.5",
-          "Persistence": "1.0.0",
           "QRCoder": "1.8.0",
           "Resource": "1.0.0",
           "RestSharp": "112.1.0",
@@ -922,6 +922,7 @@
       },
       "Persistence/1.0.0": {
         "dependencies": {
+          "Application": "1.0.0",
           "Entities": "1.0.0",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "10.0.15",
           "Microsoft.EntityFrameworkCore": "10.0.15",

@@ -3,7 +3,7 @@ using Application.Services.FinanceSrvs.FinanceDriverSrv.Dto;
 using Application.Services.FinanceSrvs.FinanceDriverSrv.Iface;
 using Application.Common.Enumerable.Code;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -121,7 +121,6 @@ namespace Application.Services.FinanceSrvs.FinanceDriverSrv
             return new BaseResultDto(true);
         }
 
-        // آمار سفرهای یک صفحه از رانندگان با یک کوئری گروهی (نه N+1)
         private async Task FillTripStatsAsync(System.Collections.Generic.List<FinanceDriverVDto> drivers)
         {
             if (drivers.Count == 0) return;

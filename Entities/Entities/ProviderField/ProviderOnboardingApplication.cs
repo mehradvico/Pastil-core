@@ -22,7 +22,6 @@ namespace Entities.Entities.ProviderField
         public string BusinessName { get; set; }
         public string BusinessAddress { get; set; }
         public string BusinessPhone { get; set; }
-        // شماره کارت و شبای تسویه (فقط Kind=Provider). رمزشده با SensitiveDataProtector ذخیره می‌شود؛ مقدار ساده فقط در ادمین کامل دیده می‌شود.
         public string CardNumber { get; set; }
         public string Iban { get; set; }
         public string DetailsJson { get; set; }
@@ -43,7 +42,6 @@ namespace Entities.Entities.ProviderField
         public string Kind { get; set; }
         public string FileName { get; set; }
         public string ContentType { get; set; }
-        // AES-GCM protected base64. Never expose this through list/detail endpoints.
         public string ProtectedContent { get; set; }
         public DateTime CreatedAt { get; set; }
         public ProviderOnboardingApplication Application { get; set; }

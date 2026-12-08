@@ -17,7 +17,7 @@ public class OverpostingAndRateLimitGuardTests
     [Fact]
     public void ProfilePut_cannot_change_mobile_or_password_through_the_generic_update()
     {
-        var source = Read("Api/Areas/EndUser/Controllers/UserController.cs");
+        var source = Read("Api/Areas/EndUser/Controllers/Accounts/UserController.cs");
 
         Assert.Contains("userDto.Mobile = _currentUserHelper.CurrentUser.Mobile;", source);
         Assert.Contains("userDto.Password = null;", source);
@@ -43,7 +43,7 @@ public class OverpostingAndRateLimitGuardTests
     [Fact]
     public void Seller_product_post_always_starts_as_draft_with_zeroed_statistics()
     {
-        var source = Read("Api/Areas/Seller/Controllers/ProductAdminController.cs");
+        var source = Read("Api/Areas/Seller/Controllers/Catalog/ProductAdminController.cs");
 
         Assert.Contains("productDto.StatusId = (long)Application.Common.Enumerable.ProductStatusEnum.ProductStatus_Draft;", source);
         Assert.Contains("productDto.SellCount = 0;", source);
@@ -71,7 +71,7 @@ public class OverpostingAndRateLimitGuardTests
     [Fact]
     public void Every_EnableRateLimiting_attribute_refers_to_a_registered_policy()
     {
-        var program = Read("Api/Program.cs");
+        var program = Read("Api/Hosting/ApiRateLimiting.cs");
         var registered = Regex.Matches(program, @"options\.AddPolicy\(""(\w+)""")
             .Select(m => m.Groups[1].Value)
             .ToHashSet(StringComparer.Ordinal);
@@ -92,10 +92,10 @@ public class OverpostingAndRateLimitGuardTests
     }
 
     [Theory]
-    [InlineData("Api/Areas/EndUser/Controllers/ChangeMobileController.cs", "changemobilerequest", "OtpSend")]
-    [InlineData("Api/Areas/EndUser/Controllers/ChangeMobileController.cs", "changemobile\"", "OtpVerify")]
-    [InlineData("Api/Areas/EndUser/Controllers/ChangeEmailController.cs", "changeemailrequest", "OtpSend")]
-    [InlineData("Api/Areas/EndUser/Controllers/ChangeEmailController.cs", "changeemail\"", "OtpVerify")]
+    [InlineData("Api/Areas/EndUser/Controllers/Accounts/ChangeMobileController.cs", "changemobilerequest", "OtpSend")]
+    [InlineData("Api/Areas/EndUser/Controllers/Accounts/ChangeMobileController.cs", "changemobile\"", "OtpVerify")]
+    [InlineData("Api/Areas/EndUser/Controllers/Accounts/ChangeEmailController.cs", "changeemailrequest", "OtpSend")]
+    [InlineData("Api/Areas/EndUser/Controllers/Accounts/ChangeEmailController.cs", "changeemail\"", "OtpVerify")]
     public void Otp_sending_and_confirming_endpoints_are_rate_limited(string file, string route, string policy)
     {
         var source = Read(file);
@@ -109,7 +109,7 @@ public class OverpostingAndRateLimitGuardTests
     [Fact]
     public void Public_pet_tag_lookup_is_rate_limited()
     {
-        Assert.Contains("EnableRateLimiting(\"PetTagLookup\")", Read("Api/Controllers/PetTagPublicController.cs"));
+        Assert.Contains("EnableRateLimiting(\"PetTagLookup\")", Read("Api/Controllers/Pets/PetTagPublicController.cs"));
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class OverpostingAndRateLimitGuardTests
     [Fact]
     public void Localhost_cors_origins_are_only_allowed_in_development()
     {
-        var program = Read("Api/Program.cs");
+        var program = Read("Api/Hosting/ApiServiceRegistration.cs");
 
         Assert.Contains("builder.Environment.IsDevelopment()", program);
         Assert.DoesNotContain("                \"http://localhost:3000\",\r\n                \"http://localhost:3001\",\r\n                \"https://panel.pastil.pet\"", program);
@@ -135,7 +135,7 @@ public class OverpostingAndRateLimitGuardTests
     [Fact]
     public void Excel_import_has_an_explicit_body_size_limit()
     {
-        Assert.Contains("[RequestSizeLimit(", Read("Api/Areas/Admin/Controllers/ProductsExcelController.cs"));
+        Assert.Contains("[RequestSizeLimit(", Read("Api/Areas/Admin/Controllers/Catalog/ProductsExcelController.cs"));
     }
 
     private static string FindBackendRoot()

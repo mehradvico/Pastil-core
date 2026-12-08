@@ -9,7 +9,7 @@ using AutoMapper.QueryableExtensions;
 using Entities.Entities.CoachField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -42,7 +42,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
             var model = _context.Coaches
                 .Include(g => g.Picture).Include(g => g.Icon).Include(g => g.City)
                 .AsQueryable();
-            // حذف‌شده‌ها فقط وقتی ادمین صریحاً بخواهد (onlyDeleted) دیده می‌شوند.
             model = onlyDeleted ? model.Where(g => g.Deleted) : model.Where(g => !g.Deleted);
 
             if (!string.IsNullOrWhiteSpace(input.Q))
@@ -85,7 +84,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 SortEnum.Old => model.OrderBy(g => g.Id),
                 SortEnum.MoreVisit => model.OrderByDescending(g => g.RateAvg).ThenByDescending(g => g.Id),
                 SortEnum.LessVisit => model.OrderBy(g => g.RateAvg).ThenByDescending(g => g.Id),
-                // اولویت ویژه: طلایی، بعد نقره‌ای، بعد بقیه
                 SortEnum.MorePriority => model
                     .OrderBy(g => g.GoldAccountDate != null && g.GoldAccountDate > now ? 0 : g.SilverAccountDate != null && g.SilverAccountDate > now ? 1 : 2)
                     .ThenByDescending(g => g.Id),
@@ -118,11 +116,9 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 if (!validation.IsSuccess)
                     return new BaseResultDto<CoachVDto>(false, validation.Messages, null);
 
-                // مالک بدون ProviderId ارسال‌شده، مربی را زیر ارائه‌دهنده‌ی خودش می‌سازد.
                 var provider = await ResolveProviderAsync(dto.ProviderId, byAdmin ? (long?)null : actorUserId);
                 if (provider == null)
                     return new BaseResultDto<CoachVDto>(false, Resource.Notification.CoachProviderRequired, null);
-                // مالک فقط کاربر خودِ ارائه‌دهنده است؛ مالک بودن یک کاربر دیگر معنی ندارد (اشتراک و تسویه روی ارائه‌دهنده است).
                 if (!byAdmin && provider.UserId != actorUserId)
                     return new BaseResultDto<CoachVDto>(false, Resource.Notification.AccessDenied, null);
 
@@ -140,7 +136,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 item.RateAvg = 0;
                 item.RateCount = 0;
                 item.ShowToSite = false;
-                // ادمین مستقیم تأییدشده می‌سازد؛ درخواست خودِ ارائه‌دهنده منتظر تأیید ادمین می‌ماند.
                 item.Approved = byAdmin;
                 item.Active = byAdmin;
                 item.ActivationValue = null;
@@ -149,7 +144,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
 
                 await _context.Coaches.AddAsync(item);
                 await _context.SaveChangesAsync();
-                // درخواست ارائه‌دهنده: اعلان ادمین برای بررسی و تأیید
                 if (!byAdmin && _reviewNotifier != null)
                     await _reviewNotifier.VenueSubmittedAsync("Coach", item.Id, item.Name, actorUserId);
                 if (_registrationSms != null)
@@ -165,7 +159,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
 
         public CoachSearchDto SearchPublic(CoachInputDto input)
         {
-            // فقط مربی تأییدشده و فعال؛ فیلترهای مدیریتی از ورودی عمومی نادیده گرفته می‌شوند.
             input.Approve = true;
             input.Available = true;
             input.OwnerId = null;
@@ -214,7 +207,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 .Distinct()
                 .ToList()
                 .ToHashSet();
-            // یا مرکز بسته‌ی مشاوره‌ی آنلاین فوری (چت/تماس) فعال با قیمت مثبت دارد (روی خودِ مرکز کلید خورده)
             var consultation = _context.ConsultationPackages.AsNoTracking()
                 .Where(p => p.CoachId != null && ids.Contains(p.CoachId.Value) && !p.Deleted && p.Active && p.Approved && p.Price > 0)
                 .Select(p => p.CoachId.Value)
@@ -247,7 +239,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 if (ownerUserId.HasValue && item.OwnerId != ownerUserId.Value)
                     return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
-                // ارائه‌دهنده/مالک با ویرایش عادی عوض نمی‌شود؛ شمارنده‌ها، تأیید و کمیسیون هم دست‌نخورده می‌مانند.
                 item.Name = dto.Name.Trim();
                 item.PictureId = dto.PictureId;
                 item.BackgroundPictureId = dto.BackgroundPictureId;
@@ -286,7 +277,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
 
                 if (ownerUserId.HasValue)
                 {
-                    // ویرایش توسط مالک دوباره بازبینی ادمین می‌خواهد (مثل پانسیون)؛ تا آن موقع از سایت و رزرو جدید بیرون می‌رود.
                     item.Approved = false;
                     item.Active = false;
                     item.ShowToSite = false;
@@ -294,7 +284,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 }
 
                 await _context.SaveChangesAsync();
-                // ویرایش مالک مرکز را غیرفعال کرد: ادمین باید دوباره بررسی و فعال کند
                 if (ownerUserId.HasValue && _reviewNotifier != null)
                     await _reviewNotifier.VenueUpdatedAsync("Coach", item.Id, item.Name, ownerUserId);
                 return new BaseResultDto(true);
@@ -313,7 +302,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             if (ownerUserId.HasValue && item.OwnerId != ownerUserId.Value)
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
-            // مربیِ تأییدنشده را نمی‌شود فعال کرد (فقط خاموش‌کردن آزاد است).
             if (dto.Active && !item.Approved)
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
             item.Active = dto.Active;
@@ -326,7 +314,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
             if (!dto.Approve && string.IsNullOrWhiteSpace(dto.ApprovalValue))
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterTheActivationValueReason);
 
-            // یک UPDATE اتمی: تأیید/رد، فعال‌شدن و بیرون‌رفتن از سایت با هم؛ خواندن قدیمیِ یک نمونه‌ی ردیابی‌شده نتیجه را خراب نمی‌کند.
             var approve = dto.Approve;
             var reason = approve ? null : dto.ApprovalValue.Trim();
             var affected = await _context.Coaches
@@ -361,7 +348,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
 
         public async Task<BaseResultDto> UpdateSiteVisibilityAsync(long id, bool showToSite)
         {
-            // روی سایت فقط مربیِ تأییدشده و فعال دیده می‌شود.
             var affected = await _context.Coaches
                 .Where(g => g.Id == id && !g.Deleted && (!showToSite || (g.Approved && g.Active)))
                 .ExecuteUpdateAsync(s => s.SetProperty(g => g.ShowToSite, showToSite));
@@ -370,7 +356,6 @@ namespace Application.Services.CoachSrvs.CoachSrv
                 : new BaseResultDto(true);
         }
 
-        // حذف نرم توسط مالک (ownerUserId) یا ادمین (null): ردیف پاک نمی‌شود؛ رزرو، تسویه و گزارش مالی می‌مانند.
         public async Task<BaseResultDto> SoftDeleteAsync(long id, long? ownerUserId, long actorUserId)
         {
             try

@@ -1,4 +1,5 @@
-﻿using Entities.Entities;
+﻿using BusinessCodeFormatter = Application.Common.Helpers.BusinessCodeFormatter;
+using Entities.Entities;
 using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.GroomerField;
 using Entities.Entities.ClinicField;
@@ -18,12 +19,12 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
-using Persistence.Security;
+using Application.Common.Security;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -72,8 +73,6 @@ namespace Persistence.Context
             if (Database.CurrentTransaction == null)
                 throw new InvalidOperationException("AcquireTransactionLockAsync requires an active transaction.");
 
-            // Owner = Transaction: قفل خودکار با Commit/Rollback آزاد می‌شود. اگر در زمان تعیین‌شده
-            // گرفته نشد (کد بازگشتی منفی) استثنا می‌دهیم تا کار بدون قفل ادامه پیدا نکند.
             await Database.ExecuteSqlInterpolatedAsync($@"
 DECLARE @lockResult int;
 EXEC @lockResult = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = {timeoutMilliseconds};
@@ -157,13 +156,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
         private void NormalizeSlugs()
         {
-            // فقط موجودیت‌هایی که واقعاً در همین SaveChanges درج/ویرایش می‌شن رو نرمال‌سازی کن.
-            // قبلاً همه‌ی ISlugEntity های ردیابی‌شده (حتی Unchanged) رو شامل می‌شد؛ این یعنی
-            // وقتی مثلاً ذخیره‌ی یک Post باعث می‌شد دسته‌بندی‌های اجدادش (برای Many-to-Many)
-            // دوباره به Context متصل بشن، همون دسته‌بندی‌های دست‌نخورده هم Slug‌شون از روی
-            // Label دوباره محاسبه و در دیتابیس نوشته می‌شد - و اگه یه Label قدیمی/باگ‌دار
-            // (مثل مقدار placeholder تکراری) داشت، ذخیره‌ی یک پست کاملاً بی‌ربط با خطای
-            // "Slug تکراری" شکست می‌خورد.
             foreach (var entry in ChangeTracker.Entries<ISlugEntity>()
                          .Where(x => x.State is EntityState.Added or EntityState.Modified))
             {
@@ -174,7 +166,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             }
         }
 
-        // هر ردیف کیف پولی که در همین SaveChanges درج می‌شود و هنوز کد ندارد (همه‌ی مسیرها: شارژ، پرداخت، بازگشت وجه، دستی)
         private List<Wallet> PendingWalletsWithoutCode()
         {
             return ChangeTracker.Entries<Wallet>()
@@ -718,10 +709,8 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.HasSequence<long>("PaymentCodeSequence");
             modelBuilder.HasSequence<long>("BusinessCodeSequence");
 
-            // شماره کارت و شبا در دیتابیس رمزشده (AES-GCM) ذخیره می‌شوند؛ تبدیل در EF شفاف است و مقدار قدیمیِ بدون پیشوند هم خوانده می‌شود.
 
 
-            // دو FK به Users روی یک جدول: بدون Restrict، SQL Server خطای multiple cascade paths می‌دهد.
             modelBuilder.Entity<Pansion>().ToTable(t => t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL"));
             modelBuilder.Entity<School>().ToTable(t => t.HasCheckConstraint("CK_Schools_Owner", "[ProviderId] IS NOT NULL"));
 
@@ -743,7 +732,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => new { item.TargetUserId, item.EndDate });
                 entity.HasIndex(item => new { item.InitiatorUserId, item.EndDate });
             });
-            // پکیج/خرید مشاوره آنلاین (طراحی: Docs/ONLINE_CONSULTATION_PACKAGES_FA.md). همه‌ی FKها Restrict: سابقه‌ی مالی حذف نمی‌شود.
             modelBuilder.Entity<ConsultationPackage>(entity =>
             {
 
@@ -754,7 +742,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.Property(item => item.Name).HasMaxLength(100);
                 entity.Property(item => item.Description).HasMaxLength(500);
                 entity.HasOne(item => item.Picture).WithMany().HasForeignKey(item => item.PictureId).OnDelete(DeleteBehavior.Restrict);
-                // هر کلینیک زیر هر کانال هر تعداد پکیج نام‌دار می‌تواند داشته باشد؛ فقط ایندکس جست‌وجو
 
                 entity.HasIndex(item => new { item.ProviderId, item.ChannelId });
                 entity.HasIndex(item => new { item.ClinicId, item.ChannelId });
@@ -780,7 +767,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
                 entity.HasIndex(item => new { item.Status, item.StartDeadline });
                 entity.HasIndex(item => new { item.Status, item.ExpireDate });
-                // شمارش هم‌پوشانی اسلات‌های رزرو یک کلینیک
 
                 entity.HasIndex(item => new { item.ProviderId, item.Status });
                 entity.HasIndex(item => new { item.ClinicId, item.Status });
@@ -797,7 +783,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             });
             modelBuilder.Entity<SettlementConsultation>(entity =>
             {
-                // هر خرید مشاوره فقط در یک تسویه پرداخت می‌شود.
                 entity.HasIndex(item => item.ConsultationPurchaseId).IsUnique();
                 entity.HasIndex(item => item.SettlementId);
                 entity.HasOne(item => item.Settlement).WithMany().HasForeignKey(item => item.SettlementId).OnDelete(DeleteBehavior.Restrict);
@@ -910,7 +895,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.Property(item => item.CommissionPercent).HasPrecision(18, 2);
                 entity.HasOne(item => item.PrerequisiteCourse).WithMany().HasForeignKey(item => item.PrerequisiteCourseId).OnDelete(DeleteBehavior.Restrict);
             });
-            // نقش/تخصص اعضای تیم کلینیک/مربی/آرایشگاه (۲۰۲۶-۱۰-۲۸)
             modelBuilder.Entity<Entities.Entities.ClinicField.ClinicUserExpertise>(entity =>
             {
                 entity.HasOne(i => i.ClinicUser).WithMany(u => u.Expertises).HasForeignKey(i => i.ClinicUserId).OnDelete(DeleteBehavior.Cascade);
@@ -935,7 +919,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             });
             modelBuilder.Entity<Entities.Entities.GroomerField.GroomerUser>()
                 .HasOne(u => u.Expertise).WithMany().HasForeignKey(u => u.ExpertiseId).OnDelete(DeleteBehavior.Restrict);
-            // ویژگی‌های تکمیلی مدرسه: همه Restrict تا مسیر حذف آبشاری چندگانه (دوره ← جلسه/ثبت‌نام) پیش نیاید
             modelBuilder.Entity<SchoolCourseWaitlist>(entity =>
             {
                 entity.HasOne(i => i.SchoolCourse).WithMany().HasForeignKey(i => i.SchoolCourseId).OnDelete(DeleteBehavior.Restrict);
@@ -1038,7 +1021,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.Entity<Entities.Entities.PrescriptionField.OnlinePrescription>(entity =>
             {
                 entity.Property(item => item.Text).HasMaxLength(4000);
-                // برای هر رزرو / هر خرید مشاوره فقط یک نسخه‌ی فعال
 
                 entity.HasIndex(item => item.ClinicReserveId).IsUnique().HasFilter("[ClinicReserveId] IS NOT NULL AND [Deleted] = 0");
                 entity.HasIndex(item => item.ConsultationPurchaseId).IsUnique().HasFilter("[ConsultationPurchaseId] IS NOT NULL AND [Deleted] = 0");
@@ -1062,7 +1044,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     item.ReminderCycleId,
                     item.StartDate
                 });
-                // یکتا نیست: کاربر می‌تواند برای یک پت با همان نوع/چرخه/روز، یادآورهای متعدد (با متن/ساعت متفاوت) بسازد.
             });
             modelBuilder.Entity<PastilMatchMessage>()
                 .HasOne(item => item.Park)
@@ -1071,7 +1052,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 .OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<ReminderCycle>(entity =>
             {
-                // Persistence به Application ارجاع ندارد؛ 3 = ReminderCycleUnitEnum.Month (چرخه‌های قدیمی همیشه ماهانه بودند)
                 entity.Property(item => item.UnitId).HasDefaultValue(3);
                 entity.ToTable(table =>
                 {
@@ -1440,17 +1420,14 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => item.PansionReserveId)
                     .IsUnique()
                     .HasFilter("[PansionReserveId] IS NOT NULL");
-                // برداشت کیف پول برای رزرو آرایشگاه: برای هر رزرو حداکثر یک ردیف (بازپرداخت‌ها GroomerReserveId ندارند)
                 entity.HasOne(item => item.GroomerReserve).WithMany().HasForeignKey(item => item.GroomerReserveId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(item => item.GroomerReserveId)
                     .IsUnique()
                     .HasFilter("[GroomerReserveId] IS NOT NULL");
-                // برداشت کیف پول برای رزرو کلینیک: برای هر رزرو حداکثر یک ردیف (بازپرداخت‌ها ClinicReserveId ندارند)
                 entity.HasOne(item => item.ClinicReserve).WithMany().HasForeignKey(item => item.ClinicReserveId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(item => item.ClinicReserveId)
                     .IsUnique()
                     .HasFilter("[ClinicReserveId] IS NOT NULL");
-                // برداشت کیف پول برای رزرو مربی: برای هر رزرو حداکثر یک ردیف (بازپرداخت‌ها CoachReserveId ندارند)
                 entity.HasOne(item => item.CoachReserve).WithMany().HasForeignKey(item => item.CoachReserveId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(item => item.CoachReserveId)
                     .IsUnique()
@@ -1465,7 +1442,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(item => item.PastilAiSubscriptionId)
                     .IsUnique()
                     .HasFilter("[PastilAiSubscriptionId] IS NOT NULL");
-                // برداشت کیف پول برای خرید مشاوره: برای هر خرید حداکثر یک ردیف (بازپرداخت‌ها ConsultationPurchaseId ندارند)
                 entity.HasOne(item => item.ConsultationPurchase).WithMany().HasForeignKey(item => item.ConsultationPurchaseId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(item => item.ConsultationPurchaseId)
                     .IsUnique()
@@ -1522,8 +1498,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.Property(item => item.Username)
                     .HasMaxLength(32);
 
-                // Usernames are unique among active profiles. Soft-deleted profiles
-                // must not permanently reserve a handle.
                 entity.HasIndex(item => item.Username)
                     .IsUnique()
                     .HasFilter("[Username] IS NOT NULL AND [Deleted] = 0");
@@ -1712,7 +1686,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.Entity<Product>()
                 .HasMany<Category>(s => s.Categories)
                 .WithMany(c => c.Products);
-            // A database default also assigns a code to trips created by older API/Payment versions.
             modelBuilder.Entity<Trip>().Property(t => t.ReserveCode).IsRequired().HasMaxLength(40)
                 .HasDefaultValueSql("N'TRP-' + FORMAT(CAST(SYSDATETIMEOFFSET() AT TIME ZONE N'Iran Standard Time' AS datetime2), N'yyyyMMdd-HHmm', N'fa-IR') + N'-' + CONVERT(nvarchar(4), 1000 + (((NEXT VALUE FOR dbo.BusinessCodeSequence) % 9000) * 3571 + 1877) % 9000)");
             modelBuilder.Entity<Trip>().HasIndex(t => t.ReserveCode).IsUnique();
@@ -1769,7 +1742,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasOne(x => x.ProviderRole).WithMany(x => x.Assignments).HasForeignKey(x => x.ProviderRoleId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(x => new { x.ProviderId, x.ProviderRoleId }).IsUnique().HasFilter("[Deleted] = 0");
             });
-            // کارمندان پنل ارائه‌دهنده + نقش‌ها/دسترسی‌هایی که فقط مالک ارائه‌دهنده تعریف می‌کند (ProviderUsers، ۲۰۲۶-۱۱-۰۳)
             modelBuilder.Entity<ProviderUserRole>(entity =>
             {
                 entity.Property(x => x.Name).IsRequired().HasMaxLength(100);
@@ -1778,7 +1750,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.Ignore(x => x.IsTemplate);
                 entity.HasOne(x => x.Provider).WithMany(x => x.UserRoles).HasForeignKey(x => x.ProviderId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(x => new { x.ProviderId, x.Name }).IsUnique().HasFilter("[Deleted] = 0 AND [ProviderId] IS NOT NULL");
-                // نقش آماده (ProviderId خالی): نام در هر نمایندگی یکتا
                 entity.HasIndex(x => new { x.Scope, x.Name }).IsUnique().HasDatabaseName("IX_ProviderUserRoles_Template_Scope_Name").HasFilter("[Deleted] = 0 AND [ProviderId] IS NULL");
                 entity.ToTable(t => t.HasCheckConstraint("CK_ProviderUserRoles_TemplateScope", "([ProviderId] IS NULL AND [Scope] IS NOT NULL) OR ([ProviderId] IS NOT NULL AND [Scope] IS NULL)"));
             });
@@ -1875,6 +1846,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
             modelBuilder.Entity<Address>(entity =>
             {
+                entity.Property(x => x.BuildingNumber).HasMaxLength(20);
                 entity.Property(x => x.Unit).HasMaxLength(20);
                 entity.Property(x => x.Floor).HasMaxLength(20);
             });
@@ -1888,8 +1860,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
             modelBuilder.Entity<PostComment>().ToTable("PostComments");
             modelBuilder.Entity<ProductComment>().ToTable("ProductComments");
-            // These existing tables extend Comments through a shared, non-identity
-            // Id. Preserve TPT explicitly after removing the legacy comment types.
             modelBuilder.Entity<GroomerComment>().ToTable("GroomerComments");
             modelBuilder.Entity<GroomerPortfolioComment>().ToTable("GroomerPortfolioComments");
             modelBuilder.Entity<PansionComment>().ToTable("PansionComments");
@@ -2014,13 +1984,9 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 .HasForeignKey(t => t.PetResanServiceScheduleId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Keep the FK lookup index as well as the filtered uniqueness index below.
-            // The latter excludes manual trips, so it cannot serve every schedule lookup.
             modelBuilder.Entity<Trip>()
                 .HasIndex(t => t.PetResanServiceScheduleId);
 
-            // Only scheduled PetResan trips participate. A filtered unique index makes the
-            // "check then insert" in the recurring job safe across concurrent workers.
             modelBuilder.Entity<Trip>()
                 .HasIndex(t => new { t.PetResanServiceScheduleId, t.TripStartDateTime })
                 .IsUnique()
@@ -2412,23 +2378,9 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     .Property<string>(nameof(ISlugEntity.Slug))
                     .HasMaxLength(200);
 
-                // Category is hierarchical: sibling categories under different
-                // parents are allowed to share the same Label/Slug (e.g. a
-                // "دامپزشکی" sub-category under both "سگ" and "گربه"). It gets
-                // its own parent-scoped unique index below instead of the
-                // table-wide one every other ISlugEntity uses.
                 if (entityType.ClrType == typeof(Category))
                     continue;
 
-                // یک رکورد soft-delete شده (Deleted=1) هنوز توی این ایندکس
-                // یکتا حساب می‌شه چون فیلتر قبلی فقط IS NOT NULL بود - یعنی
-                // Slug یه پست/برند/... حذف‌شده برای همیشه "رزرو" می‌مونه، در
-                // حالی که چک "آیا این Slug آزاده؟" سمت اپلیکیشن (که از
-                // HasQueryFilter تبعیت می‌کنه و رکوردهای حذف‌شده رو نمی‌بینه)
-                // می‌گفت آزاده - نتیجه: خطای "Slug تکراری" حتی روی مقدار
-                // جدید و واقعاً غیرتکراری. راه‌حل: فیلتر ایندکس هم رکوردهای
-                // حذف‌شده رو کنار بذاره - فقط برای موجودیت‌هایی که واقعاً
-                // ستون Deleted دارن (Role نداره).
                 var hasDeletedColumn = entityType.ClrType.GetProperty("Deleted") != null;
                 var slugIndexFilter = hasDeletedColumn
                     ? "[Slug] IS NOT NULL AND [Deleted] = 0"
@@ -2440,11 +2392,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     .HasFilter(slugIndexFilter);
             }
 
-            // SQL Server unique indexes never treat two NULLs as equal, so a
-            // plain (ParentId, Slug) unique index would silently allow
-            // duplicate Slugs among root categories (ParentId IS NULL).
-            // A persisted computed column normalizes NULL to 0 so root
-            // categories are scoped just like any other sibling group.
             modelBuilder.Entity<Category>()
                 .Property<long>("SlugScopeParentId")
                 .HasComputedColumnSql("ISNULL([ParentId], 0)", stored: true);
@@ -2465,7 +2412,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 e.Property(x => x.RejectionReason).HasMaxLength(500);
                 e.Property(x => x.Source).HasMaxLength(30);
 
-                // هر فروشگاه هر نام (نرمال‌شده) را فقط یک‌بار می‌تواند ثبت کند؛ اسکن تکراری یک قفسه رکورد تکراری نمی‌سازد.
                 e.HasIndex(x => new { x.StoreId, x.NormalizedName }).IsUnique();
                 e.HasIndex(x => new { x.Status, x.Id });
 
@@ -2478,7 +2424,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             {
                 e.HasIndex(x => new { x.MissingProductId, x.SortOrder });
 
-                // حذف درخواست، تصاویرش را هم می‌برد (خود رکورد Picture در سرویس File دست‌نخورده می‌ماند).
                 e.HasOne(x => x.MissingProduct).WithMany(x => x.Pictures)
                     .HasForeignKey(x => x.MissingProductId).OnDelete(DeleteBehavior.Cascade);
                 e.HasOne(x => x.Picture).WithMany()
@@ -2489,7 +2434,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             {
                 e.Property(x => x.RejectionReason).HasMaxLength(500);
 
-                // صف بررسی ادمین (وضعیت + قدیمی‌ترین) و «پیشنهادهای این فروشگاه برای این محصول»
                 e.HasIndex(x => new { x.Status, x.Id });
                 e.HasIndex(x => new { x.StoreId, x.ProductId, x.Status });
                 e.HasIndex(x => x.ProductId);
@@ -2512,7 +2456,6 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             {
                 e.ToTable("PushSubscriptions");
 
-                // Endpoint/P256dh/Auth فقط برای Provider=WebPush پر می‌شوند؛ ردیف‌های Fcm این‌ها را ندارند.
                 e.HasIndex(x => x.Endpoint).IsUnique();
 
                 e.HasOne(x => x.User)

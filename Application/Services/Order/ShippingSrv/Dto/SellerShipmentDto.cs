@@ -3,13 +3,11 @@ using System;
 
 namespace Application.Services.Order.ShippingSrv.Dto
 {
-    // ورودی مراحل فروشنده (تأیید سفارش و «آماده تحویل به پیک»)
     public class ShipmentConfirmDto
     {
         public long ProductOrderStoreId { get; set; }
     }
 
-    // اپ فروشنده: سفارش‌هایی که باید تأیید شوند
     public class SellerShipmentVDto
     {
         public long ProductOrderStoreId { get; set; }

@@ -3,7 +3,7 @@ using Application.Common.Enumerable.Code;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -29,7 +29,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 {
                     try
                     {
-                        // PushNotificationService در تراکنش پرداخت، تحویل شبکه‌ای را به بعد از Commit موکول می‌کند.
                         await push.SendPushAsync(pushType, adminId,
                             token1: serviceName, token2: bookerName, token3: venueName,
                             token4: reserveId.ToString(CultureInfo.InvariantCulture));

@@ -21,7 +21,6 @@ namespace Application.Services.ProductSrv.Dto
         public long[] BrandIds { get; set; }
         public long[] FeatureItemIds { get; set; }
         public long? StoreId { get; set; }
-        // Opt-in admin store catalog: filters and counts use this store's non-deleted offers.
         public bool IncludeStoreFilterCounts { get; set; }
         public bool? HasPicture { get; set; }
         public bool? StoreAvailable { get; set; }

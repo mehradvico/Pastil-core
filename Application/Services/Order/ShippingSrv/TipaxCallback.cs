@@ -10,8 +10,6 @@ namespace Application.Services.Order.ShippingSrv
         public string TrackingCode { get; private set; }
         public bool? Success { get; private set; }
 
-        // The order response shape and the API result envelope can both be returned by the gateway.
-        // Pastil submits exactly one package and sets customTitle to the same merchant trace.
         public static TipaxCallback Parse(JsonElement root)
         {
             if (root.ValueKind != JsonValueKind.Object) return null;

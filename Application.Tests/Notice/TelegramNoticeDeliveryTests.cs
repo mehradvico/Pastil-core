@@ -13,7 +13,7 @@ public class TelegramNoticeDeliveryTests
     [Fact]
     public async Task TimeoutLeavesNoticeDueForRetryUntilTelegramAcknowledgesIt()
     {
-        using var relay = new TimeoutThenSuccessRelay();
+        using var relay = new RetryableFailureThenSuccessRelay();
         var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["NoticeTelegram:RelayUrl"] = "https://relay.example/",
@@ -36,10 +36,13 @@ public class TelegramNoticeDeliveryTests
         Assert.Equal("مشاهده در پنل", text.Substring(link.GetProperty("offset").GetInt32(), link.GetProperty("length").GetInt32()));
     }
 
-    [Fact]
-    public async Task AFeedMilestoneDoesNotRetryWhenTelegramMayHaveReceivedIt()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task AFeedMilestoneRetriesUntilTelegramAcknowledgesIt(HttpStatusCode? failureStatus)
     {
-        using var relay = new TimeoutThenSuccessRelay();
+        using var relay = new RetryableFailureThenSuccessRelay(failureStatus);
         var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["NoticeTelegram:RelayUrl"] = "https://relay.example/",
@@ -47,13 +50,15 @@ public class TelegramNoticeDeliveryTests
         }).Build();
         var sender = new TelegramNoticeService(relay, settings, NullLogger<TelegramNoticeService>.Instance);
 
-        var retry = await sender.SendFeedMilestoneAsync(700, "۷۰۰ تا پاستیلی شدیم!", [], CancellationToken.None);
+        Task<TimeSpan?> Send() => sender.SendFeedMilestoneAsync(800, "۸۰۰ تا پاستیلی شدیم!", [], CancellationToken.None);
 
-        Assert.Null(retry);
-        Assert.Single(relay.Payloads);
+        Assert.Equal(TimeSpan.FromMinutes(2), await Send());
+        Assert.Null(await Send());
+        Assert.Equal(2, relay.Payloads.Count);
+        Assert.Equal(relay.Payloads[0], relay.Payloads[1]);
     }
 
-    private sealed class TimeoutThenSuccessRelay : HttpMessageHandler, IHttpClientFactory
+    private sealed class RetryableFailureThenSuccessRelay(HttpStatusCode? failureStatus = null) : HttpMessageHandler, IHttpClientFactory
     {
         public List<string> Payloads { get; } = new();
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
@@ -62,7 +67,11 @@ public class TelegramNoticeDeliveryTests
         {
             Payloads.Add(await request.Content!.ReadAsStringAsync(ct));
             if (Payloads.Count == 1)
+            {
+                if (failureStatus is { } status)
+                    return new HttpResponseMessage(status) { Content = new StringContent("""{"ok":false}""") };
                 throw new TaskCanceledException();
+            }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"ok":true}""") };
         }
     }

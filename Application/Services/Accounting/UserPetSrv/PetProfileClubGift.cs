@@ -5,7 +5,7 @@ using Application.Services.PastilClubSrvs.PetProfileSrv.Iface;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,10 +16,8 @@ namespace Application.Services.Accounting.UserPetSrv
 {
     public interface IPetProfileClubGift
     {
-        // اگر شرایط برقرار باشد هدیه را در کلاب کاربر می‌گذارد و true برمی‌گرداند. خطا را بالا نمی‌دهد.
         Task<bool> GrantAsync(long userId, long userPetId);
 
-        // وضعیت هدیه برای بنر/کارت وب‌اپ و اپ (چه چیزی نشان داده شود)
         Task<BaseResultDto<PetProfileGiftStatusDto>> GetStatusAsync(long userId, CancellationToken cancellationToken = default);
     }
 
@@ -59,11 +57,6 @@ namespace Application.Services.Accounting.UserPetSrv
         public DateTimeOffset? CreditExpiresAt { get; set; }
     }
 
-    // هدیه‌ی «تکمیل پروفایل پت» (وعده‌ی پیامک خوش‌آمد ثبت‌نام) برای همه‌ی کاربران: وقتی اولین پتی که کاربر ثبت کرده
-    // (کمترین Id، حتی اگر بعداً حذف شده) طبق IClubPetProfileCompletionService کامل شود، یک پیشنهاد کلاب رایگان از قالب
-    // PetProfileGift (اعتبار تشویقی ۲۰۰ هزار تومانی، همه‌جا قابل خرج) با انقضای ۳۰ روز از همین لحظه ساخته می‌شود. کاربر در
-    // کلاب «فعال کن» می‌زند (Redeem با امتیاز صفر) و اعتبار با همان تاریخ انقضا ساخته می‌شود. پت‌های بعدی هدیه ندارند.
-    // یک‌بار برای هر کاربر: ایندکس یکتای ClubRewardOffers(UserId, RewardTemplateId) در دیتابیس ضامن آن است.
     public class PetProfileClubGift : IPetProfileClubGift
     {
         public const string TemplateName = "PetProfileGift";
@@ -169,7 +162,6 @@ namespace Application.Services.Accounting.UserPetSrv
                     return false;
                 }
 
-                // هر پیشنهاد قبلی از این قالب (فعال، استفاده‌شده، منقضی یا ردشده) یعنی کاربر هدیه‌اش را گرفته است
                 if (await _context.ClubRewardOffers.AsNoTracking().AnyAsync(o => o.UserId == userId &&
                     (o.RewardTemplate.Name == TemplateName || o.RewardTemplate.Name == "PetProfileGiftUserReferral" || o.RewardTemplate.Name == "PetProfileGiftPartnerReferral")))
                     return false;
@@ -194,14 +186,12 @@ namespace Application.Services.Accounting.UserPetSrv
                 }
                 catch (DbUpdateException)
                 {
-                    // درخواست هم‌زمان زودتر ساخته است (ایندکس یکتا)
                     _context.Entry(offer).State = EntityState.Detached;
                     return false;
                 }
             }
             catch (Exception ex)
             {
-                // ذخیره‌ی پت نباید به خاطر هدیه شکست بخورد
                 _logger.LogError(ex, "Pet profile Club gift failed for user {UserId}, pet {UserPetId}.", userId, userPetId);
                 return false;
             }

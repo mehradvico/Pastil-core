@@ -3,15 +3,13 @@ using Application.Common.Enumerable.Code;
 using Application.Services.TripSrv.TripSrv.Dto;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
 namespace Application.Services.TripSrv.TripSrv
 {
-    // آخرین سفر پت‌رسانِ لغونشده‌ی متصل به هر رزرو (خدمت/پانسیون/مدرسه)، برای نمایش در رزرو و گزارش مالی؛
-    // یک کوئری دسته‌ای به‌ازای هر صفحه (نه N+1) — طراحی: درخواست «قیمت پت‌رسان توی رزروها/مدیریت مالی».
     public static class LinkedPetResanTripHelper
     {
         private const long Canceled = (long)TripStatusEnum.TripStatus_Canceled;
@@ -41,7 +39,6 @@ namespace Application.Services.TripSrv.TripSrv
         public static Task<Dictionary<long, LinkedPetResanTripVDto>> ForCoachReservesAsync(IDataBaseContext context, IEnumerable<long> reserveIds) =>
             LoadAsync(context, t => t.CoachReserveId, reserveIds);
 
-        // ------------------------------------------------------------------ پت‌رسانِ همراه رزرو (یک پرداخت)
 
         /// <summary>سفرهای متصل به یک رزروِ مرکز؛ null یعنی این نوع پرداخت پت‌رسانِ همراه ندارد.</summary>
         public static System.Linq.Expressions.Expression<System.Func<Entities.Entities.Trip, bool>> ReserveMatch(PaymentCallbackTypeEnum type, long reserveId) => type switch
@@ -114,7 +111,6 @@ namespace Application.Services.TripSrv.TripSrv
                 .GroupBy(t => reserveIdOf(t)!.Value)
                 .ToDictionary(g => g.Key, g =>
                 {
-                    // اگر بارها درخواست ثبت شده (مثلاً یکی لغو و دوباره درخواست شد)، جدیدترینِ لغونشده ملاک است
                     var t = g.OrderByDescending(x => x.Id).First();
                     return new LinkedPetResanTripVDto
                     {

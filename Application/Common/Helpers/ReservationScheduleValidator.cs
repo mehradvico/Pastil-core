@@ -12,7 +12,6 @@ namespace Application.Common.Helpers
                 return false;
             }
 
-            // null = مرکز هم پانسیون است هم مهد: رزرو باید دقیقاً یکی از دو حالت باشد.
             return !isSchool.HasValue || (isSchool.Value ? hasHourlyInputs : hasDailyInputs);
         }
 

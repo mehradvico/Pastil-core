@@ -12,7 +12,7 @@ using AutoMapper;
 using Entities.Entities.SchoolField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -81,7 +81,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
                 .Include(s => s.Provider).ThenInclude(p => p.User)
                 .Include(s => s.City).ThenInclude(s => s.State)
                 .AsQueryable();
-            // حذف‌شده‌ها فقط وقتی ادمین صریحاً بخواهد (onlyDeleted) دیده می‌شوند؛ برای بقیه‌ی فراخوان‌ها هرگز.
             model = onlyDeleted ? model.Where(s => s.Deleted) : model.Where(s => !s.Deleted);
 
             if (baseSearchDto.ProviderId.HasValue)
@@ -114,7 +113,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             return new SchoolSearchDto(baseSearchDto, model, mapper);
         }
 
-        // موقعیت دقیق مدرسه الزامی است (ثبت و ویرایش)؛ null یعنی معتبر
         private static string ValidateLocation(SchoolDto dto)
         {
             if (dto?.Location == null)
@@ -124,7 +122,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             return null;
         }
 
-        // کمیسیون در فرم ویرایش نیست و فقط با مسیر کمیسیون عوض می‌شود.
         protected override void OnBeforeUpdateSave(School item)
         {
             _context.Entry(item).Property(nameof(School.CommissionPercent)).IsModified = false;
@@ -164,7 +161,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             if (locationError != null)
                 return new BaseResultDto<SchoolDto>(false, locationError, dto);
 
-            // دست‌کم یک مالک لازم است (کنترلر از SchoolOwnershipService پر می‌کند؛ ادمین هم باید یکی را بدهد)
             if (!dto.ProviderId.HasValue)
                 return new BaseResultDto<SchoolDto>(false, Resource.Notification.NothingFound, dto);
             if (dto.ProviderId.HasValue && !await _context.Providers.AnyAsync(p => p.Id == dto.ProviderId.Value && !p.Deleted))
@@ -182,7 +178,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
 
             await _context.Schools.AddAsync(item);
             await _context.SaveChangesAsync();
-            // مدرسه‌ی تازه تا تأیید ادمین غیرفعال است (ثبتِ خودِ ادمین در NoticeEventService نادیده گرفته می‌شود)
             if (_reviewNotifier != null)
                 await _reviewNotifier.VenueSubmittedAsync("School", item.Id, item.Name, null);
             if (_registrationSms != null)
@@ -209,7 +204,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             if (!dto.Approve && string.IsNullOrWhiteSpace(dto.ApprovalValue))
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterTheActivationValueReason);
 
-            // مدرسه‌ی جدید مالکش ارائه‌دهنده است و ProviderId ندارد؛ تأیید نباید به نمایندگی وابسته باشد.
             var item = await _context.Schools
                 .AsTracking()
                 .FirstOrDefaultAsync(s => s.Id == dto.Id && !s.Deleted);
@@ -219,17 +213,12 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             item.Approve = dto.Approve;
             item.Active = dto.Approve;
             item.ApprovalValue = dto.Approve ? null : dto.ApprovalValue.Trim();
-            // مدرسه‌ی تأییدشده خودکار در سایت/اپ نمایش داده می‌شود؛ رد شدن آن را پنهان می‌کند
             item.ShowToSite = dto.Approve;
             await _context.SaveChangesAsync();
 
             return new BaseResultDto(true);
         }
 
-        // نمایش/عدم‌نمایش مدرسه توی سایت - تا قبل از این متد هیچ راهی برای true شدن
-        // ShowToSite وجود نداشت (نه در Insert، نه در Approve)، یعنی مدرسه‌ها حتی بعد از
-        // تأیید ادمین هم هیچ‌وقت توی صفحه‌ی اصلی/عمومی سایت نمایش داده نمی‌شدن. الگوی
-        // این متد دقیقاً همون چیزیه که Pansion/Store/Assistance از قبل دارن.
         public async Task<BaseResultDto> UpdateSiteVisibilityAsync(long id, bool showToSite)
         {
             var affectedRows = await _context.Schools
@@ -243,9 +232,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             return new BaseResultDto(true);
         }
 
-        // حذف نرم توسط مالک (ownedSchoolId = همین مدرسه، بعد از بررسی مالکیت در SchoolOwnershipService) یا ادمین (null).
-        // ردیف و دوره‌ها پاک نمی‌شوند: رزروها، تسویه‌ها و گزارش مالی می‌مانند؛ مدرسه از فهرست‌ها، جستجو و رزرو جدید حذف می‌شود.
-        // تا وقتی ثبت‌نام «باز» (پرداخت‌شده، لغو/تکمیل‌نشده) دارد حذف نمی‌شود.
         public async Task<BaseResultDto> SoftDeleteAsync(long id, long? ownedSchoolId, long actorUserId)
         {
             try
@@ -256,7 +242,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
                     .FirstOrDefaultAsync();
                 if (item == null)
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
-                // مالکیت (فقط مالکِ ارائه‌دهنده/نمایندگی، نه اعضای تیم) در SchoolOwnershipService سنجیده شده است
                 if (ownedSchoolId.HasValue && item.Id != ownedSchoolId.Value)
                     return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
@@ -288,7 +273,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
             }
         }
 
-        // بازگردانی (فقط ادمین): مدرسه «غیرفعال و منتشرنشده» برمی‌گردد تا دوباره فعال شود
         public async Task<BaseResultDto> RestoreAsync(long id)
         {
             var affected = await _context.Schools

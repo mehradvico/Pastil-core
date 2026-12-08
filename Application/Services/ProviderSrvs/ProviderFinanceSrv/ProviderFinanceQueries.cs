@@ -1,6 +1,6 @@
 using Application.Services.FinanceSrvs.SettlementSrv;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;

@@ -6,7 +6,7 @@ using Application.Services.FinanceSrvs.BankCardSrv.Dto;
 using Application.Services.FinanceSrvs.BankCardSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;

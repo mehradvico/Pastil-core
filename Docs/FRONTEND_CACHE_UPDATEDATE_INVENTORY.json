@@ -1215,630 +1215,630 @@
       "path": "/api/Assistance",
       "parameters": "[FromQuery] AssistanceInputDto dto",
       "declaredResponse": "AssistanceSearchDto",
-      "controller": "Api/Controllers/AssistanceController.cs"
+      "controller": "Api/Controllers/Services/AssistanceController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Assistance/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<AssistanceVDto>",
-      "controller": "Api/Controllers/AssistanceController.cs"
+      "controller": "Api/Controllers/Services/AssistanceController.cs"
     },
     {
       "method": "GET",
       "path": "/api/AssistanceGroup",
       "parameters": "[FromQuery] AssistanceGroupInputDto dto",
       "declaredResponse": "AssistanceGroupSearchDto",
-      "controller": "Api/Controllers/AssistanceGroupController.cs"
+      "controller": "Api/Controllers/Services/AssistanceGroupController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Banner",
       "parameters": "[FromQuery] BannerInputDto dto",
       "declaredResponse": "BannerSearchDto",
-      "controller": "Api/Controllers/BannerController.cs"
+      "controller": "Api/Controllers/Content/BannerController.cs"
     },
     {
       "method": "GET",
       "path": "/api/BaseDetail/{label}",
       "parameters": "string label",
       "declaredResponse": "BaseResultDto<BaseDetailDto>",
-      "controller": "Api/Controllers/BaseDetailController.cs"
+      "controller": "Api/Controllers/Content/BaseDetailController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Brand",
       "parameters": "[FromQuery] BrandInputDto dto",
       "declaredResponse": "BrandSearchDto",
-      "controller": "Api/Controllers/BrandController.cs"
+      "controller": "Api/Controllers/Catalog/BrandController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Brand/category/{categoryLabel}",
       "parameters": "[FromQuery] string categoryLabel",
       "declaredResponse": "BaseResultDto<BrandVDto>",
-      "controller": "Api/Controllers/BrandController.cs"
+      "controller": "Api/Controllers/Catalog/BrandController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Brand/Id",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<BrandVDto>",
-      "controller": "Api/Controllers/BrandController.cs"
+      "controller": "Api/Controllers/Catalog/BrandController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Category",
       "parameters": "[FromQuery] CategoryInputDto dto",
       "declaredResponse": "CategorySearchDto",
-      "controller": "Api/Controllers/CategoryController.cs"
+      "controller": "Api/Controllers/Catalog/CategoryController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Category/label/{label}",
       "parameters": "string label",
       "declaredResponse": "BaseResultDto<CategoryChildrenVDto>",
-      "controller": "Api/Controllers/CategoryController.cs"
+      "controller": "Api/Controllers/Catalog/CategoryController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Category/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<CategoryChildrenVDto>",
-      "controller": "Api/Controllers/CategoryController.cs"
+      "controller": "Api/Controllers/Catalog/CategoryController.cs"
     },
     {
       "method": "GET",
       "path": "/api/CategoryMenu/{id}",
       "parameters": "long id, string lang = \"\"",
       "declaredResponse": "BaseResultDto<CategoryChildrenMinVDto>",
-      "controller": "Api/Controllers/CategoryMenuController.cs"
+      "controller": "Api/Controllers/Catalog/CategoryMenuController.cs"
     },
     {
       "method": "GET",
       "path": "/api/CategoryParent/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<SearchCategoryDto>>",
-      "controller": "Api/Controllers/CategoryParentController.cs"
+      "controller": "Api/Controllers/Catalog/CategoryParentController.cs"
     },
     {
       "method": "GET",
       "path": "/api/CategorySiteMap/{label}",
       "parameters": "string label",
       "declaredResponse": "BaseResultDto<CategorySiteMapDto>",
-      "controller": "Api/Controllers/CategorySiteMapController.cs"
+      "controller": "Api/Controllers/Catalog/CategorySiteMapController.cs"
     },
     {
       "method": "GET",
       "path": "/api/CategoryStore/id/{storeId}",
       "parameters": "long storeId",
       "declaredResponse": "BaseResultDto<long>",
-      "controller": "Api/Controllers/CategoryStoreController.cs"
+      "controller": "Api/Controllers/Catalog/CategoryStoreController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Clinic",
       "parameters": "[FromQuery] ClinicInputDto dto",
       "declaredResponse": "ClinicSearchDto",
-      "controller": "Api/Controllers/ClinicController.cs"
+      "controller": "Api/Controllers/Clinic/ClinicController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Clinic/{id:long}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<ClinicVDto>",
-      "controller": "Api/Controllers/ClinicController.cs"
+      "controller": "Api/Controllers/Clinic/ClinicController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Clinic/{id:long}/ConsultationPackages",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<ConsultationPackagePublicVDto>>",
-      "controller": "Api/Controllers/ClinicConsultationPackagesController.cs"
+      "controller": "Api/Controllers/Clinic/ClinicConsultationPackagesController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Clinic/{id:long}/Pictures",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<ClinicPictureVDto>>",
-      "controller": "Api/Controllers/ClinicController.cs"
+      "controller": "Api/Controllers/Clinic/ClinicController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Clinic/{id:long}/Services",
       "parameters": "long id, string petSize = null",
       "declaredResponse": "BaseResultDto<List<ClinicServiceVDto>>",
-      "controller": "Api/Controllers/ClinicController.cs"
+      "controller": "Api/Controllers/Clinic/ClinicController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Clinic/{id:long}/Times",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<ClinicTimeVDto>>",
-      "controller": "Api/Controllers/ClinicController.cs"
+      "controller": "Api/Controllers/Clinic/ClinicController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Clinic/{id:long}/Zones",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<ClinicZoneVDto>>",
-      "controller": "Api/Controllers/ClinicController.cs"
+      "controller": "Api/Controllers/Clinic/ClinicController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Coach",
       "parameters": "[FromQuery] CoachInputDto dto",
       "declaredResponse": "CoachSearchDto",
-      "controller": "Api/Controllers/CoachController.cs"
+      "controller": "Api/Controllers/Coach/CoachController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Coach/{id:long}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<CoachVDto>",
-      "controller": "Api/Controllers/CoachController.cs"
+      "controller": "Api/Controllers/Coach/CoachController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Coach/{id:long}/ConsultationPackages",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<ConsultationPackagePublicVDto>>",
-      "controller": "Api/Controllers/CoachConsultationPackagesController.cs"
+      "controller": "Api/Controllers/Coach/CoachConsultationPackagesController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Coach/{id:long}/Pictures",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<CoachPictureVDto>>",
-      "controller": "Api/Controllers/CoachController.cs"
+      "controller": "Api/Controllers/Coach/CoachController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Coach/{id:long}/Services",
       "parameters": "long id, string petSize = null",
       "declaredResponse": "BaseResultDto<List<CoachServiceVDto>>",
-      "controller": "Api/Controllers/CoachController.cs"
+      "controller": "Api/Controllers/Coach/CoachController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Coach/{id:long}/Times",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<CoachTimeVDto>>",
-      "controller": "Api/Controllers/CoachController.cs"
+      "controller": "Api/Controllers/Coach/CoachController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Coach/{id:long}/Zones",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<CoachZoneVDto>>",
-      "controller": "Api/Controllers/CoachController.cs"
+      "controller": "Api/Controllers/Coach/CoachController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/City",
       "parameters": "[FromQuery] CityInputDto dto",
       "declaredResponse": "BaseResultDto<CityVDto>",
-      "controller": "Api/Areas/Common/Controllers/CityController.cs"
+      "controller": "Api/Areas/Common/Controllers/Locations/CityController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/City/Boundary/{id:long}",
       "parameters": "long id",
       "declaredResponse": "LocationBoundaryVDto",
-      "controller": "Api/Areas/Common/Controllers/CityController.cs"
+      "controller": "Api/Areas/Common/Controllers/Locations/CityController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/City/GetAll",
       "parameters": "",
       "declaredResponse": "BaseResultDto<CityVDto>",
-      "controller": "Api/Areas/Common/Controllers/CityController.cs"
+      "controller": "Api/Areas/Common/Controllers/Locations/CityController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/Country",
       "parameters": "[FromQuery] BaseInputDto dto",
       "declaredResponse": "BaseResultDto<CountryVDto>",
-      "controller": "Api/Areas/Common/Controllers/CountryController.cs"
+      "controller": "Api/Areas/Common/Controllers/Locations/CountryController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/File/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<FileVDto>",
-      "controller": "Api/Areas/Common/Controllers/FileController.cs"
+      "controller": "Api/Areas/Common/Controllers/Files/FileController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/Park",
       "parameters": "[FromQuery] ParkInputDto dto",
       "declaredResponse": "BaseResultDto<ParkVDto>",
-      "controller": "Api/Areas/Common/Controllers/ParkController.cs"
+      "controller": "Api/Areas/Common/Controllers/Locations/ParkController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/Picture/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<PictureVDto>",
-      "controller": "Api/Areas/Common/Controllers/PictureController.cs"
+      "controller": "Api/Areas/Common/Controllers/Files/PictureController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/State",
       "parameters": "[FromQuery] StateInputDto dto",
       "declaredResponse": "BaseResultDto<StateVDto>",
-      "controller": "Api/Areas/Common/Controllers/StateController.cs"
+      "controller": "Api/Areas/Common/Controllers/Locations/StateController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Common/State/Boundary/{id:long}",
       "parameters": "long id",
       "declaredResponse": "LocationBoundaryVDto",
-      "controller": "Api/Areas/Common/Controllers/StateController.cs"
+      "controller": "Api/Areas/Common/Controllers/Locations/StateController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ContactUsGroup",
       "parameters": "[FromQuery] BaseInputDto dto",
       "declaredResponse": "BaseSearchDto<ContactUsGroupDto>",
-      "controller": "Api/Controllers/ContactUsGroupController.cs"
+      "controller": "Api/Controllers/Support/ContactUsGroupController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Detail",
       "parameters": "[FromQuery] DetailInputDto dto",
       "declaredResponse": "DetailSearchDto",
-      "controller": "Api/Controllers/DetailController.cs"
+      "controller": "Api/Controllers/Content/DetailController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Detail/label/{label}",
       "parameters": "string label",
       "declaredResponse": "BaseResultDto<DetailVDto>",
-      "controller": "Api/Controllers/DetailController.cs"
+      "controller": "Api/Controllers/Content/DetailController.cs"
     },
     {
       "method": "GET",
       "path": "/api/EndUser/Assistance",
       "parameters": "[FromQuery] AssistanceInputDto dto",
       "declaredResponse": "AssistanceSearchDto",
-      "controller": "Api/Areas/EndUser/Controllers/AssistanceController.cs"
+      "controller": "Api/Areas/EndUser/Controllers/Services/AssistanceController.cs"
     },
     {
       "method": "GET",
       "path": "/api/EndUser/AssistanceQuestionnaire",
       "parameters": "[FromQuery] AssistanceQuestionnaireInputDto dto",
       "declaredResponse": "AssistanceQuestionnaireSearchDto",
-      "controller": "Api/Areas/EndUser/Controllers/AssistanceQuestionnaireController.cs"
+      "controller": "Api/Areas/EndUser/Controllers/Services/AssistanceQuestionnaireController.cs"
     },
     {
       "method": "GET",
       "path": "/api/EndUser/Code",
       "parameters": "[FromQuery] CodeInputDto dto",
       "declaredResponse": "CodeSearchDto",
-      "controller": "Api/Areas/EndUser/Controllers/CodeController.cs"
+      "controller": "Api/Areas/EndUser/Controllers/Settings/CodeController.cs"
     },
     {
       "method": "GET",
       "path": "/api/EndUser/ConsultationPackage",
       "parameters": "[FromQuery] long? providerId, [FromQuery] long? clinicId, [FromQuery] long? coachId",
       "declaredResponse": "BaseResultDto<List<ConsultationPackagePublicVDto>>",
-      "controller": "Api/Areas/EndUser/Controllers/ConsultationPackageController.cs"
+      "controller": "Api/Areas/EndUser/Controllers/Consultation/ConsultationPackageController.cs"
     },
     {
       "method": "GET",
       "path": "/api/EndUser/Store",
       "parameters": "[FromQuery] StoreInputDto dto",
       "declaredResponse": "StoreSearchDto",
-      "controller": "Api/Areas/EndUser/Controllers/StoreController.cs"
+      "controller": "Api/Areas/EndUser/Controllers/Stores/StoreController.cs"
     },
     {
       "method": "GET",
       "path": "/api/EndUser/Store/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<StoreVDto>",
-      "controller": "Api/Areas/EndUser/Controllers/StoreController.cs"
+      "controller": "Api/Areas/EndUser/Controllers/Stores/StoreController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Expertise",
       "parameters": "[FromQuery] ExpertiseInputDto dto",
       "declaredResponse": "ExpertiseSearchDto",
-      "controller": "Api/Controllers/ExpertiseController.cs"
+      "controller": "Api/Controllers/Services/ExpertiseController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Expertise/groups",
       "parameters": "",
       "declaredResponse": "System.Collections.Generic.List<Application.Services.ServiceCatalogSrvs.ExpertiseSrv.Dto.ExpertiseGroupDto>",
-      "controller": "Api/Controllers/ExpertiseController.cs"
+      "controller": "Api/Controllers/Services/ExpertiseController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Feature",
       "parameters": "[FromQuery] FeatureInputDto dto",
       "declaredResponse": "FeatureSearchDto",
-      "controller": "Api/Controllers/FeatureController.cs"
+      "controller": "Api/Controllers/Catalog/FeatureController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Gallery",
       "parameters": "[FromQuery] GalleryInputDto dto",
       "declaredResponse": "GallerySearchDto",
-      "controller": "Api/Controllers/GalleryController.cs"
+      "controller": "Api/Controllers/Content/GalleryController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Gallery/label/{label}",
       "parameters": "string label",
       "declaredResponse": "BaseResultDto<GalleryVDto>",
-      "controller": "Api/Controllers/GalleryController.cs"
+      "controller": "Api/Controllers/Content/GalleryController.cs"
     },
     {
       "method": "GET",
       "path": "/api/GalleryItem",
       "parameters": "[FromQuery] GalleryItemInputDto dto",
       "declaredResponse": "BaseSearchDto<GalleryItemDto>",
-      "controller": "Api/Controllers/GalleryItemController.cs"
+      "controller": "Api/Controllers/Content/GalleryItemController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Groomer",
       "parameters": "[FromQuery] GroomerInputDto dto",
       "declaredResponse": "GroomerSearchDto",
-      "controller": "Api/Controllers/GroomerController.cs"
+      "controller": "Api/Controllers/Groomer/GroomerController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Groomer/{id:long}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<GroomerVDto>",
-      "controller": "Api/Controllers/GroomerController.cs"
+      "controller": "Api/Controllers/Groomer/GroomerController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Groomer/{id:long}/Pictures",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<GroomerPictureVDto>>",
-      "controller": "Api/Controllers/GroomerController.cs"
+      "controller": "Api/Controllers/Groomer/GroomerController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Groomer/{id:long}/Services",
       "parameters": "long id, string petSize = null",
       "declaredResponse": "BaseResultDto<List<GroomerServiceVDto>>",
-      "controller": "Api/Controllers/GroomerController.cs"
+      "controller": "Api/Controllers/Groomer/GroomerController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Groomer/{id:long}/Times",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<GroomerTimeVDto>>",
-      "controller": "Api/Controllers/GroomerController.cs"
+      "controller": "Api/Controllers/Groomer/GroomerController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Groomer/{id:long}/Zones",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<List<GroomerZoneVDto>>",
-      "controller": "Api/Controllers/GroomerController.cs"
+      "controller": "Api/Controllers/Groomer/GroomerController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Neighborhood",
       "parameters": "[FromQuery] NeighborhoodInputDto dto",
       "declaredResponse": "NeighborhoodInputDto",
-      "controller": "Api/Controllers/NeighborhoodController.cs"
+      "controller": "Api/Controllers/Locations/NeighborhoodController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Neighborhood/Boundary/{id:long}",
       "parameters": "long id",
       "declaredResponse": "LocationBoundaryVDto",
-      "controller": "Api/Controllers/NeighborhoodController.cs"
+      "controller": "Api/Controllers/Locations/NeighborhoodController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Pansion",
       "parameters": "[FromQuery] PansionInputDto dto",
       "declaredResponse": "PansionSearchDto",
-      "controller": "Api/Controllers/PansionController.cs"
+      "controller": "Api/Controllers/Pansion/PansionController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Pansion/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<PansionDto>",
-      "controller": "Api/Controllers/PansionController.cs"
+      "controller": "Api/Controllers/Pansion/PansionController.cs"
     },
     {
       "method": "GET",
       "path": "/api/PansionSiteMap",
       "parameters": "",
       "declaredResponse": "BaseResultDto<PansionSiteMapDto>",
-      "controller": "Api/Controllers/PansionSiteMapController.cs"
+      "controller": "Api/Controllers/Pansion/PansionSiteMapController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ParkPicture",
       "parameters": "[FromQuery] ParkPictureInputDto dto",
       "declaredResponse": "ParkPictureSearchDto",
-      "controller": "Api/Controllers/ParkPictureController.cs"
+      "controller": "Api/Controllers/Locations/ParkPictureController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ParkPicture/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<ParkPictureVDto>",
-      "controller": "Api/Controllers/ParkPictureController.cs"
+      "controller": "Api/Controllers/Locations/ParkPictureController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Pet",
       "parameters": "[FromQuery] PetInputDto dto",
       "declaredResponse": "PetSearchDto",
-      "controller": "Api/Controllers/PetController.cs"
+      "controller": "Api/Controllers/Pets/PetController.cs"
     },
     {
       "method": "GET",
       "path": "/api/PetBreed",
       "parameters": "[FromQuery] PetBreedInputDto dto",
       "declaredResponse": "BaseResultDto<PetBreedDto>",
-      "controller": "Api/Controllers/PetBreedController.cs"
+      "controller": "Api/Controllers/Pets/PetBreedController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Post",
       "parameters": "[FromQuery] PostInputDto dto",
       "declaredResponse": "PostSearchDto",
-      "controller": "Api/Controllers/PostController.cs"
+      "controller": "Api/Controllers/Content/PostController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Post/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<PostVDto>",
-      "controller": "Api/Controllers/PostController.cs"
+      "controller": "Api/Controllers/Content/PostController.cs"
     },
     {
       "method": "GET",
       "path": "/api/PostProduct/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<PostProductDto>",
-      "controller": "Api/Controllers/PostProductController.cs"
+      "controller": "Api/Controllers/Content/PostProductController.cs"
     },
     {
       "method": "GET",
       "path": "/api/PostSiteMap",
       "parameters": "",
       "declaredResponse": "BaseResultDto<PostSiteMapDto>",
-      "controller": "Api/Controllers/PostSiteMapController.cs"
+      "controller": "Api/Controllers/Content/PostSiteMapController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Product",
       "parameters": "[FromQuery] ProductInputDto dto",
       "declaredResponse": "ProductSearchDto",
-      "controller": "Api/Controllers/ProductController.cs"
+      "controller": "Api/Controllers/Catalog/ProductController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Product/BoughtTogether",
       "parameters": "[FromQuery] long productId, [FromQuery] int take = 8",
       "declaredResponse": "ProductSimilarVDto",
-      "controller": "Api/Controllers/ProductController.cs"
+      "controller": "Api/Controllers/Catalog/ProductController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Product/Similar",
       "parameters": "[FromQuery] long productId, [FromQuery] int take = 12",
       "declaredResponse": "ProductSimilarVDto",
-      "controller": "Api/Controllers/ProductController.cs"
+      "controller": "Api/Controllers/Catalog/ProductController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Product/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<ProductVDto>",
-      "controller": "Api/Controllers/ProductController.cs"
+      "controller": "Api/Controllers/Catalog/ProductController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ProductFeatureValue",
       "parameters": "[FromQuery] ProductFeatureValueInputDto dto",
       "declaredResponse": "ProductFeatureValueSearchDto",
-      "controller": "Api/Controllers/ProductFeatureValueController.cs"
+      "controller": "Api/Controllers/Catalog/ProductFeatureValueController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ProductFile",
       "parameters": "[FromQuery] ProductFileInputDto dto",
       "declaredResponse": "ProductFileSearchDto",
-      "controller": "Api/Controllers/ProductFileController.cs"
+      "controller": "Api/Controllers/Catalog/ProductFileController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ProductItem/{id}",
       "parameters": "long id, [FromQuery] long? storeId = null",
       "declaredResponse": "BaseResultDto<ProductItemForProductDto>",
-      "controller": "Api/Controllers/ProductItemController.cs"
+      "controller": "Api/Controllers/Catalog/ProductItemController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ProductItem2/{id}",
       "parameters": "long id, long? varietyItem1Id, long? varietyItem2Id, [FromQuery] long? storeId = null",
       "declaredResponse": "BaseResultDto<ProductItemVarietyVDto>",
-      "controller": "Api/Controllers/ProductItem2Controller.cs"
+      "controller": "Api/Controllers/Catalog/ProductItem2Controller.cs"
     },
     {
       "method": "GET",
       "path": "/api/ProductPicture",
       "parameters": "[FromQuery] ProductPictureInputDto dto",
       "declaredResponse": "ProductPictureSearchDto",
-      "controller": "Api/Controllers/ProductPictureController.cs"
+      "controller": "Api/Controllers/Catalog/ProductPictureController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ProductRelate",
       "parameters": "[FromQuery] ProductRelateDto dto",
       "declaredResponse": null,
-      "controller": "Api/Controllers/ProductRelateController.cs"
+      "controller": "Api/Controllers/Catalog/ProductRelateController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ProductSiteMap",
       "parameters": "",
       "declaredResponse": "BaseResultDto<ProductSiteMapDto>",
-      "controller": "Api/Controllers/ProductSiteMapController.cs"
+      "controller": "Api/Controllers/Catalog/ProductSiteMapController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ReminderCycle",
       "parameters": "[FromQuery] ReminderCycleInputDto dto",
       "declaredResponse": "ReminderCycleSearchDto",
-      "controller": "Api/Controllers/ReminderCycleController.cs"
+      "controller": "Api/Controllers/Notifications/ReminderCycleController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ReminderCycle/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<ReminderCycleDto>",
-      "controller": "Api/Controllers/ReminderCycleController.cs"
+      "controller": "Api/Controllers/Notifications/ReminderCycleController.cs"
     },
     {
       "method": "GET",
       "path": "/api/ReminderType",
       "parameters": "[FromQuery] ReminderTypeInputDto dto",
       "declaredResponse": "ReminderTypeSearchDto",
-      "controller": "Api/Controllers/ReminderTypeController.cs"
+      "controller": "Api/Controllers/Notifications/ReminderTypeController.cs"
     },
     {
       "method": "GET",
       "path": "/api/School",
       "parameters": "[FromQuery] SchoolInputDto dto",
       "declaredResponse": "SchoolSearchDto",
-      "controller": "Api/Controllers/SchoolController.cs"
+      "controller": "Api/Controllers/School/SchoolController.cs"
     },
     {
       "method": "GET",
       "path": "/api/School/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<SchoolVDto>",
-      "controller": "Api/Controllers/SchoolController.cs"
+      "controller": "Api/Controllers/School/SchoolController.cs"
     },
     {
       "method": "GET",
       "path": "/api/SchoolCourse",
       "parameters": "[FromQuery] SchoolCourseInputDto dto",
       "declaredResponse": "SchoolCourseSearchDto",
-      "controller": "Api/Controllers/SchoolCourseController.cs"
+      "controller": "Api/Controllers/School/SchoolCourseController.cs"
     },
     {
       "method": "GET",
       "path": "/api/SchoolCourse/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<SchoolCourseVDto>",
-      "controller": "Api/Controllers/SchoolCourseController.cs"
+      "controller": "Api/Controllers/School/SchoolCourseController.cs"
     },
     {
       "method": "GET",
@@ -1929,56 +1929,56 @@
       "path": "/api/StaticPage",
       "parameters": "string label",
       "declaredResponse": "Application.Common.Dto.Result.BaseResultDto<StaticPageVDto>",
-      "controller": "Api/Controllers/StaticPageController.cs"
+      "controller": "Api/Controllers/Content/StaticPageController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Store",
       "parameters": "[FromQuery] StoreInputDto dto",
       "declaredResponse": "StoreSearchDto",
-      "controller": "Api/Controllers/StoreController.cs"
+      "controller": "Api/Controllers/Stores/StoreController.cs"
     },
     {
       "method": "GET",
       "path": "/api/Store/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<StoreDto>",
-      "controller": "Api/Controllers/StoreController.cs"
+      "controller": "Api/Controllers/Stores/StoreController.cs"
     },
     {
       "method": "GET",
       "path": "/api/StoryGroup",
       "parameters": "[FromQuery] StoryGroupInputDto dto",
       "declaredResponse": "StoryGroupSearchDto",
-      "controller": "Api/Controllers/StoryGroupController.cs"
+      "controller": "Api/Controllers/Content/StoryGroupController.cs"
     },
     {
       "method": "GET",
       "path": "/api/StoryGroup/Home",
       "parameters": "",
       "declaredResponse": "BaseResultDto<List<StoryGroupHomeVDto>>",
-      "controller": "Api/Controllers/StoryGroupController.cs"
+      "controller": "Api/Controllers/Content/StoryGroupController.cs"
     },
     {
       "method": "GET",
       "path": "/api/StoryItem",
       "parameters": "[FromQuery] StoryItemInputDto dto",
       "declaredResponse": "StoryItemSearchDto",
-      "controller": "Api/Controllers/StoryItemController.cs"
+      "controller": "Api/Controllers/Content/StoryItemController.cs"
     },
     {
       "method": "GET",
       "path": "/api/StoryItem/{id}",
       "parameters": "long id",
       "declaredResponse": "BaseResultDto<StoryItemVDto>",
-      "controller": "Api/Controllers/StoryItemController.cs"
+      "controller": "Api/Controllers/Content/StoryItemController.cs"
     },
     {
       "method": "GET",
       "path": "/api/WeekDay",
       "parameters": "",
       "declaredResponse": null,
-      "controller": "Api/Controllers/WeekDayController.cs"
+      "controller": "Api/Controllers/Calendar/WeekDayController.cs"
     }
   ],
   "deployment": {

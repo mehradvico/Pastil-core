@@ -46,18 +46,13 @@ namespace Application.Common.Enumerable.Message
         PansionReserveForPansion = 43,
         PansionReserveForAdmin = 44,
         PansionReserveCancelForAdmin = 45,
-        // اضافه‌شده به انتهای enum عمداً؛ این enum به‌صورت ordinal تلویحی است و مقادیر قبلی نباید جابه‌جا شوند.
         UserReminderToday = 46,
-        // پیامک سبد خرید رها شده (الگوی کاوه‌نگار با همین نام: UserAbandonedCart)
         UserAbandonedCart = 47,
-        // پیامک ارسال سفارش: میاره (با کد تحویل) و پست (با شماره پیگیری)
         ProductOrderShippedMiare = 48,
         ProductOrderShippedPost = 49,
-        // مشتری «تحویل گرفتم» زد: پیامک به ادمین و فروشنده؛ «تحویل نگرفتم»: پیامک به ادمین
         ProductOrderReceivedAdmin = 50,
         ProductOrderReceivedStore = 51,
         ProductOrderNotReceivedAdmin = 52,
-        // لغو کامل سفارش / کم یا حذف کردن کالا توسط ادمین یا فروشگاه (مبلغ به کیف پول مشتری برمی‌گردد)
         ProductOrderCancelledByAdminStore = 53,
         ProductOrderCancelledByAdminUser = 54,
         ProductOrderCancelledByStoreAdmin = 55,
@@ -65,13 +60,10 @@ namespace Application.Common.Enumerable.Message
         ProductOrderItemChangedByAdminStore = 57,
         ProductOrderItemChangedByAdminUser = 58,
         ProductOrderItemChangedByStoreUser = 59,
-        // تغییر زمان رزرو (کلینیک/مربی/آرایشگاه) توسط نماینده یا ادمین: پیامک به کاربر و به راننده‌ی سفر پت‌رسانِ متصل
         ServiceReserveRescheduledUser = 60,
         ServiceReserveRescheduledDriver = 61,
-        // ارسال اکسپرس (میاره + Boost): پیامک فوری به فروشگاه («همین الان پیک بگیرید») و پیامک ثبت به مشتری («۲ تا ۳ ساعت کاری»)
         ProductOrderExpressStore = 62,
         ProductOrderExpressUser = 63,
-        // آرایشگاه (Groomer): تأیید/رد خود آرایشگاه، رزرو، تأیید/رد/لغو/تغییر زمان رزرو، دعوت پرسنل (متن‌ها: backend/Docs/GROOMER_FA.md)
         GroomerApprovedForOwner = 64,
         GroomerRejectedForOwner = 65,
         GroomerReserveForUser = 66,
@@ -85,21 +77,13 @@ namespace Application.Common.Enumerable.Message
         GroomerReserveRescheduledForGroomer = 74,
         GroomerStaffInvite = 75,
         VenueRegisteredForOwner = 76,
-        // پیامک پرداخت ناموفق، ۱ ساعت بعد (الگوی کاوه‌نگار PaymentFailedReminder؛ %token = نام کاربر)
         PaymentFailedReminder = 77,
-        // پیامک رزرو پرداخت‌نشده، ۳ ساعت بعد (الگوی کاوه‌نگار UnpaidReserveReminder؛ %token = نام کاربر)
         UnpaidReserveReminder = 78,
-        // سفارش بازه‌ای جدید؛ %token کد سفارش، %token2 زمان درخواست خودکار پیک و %token3 شماره گیرندهٔ بسته.
         ProductOrderSlotStore = 79,
-        // یادآوری مهلت پاسخ‌گویی؛ %token کد سفارش و %token2 مهلت.
         ProductOrderSellerReminderStore = 80,
-        // سفارش بازه‌ای در حال آماده‌سازی: «موعد ارسال رسید؛ آماده کنید و تحویل پیک را بزنید» و ۳۰ دقیقه بعد «فقط تا … وقت دارید»
-        // (%token = شماره سفارش، %token2 = مهلت «آماده تحویل به پیک»؛ متن‌ها: backend/Docs/MIARE_SHIPPING_SLOTS_FA.md)
         ProductOrderReadyNowStore = 81,
         ProductOrderReadyUrgentStore = 82,
-        // تأیید درخواست ارائه‌دهندگی (پیش‌ثبت‌نام سایت) توسط ادمین؛ %token = نام متقاضی. لینک ورود به سایت داخل متن قالب است.
         ProviderOnboardingApprovedForUser = 83,
-        // OTP شش‌رقمی پنل ادمین؛ مقدارهای قبلی enum نباید جابه‌جا شوند.
         AdminOtp = 84,
         AdminNewProductOrder = 85,
         AdminNewClinicReserve = 86,
@@ -109,8 +93,6 @@ namespace Application.Common.Enumerable.Message
         AdminNewGroomerReserve = 90,
         AdminNewPetResanTrip = 91,
         ProductOrderScheduledConfirmStore = 92,
-        // Only genuinely new reservation SMS templates; original IDs preserved.
-        // Only genuinely new reservation SMS templates; original IDs preserved.
         ReserveFlowProviderAcceptAdmin = 1002,
         ReserveFlowProviderAcceptBackup = 1003,
         ReserveFlowTimeMissingInitial = 1004,

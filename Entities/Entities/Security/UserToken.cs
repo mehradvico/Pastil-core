@@ -14,7 +14,6 @@ namespace Entities.Entities.Security
         public string DeviceName { get; set; }
         public Guid? SessionId { get; set; }
         public string InstallationKeyHash { get; set; }
-        // A receipt belongs to the input row. Keep its identity after erasing the ciphertext.
         public Guid? RefreshOperationId { get; set; }
         public string RefreshInputHash { get; set; }
         public DateTime? RecoverUntilUtc { get; set; }

@@ -1,6 +1,6 @@
 using Application.Common.Helpers;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.SchoolSrvs.SchoolCourseSrv
 {
-    // قواعد زمان‌بندی دوره‌ی مدرسه: باز بودن ثبت‌نام و خلاصه‌ی «چند جلسه در هفته»
     public static class SchoolCourseRules
     {
         /// <summary>ثبت‌نامِ پرداخت‌نشده فقط تا این مدت جا نگه می‌دارد؛ بعد از آن ظرفیت آزاد می‌شود (تا ساخت ثبت‌نام/تلاش دوباره).</summary>
@@ -22,7 +21,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             return reserves.Where(r => !r.IsCancel && (r.IsReserved || r.CreateDate >= holdSince));
         }
 
-        // شروع واقعی جلسه = تاریخ + ساعت شروع؛ ساعتِ نامعتبر = ابتدای همان روز
         public static DateTime SessionStart(DateTime sessionDate, string startTime) =>
             ReservationScheduleValidator.TryGetServiceStartDateTime(sessionDate, startTime, out var start)
                 ? start
@@ -34,14 +32,12 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             return starts == null || starts.Count == 0 ? null : starts.Min();
         }
 
-        // ثبت‌نام فقط تا قبل از شروع جلسه‌ی اول باز است (دوره‌ی ویدیویی بدون جلسه همیشه باز است)
         public static bool IsRegistrationOpenByDate(DateTime? firstSessionStart, DateTime now) =>
             !firstSessionStart.HasValue || firstSessionStart.Value > now;
 
         /// <summary>وضعیت ثبت‌نام دوره در لحظه‌ی now: باز است؟ و با چه قیمتی (ثبت‌نام دیرهنگامِ نسبی).</summary>
         public sealed record EnrollmentWindow(bool Open, double Price, int RemainingSessions, int TotalSessions);
 
-        // قیمت نسبی: قیمت کامل × جلسه‌های باقی‌مانده / کل جلسه‌ها (گرد به تومان)
         public static double ProratedPrice(double price, int remaining, int total) =>
             total <= 0 || remaining >= total ? price : Math.Round(price * Math.Max(remaining, 0) / total);
 
@@ -53,7 +49,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
         {
             var total = sessionStarts?.Count ?? 0;
             if (total == 0)
-                return new EnrollmentWindow(true, price, 0, 0); // دوره‌ی ویدیویی بدون جلسه
+                return new EnrollmentWindow(true, price, 0, 0);
             var remaining = sessionStarts.Count(s => s > now);
             if (sessionStarts.Any(s => s > now && s.Date == now.Date))
                 return new EnrollmentWindow(false, price, remaining, total);
@@ -87,7 +83,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             return sessions.Select(s => SessionStart(s.SessionDate, s.StartTime)).ToList();
         }
 
-        // ثبت‌نام و شروع پرداخت هر دو با همین چک رد می‌شوند (نه فقط مخفی کردن دکمه در فرانت)
         public static async Task<bool> IsRegistrationOpenAsync(IDataBaseContext context, long courseId, DateTime now) =>
             (await EnrollmentAsync(context, courseId, now)).Open;
 
@@ -110,8 +105,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             return hours >= Math.Max(fullRefundHoursBeforeStart, 0) ? 100 : Math.Clamp(lateCancelRefundPercent, 0, 100);
         }
 
-        // «جلسه در هفته» بر اساس هفته‌های تقویمیِ بازه‌ی دوره: ۲ جلسه با ۲ روز فاصله = ۱ هفته و ۲ جلسه در هفته.
-        // قبلاً تعداد بر کسرِ هفته (۲ روز = ۰٫۲۹ هفته) تقسیم می‌شد و «۷ جلسه در هفته» نشان داده می‌شد.
         public static (double SessionsPerWeek, double TotalWeeks) WeeklySummary(IReadOnlyCollection<DateTime> sessionDates)
         {
             if (sessionDates == null || sessionDates.Count == 0)

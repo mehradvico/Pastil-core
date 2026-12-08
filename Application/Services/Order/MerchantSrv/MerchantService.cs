@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Security.Cryptography;
@@ -143,10 +143,6 @@ namespace Application.Services.Order.MerchantSrv
                 return new BaseResultDto<PaymentStartDto>(true, dto);
             }
 
-            // پیام مشخص - قبلاً همین شرط با پیام عمومی Unsuccess برمی‌گشت و علت واقعی
-            // (کلید رمزنگاری Security:MerchantEncryptionKey تنظیم نشده) کاملاً پنهان می‌ماند؛
-            // این دقیقاً همون پیامیه که InsertAsyncDto/UpdateSecureAsyncDto از قبل برای همین
-            // شرط استفاده می‌کنن، فقط اینجا (مسیر واقعی پرداخت مشتری) استفاده نشده بود.
             if (_encryptionKey == null)
                 return new BaseResultDto(false, Resource.Notification.MerchantGatewayEncryptionKeyNotConfigured);
 
@@ -159,8 +155,6 @@ namespace Application.Services.Order.MerchantSrv
             _logger.LogInformation("Payment gateway {Provider} start for payment {PaymentId} took {ElapsedMs} ms (success: {Success}).",
                 gateway.Provider, dto.PaymentId, gatewayWatch.ElapsedMilliseconds, gatewayResult.IsSuccess);
 
-            // A start timeout happens before redirecting the user. Never switch providers
-            // during callback/verify, where money may already have been collected.
             if (MerchantGatewayRules.ShouldFallbackToZarinpal(merchant.BankId, dto.Amount, gatewayResult))
             {
                 var fallback = await _context.Merchants.AsTracking().Include(s => s.Bank)
@@ -244,7 +238,6 @@ namespace Application.Services.Order.MerchantSrv
                 return new BaseResultDto(false, Resource.Notification.MerchantGatewayCredentialsDecryptionFailed);
             var gatewayWatch = System.Diagnostics.Stopwatch.StartNew();
             var gatewayResult = await gateway.CallbackAsync(payment, gatewayMerchant, request);
-            // Once a confirmation has an unknown outcome, a browser decline or malformed repeat callback cannot release the money.
             if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
                 (payment.GatewayStatus is PaymentAttemptRules.TransferBankPending or PaymentAttemptRules.TransferVerifyingPending or PaymentAttemptRules.VerifyingGatewayStatus) &&
                 !gatewayResult.IsSuccess && !gatewayResult.IsPending &&
@@ -253,13 +246,9 @@ namespace Application.Services.Order.MerchantSrv
             _logger.LogInformation("Payment gateway {Provider} callback for payment {PaymentId} took {ElapsedMs} ms (success: {Success}, pending: {Pending}).",
                 gateway.Provider, payment.Id, gatewayWatch.ElapsedMilliseconds, gatewayResult.IsSuccess, gatewayResult.IsPending);
 
-            // درگاه تستی پاستیل پول واقعی جابه‌جا نمی‌کند: نتیجه‌اش TEST_ ثبت می‌شود تا از تسویه و بازپرداخت کنار بماند
             return await SaveCallbackResultAsync(payment, gatewayResult, merchant.BankId == (long)MerchantEnum.pastilTest);
         }
 
-        // کاربر در زرین‌پال پرداخت کرد ولی مرورگرش هرگز به callback برنگشت (بستن صفحه، قطع اینترنت، WebView): بدون این، پول
-        // تأیید نمی‌شد، بانک برمی‌گرداند و رزرو ثبت نمی‌شد. نتیجه‌ی ناموفق ذخیره نمی‌شود چون ممکن است کاربر هنوز روی درگاه باشد
-        // و callback واقعی‌اش بعداً برسد. فعلاً فقط زرین‌پال (verify با Authority ذخیره‌شده و مبلغ همین پرداخت).
         public async Task<BaseResultDto> ReconcileUnconfirmedAsync(Payment payment)
         {
             if (payment == null || _paymentTestModeService.IsEnabled || string.IsNullOrWhiteSpace(payment.Token))
@@ -288,9 +277,6 @@ namespace Application.Services.Order.MerchantSrv
             return await SaveCallbackResultAsync(payment, result, false);
         }
 
-        // برگشت وجه یک پرداخت تأییدشده‌ی اعمال‌نشده به کارت مشتری از طریق خود بانک. فعلاً فقط پارسیان (سند ۱۰۰۱۲۱).
-        // IsSuccess = برگشت انجام شد؛ Code=PaymentVerificationPending = جواب قطعی نرسید؛ بقیه = برگشت انجام نشد/پشتیبانی نمی‌شود.
-        // نتیجه روی پرداخت ذخیره نمی‌شود؛ PaymentService وضعیت را خودش ثبت می‌کند.
         public async Task<BaseResultDto> ReverseAsync(Payment payment)
         {
             if (payment == null || _paymentTestModeService.IsEnabled || string.IsNullOrWhiteSpace(payment.Token))
@@ -319,8 +305,6 @@ namespace Application.Services.Order.MerchantSrv
             GatewayCallbackResultDto result,
             bool isTestMode)
         {
-            // verify جواب قطعی نگرفت: قبلاً همین حالت «ناموفق» ثبت می‌شد و پرداختی که بانک تأیید کرده بود برای همیشه از job تطبیق
-            // (که فقط پرداخت‌های بدون نتیجه را می‌بیند) و اعمال روی سفارش جا می‌ماند. حالا بدون نتیجه می‌ماند تا قطعی شود.
             if (result.IsPending)
             {
                 if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
@@ -334,9 +318,6 @@ namespace Application.Services.Order.MerchantSrv
                 : result.IsSuccess ? "SUCCESS" : "FAILED";
             var description = result.Description ?? result.ErrorMessage;
 
-            // Callback providers and browsers may deliver the same result at the
-            // same time. Only the first result may transition an unverified payment;
-            // a late verification must never overwrite an already-applied payment.
             var updatedRows = await _context.Payments
                 .Where(item => item.Id == payment.Id &&
                                item.IsSuccess == null &&
@@ -352,8 +333,6 @@ namespace Application.Services.Order.MerchantSrv
             if (updatedRows == 1)
                 return new BaseResultDto(result.IsSuccess, result.ErrorMessage);
 
-            // Another request already persisted the gateway result (or applied the
-            // payment). Return that durable outcome instead of overwriting it.
             return new BaseResultDto(
                 payment.IsSuccess == true || payment.AppliedDate.HasValue,
                 payment.IsSuccess == true || payment.AppliedDate.HasValue

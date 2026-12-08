@@ -6,7 +6,7 @@ using Application.Services.Dto;
 using AutoMapper;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 
 namespace Application.Services.RoleSrv

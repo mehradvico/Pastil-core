@@ -2,7 +2,6 @@
 
 namespace Application.Services.ProductSrvs.WalletSrv.Dto
 {
-    // موجودی نمایشی کیف پول کاربر (تومان)
     public class WalletBalanceDto
     {
         /// <summary>نقد + اعتبار کلاب قابل خرج در همه‌جا.</summary>

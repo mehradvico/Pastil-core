@@ -20,7 +20,6 @@ namespace Application.Common.Dto.Input
         public int PageIndex
         {
             get => _pageIndex;
-            // Skip((PageIndex-1)*PageSize) با صفحه‌ی ۰/منفی خطای ۵۰۰ می‌داد و مقدار بسیار بزرگ سرریز می‌کرد
             set => _pageIndex = Math.Clamp(value, 1, 1_000_000);
         }
         /// <summary>

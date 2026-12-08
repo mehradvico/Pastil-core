@@ -126,6 +126,9 @@
   <data name="AddressValue" xml:space="preserve">
     <value>Address value</value>
   </data>
+  <data name="BuildingNumber" xml:space="preserve">
+    <value>Building number</value>
+  </data>
   <data name="Floor" xml:space="preserve">
     <value>Floor</value>
   </data>

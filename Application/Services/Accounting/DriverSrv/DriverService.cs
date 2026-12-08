@@ -16,7 +16,6 @@ using DocumentFormat.OpenXml.Office.CustomUI;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -193,7 +192,6 @@ namespace Application.Services.Accounting.DriverSrv
             if (dto.ProfilePictureId.HasValue && dto.ProfilePictureId.Value > 0 &&
                 !await _context.Pictures.AnyAsync(s => s.Id == dto.ProfilePictureId.Value))
                 errors.Add(Tuple.Create(Resource.Notification.DriverProfilePictureInvalid, nameof(dto.ProfilePictureId)));
-            // پشتِ گواهینامه/کارت خودرو اختیاری است (رانندگان قدیمی ندارند)؛ اگر فرستاده شد باید تصویر واقعی باشد
             if (dto.CertificateBackPictureId.HasValue && dto.CertificateBackPictureId.Value > 0 &&
                 !await _context.Pictures.AnyAsync(s => s.Id == dto.CertificateBackPictureId.Value))
                 errors.Add(Tuple.Create(Resource.Notification.DriverCertificateBackPictureInvalid, nameof(dto.CertificateBackPictureId)));

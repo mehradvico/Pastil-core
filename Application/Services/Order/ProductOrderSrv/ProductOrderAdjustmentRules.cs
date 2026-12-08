@@ -11,12 +11,8 @@ namespace Application.Services.Order.ProductOrderSrv
         Store = 2
     }
 
-    // قواعد خالص «لغو کامل سفارش» و «کم/حذف کردن آیتم» توسط فروشنده/ادمین. طراحی: backend/Docs/PRODUCT_ORDER_CANCEL_ADJUST_FA.md
     public static class ProductOrderAdjustmentRules
     {
-        // فقط قبل از ارسال: پرداخت‌شده، حذف/لغو نشده، هنوز «ارسال/تحویل» نشده و مشتری هم پاسخ تحویل نداده.
-        // allowCustomerNotReceived (فقط لغو کامل توسط ادمین): مشتری «تحویل نگرفتم» زده و کالا واقعاً نرسیده؛ ادمین باید بتواند
-        // لغو و استرداد کند. «تحویل گرفتم» (true) در هر حالتی رد می‌شود. تصمیم صاحب پروژه، ۲۵ مهر ۱۴۰۵.
         public static bool IsBeforeShipment(bool isPaid, bool deleted, string statusLabel, string stateLabel, bool? userReceived,
             string insertLabel, string processLabel, string canceledLabel, bool allowCustomerNotReceived = false)
         {
@@ -44,7 +40,6 @@ namespace Application.Services.Order.ProductOrderSrv
                     return ShipmentGate.Blocked;
                 case ShipmentStatusEnum.Requested:
                 case ShipmentStatusEnum.Accepted:
-                    // کم/حذف کردن آیتم به سفر کاری ندارد؛ فقط لغو کل سفارش باید سفر میاره را هم لغو کند
                     return cancelWholeOrder ? ShipmentGate.AdminOnly : ShipmentGate.Allowed;
                 default:
                     return ShipmentGate.Allowed;
@@ -66,7 +61,6 @@ namespace Application.Services.Order.ProductOrderSrv
             public double StoreDiscountPrice => StoreBasePrice - StorePrice;
         }
 
-        // جمع‌های یک فروشگاه از روی آیتم‌های باقی‌مانده
         public static Totals StoreTotals(IEnumerable<ItemLine> lines)
         {
             var live = lines.Where(line => !line.Deleted && line.Count > 0).ToList();
@@ -88,8 +82,6 @@ namespace Application.Services.Order.ProductOrderSrv
             public double Refund { get; init; }
         }
 
-        // جمع‌های سفارش بعد از کم‌شدن آیتم: کد تخفیف به نسبت کاهش قیمت کاهش می‌یابد (تا برگشت پول بیشتر از واقعیت نشود)،
-        // هزینه ارسال و مجموع تخفیف ارسال ثبت‌شده (باشگاه و پاستیل) ثابت می‌ماند؛ کاهش کالا هزینه تازه‌ای ایجاد نمی‌کند.
         public static OrderRecalc RecalculateOrder(double oldPrice, double oldRebatePrice, double oldPaymentPrice, double deliveryPrice,
             double clubDeliveryDiscount, double newPrice, double newBasePrice)
         {
@@ -111,7 +103,6 @@ namespace Application.Services.Order.ProductOrderSrv
 
         public static bool IsValidReducedCount(int currentCount, int newCount) => newCount >= 0 && newCount < currentCount;
 
-        // نام دفتر کیف پول: یکتا برای هر لغو/کاهش؛ ثبت دوباره‌ی همان درخواست هرگز دوبار پول برنمی‌گرداند.
         public static string CancelRefundLedgerName(string orderId) => $"OrderCancelRefund:{orderId}";
         public static string ItemRefundLedgerName(long itemId, int newCount) => $"OrderItemRefund:{itemId}:{newCount}";
     }

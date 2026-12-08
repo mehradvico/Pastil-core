@@ -68,7 +68,6 @@ namespace Application.Services.MarketingSrv
                         if (MessageAutomationRules.InWindow(now, r.Start, TimeSpan.FromMinutes(10)))
                         {
                             var beforeKey = MessageAutomationRules.EventPath("/reserve", $"{key}:online-before:{revision}");
-                            // The at-time message is a fallback, not a second interruption ten minutes later.
                             if (!await _context.PushNotifications.AnyAsync(n => n.UserId == r.UserId && n.Token5 == beforeKey, ct))
                                 Add("PushAutomationAFT4AtTime", r.UserId, $"{key}:online-start:{revision}", "/reserve", priority: 0, valid: active, tokens: new[] { r.Pet, r.Venue });
                         }
@@ -104,7 +103,6 @@ namespace Application.Services.MarketingSrv
                         Add("PushAutomationRES6", r.UserId, key + (now >= done.AddDays(3) ? ":review-second" : ":review-first"), "/reserve", marketing: true,
                             tokens: new[] { r.Pet, r.Venue });
                 }
-                // Refund acknowledgement is based on the actual wallet entry, not a guessed percentage.
                 if (r.IsCancel && r.CancelledByUser && r.Cancelled >= from)
                 {
                     var refund = await _context.Wallets.AsNoTracking().Where(w => !w.Deleted && !w.Painding && w.IsIncrease && w.UserId == r.UserId &&
@@ -117,7 +115,6 @@ namespace Application.Services.MarketingSrv
                     Add("PushAutomationRES5", r.UserId, key + ":alternatives", "/" + r.Kind, marketing: true, priority: 30,
                         valid: async () => !await HasReservationSinceAsync(r.UserId, r.Kind, r.Cancelled.Value, ct));
             }
-            // Daily provider agenda: combine all venue types for each recipient.
             var today = MarketingQuietHours.TehranNow();
             if (today.Hour >= 8 && today.Hour < 12)
             {

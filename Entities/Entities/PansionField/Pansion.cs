@@ -15,8 +15,6 @@ namespace Entities.Entities.PansionField
     {
         public System.DateTime UpdateDate { get; set; }
 
-        // نام قبلی: IsSchool - برای جلوگیری از تداخل با موجودیت جدید «مدرسه‌ی تربیت» تغییر نام یافت.
-        // true = حالت «مهد پت» (نگهداری ساعتی/روزانه)، false/null = حالت پانسیون شبانه.
         public bool? IsDaycare { get; set; }
         public long? ProviderId { get; set; }
         public bool Active {  get; set; }
@@ -27,27 +25,21 @@ namespace Entities.Entities.PansionField
         public long CityId { get; set; } 
         public string Discription {  get; set; }
         public string AddressValue { get; set; }
-        // موقعیت دقیق خود پانسیون/مهد روی نقشه (نه موقعیت نماینده)؛ برای فاصله، پیک و نقشه
         public Point Location { get; set; }
         public int CommentCount { get; set; }
         public double RateAvg { get; set; }
         public int RateCount { get; set; }
         public long? PictureId { get; set; }
         public bool Suggested { get; set; }
-        // حذف نرم: ردیف پاک نمی‌شود (رزروها و گزارش مالی می‌مانند) ولی از همه‌ی فهرست‌ها، جستجو و رزرو جدید حذف می‌شود.
-        // حذف توسط مالک کلینیک یا ادمین؛ فقط ادمین می‌تواند بازگرداند.
         public bool Deleted { get; set; }
         public System.DateTime? DeleteDate { get; set; }
         public long? DeletedByUserId { get; set; }
-        // true = این پانسیون مخصوص پذیرش پت‌های بیمار/عفونی است (و فقط همین پت‌ها را می‌پذیرد).
-        // false = پانسیون عادی، فقط پت‌های سالم (بدون بیماری خاص ثبت‌شده) را می‌پذیرد.
         public bool IsInfectious { get; set; }
         public double PansionPrice { get; set; }
         public double SchoolPrice { get; set; }
         public string Regulations { get; set; }
         public string OpenHour { get; set; }
         public string CloseHour { get; set; }
-        // کمیسیون اصلی مرکز؛ درصد روزانه/ساعتی اگر بیشتر از صفر باشد بر آن مقدم است.
         [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "decimal(5,2)")]
         public decimal CommissionPercent { get; set; }
         public decimal DailyCommissionPercent { get; set; }

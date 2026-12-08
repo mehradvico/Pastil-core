@@ -12,7 +12,7 @@ using Entities.Entities;
 using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;

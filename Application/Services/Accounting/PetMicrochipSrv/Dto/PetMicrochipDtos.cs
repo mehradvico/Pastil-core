@@ -5,7 +5,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.Accounting.PetMicrochipSrv.Dto
 {
-    // ---------- عمومی (سایت/اپ، بخش «ارتباط با ما»)
     public class PetMicrochipSearchDto
     {
         /// <summary>کد میکروچیپ (۹ تا ۱۵ رقم؛ ارقام فارسی، فاصله و خط تیره پذیرفته و نرمال می‌شود)</summary>
@@ -55,7 +54,6 @@ namespace Application.Services.Accounting.PetMicrochipSrv.Dto
         public DateTime FollowUpDate { get; set; }
     }
 
-    // ---------- ادمین
     public class PetMicrochipRequestInputDto : BaseInputDto
     {
         /// <summary>1..5 (PetMicrochipRequestStatusEnum). خالی = فقط درخواست‌های پیگیری (۲ تا ۵)</summary>

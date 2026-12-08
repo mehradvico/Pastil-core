@@ -1,7 +1,7 @@
 using Application.Common.Enumerable;
 using Application.Services.Order.PaymentSrv;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -10,10 +10,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.MarketingSrv
 {
-    // قواعد خالص یادآوری «پرداخت ناموفق» و «رزرو پرداخت‌نشده» (سند اتوماسیون پیام، سفر ۲؛ تأیید ۱۴۰۵/۰۸/۲۳).
-    //   پرداخت ناموفق: پوش ۵ دقیقه بعد از شکست قطعی، یا بعد از پایان مهلت درگاه برای تلاش بی‌پاسخ.
-    //   رزرو پرداخت‌نشده (همه‌ی انواع): پوش ۳۰ دقیقه بعد از شروع رزرو موقت.
-    // هر پرداخت موفق کاربر بعد از آن تلاش، یادآوری را قطع می‌کند. ساعت سکوت در MarketingQuietHours است.
     public static class PaymentReminderRules
     {
         public static readonly TimeSpan FailedPushDelay = TimeSpan.FromMinutes(5);
@@ -47,7 +43,6 @@ namespace Application.Services.MarketingSrv
                     LatestOnline = g.Max(p => p.IsOnline ? (DateTime?)p.CreateDate : null) })
                 .SingleOrDefaultAsync(ct);
             if (attempts?.Paid == true) return null;
-            // Verification is still in progress. Defer an existing case so a later failure can resume it.
             if (attempts?.Verifying == true) return DateTime.Now + PaymentAttemptRules.PendingAttemptLifetime;
 
             var earliest = createdAt + UnpaidPushDelay;
@@ -70,7 +65,6 @@ namespace Application.Services.MarketingSrv
             return age >= UnpaidPushDelay && age <= UnpaidMaxAge;
         }
 
-        // صفحه‌ی وب‌اپ برای پرداخت دوباره، بر اساس نوع پرداخت (Payment.CallBackTypeLabel)
         public static string RetryPath(string callBackTypeLabel, string callBackId)
         {
             if (!Enum.TryParse<PaymentCallbackTypeEnum>(callBackTypeLabel, out var type))

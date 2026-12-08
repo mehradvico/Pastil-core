@@ -7,7 +7,7 @@ using AutoMapper;
 using Entities.Entities.CoachField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -35,7 +35,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
             _notifier = notifier;
         }
 
-        // ------------------------------------------------------------------ پرسنل
 
         public async Task<BaseResultDto<List<CoachStaffVDto>>> ListStaffAsync(long coachId, long? ownerUserId)
         {
@@ -157,7 +156,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
             return new BaseResultDto<CoachStaffVDto>(true, list.Data?.FirstOrDefault(x => x.Id == staff.Id));
         }
 
-        // جایگزینی کامل ردیف‌های تخصص + تخصص اصلی (اولین مورد)
         private async Task ReplaceStaffExpertisesAsync(long staffId, List<Entities.Entities.ServiceCatalogField.Expertise> expertises)
         {
             await _context.CoachUserExpertises.Where(e => e.CoachUserId == staffId).ExecuteDeleteAsync();
@@ -180,7 +178,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
 
             await _context.CoachUsers.Where(u => u.Id == staffId)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.Deleted, true).SetProperty(u => u.Active, false));
-            // گرومر حذف‌شده دیگر نباید روی خدمات مربی بماند.
             await _context.CoachServiceUsers
                 .Where(u => u.UserId == staff.UserId && u.CoachService.CoachId == staff.CoachId && !u.Deleted)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.Deleted, true).SetProperty(u => u.Active, false));
@@ -189,8 +186,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
             return new BaseResultDto(true);
         }
 
-        // پرسنل حذف/غیرفعال‌شده نباید از راه AssigneeUserId به چت، تماس، تکمیل یا ثبت پرداخت بدهی رزروها دسترسی داشته باشد.
-        // سابقه‌ی انجام کار در CompletedByUserId می‌ماند؛ مالک رزروهای باز را دوباره تخصیص می‌دهد.
         private Task UnassignStaffReservesAsync(long coachId, long staffUserId) =>
             _context.CoachReserves.Where(r => r.CoachId == coachId && r.AssigneeUserId == staffUserId)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.AssigneeUserId, (long?)null));
@@ -221,7 +216,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ ساعت کاری
 
         public async Task<BaseResultDto<List<CoachTimeVDto>>> GetTimesAsync(long coachId)
         {
@@ -249,7 +243,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
                         return new BaseResultDto<List<CoachTimeVDto>>(false, Resource.Notification.CoachTimeInvalid, null);
                     parsed.Add((item, start, end));
                 }
-                // هم‌پوشانی در یک روز هفته (فقط بین ردیف‌های فعال).
                 foreach (var day in parsed.Where(p => p.Item.Active).GroupBy(p => p.Item.WeekDayId))
                 {
                     var ordered = day.OrderBy(p => p.Start).ToList();
@@ -261,7 +254,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
                 if (weekDayIds.Count > 0 && await _context.WeekDays.CountAsync(w => weekDayIds.Contains(w.Id)) != weekDayIds.Count)
                     return new BaseResultDto<List<CoachTimeVDto>>(false, Resource.Notification.CoachTimeInvalid, null);
 
-                // رزروهای آینده به ردیف‌های ساعت کاری وابسته می‌شوند؛ بنابراین ردیف قبلی را حذف نرم می‌کنیم و ردیف جدید می‌سازیم.
                 await _context.CoachTimes.Where(t => t.CoachId == coachId && !t.Deleted)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.Deleted, true).SetProperty(t => t.Active, false));
                 foreach (var (item, _, _) in parsed)
@@ -286,7 +278,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
             }
         }
 
-        // ------------------------------------------------------------------ محدوده‌ی پوشش
 
         public async Task<BaseResultDto<List<CoachZoneVDto>>> GetZonesAsync(long coachId)
         {
@@ -335,7 +326,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
             }
         }
 
-        // ------------------------------------------------------------------ گالری
 
         public async Task<BaseResultDto<List<CoachPictureVDto>>> GetPicturesAsync(long coachId)
         {
@@ -378,7 +368,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ کمکی
 
         /// <summary>null = دسترسی دارد.</summary>
         private async Task<BaseResultDto> CheckCoachAccessAsync(long coachId, long? ownerUserId)

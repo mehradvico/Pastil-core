@@ -7,7 +7,7 @@ using Entities.Entities;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -59,7 +59,6 @@ namespace Application.Services.TripSrv.TripOngoingSrv
 
         private async Task UpdateActiveTripsAsync(DateTime now, CancellationToken ct)
         {
-            // پت سوار شده و سفر هنوز تمام نشده (مسیر رفت یا برگشت)
             var trips = await _context.Trips.AsNoTracking()
                 .Include(t => t.Driver)
                 .Include(t => t.UserPet)
@@ -95,11 +94,9 @@ namespace Application.Services.TripSrv.TripOngoingSrv
                 try
                 {
                     var key = TripOngoingRules.TripKey(trip.Id, trip.IsReturnLeg);
-                    // اعلان این مسیر قبلاً بسته شده (مثلاً سقف عمر اعلان): دوباره باز نمی‌شود
                     if (alreadyEnded.Contains(key)) continue;
                     lastByTrip.TryGetValue(key, out var last);
 
-                    // قبل از محاسبه‌ی مسیر (که API بیرونی را صدا می‌زند) اگر هنوز زود است رد شو
                     if (last != null && now - last.CreateDate < TripOngoingRules.MinInterval) continue;
 
                     var minutes = await EstimateMinutesAsync(trip, locations, now);
@@ -128,7 +125,6 @@ namespace Application.Services.TripSrv.TripOngoingSrv
             return TripOngoingRules.EtaMinutes(km);
         }
 
-        // اعلان‌هایی که سفرشان دیگر «پت سوار شده/در جریان» نیست (رسید، لغو شد، ...) یا خیلی قدیمی شده‌اند: یک پوش پایان
         private async Task EndFinishedTripsAsync(DateTime now, CancellationToken ct)
         {
             var ongoingTypeId = (long)PushTypeEnum.PushTripOngoing;
@@ -167,7 +163,6 @@ namespace Application.Services.TripSrv.TripOngoingSrv
             foreach (var item in pending)
             {
                 if (!TripOngoingRules.TryParseTripId(item.Token3, out var tripId)) continue;
-                // هنوز در جریان است و از حداکثر عمر اعلان نگذشته
                 if (active.Contains(item.Token3) && now - item.First < TripOngoingRules.MaxLifetime) continue;
 
                 try

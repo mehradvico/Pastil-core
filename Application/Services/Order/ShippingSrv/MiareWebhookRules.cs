@@ -13,8 +13,6 @@ namespace Application.Services.Order.ShippingSrv
             if (root.ValueKind != JsonValueKind.Object)
                 return false;
 
-            // Miare v2 sends { "event": "assigned", "trip": { "id": ..., "state": ... } }.
-            // Keep accepting a bare trip for previously configured integrations.
             if (root.TryGetProperty("trip", out var nested) && nested.ValueKind == JsonValueKind.Object)
                 trip = nested;
 

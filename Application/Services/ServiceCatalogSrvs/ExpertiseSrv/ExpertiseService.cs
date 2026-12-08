@@ -7,7 +7,7 @@ using AutoMapper;
 using Entities.Entities.ServiceCatalogField;
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -49,8 +49,6 @@ namespace Application.Services.ServiceCatalogSrvs.ExpertiseSrv
                 query = query.Where(x => x.ProviderRoleId == null);
             else if (dto.ProviderRoleId.HasValue)
                 query = query.Where(x => x.ProviderRoleId == dto.ProviderRoleId.Value);
-            // فیلتر با برچسب نقش (Clinic/Coach/Groomer/…) برای پنل/اپ نماینده که شناسه‌ی نقش را ندارد.
-            // تخصص‌های عمومی (بدون نقش) هم برای همه‌ی نقش‌ها می‌آیند.
             if (!string.IsNullOrWhiteSpace(dto.ProviderRole))
             {
                 var label = dto.ProviderRole.Trim();

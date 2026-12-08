@@ -36,7 +36,7 @@
 - `PUT /api/Admin/PetMicrochipRequest/{id}` — `{ status, adminNote }`
 
 ## فایل‌ها
-`Application/Services/Accounting/PetMicrochipSrv/*`، `Api/Controllers/PetMicrochipController.cs`، `Api/Areas/Admin/Controllers/PetMicrochipRequestController.cs`، policy در `Api/Program.cs`، DI در `ConfigureServices.cs`، پیام‌ها `Resource.Notification.Microchip*`، تست `Application.Tests/PetMicrochipRulesTests.cs`. پنل: `store/useAdminPetMicrochipStore.ts`، `pages/admin/petmicrochiprequest/{index,[id]}.vue`.
+`Application/Services/Accounting/PetMicrochipSrv/*`، `Api/Controllers/Pets/PetMicrochipController.cs`، `Api/Areas/Admin/Controllers/Pets/PetMicrochipRequestController.cs`، policy در `Api/Program.cs`، DI در `ConfigureServices.cs`، پیام‌ها `Resource.Notification.Microchip*`، تست `Application.Tests/PetMicrochipRulesTests.cs`. پنل: `store/useAdminPetMicrochipStore.ts`، `pages/admin/petmicrochiprequest/{index,[id]}.vue`.
 
 ## دیپلوی
 ۱) بکاپ ← اجرای `scripts/AddPetMicrochipRequest.sql` ← دیپلوی Api ← در پنل «همگام‌سازی دسترسی‌ها» ← دسترسی «PetMicrochipRequest» را به نقش‌های پشتیبانی بدهید ← دیپلوی پنل.

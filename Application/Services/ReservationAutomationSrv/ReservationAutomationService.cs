@@ -2,7 +2,7 @@ using Application.Common.Helpers;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -53,7 +53,6 @@ namespace Application.Services.ReservationAutomationSrv
 
         private async Task ObserveNativeStartAsync(ReservationAutomationSnapshot r, DateTime activatedAt, CancellationToken ct)
         {
-            // Trip.ProgressUpdateDate is not an immutable start timestamp. Its native trip notifier owns that event.
             if (r.Kind == "trip" || !r.NativeStartedAt.HasValue || r.NativeStartedAt < activatedAt || r.IsCancelled || r.DoneAt != null) return;
             await using var tx = await _db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             await _db.AcquireTransactionLockAsync($"reservation-automation:{r.Kind}:{r.ReserveId}", cancellationToken: ct);
@@ -75,7 +74,6 @@ namespace Application.Services.ReservationAutomationSrv
         private async Task<int> NoticesAsync(ReservationAutomationSetting settings, ReservationAutomationSnapshot r, ReservationAutomationFact f, DateTime now, CancellationToken ct)
         {
             var notices = new List<(string Key, DateTime At)>();
-            // Existing notifiers already own registration, acceptance and cancellation messages.
             if (r.IsPaid && !r.IsCancelled)
             {
                 if (r.PaidAt.HasValue) notices.Add(("payment_success", r.PaidAt.Value));
@@ -103,7 +101,6 @@ namespace Application.Services.ReservationAutomationSrv
             foreach (var n in notices.Where(n => n.At >= settings.ActivatedAt && n.At <= now))
             {
                 if (n.Key == "day_before_customer" && r.StartAt?.Date != now.Date.AddDays(1)) continue;
-                // Never catch up yesterday's reminders or a pre-start reminder after the appointment.
                 if ((n.Key.StartsWith("day_before") || n.Key.StartsWith("two_hours")) &&
                     (r.StartAt <= now || now - n.At > TimeSpan.FromMinutes(n.Key.StartsWith("day_before") ? 1440 : 30))) continue;
                 count += await ProcessAsync(settings, r, "notice." + n.Key, n.At, null, ct);
@@ -115,8 +112,6 @@ namespace Application.Services.ReservationAutomationSrv
             scenario is "dispute" or "notice.payment_success" or "notice.dispute_received" or "notice.resolved_customer"
                 ? "event:" + anchor.Ticks : r.Revision + ":" + (scenario == "payment" ? r.CreatedAt : anchor).Ticks;
 
-        // The caller has updated the booking and holds its workflow lock. Both channel records
-        // commit with the final amount. The periodic worker uses the same case and stage keys.
         public async Task QueueCoachCompletionAsync(long id)
         {
             var r = await _source.FindAsync("coach", id, default);
@@ -138,7 +133,6 @@ namespace Application.Services.ReservationAutomationSrv
             if (rule != null && DateTime.Now < anchor.AddMinutes(rule.InitialMinutes)) return 0;
             await using var tx = await _db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             await _db.AcquireTransactionLockAsync($"reservation-automation:{r.Kind}:{r.ReserveId}", cancellationToken: ct);
-            // Re-read under the same source lock used by operational actions; delivery is separately guarded.
             var current = await _source.FindAsync(r.Kind, r.ReserveId, ct);
             if (current == null || current.Revision != r.Revision) return 0;
             if (current.IsCancelled && scenario is not ("dispute" or "notice.dispute_received" or "notice.resolved_customer") &&
@@ -181,7 +175,6 @@ namespace Application.Services.ReservationAutomationSrv
                 if (item.AcknowledgedAt != null) return 0;
                 var primarySent = await _db.ReservationAutomationDeliveries.Where(x => x.CaseId == item.Id && x.Stage == 2 && x.CompletedAt != null)
                     .Select(x => (DateTime?)x.CreatedAt).MinAsync(ct);
-                // On recovery, alert the primary first and allow the configured response window.
                 if (!primarySent.HasValue) due = 2;
                 else if (DateTime.Now < primarySent.Value.AddMinutes(rule.BackupMinutes - rule.AdminMinutes))
                     return 0;
@@ -200,7 +193,6 @@ namespace Application.Services.ReservationAutomationSrv
             {
                 if (!ReservationAutomationGuard.AllowsChannel(scenario, channel)) continue;
                 if (await _db.ReservationAutomationDeliveries.AnyAsync(x => x.CaseId == item.Id && x.Stage == due && x.UserId == recipient && x.Channel == channel, ct)) continue;
-                // The initial provider acceptance notice is already sent synchronously by native notifiers.
                 if (scenario == "provider_accept" && due == 0) continue;
                 count += await QueueAsync(item, due, recipient.Value, channel, channel == "sms" ? templates.Sms : templates.Push, r, ct);
             }
@@ -256,7 +248,6 @@ namespace Application.Services.ReservationAutomationSrv
                 await _db.SaveChangesAsync(ct);
                 delivery.PushNotificationId = push.Id;
             }
-            // CompletedAt means durably queued; network status remains on Sms/PushNotification.
             delivery.CompletedAt = DateTime.Now;
             _db.ReservationAutomationDeliveries.Add(delivery);
             return 1;

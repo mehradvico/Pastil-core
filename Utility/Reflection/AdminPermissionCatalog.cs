@@ -12,8 +12,6 @@ namespace Utility.Reflection
         bool IsMenu,
         string HostController);
 
-    // یک «بخش» پنل: کنترلر اصلی + کنترلرهای کمکی‌اش (فعال‌سازی، تأیید، تغییر وضعیت، تصاویر، اکسل و…).
-    // کنترلرهای کمکی در درخت دسترسی زیر همان بخش می‌نشینند، نه هم‌سطح آن زیر گروه.
     internal sealed record PermissionSectionDefinition(
         string Controller,
         IReadOnlyList<string> Children);
@@ -38,9 +36,6 @@ namespace Utility.Reflection
             new(14, "مدیریت پت رسان", "TripManagement", 14)
         ];
 
-        // sync فقط هنگام «ساخت» permission مقدار IsMenu را می‌گذارد و برای ردیف موجود دستش نمی‌زند (تا ویرایش دستی
-        // حفظ شود). کنترلری که اول بدون منو ساخته شده و بعداً وارد MenuControllers شده باید یک‌بار اجباراً منو شود؛
-        // برای همین اینجا فهرست می‌شود (idempotent: بعد از اولین sync دیگر تغییری نمی‌دهد).
         internal static readonly HashSet<string> ForceMenuOnSync = new(StringComparer.OrdinalIgnoreCase)
         {
             "MissingProduct",
@@ -52,7 +47,6 @@ namespace Utility.Reflection
             "SubscriptionPlan",
         };
 
-        // فهرست مراکز و سفارش‌ها از مسیرهای مستقل /admin/venues و /admin/reservations ارائه می‌شود.
         private static readonly HashSet<string> MenuControllers = new(StringComparer.OrdinalIgnoreCase)
         {
             "Provider",
@@ -269,7 +263,6 @@ namespace Utility.Reflection
                     "ProductOrderItem", "ProductOrderItemAdjust", "ProductOrderStore", "ProductOrderChangeStatus",
                     "ProductOrderChangeState", "ProductOrderChangeDescriptions", "ProductOrderTrackingCode",
                     "ProductOrderCancelRequest", "ProductOrderCancel", "OrderShipment", "DeliveryResolution"),
-                // رزرو نمایندگی‌ها + هرچه به رزرو و مشاوره‌ی آنلاین مربوط است؛ مشاوره‌ها فقط این‌جا هستند، نه زیر «مدیریت نمایندگی‌ها».
                 S("ConsultationPurchase", "ConsultationPackage", "ConsultationVenue"),
                 S("ClinicReservePackage"),
                 S("VenueReservePackage"),
@@ -353,7 +346,6 @@ namespace Utility.Reflection
         private static PermissionSectionDefinition S(string controller, params string[] children) =>
             new(controller, children);
 
-        // اولویت زیربخش‌ها بعد از actionهای خودِ بخش است تا در درخت دسترسی زیر «مشاهده/افزودن/ویرایش/حذف» بیایند.
         internal const int ChildControllerPriorityOffset = 100;
 
         private static void AddGroup(

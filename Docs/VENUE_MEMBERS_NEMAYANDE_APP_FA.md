@@ -87,4 +87,4 @@ HTTP 200 با قالب همیشگی `{ isSuccess, code, messages, data }`:
 - برای کارت فقط `fullName`، `picture` و `roleTitle` لازم است. وقتی `picture` برابر `null` است، آواتار پیش‌فرض نشان دهید.
 
 ---
-**ارجاع کد (بک‌اند):** `Application/Services/VenueMemberSrv/VenueMemberService.cs` (`VenueMemberService`، `VenueMemberRules`)؛ اکشن `Members` در `Api/Controllers/ClinicController.cs` و `Api/Controllers/CoachController.cs`؛ تست `Application.Tests/Clinic/VenueMemberServiceTests.cs`.
+**ارجاع کد (بک‌اند):** `Application/Services/VenueMemberSrv/VenueMemberService.cs` (`VenueMemberService`، `VenueMemberRules`)؛ اکشن `Members` در `Api/Controllers/Clinic/ClinicController.cs` و `Api/Controllers/Coach/CoachController.cs`؛ تست `Application.Tests/Clinic/VenueMemberServiceTests.cs`.

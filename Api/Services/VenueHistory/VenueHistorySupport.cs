@@ -1,3 +1,4 @@
+using Application.Services.ProviderSrvs.VenueHistorySrv;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -7,32 +8,8 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Api.Services.VenueHistory;
 
-public sealed record VenueHistoryChange(string Field, string? Before, string? After, bool Redacted = false);
-
-internal sealed record AuditScope(string Kind, long Id, EntityEntry? GeneratedRoot = null)
-{
-    public long ResolvedId => GeneratedRoot == null ? Id : Convert.ToInt64(GeneratedRoot.Property("Id").CurrentValue);
-}
-
-internal sealed class VenueHistoryRequest
-{
-    public const string ItemKey = "Pastil.VenueHistory";
-    public required long ActorUserId { get; init; }
-    public required long OwnerUserId { get; init; }
-    public required string ActorName { get; init; }
-    public long? ProviderId { get; init; }
-    public int SavedEvents { get; set; }
-    public bool BulkMutation { get; set; }
-    public bool InsertingAudit { get; set; }
-    public static VenueHistoryRequest? Get(IHttpContextAccessor accessor) =>
-        accessor.HttpContext?.Items.TryGetValue(ItemKey, out var value) == true ? value as VenueHistoryRequest : null;
-}
-
 internal static class VenueHistorySupport
 {
-    internal static readonly HashSet<string> VenueKinds = new(StringComparer.Ordinal)
-        { "clinic", "coach", "groomer", "pansion", "school", "store" };
-    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex PrivateField = new(
         "password|token|secret|bank|iban|sheba|card|account|naturalcode|national|mobile|phone|email|address|message|note|text|content|codevalue|requestcode",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -45,9 +22,8 @@ internal static class VenueHistorySupport
         var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
         if (type == typeof(string))
         {
-            // Only public catalog/profile text is copied. Private messages, notes, credentials and bank values never are.
             var name = entity.ClrType.Name;
-            var publicEntity = VenueKinds.Contains(name.ToLowerInvariant()) ||
+            var publicEntity = VenueHistoryFormat.VenueKinds.Contains(name.ToLowerInvariant()) ||
                 name is "Product" or "ClinicService" or "CoachService" or "GroomerService" or "SchoolCourse";
             return publicEntity && PublicTextFields.Contains(property.Name) ? Limit((string)value, 1000) : null;
         }
@@ -85,7 +61,7 @@ internal static class VenueHistorySupport
         var name = entry.Metadata.ClrType.Name;
         if (name is "User" or "Pet" or "Picture" or "Code" or "City" or "State" or "Neighborhood") return result;
         var kind = name.ToLowerInvariant();
-        if (VenueKinds.Contains(kind) || name == "Provider")
+        if (VenueHistoryFormat.VenueKinds.Contains(kind) || name == "Provider")
         {
             var id = Convert.ToInt64(values["Id"] ?? 0);
             if (id > 0) result.Add(new(kind, id));
@@ -96,8 +72,7 @@ internal static class VenueHistorySupport
         var key = entry.Metadata.Name + ":" + string.Join(",", entry.Metadata.FindPrimaryKey()?.Properties.Select(p => values[p.Name]) ?? Array.Empty<object>());
         if (visited.Count >= 80 || !visited.Add(key)) return result;
 
-        // Reservation helpers intentionally use polymorphic Kind/ReserveId (or Kind/VenueId), without EF foreign keys.
-        if (entry.Metadata.FindProperty("Kind") != null && values["Kind"] is string referenceKind && VenueKinds.Contains(referenceKind.ToLowerInvariant()))
+        if (entry.Metadata.FindProperty("Kind") != null && values["Kind"] is string referenceKind && VenueHistoryFormat.VenueKinds.Contains(referenceKind.ToLowerInvariant()))
         {
             var referenceProperty = entry.Metadata.FindProperty("VenueId") ?? entry.Metadata.FindProperty("ReserveId");
             if (referenceProperty != null && Convert.ToInt64(values[referenceProperty.Name] ?? 0) > 0)
@@ -107,7 +82,6 @@ internal static class VenueHistorySupport
 
         foreach (var foreignKey in entry.Metadata.GetForeignKeys())
         {
-            // Shared users/pets/lookups are never ownership paths (e.g. a pet's referral clinic is unrelated).
             if (!CanReachScope(foreignKey.PrincipalEntityType, new HashSet<string>(), 0)) continue;
             var keys = foreignKey.Properties.Select(p => values[p.Name]).ToArray();
             if (keys.Any(x => x == null)) continue;
@@ -128,7 +102,6 @@ internal static class VenueHistorySupport
                 if (existing == null) parent.State = EntityState.Detached;
             }
         }
-        // A concrete venue is more specific than its provider; never spread a venue event to sibling venues.
         if (result.Any(x => x.Kind != "provider")) result.RemoveAll(x => x.Kind == "provider");
         return result.Distinct().ToList();
     }
@@ -136,7 +109,7 @@ internal static class VenueHistorySupport
     internal static async ValueTask<List<AuditScope>> ResolveReference(DbContext db, string kind, long id, bool reservation,
         bool async, CancellationToken ct, HashSet<string>? visited = null, int depth = 0)
     {
-        if (!VenueKinds.Contains(kind.ToLowerInvariant()) || id <= 0) return new();
+        if (!VenueHistoryFormat.VenueKinds.Contains(kind.ToLowerInvariant()) || id <= 0) return new();
         var typeName = kind + (reservation ? "Reserve" : "");
         var type = db.Model.GetEntityTypes().FirstOrDefault(t => t.ClrType.Name.Equals(typeName, StringComparison.OrdinalIgnoreCase));
         if (type == null) return new();
@@ -151,7 +124,7 @@ internal static class VenueHistorySupport
     private static bool CanReachScope(IEntityType type, HashSet<string> seen, int depth)
     {
         var name = type.ClrType.Name;
-        if (VenueKinds.Contains(name.ToLowerInvariant()) || name == "Provider") return true;
+        if (VenueHistoryFormat.VenueKinds.Contains(name.ToLowerInvariant()) || name == "Provider") return true;
         if (depth > 6 || !seen.Add(type.Name) || name is "User" or "Pet" or "Picture" or "Code" or "City" or "State" or "Neighborhood") return false;
         return type.GetForeignKeys().Any(fk => CanReachScope(fk.PrincipalEntityType, new HashSet<string>(seen), depth + 1));
     }

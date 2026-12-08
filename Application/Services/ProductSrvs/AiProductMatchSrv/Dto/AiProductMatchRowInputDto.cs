@@ -1,6 +1,5 @@
 namespace Application.Services.ProductSrvs.AiProductMatchSrv.Dto
 {
-    // نتیجه‌ی پارس هر آیتم داخل RowsJson (Excel/سپیدار/دامپزشکیار)
     public class AiProductMatchRowInputDto
     {
         public string RowId { get; set; }

@@ -5,7 +5,6 @@ namespace Application.Services.Order.PaymentSrv
     public static class PaymentAmountHelper
     {
         public const double MinimumGatewayAmount = 10000;
-        // حداقل مبلغ پارسیان ۱٬۰۰۰ ریال (۱۰۰ تومان) است.
         public const double MinimumParsianAmount = 100;
 
         public static double GetWalletContribution(double walletBalance, double payableAmount)

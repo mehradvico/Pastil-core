@@ -3,7 +3,7 @@ using Application.Services.AgencySrvs.AgencySrv.Dto;
 using Application.Services.AgencySrvs.AgencySrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,11 +35,8 @@ namespace Application.Services.AgencySrvs.AgencySrv
             var total = 0;
             var candidates = new List<AgencyRow>();
 
-            // هر نوع مرکز جداگانه خوانده می‌شود تا UNION بزرگ بین جدول‌های مستقل
-            // نتواند کل فهرست ادمین را با خطای SQL از کار بیندازد.
             foreach (var source in AgencyQueries.Sources(_context, input))
             {
-                // خطای یک نوع (مثلاً ستونی که migrationاش روی دیتابیس اعمال نشده) فقط همان نوع را از لیست حذف می‌کند، نه کل لیست ادمین را.
                 try
                 {
                     var count = await source.CountAsync();
@@ -86,7 +83,6 @@ namespace Application.Services.AgencySrvs.AgencySrv
 
             foreach (var source in sources)
             {
-                // Pick the first branch per provider before taking a page.
                 var identified = source
                     .Where(row => row.ProviderId > 0 || row.OwnerId > 0)
                     .Select(row => new
@@ -115,7 +111,6 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 candidates.AddRange(branches);
             }
 
-            // Keep the earliest providers first across all service types.
             var seen = new HashSet<(long? User, long? Provider)>();
             var showcase = new List<AgencyShowcaseVDto>();
             foreach (var candidate in candidates.OrderBy(row => row.JoinedAt == null)

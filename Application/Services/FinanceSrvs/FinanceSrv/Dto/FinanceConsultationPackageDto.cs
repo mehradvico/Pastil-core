@@ -6,7 +6,6 @@ namespace Application.Services.FinanceSrvs.FinanceSrv.Dto
         public decimal CommissionPercent { get; set; }
     }
 
-    // پکیج مشاوره‌ی آنلاین یک نماینده در حسابداری: درصد سهم سایت روی هر خرید همین پکیج
     public class ConsultationPackageFinanceVDto
     {
         public long Id { get; set; }

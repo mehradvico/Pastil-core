@@ -5,7 +5,7 @@ using Application.Services.Content.GalleryItemSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 
 namespace Application.Services.Content.GalleryItemSrv

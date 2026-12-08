@@ -59,7 +59,7 @@ Groomer، GroomerUser (پرسنل؛ `UserAccept` null=منتظر، true=پذیر
 فقط بعد از رزرو تکمیل‌شده، یک‌بار برای هر رزرو، با تأیید ادمین؛ پاسخ آرایشگاه ممکن است. (`GroomerReviewSrv`)
 
 ### ۹. نمونه‌کار
-پست‌های نمونه‌کار با چند عکس؛ لایک و کامنت کاربران (`EndUser/GroomerPortfolioLike|Comment`)، مدیریت توسط مالک و ادمین، نمایش عمومی در `Api/Controllers/GroomerPortfolioController.cs`.
+پست‌های نمونه‌کار با چند عکس؛ لایک و کامنت کاربران (`EndUser/GroomerPortfolioLike|Comment`)، مدیریت توسط مالک و ادمین، نمایش عمومی در `Api/Controllers/Groomer/GroomerPortfolioController.cs`.
 
 ### ۱۰. باشگاه (Pastil Club)
 امتیاز `floor(PaymentPrice/10000)` با `ScoreTransactionType_GroomerReserve` بعد از پرداخت؛ پوینت با رویداد `GroomerReservationCompleted` هنگام تکمیل؛ هدف کوپن «آرایشگاه»؛ روش اعمال «رزرو آرایشگاه».

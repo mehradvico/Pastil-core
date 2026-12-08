@@ -4,16 +4,12 @@ using System;
 
 namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
 {
-    // قواعد خالص (بدون دیتابیس) خرید مشاوره: مبلغ‌ها، مجاز بودن گذارها، مهلت‌ها و کد خرید.
-    // طراحی: backend/Docs/ONLINE_CONSULTATION_PACKAGES_FA.md §۴
     public static class ConsultationPurchaseRules
     {
         public readonly record struct Amounts(double Price, double RebatePrice, double Payable, double Wallet, double Gateway);
 
-        // مشاوره برای پت(های) مشتری خریده می‌شود: حداقل یک و حداکثر MaxPets پت
         public const int MaxPets = 5;
 
-        // شناسه‌های پت درخواستی را یکتا می‌کند؛ null یعنی خالی، نامعتبر (<=0) یا بیش از سقف
         public static System.Collections.Generic.List<long> NormalizePetIds(System.Collections.Generic.IEnumerable<long> ids)
         {
             if (ids == null)
@@ -24,7 +20,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
             return list;
         }
 
-        // price = قیمت پکیج، rebatePrice = تخفیف پیشنهادی (سقف: کل قیمت)، walletBalance = موجودی قابل خرج (فقط نقد)
         public static Amounts ComputeAmounts(double price, double rebatePrice, bool fromWallet, double walletBalance)
         {
             price = Math.Max(0, price);
@@ -37,8 +32,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
 
         public readonly record struct Shares(double Site, double Provider);
 
-        // سهم سایت = مبلغ پرداخت‌شده (بعد از تخفیف) × درصد؛ باقی‌مانده سهم کلینیک. درصد بیرون ۰..۱۰۰ بریده می‌شود
-        // و جمع دو سهم همیشه دقیقاً برابر مبلغ پرداخت‌شده است (مثل رزرو خدمت/پانسیون)
         public static Shares ComputeShares(double paymentPrice, decimal commissionPercent)
         {
             var total = Math.Max(0, paymentPrice);
@@ -49,30 +42,23 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
 
         private static ConsultationPurchaseStatusEnum S(int status) => (ConsultationPurchaseStatusEnum)status;
 
-        // لغو توسط کاربر فقط بعد از پرداخت و قبل از «شروع»
         public static bool CanUserCancel(int status) => S(status) == ConsultationPurchaseStatusEnum.Paid;
 
-        // رزرو ساعت‌دار: لغو کاربر فقط تا ۲ ساعت قبل از ساعت رزرو؛ خرید فوری (scheduledStart = null) مثل قبل
         public static bool CanUserCancel(int status, DateTime? scheduledStart, DateTime now) =>
             CanUserCancel(status) && Application.Services.ConsultationSrvs.ConsultationBookingSrv.ConsultationBookingRules.IsUserCancelAllowed(scheduledStart, now);
 
-        // شروع توسط نماینده فقط از «پرداخت‌شده» و تا مهلت
-        // scheduledStart: رزرو ساعت‌دار؛ شروع فقط از ۱۰ دقیقه قبل از ساعت رزرو (null = خرید فوری، بدون محدودیت)
         public static bool CanStart(int status, DateTime? startDeadline, DateTime now, DateTime? scheduledStart) =>
             CanStart(status, startDeadline, now) && Application.Services.ConsultationSrvs.ConsultationBookingSrv.ConsultationBookingRules.IsStartAllowed(scheduledStart, now);
 
         public static bool CanStart(int status, DateTime? startDeadline, DateTime now) =>
             S(status) == ConsultationPurchaseStatusEnum.Paid && (!startDeadline.HasValue || now <= startDeadline.Value);
 
-        // خریدِ پرداخت‌شده‌ای که نماینده تا مهلت شروع نکرده ⇒ لغو خودکار و بازپرداخت
         public static bool IsStartOverdue(int status, DateTime? startDeadline, DateTime now) =>
             S(status) == ConsultationPurchaseStatusEnum.Paid && startDeadline.HasValue && now > startDeadline.Value;
 
-        // پنجره‌ی فعال: شروع شده و هنوز به ExpireDate نرسیده
         public static bool IsWindowOpen(int status, DateTime? expireDate, DateTime now) =>
             S(status) == ConsultationPurchaseStatusEnum.Active && expireDate.HasValue && now < expireDate.Value;
 
-        // ورود دوباره‌ی نماینده: فقط در پنجره‌ی باز، و فقط نماینده‌ی شروع‌کننده یا مالک کلینیک
         public static bool CanAgentEnter(int status, DateTime? expireDate, DateTime now, long? purchaseAgentUserId, long userId, bool isOwner) =>
             IsWindowOpen(status, expireDate, now) && (purchaseAgentUserId == userId || isOwner);
 
@@ -89,14 +75,11 @@ namespace Application.Services.ConsultationSrvs.ConsultationPurchaseSrv
         public static bool CanStartChatReservation(int status, DateTime? deadline, DateTime now) =>
             S(status) == ConsultationPurchaseStatusEnum.Paid && deadline.HasValue && now < deadline.Value;
 
-        // بازپرداخت = مبلغی که کاربر واقعاً پرداخته (بعد از تخفیف: هم درگاه هم کیف پول)؛ تخفیف قابل‌برگشت نیست
         public static double RefundAmount(double paymentPrice) => Math.Max(0, paymentPrice);
 
-        // کد خرید خوانا و یکتا (یکتایی نهایی با ایندکس یکتای دیتابیس)
         public static string NewPurchaseCode(DateTime createdAt, long sequenceNumber) =>
             PaymentCodeGenerator.Create(PaymentCallbackTypeEnum.ConsultationPurchase, createdAt, sequenceNumber);
 
-        // نام ثبت بازپرداخت در دفتر کیف پول؛ برای جلوگیری از بازپرداخت دوباره (idempotency)
         public static string RefundLedgerName(long purchaseId) => $"ConsultationRefund:{purchaseId}";
     }
 }

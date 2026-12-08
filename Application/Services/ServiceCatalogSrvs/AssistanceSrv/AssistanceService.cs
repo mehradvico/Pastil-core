@@ -8,7 +8,7 @@ using AutoMapper;
 using Entities.Entities;
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -89,7 +89,6 @@ namespace Application.Services.ServiceCatalogSrvs.AssistanceSrv
 
             if (!dto.ProviderRoleId.HasValue || dto.ProviderRoleId.Value <= 0)
             {
-                // خدمتِ قدیمیِ بدون نقش را می‌توان بدون نقش نگه داشت، ولی نمی‌شود نقشِ موجود را برداشت.
                 if (current.ProviderRoleId.HasValue)
                     return new BaseResultDto(false, Resource.Notification.AssistanceProviderRoleRequired, nameof(dto.ProviderRoleId));
                 dto.ProviderRoleId = null;
@@ -102,7 +101,6 @@ namespace Application.Services.ServiceCatalogSrvs.AssistanceSrv
 
             if (current.ProviderRoleId != dto.ProviderRoleId)
             {
-                // تغییر نقشِ خدمتی که مرکزی از نقش دیگر هم‌اکنون با آن کار می‌کند، آن مراکز را بی‌صاحب می‌کند.
                 var usedByOtherRole =
                     (label != ProviderRoleLabels.Clinic && await _context.ClinicServices.AnyAsync(s => s.AssistanceId == dto.Id && !s.Deleted)) ||
                     (label != ProviderRoleLabels.Coach && await _context.CoachServices.AnyAsync(s => s.AssistanceId == dto.Id && !s.Deleted)) ||
@@ -150,7 +148,6 @@ namespace Application.Services.ServiceCatalogSrvs.AssistanceSrv
 
             if (!string.IsNullOrWhiteSpace(baseSearchDto.ProviderRole))
             {
-                // فیلتر نقش (کلید ثابت) بر IsGrooming غلبه دارد؛ قاعده‌ی یکپارچه در AssistanceRoleRules.
                 model = model.ForRole(baseSearchDto.ProviderRole.Trim());
             }
             else if (baseSearchDto.IsGrooming.HasValue)

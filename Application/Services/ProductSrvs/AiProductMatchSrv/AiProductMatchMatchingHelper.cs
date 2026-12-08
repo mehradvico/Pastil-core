@@ -6,15 +6,8 @@ using System.Linq;
 
 namespace Application.Services.ProductSrvs.AiProductMatchSrv
 {
-    // منطق خالص (بدون I/O) پشت دو قاعده‌ی سخت‌گیرانه‌ی تطبیق قفسه:
-    // ۱) امتیاز نهایی هرگز فقط عدد خام مدل نیست — شباهت نام نرمال‌شده هم وزن دارد، چون مدل روی
-    //    اسم‌های شبیه‌هم (طعم/سایز متفاوت از یک برند) اغلب بیش‌ازحد مطمئن است.
-    // ۲) وقتی دو کاندید برتر به‌شدت نزدیک‌اند، انتخاب خودکار باید غیرفعال شود (تصمیم با فروشنده).
     public static class AiProductMatchMatchingHelper
     {
-        // جریمه‌ی سنگین (نه صفر مطلق، چون خود OCR برند هم می‌تواند خطا داشته باشد) وقتی برندی که از
-        // روی عکس با اطمینان خونده شده با برند کاندید نمی‌خونه — نباید هیچ‌وقت این ناهم‌خوانی با شباهت
-        // متنی بقیه‌ی نام جبران بشه.
         private const double BrandMismatchPenaltyFactor = 0.3;
 
         public static double ComputeCompositeConfidence(
@@ -54,13 +47,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             return Math.Clamp(jaccard + brandBonus, 0, 1);
         }
 
-        // شبکه‌ی ایمنی مرحله‌ی تطبیق: وقتی مدل برای یک ردیف هیچ نتیجه‌ای نداد (بودجه‌ی زمانی تمام شد،
-        // Provider خطا/Timeout داد، یا پاسخ ناقص/بی‌rowId برگشت)، ردیف نباید «نامشخص» شود در حالی که
-        // کاندیدهای واقعی دیتابیس همین‌جا در دست‌اند. این رتبه‌بندی فقط چند مقایسه‌ی رشته روی حداکثر
-        // ~۲۵ کاندید است: صفر فراخوانی شبکه، صفر Query اضافه، عملاً بدون هزینه روی سرور.
-        // عمداً فقط «پیشنهاد» تولید می‌کند و هرگز نباید به انتخاب خودکار منجر شود — چون بر خلاف مدل،
-        // اینجا هیچ فیلتر سختی روی نوع حیوان/برند/سایز اعمال نشده و دو سایز مختلف یک محصول نمرات
-        // بسیار نزدیکی می‌گیرند.
         public static AiProductMatchRankedRowResult RankLocally(
             string rowId,
             string detectedName,
@@ -78,8 +64,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 {
                     Index = index,
                     PackageIndex = null,
-                    // همان فرمول مرحله‌ی عادی، با شباهت نام به‌جای نمره‌ی مدل؛ پس جریمه‌ی ناهم‌خوانی برند
-                    // هم در ComputeCompositeConfidence پایین‌دست دقیقاً مثل مسیر عادی اعمال می‌شود.
                     Confidence = ComputeNameSimilarity(detectedName, candidate.Name, candidate.BrandName)
                 })
                 .Where(candidate => candidate.Confidence >= minimumConfidence)
@@ -89,15 +73,11 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             return result;
         }
 
-        // margin کوچک بین بهترین و دومین کاندید یعنی مدل واقعاً نمی‌تواند بین دو محصول شبیه‌هم تمایز بدهد.
         public static bool IsAmbiguous(double bestConfidence, double? secondConfidence, double minimumConfidence, double marginThreshold)
             => secondConfidence.HasValue
                && secondConfidence.Value >= minimumConfidence
                && (bestConfidence - secondConfidence.Value) < marginThreshold;
 
-        // چند بسته از یک محصول در چند عکس هم‌پوشان (قفسه) یا چند اسکرین‌شات هم‌پوشان (جدول نرم‌افزار
-        // انبار، از اسکرول صفحه‌به‌صفحه) نباید چند ردیف نتیجه‌ی جدا بشوند. اولویت با کد/بارکد دقیقاً
-        // یکسان است (وقتی هر دو ردیف externalCode دارند)؛ در غیر این صورت نام نرمال‌شده کلید تشخیص است.
         public static List<AiProductMatchWorkingRow> DeduplicateRows(List<AiProductMatchWorkingRow> rows)
         {
             var kept = new Dictionary<string, AiProductMatchWorkingRow>();
@@ -110,7 +90,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
 
                 if (kept.TryGetValue(key, out var first))
                 {
-                    // ردیف تکراری حذف می‌شود ولی کادرهایش (هر بستهٔ قابل‌رؤیت از همان محصول) به ردیف اول اضافه می‌شود
                     first.BoundingBoxes.AddRange(row.BoundingBoxes);
                     if (row.NameConfidence > (first.NameConfidence ?? 0))
                         first.NameConfidence = row.NameConfidence;
@@ -125,8 +104,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
 
         private const double MinBoxSide = 0.02;
 
-        // ورودی: [ymin, xmin, ymax, xmax] خام مدل. مقیاس ۰..۱۰۰۰ (قالب Gemini) یا ۰..۱ هر دو پذیرفته می‌شود؛
-        // کادر خارج از عکس clamp می‌شود و کادر با عرض/ارتفاع زیر ۲٪ (یا معکوس/تهی) دور ریخته می‌شود.
         public static List<AiProductMatchBoundingBoxDto> NormalizeBoxes(IEnumerable<double[]> rawBoxes)
         {
             var result = new List<AiProductMatchBoundingBoxDto>();
@@ -161,7 +138,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             return result;
         }
 
-        // «۴۰۰ گرم» — برای ساخت پیش‌نویس محصول ثبت‌نشده؛ اگر مقدار یا واحد خوانا نبود null.
         public static string FormatPackageSize(double? value, string unit)
         {
             if (!value.HasValue || value.Value <= 0 || !double.IsFinite(value.Value) || string.IsNullOrWhiteSpace(unit))

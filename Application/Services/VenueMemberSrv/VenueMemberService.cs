@@ -2,7 +2,7 @@ using Application.Common.Dto.Result;
 using Application.Services.Filing.PictureSrv.Dto;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -64,7 +64,6 @@ namespace Application.Services.VenueMemberSrv
                     .Where(s => s.ClinicService.ClinicId == clinicId && s.Active && !s.Deleted && !s.ClinicService.Deleted)
                     .OrderBy(s => s.Id)
                     .Select(s => new ServiceLink(s.UserId, s.ClinicService.Assistance.Name)).ToListAsync();
-                // نقش/تخصصی که مالک برای عضو تعیین کرده (۲۰۲۶-۱۰-۲۸) بر نام خدمت‌ها مقدم است
                 var roles = await _context.ClinicUserExpertises.AsNoTracking()
                     .Where(e => e.ClinicUser.ClinicId == clinicId && !e.ClinicUser.Deleted && e.Expertise.Active && !e.Expertise.Deleted)
                     .OrderBy(e => e.Id)
@@ -83,7 +82,6 @@ namespace Application.Services.VenueMemberSrv
                     .Where(s => s.CoachService.CoachId == coachId && s.Active && !s.Deleted && !s.CoachService.Deleted)
                     .OrderBy(s => s.Id)
                     .Select(s => new ServiceLink(s.UserId, s.CoachService.Assistance.Name)).ToListAsync();
-                // نقش/تخصصی که مالک برای عضو تعیین کرده (۲۰۲۶-۱۰-۲۸) بر نام خدمت‌ها مقدم است
                 var roles = await _context.CoachUserExpertises.AsNoTracking()
                     .Where(e => e.CoachUser.CoachId == coachId && !e.CoachUser.Deleted && e.Expertise.Active && !e.Expertise.Deleted)
                     .OrderBy(e => e.Id)
@@ -93,7 +91,6 @@ namespace Application.Services.VenueMemberSrv
 
         private sealed record ServiceLink(long UserId, string Name);
 
-        // کل لیست مرتب‌شده‌ی یک مرکز ۶۰ ثانیه cache می‌شود؛ صفحه‌بندی روی همان انجام می‌شود
         private async Task<BaseResultDto<List<VenueMemberVDto>>> CachedAsync(string kind, long venueId, int? page, int? pageSize, Func<Task<List<VenueMemberVDto>>> load)
         {
             var key = "venue-members:" + kind + ":" + venueId;
@@ -131,7 +128,6 @@ namespace Application.Services.VenueMemberSrv
             var result = new List<VenueMemberVDto>();
             foreach (var id in ids)
             {
-                // کاربرِ حذف/غیرفعال‌شده (فیلتر سراسری User) نمایش داده نمی‌شود
                 if (!users.TryGetValue(id, out var user))
                     continue;
                 var isOwner = ownerId == id;
@@ -168,7 +164,6 @@ namespace Application.Services.VenueMemberSrv
             return string.IsNullOrWhiteSpace(name) ? Resource.Lang.VenueMemberDefaultRole : name;
         }
 
-        // مالک = «مدیر مرکز»؛ پرسنل = نقش/تخصص‌های تعیین‌شده (تا ۳)، وگرنه تا ۲ نام خدمت، وگرنه «عضو تیم»
         public static string RoleTitle(bool isOwner, IEnumerable<string> serviceNames, IEnumerable<string> roleNames = null)
         {
             if (isOwner)

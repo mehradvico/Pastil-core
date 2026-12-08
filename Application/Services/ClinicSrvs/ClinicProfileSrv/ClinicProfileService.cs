@@ -7,7 +7,7 @@ using AutoMapper;
 using Entities.Entities.ClinicField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -35,7 +35,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
             _notifier = notifier;
         }
 
-        // ------------------------------------------------------------------ پرسنل
 
         public async Task<BaseResultDto<List<ClinicStaffVDto>>> ListStaffAsync(long clinicId, long? ownerUserId)
         {
@@ -157,7 +156,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
             return new BaseResultDto<ClinicStaffVDto>(true, list.Data?.FirstOrDefault(x => x.Id == staff.Id));
         }
 
-        // جایگزینی کامل ردیف‌های تخصص + تخصص اصلی (اولین مورد)
         private async Task ReplaceStaffExpertisesAsync(long staffId, List<Entities.Entities.ServiceCatalogField.Expertise> expertises)
         {
             await _context.ClinicUserExpertises.Where(e => e.ClinicUserId == staffId).ExecuteDeleteAsync();
@@ -180,7 +178,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
 
             await _context.ClinicUsers.Where(u => u.Id == staffId)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.Deleted, true).SetProperty(u => u.Active, false));
-            // گرومر حذف‌شده دیگر نباید روی خدمات کلینیک بماند.
             await _context.ClinicServiceUsers
                 .Where(u => u.UserId == staff.UserId && u.ClinicService.ClinicId == staff.ClinicId && !u.Deleted)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.Deleted, true).SetProperty(u => u.Active, false));
@@ -189,8 +186,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
             return new BaseResultDto(true);
         }
 
-        // پرسنل حذف/غیرفعال‌شده نباید از راه AssigneeUserId به چت، تماس، تکمیل یا ثبت پرداخت بدهی رزروها دسترسی داشته باشد.
-        // سابقه‌ی انجام کار در CompletedByUserId می‌ماند؛ مالک رزروهای باز را دوباره تخصیص می‌دهد.
         private Task UnassignStaffReservesAsync(long clinicId, long staffUserId) =>
             _context.ClinicReserves.Where(r => r.ClinicId == clinicId && r.AssigneeUserId == staffUserId)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.AssigneeUserId, (long?)null));
@@ -221,7 +216,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ ساعت کاری
 
         public async Task<BaseResultDto<List<ClinicTimeVDto>>> GetTimesAsync(long clinicId)
         {
@@ -249,7 +243,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
                         return new BaseResultDto<List<ClinicTimeVDto>>(false, Resource.Notification.ClinicTimeInvalid, null);
                     parsed.Add((item, start, end));
                 }
-                // هم‌پوشانی در یک روز هفته (فقط بین ردیف‌های فعال).
                 foreach (var day in parsed.Where(p => p.Item.Active).GroupBy(p => p.Item.WeekDayId))
                 {
                     var ordered = day.OrderBy(p => p.Start).ToList();
@@ -261,7 +254,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
                 if (weekDayIds.Count > 0 && await _context.WeekDays.CountAsync(w => weekDayIds.Contains(w.Id)) != weekDayIds.Count)
                     return new BaseResultDto<List<ClinicTimeVDto>>(false, Resource.Notification.ClinicTimeInvalid, null);
 
-                // رزروهای آینده به ردیف‌های ساعت کاری وابسته می‌شوند؛ بنابراین ردیف قبلی را حذف نرم می‌کنیم و ردیف جدید می‌سازیم.
                 await _context.ClinicTimes.Where(t => t.ClinicId == clinicId && !t.Deleted)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.Deleted, true).SetProperty(t => t.Active, false));
                 foreach (var (item, _, _) in parsed)
@@ -286,7 +278,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
             }
         }
 
-        // ------------------------------------------------------------------ محدوده‌ی پوشش
 
         public async Task<BaseResultDto<List<ClinicZoneVDto>>> GetZonesAsync(long clinicId)
         {
@@ -335,7 +326,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
             }
         }
 
-        // ------------------------------------------------------------------ گالری
 
         public async Task<BaseResultDto<List<ClinicPictureVDto>>> GetPicturesAsync(long clinicId)
         {
@@ -378,7 +368,6 @@ namespace Application.Services.ClinicSrvs.ClinicProfileSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ کمکی
 
         /// <summary>null = دسترسی دارد.</summary>
         private async Task<BaseResultDto> CheckClinicAccessAsync(long clinicId, long? ownerUserId)

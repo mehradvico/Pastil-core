@@ -1,6 +1,6 @@
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -52,7 +52,6 @@ namespace Application.Services.SchoolSrvs.SchoolOwnershipSrv
                 : new NewSchoolOwner(null, Resource.Notification.SchoolNeedsProviderRole);
         }
 
-        // مالکیت روی خودِ مدرسه؛ همه‌ی متدهای زیر همین شرط را روی مدرسه‌ی منبع اعمال می‌کنند
         private IQueryable<long> OwnedSchoolIds(long userId, bool approvedOnly) =>
             _context.Schools.AsNoTracking()
                 .Where(s => !s.Deleted && s.Provider != null && s.Provider.UserId == userId && !s.Provider.Deleted

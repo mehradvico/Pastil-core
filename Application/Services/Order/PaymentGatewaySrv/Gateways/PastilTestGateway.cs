@@ -77,7 +77,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
 
         private bool IsAdmin(long? userId)
         {
-            // با Id نقش (main-admin)، نه Label: RoleEnum همان Roles.Label است و با "Admin" هرگز برابر نمی‌شد
             var user = _currentUser.CurrentUser;
             return userId.HasValue && user != null && user.UserId == userId.Value &&
                    Application.Services.Order.MerchantSrv.MerchantGatewayRules.IsMainAdmin(user);

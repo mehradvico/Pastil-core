@@ -70,7 +70,6 @@ namespace Application.Common.Security
             }
             catch
             {
-                // ثبت رویداد امنیتی هرگز نباید جریان اصلی را بشکند
             }
         }
 

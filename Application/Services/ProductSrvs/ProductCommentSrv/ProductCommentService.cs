@@ -11,7 +11,7 @@ using Entities.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -40,7 +40,6 @@ namespace Application.Services.ProductSrvs.ProductCommentSrv
         {
             try
             {
-                //dto.Text = await SanitizeTextHelper.ToSanitizeAsync(dto.Text);
                 var modelCheker = ModelHelper<ProductCommentDto>.ModelErrors(dto);
                 if (!modelCheker.IsSuccess)
                 {
@@ -52,7 +51,6 @@ namespace Application.Services.ProductSrvs.ProductCommentSrv
                     {
                         return new BaseResultDto<ProductCommentDto>(false, val1: Resource.Notification.TheRangeEnteredIsNotCorrect, val2: nameof(dto.Rate), data: dto);
                     }
-                    // فقط خریداری که سفارشِ حاوی این کالا را تحویل گرفته می‌تواند دیدگاه بگذارد (یک دیدگاه برای هر کالا)
                     if (!dto.UserId.HasValue || dto.ProductId <= 0)
                         return new BaseResultDto<ProductCommentDto>(false, val: Resource.Notification.AccessDenied, data: dto);
                     var eligibility = await GetEligibilityAsync(dto.UserId.Value, dto.ProductId);
@@ -70,7 +68,6 @@ namespace Application.Services.ProductSrvs.ProductCommentSrv
                         item.StatusId = commentStatus.Id;
                         item.CreateDate = DateTime.Now;
                         item.Answer = null;
-                        //item.UserId = _currentUserHelper.CurrentUser.UserId;
                         await _context.ProductComments.AddAsync(item);
                         _context.SaveChanges();
                         return new BaseResultDto<ProductCommentDto>(true, mapper.Map<ProductCommentDto>(item));
@@ -167,7 +164,6 @@ namespace Application.Services.ProductSrvs.ProductCommentSrv
             return query;
         }
 
-        // سفارش «تحویل‌شده»: پرداخت‌شده، لغو‌نشده و کاربر «تحویل گرفتم» زده (یا خودکار ثبت شده)؛ سفارش‌های قدیمی با وضعیت «تحویل داده شد» هم حساب می‌شوند.
         private IQueryable<ProductOrderItem> ReceivedItems(long userId)
         {
             var deliveredLabel = ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString();

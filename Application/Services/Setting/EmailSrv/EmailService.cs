@@ -2,7 +2,7 @@
 using Application.Services.Setting.EmailSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Net;

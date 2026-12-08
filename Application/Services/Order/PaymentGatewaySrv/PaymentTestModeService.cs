@@ -23,7 +23,6 @@ namespace Application.Services.Order.PaymentGatewaySrv
         {
         }
 
-        // یک Enabled=true جامانده در appsettings روی سرور اصلی نباید همه‌ی خریدها را رایگان کند
         public PaymentTestModeService(IOptions<PaymentTestModeOptions> options, IHostEnvironment environment)
         {
             _options = options.Value;

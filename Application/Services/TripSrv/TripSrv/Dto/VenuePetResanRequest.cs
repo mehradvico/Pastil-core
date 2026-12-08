@@ -19,7 +19,6 @@ public record VenuePetResanRequest
     public List<long> TripOptionIds { get; init; }
 }
 
-// Omit the default round-trip flag so existing checkout snapshots keep their serialized form on replay.
 public record VenuePetResanDraft(
     VenuePetResanRequest Request, DateTime AppointmentAt, DateTime DepartureAt, long UserPetId, double Price,
     double WalletPrice = 0, bool PlatformFunded = false,

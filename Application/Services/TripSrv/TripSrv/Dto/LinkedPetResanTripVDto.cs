@@ -1,7 +1,5 @@
 namespace Application.Services.TripSrv.TripSrv.Dto
 {
-    // PaidWithReserve نشان می‌دهد سفر همراه پرداخت رزرو فعال می‌شود.
-    // مبلغ‌ها فقط برای مشتری و ادمین است؛ برای مرکز (مالک/پرسنل) HideAmounts صفرشان می‌کند.
     public class LinkedPetResanTripVDto
     {
         public long TripId { get; set; }

@@ -24,7 +24,6 @@ namespace Application.Services.FinanceSrvs.FinanceStoreSrv.Dto
         public double TotalPastilFundedAmount { get; set; }
         public double? TotalSiteFundedDiscount { get; set; }
         public double? TotalProviderFundedDiscount { get; set; }
-        // شمار سفارش‌هایی که مشتری «تحویل نگرفتم» زده (پیش از تسویه بررسی شوند) / «تحویل گرفتم» (یا تأیید خودکار) زده
         public int NotReceivedCount { get; set; }
         public int ReceivedCount { get; set; }
         public List<FinanceProductOrderVDto> FinanceProductOrders { get; set; }

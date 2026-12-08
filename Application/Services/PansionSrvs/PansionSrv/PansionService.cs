@@ -19,7 +19,7 @@ using Entities.Entities.PansionField;
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -103,7 +103,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
         {
             var model = _context.Pansions.Include(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).Include(s => s.City).ThenInclude(s => s.State).Include(s => s.PansionComments)
                 .Include(s => s.PansionPictures).ThenInclude(s => s.Picture).AsQueryable();
-            // حذف‌شده‌ها فقط وقتی ادمین صریحاً بخواهد (onlyDeleted) دیده می‌شوند؛ برای بقیه‌ی فراخوان‌ها هرگز.
             model = onlyDeleted ? model.Where(s => s.Deleted) : model.Where(s => !s.Deleted);
 
             if (baseSearchDto.Available.HasValue)
@@ -116,7 +115,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             }
             if (baseSearchDto.IsDaycare.HasValue)
             {
-                // NULL = مرکز هر دو خدمت را دارد؛ رکورد قدیمی NULL بدون تعرفه‌ی مهد فقط پانسیون شبانه حساب می‌شود.
                 model = baseSearchDto.IsDaycare.Value
                     ? model.Where(s => s.IsDaycare == true || (s.IsDaycare == null && s.SchoolPrice > 0))
                     : model.Where(s => s.IsDaycare != true);
@@ -125,7 +123,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             {
                 model = model.Where(s => s.ProviderId == baseSearchDto.ProviderId.Value);
             }
-            // پنل/اپ ارائه‌دهنده: همه‌ی پانسیون‌های «این کاربر» (ارائه‌دهنده یا نمایندگی قدیمی)؛ سمت کنترلر از کاربر پر می‌شود
             if (baseSearchDto.OwnerUserId.HasValue)
             {
                 var owned = PansionOwnershipService.OwnedPansionIds(_context, baseSearchDto.OwnerUserId.Value, approvedOnly: false);
@@ -213,7 +210,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
                 var modelCheker = await ValidateRequestAsync(dto);
                 if (!modelCheker.IsSuccess)
                 {
-                    // پیام‌های اعتبارسنجی (نوع، ساعت کاری، قیمت، ...) باید به کلاینت برسد؛ قبلاً خالی برمی‌گشت
                     return new BaseResultDto<PansionDto>(false, modelCheker.Messages, dto);
                 }
                 else
@@ -266,7 +262,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             return new PansionOwner(provider.Id, provider.UserId, null);
         }
 
-        // کمیسیون‌ها در فرم ویرایش نیستند و فقط با مسیر کمیسیون عوض می‌شوند.
         protected override void OnBeforeUpdateSave(Pansion item)
         {
             var entry = _context.Entry(item);
@@ -310,7 +305,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             {
                 errors.Add(new Tuple<string, string>(Resource.Notification.PleaseEnterTheName, nameof(dto.Name)));
             }
-            // IsDaycare: true = فقط مهد، false = فقط پانسیون، null = هر دو (هر دو تعرفه لازم است). پانسیون عفونی مهد ندارد.
             if (dto.IsDaycare == null && dto.IsInfectious)
                 errors.Add(Tuple.Create(Resource.Notification.PansionInfectiousOvernightOnly, nameof(dto.IsDaycare)));
             if (dto.StateId <= 0 || !await _context.States.AnyAsync(s => s.Id == dto.StateId))
@@ -365,7 +359,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             if (dto == null || dto.Id <= 0)
                 return new BaseResultDto(false, Resource.Notification.PansionRequestIdInvalid);
 
-            // فقط مالک (ارائه‌دهنده یا نمایندگی) فعال و تأییدشده
             var owned = PansionOwnershipService.OwnedPansionIds(_context, ownerId);
             if (!await owned.AnyAsync(id => id == dto.Id))
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
@@ -380,7 +373,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-            // مالک با ویرایش عوض نمی‌شود
             dto.ProviderId = item.ProviderId;
             dto.Active = false;
             dto.Approve = false;
@@ -472,9 +464,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             _context.SaveChanges();
         }
 
-        // حذف نرم توسط مالک (ownerUserId = کاربر مالکِ ارائه‌دهنده/نمایندگی) یا ادمین (ownerUserId = null).
-        // ردیف پاک نمی‌شود: رزروها، تسویه‌ها و گزارش مالی همان‌طور می‌مانند؛ فقط از فهرست‌ها، جستجو و رزرو جدید حذف می‌شود.
-        // تا وقتی رزرو «باز» (پرداخت‌شده، لغو/تکمیل‌نشده) دارد حذف نمی‌شود تا مشتری بی‌خدمت نماند.
         public async Task<BaseResultDto> SoftDeleteAsync(long id, long? ownerUserId, long actorUserId)
         {
             try
@@ -485,7 +474,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
                     .FirstOrDefaultAsync();
                 if (item == null)
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
-                // حذف توسط مالک فقط برای «مالک» همان پانسیون (ارائه‌دهنده یا مالک نمایندگی)، نه اعضای تیم
                 if (ownerUserId.HasValue &&
                     !await PansionOwnershipService.OwnedPansionIds(_context, ownerUserId.Value, approvedOnly: false).AnyAsync(x => x == id))
                     return new BaseResultDto(false, Resource.Notification.AccessDenied);
@@ -504,7 +492,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
                         .SetProperty(s => s.Deleted, true)
                         .SetProperty(s => s.DeleteDate, (DateTime?)now)
                         .SetProperty(s => s.DeletedByUserId, (long?)actorUserId)
-                        // از همه‌ی نمایش‌ها هم بیرون برود: اگر بعداً بازگردانده شد، دوباره باید فعال/منتشر شود
                         .SetProperty(s => s.Active, false)
                         .SetProperty(s => s.ShowToSite, false)
                         .SetProperty(s => s.Suggested, false));
@@ -519,7 +506,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             }
         }
 
-        // بازگردانی (فقط ادمین): پانسیون به حالت «غیرفعال و منتشرنشده» برمی‌گردد تا ادمین/مالک دوباره فعالش کنند
         public async Task<BaseResultDto> RestoreAsync(long id)
         {
             var affected = await _context.Pansions

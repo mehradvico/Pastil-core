@@ -27,7 +27,7 @@ using Entities.Entities;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -183,8 +183,6 @@ namespace Application.Services.UserSrv
                 .FirstOrDefault();
             if (current == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
-            // Over-posting: با توکن دزدیده‌شده نباید بشود ایمیل را عوض کرد (و با forgetpassword ایمیلی حساب را گرفت)
-            // یا تأیید دومرحله‌ای را خاموش کرد.
             dto.Email = current.Email;
             dto.TwoFactorEnabled = current.TwoFactorEnabled || dto.TwoFactorEnabled;
             return UpdateDto(dto);
@@ -431,9 +429,6 @@ namespace Application.Services.UserSrv
                 .FirstOrDefaultAsync(x => x.UserId == userId && x.TokenHash == hashed);
             if (userToken == null)
                 return (new SessionError(SessionError.Token), false);
-            // access token ای که همین چند ثانیه‌ی پیش با refresh جایگزین شده (Deleted) و جانشینش هنوز زنده است،
-            // برای درخواست‌های موازیِ در راه هنوز معتبر می‌ماند؛ خروج (SignOut) و باطل‌سازی کل نشست‌ها جانشین را هم
-            // Deleted می‌کنند، پس آن‌ها این مهلت را نمی‌گیرند. جزئیات: TokenRotationPolicy.
             var tokenIsDeleted = userToken.Deleted == true;
             if (tokenIsDeleted && userToken.TokenExp >= DateTime.UtcNow)
             {
@@ -445,14 +440,9 @@ namespace Application.Services.UserSrv
                 return (new SessionError(SessionError.AccessExpired), false);
             if (userToken.User.Deleted || userToken.User.Locked)
                 return (new SessionError(SessionError.Account), false);
-            // نقش داخل JWT هنگام صدور ثابت می‌شود (policy «AdminOnly» فقط همان claim را می‌خواند). ادمینی که تنزل رتبه یا نقشش عوض
-            // شده تا انقضای توکن (تا ۱۰۰ دقیقه) همچنان ادمین می‌ماند؛ اگر نقش فعلی در دیتابیس با claim نمی‌خواند توکن رد می‌شود
-            // و کلاینت با refresh توکنی با نقش درست می‌گیرد.
             else if (tokenRoleId.HasValue && tokenRoleId.Value != userToken.User.RoleId)
                 return (new SessionError(SessionError.Token), false);
 
-            // ادمین اصلی (SuperAdminIdentity): بدون هیچ ردیف RolePermission به همه‌ی endpointها دسترسی دارد.
-            // نقش «مدیر» (RoleId = 2) دیگر bypass ندارد و مثل بقیه‌ی نقش‌ها تابع RolePermission است.
             var isSuperAdmin = SuperAdminIdentity.Matches(userToken.User, configuration);
             if (isSuperAdmin)
                 return (new BaseResultDto(isSuccess: true), true);
@@ -496,7 +486,6 @@ namespace Application.Services.UserSrv
                 _audit.Failure("SignIn", item.Id, user.Mobile, "account_locked");
                 return new SessionError(SessionError.Account);
             }
-            // ادمین اصلی بدون هیچ ردیف مجوزی وارد پنل می‌شود؛ نقش «مدیر» و بقیه فقط با داشتن مجوز ناحیه‌ی Admin
             var isSuperAdmin = SuperAdminIdentity.Matches(item, configuration);
             var isPanelLogin = user.IsAdmin || user.IsSiteAdmin;
             if (isPanelLogin &&
@@ -518,8 +507,6 @@ namespace Application.Services.UserSrv
             }
 
             var codeVerified = await otpVerifyService.IsVerified(new OtpVerifyVDto() { Mobile = item.Mobile, Email = item.Email, Code = user.Code, IsAdmin = user.IsAdmin });
-            // ادمین اصلی همیشه باید از مسیر دومرحله‌ای (OTP + رمز) وارد شود، حتی اگر در پروفایلش TwoFactorEnabled خاموش باشد
-            // (SuperAdmin:RequireTwoFactor)؛ بدون رمز تعریف‌شده اصلاً وارد نمی‌شود تا حسابش فقط با OTP قابل تصاحب نباشد.
             var forceTwoFactor = isSuperAdmin && SuperAdminIdentity.RequireTwoFactor(configuration);
             if (forceTwoFactor && string.IsNullOrEmpty(item.Password))
             {
@@ -571,7 +558,6 @@ namespace Application.Services.UserSrv
 
             }
 
-            // یک‌بار مصرف: کدی که با آن وارد شد تا پایان اعتبارش دوباره قابل استفاده نباشد (مثل ResetPassword)
             if (!string.IsNullOrEmpty(user.Code) && codeVerified.IsSuccess)
                 await otpVerifyService.ConsumeAsync(item.Mobile, item.Email);
 
@@ -886,8 +872,6 @@ namespace Application.Services.UserSrv
             }
         }
 
-        // فقط ارائه‌دهنده‌ها (Provider ثبت‌شده با UserId) از تغییر/فراموشی/بازنویسی رمز استفاده می‌کنند؛ برای بقیه همان پاسخ «نامعتبر»
-        // برمی‌گردد تا از روی پاسخ نشود فهمید شماره‌ای ثبت‌شده است یا نه.
         private Task<bool> IsProviderUserAsync(long userId) =>
             _context.Providers.AsNoTracking().AnyAsync(p => p.UserId == userId && !p.Deleted);
 
@@ -952,7 +936,6 @@ namespace Application.Services.UserSrv
                 return new BaseResultDto(false, val: Resource.Notification.InvalidData);
             dto.Mobile = (await dto.Mobile.ToEnglishDigitsAsync())?.Trim();
             dto.Email = (await dto.Email.ToEnglishDigitsAsync())?.Trim();
-            // دقیقاً یک شناسه (موبایل یا ایمیل)؛ دو شناسه‌ی ناهمخوان می‌توانست کد یک نفر را برای حساب نفر دیگر استفاده کند
             var hasMobile = !string.IsNullOrEmpty(dto.Mobile);
             var hasEmail = !string.IsNullOrEmpty(dto.Email);
             if (hasMobile == hasEmail)
@@ -993,7 +976,6 @@ namespace Application.Services.UserSrv
                 return new BaseResultDto(isSuccess: false, val1: Resource.Notification.ThePasswordIsWrong, val2: nameof(dto.Password));
             }
 
-            // دقیقاً یک شناسه: کد OTP و حساب هدف باید از همان یک شناسه باشند (قبلاً موبایل خودِ مهاجم + ایمیل قربانی ممکن بود حساب قربانی را ریست کند)
             var hasMobile = !string.IsNullOrEmpty(dto.Mobile);
             var hasEmail = !string.IsNullOrEmpty(dto.Email);
             if (hasMobile == hasEmail)
@@ -1013,8 +995,6 @@ namespace Application.Services.UserSrv
             var item = await _context.Users.FirstOrDefaultAsync(s =>
                         (hasMobile ? s.Mobile == dto.Mobile : s.Email == dto.Email)
                         && s.Deleted != true && s.Locked != true);
-            // «فراموشی رمز» با OTP تنها رمز را عوض می‌کند و توکن می‌دهد؛ اگر ادمین اصلی از این مسیر رد می‌شد، سیم‌کارت/OTP به‌تنهایی
-            // کنترل کامل را می‌داد و ۲FA (OTP + رمز) دور زده می‌شد. رمز ادمین اصلی فقط از مسیر تغییر رمز با رمز فعلی عوض می‌شود.
             if (item != null && SuperAdminIdentity.IsSuperAdminMobile(item.Mobile, configuration))
             {
                 _audit.Failure("ResetPassword", item.Id, dto.Mobile ?? dto.Email, "super_admin_blocked");
@@ -1036,7 +1016,7 @@ namespace Application.Services.UserSrv
                 _context.Users.Update(item);
                 await _context.SaveChangesAsync();
                 _loginThrottle.Reset("pwd:" + item.Id);
-                await otpVerifyService.ConsumeAsync(dto.Mobile, dto.Email); // یک‌بار مصرف: همان کد دوباره قابل استفاده نیست
+                await otpVerifyService.ConsumeAsync(dto.Mobile, dto.Email);
                 _audit.Success("ResetPassword", item.Id, dto.Mobile ?? dto.Email);
                 return await userTokenSevice.ResetTokenAsync(item);
 
@@ -1345,7 +1325,6 @@ namespace Application.Services.UserSrv
 
 
 
-        // شناسه‌ی ارائه‌دهنده فقط هویت مالک است؛ نشانگر ورود مالک/تیم مجوز بالینی ایجاد نمی‌کند.
         private async Task PopulateProviderIdentityAsync(CurrentUserDto user)
         {
             user.ProviderId = await _context.Providers.AsNoTracking().Where(p => p.UserId == user.UserId && !p.Deleted)
@@ -1372,7 +1351,6 @@ namespace Application.Services.UserSrv
                 .Concat(_context.GroomerUsers.Where(u => !u.Deleted && u.Active && u.UserAccept == true && !u.Groomer.Deleted).Select(u => u.UserId))
                 .Concat(_context.Providers.Where(p => !p.Deleted && p.Active).Select(p => p.UserId));
 
-        // نقش‌هایی که مالکِ کلینیک/مربی/آرایشگاه برای این عضو تعیین کرده (تازه‌ترین عضویت)؛ null = هیچ
         private async Task<string> VenueAssignedExpertiseAsync(long userId)
         {
             var names = await _context.ClinicUserExpertises.AsNoTracking()
@@ -1403,7 +1381,6 @@ namespace Application.Services.UserSrv
                 ? storedExpertise
                 : null;
         }
-        // «دامپزشک عمومی، متخصص پوست»: همه‌ی تخصص‌های عضو تیم؛ اگر جدول چندتخصصی خالی بود همان تخصص اصلی
         private static string JoinExpertiseNames(string primary, System.Collections.Generic.List<string> all)
             => all != null && all.Count > 0 ? string.Join("، ", all) : primary;
     }

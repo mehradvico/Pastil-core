@@ -8,7 +8,7 @@ using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,7 +16,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
 {
-    // گزارش و مدیریت خرید مشاوره؛ رزرو چت: Docs/CHAT_RESERVATION_ADMIN_BACKEND_FA.md.
     public partial class ConsultationAdminService : IConsultationAdminService
     {
         private const int MaxPageSize = 100;
@@ -174,7 +173,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                 dto ??= new ConsultationPurchaseAdminInputDto();
                 var query = ApplyFilters(_context.ConsultationPurchases.AsNoTracking(), dto);
 
-                // یک کوئری گروه‌بندی‌شده روی (وضعیت، تسویه‌شده) و جمع‌بندی در حافظه با قواعد خالص گزارش
                 var groups = await query
                     .GroupBy(s => new { s.Status, s.Permitted })
                     .Select(g => new
@@ -270,7 +268,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                     c.PurchasesCount = counts.TryGetValue(c.ProviderId, out var n) ? n : 0;
                 }
 
-                // کلینیک‌های دارای بسته‌ی فعال اول
                 return new BaseResultDto<List<ConsultationClinicAdminVDto>>(true,
                     clinics.OrderByDescending(c => c.ActivePackages).ThenBy(c => c.ProviderName).ToList());
             }
@@ -305,7 +302,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             if (name == null)
                 return new BaseResultDto<ConsultationPackageAdminVDto>(false, Resource.Notification.NothingFound, null);
 
-            // اعتبارسنجی و ذخیره همان سرویس نماینده است
             var saved = await _packageService.CreateAsync(ConsultationOwner.Provider(providerId), dto);
             return saved.IsSuccess
                 ? new BaseResultDto<ConsultationPackageAdminVDto>(true, ToAdminItem(saved.Data, providerId, name))

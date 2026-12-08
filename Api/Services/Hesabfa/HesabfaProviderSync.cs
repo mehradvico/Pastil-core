@@ -66,7 +66,6 @@ public sealed partial class HesabfaSyncService
         {
             _options.Validate();
             using var gate = connection.AcquireDistributedLock("hesabfa-lock:" + AccountId, TimeSpan.FromSeconds(10));
-            // Contact synchronization does not write journals or depend on their AutoSync switch.
             await _client.ReadConnectionAsync(ct);
             var upperId = await _db.Providers.AsNoTracking().Where(x => !x.Deleted).MaxAsync(x => (long?)x.Id, ct) ?? 0;
             progress.UpperProviderId = upperId;
@@ -96,8 +95,6 @@ public sealed partial class HesabfaSyncService
                         progress.Failed++;
                         if (progress.FailedProviderIds.Count < 100) progress.FailedProviderIds.Add(id);
                         progress.LastError = SafeMessage(error);
-                        // Stop on transport/auth/rate-limit failures. The next run safely finds
-                        // contacts already created by tag; it never repeats anonymous creates.
                         if (error is not HesabfaException || error is HesabfaException { OutcomeUnknown: true }
                             || error is HesabfaException { ErrorCode: 101 })
                             throw;
@@ -149,8 +146,6 @@ public sealed partial class HesabfaSyncService
         var source = await _profiles.ReadAsync(id, ct);
         var update = HesabfaProviderProfileRules.FillMissing(original, source);
         if (update.ChangedFields.Count == 0) return 0;
-        // Updating the same Code is naturally idempotent; uncertain outcomes are read back on
-        // the next run, and only fields still empty are candidates for another update.
         var saved = await _client.PostAsync("contact/save", new { contact = update.Contact }, ct, Guid.NewGuid());
         HesabfaProviderProfileRules.Verify(saved, original, update);
         return update.ChangedFields.Count;

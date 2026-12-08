@@ -1,6 +1,6 @@
 using Application.Common.Dto.Result;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Threading.Tasks;

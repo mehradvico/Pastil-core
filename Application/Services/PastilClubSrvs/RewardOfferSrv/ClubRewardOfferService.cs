@@ -6,7 +6,7 @@ using Application.Services.PastilClubSrvs.RewardOfferSrv.Iface;
 using Application.Services.PastilClubSrvs.RewardTemplateSrv.Dto;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -252,7 +252,6 @@ namespace Application.Services.PastilClubSrvs.RewardOfferSrv
             }
             catch (DbUpdateException)
             {
-                // ایندکس یکتای UserId/RewardTemplateId در درخواست هم‌زمان مانع پیشنهاد تکراری است.
             }
             return new BaseResultDto(true);
         }

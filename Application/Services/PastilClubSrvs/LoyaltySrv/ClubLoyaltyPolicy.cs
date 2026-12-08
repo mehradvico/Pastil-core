@@ -36,7 +36,6 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
             return Math.Min(Portion(paidItems, rateBps), Math.Max(0, cap - discountTotal)) / settings.PointValue;
         }
 
-        // Pure checkout calculation, also useful for independent previews. Free shipping is all-or-nothing.
         public static ClubIncentiveBreakdown Compute(long gross, long commission, long coupon, long shippingFee,
             bool freeShipping, long credit, string tier, ClubLoyaltySettings settings)
         {

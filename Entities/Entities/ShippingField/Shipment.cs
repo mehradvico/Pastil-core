@@ -28,7 +28,6 @@ namespace Entities.Entities.ShippingField
         public DateTime? TipaxLastCheckedAtUtc { get; set; }
         public DateTime? TipaxCancelAttemptAtUtc { get; set; }
 
-        // بازه‌ی تحویل انتخاب‌شده‌ی مشتری (snapshot به UTC؛ ویرایش بعدی بازه‌ها روی مرسوله‌ی ثبت‌شده اثر ندارد)
         public DateTime? SlotStartUtc { get; set; }
         public DateTime? SlotEndUtc { get; set; }
         /// <summary>مهلت تأیید فروشنده؛ بعد از آن سفارش خودکار لغو می‌شود.</summary>
@@ -65,8 +64,6 @@ namespace Entities.Entities.ShippingField
         public int? BoostLevel { get; set; }
         public double? BoostAmount { get; set; }
 
-        // آخرین اطلاعات پیک که میاره از طریق وب‌هوک فرستاده (snapshot؛ تاریخچه‌ی کامل در ShipmentEvents).
-        // طراحی: backend/Docs/MIARE_COURIER_TRACKING_FA.md
         public string CourierName { get; set; }
         public string CourierPhone { get; set; }
         public double? CourierLatitude { get; set; }

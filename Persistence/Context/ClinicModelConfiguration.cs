@@ -117,7 +117,6 @@ namespace Persistence.Context
 
             modelBuilder.Entity<ClinicComment>(entity =>
             {
-                // TPT: کلید Id همان کلید Comments است (کلید خارجی صریح؛ بدون آن EF ستون Id را Identity می‌سازد و با Comments هم‌شناسه نمی‌شود).
                 entity.HasOne<Comment>().WithOne().HasForeignKey<ClinicComment>(item => item.Id).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.Clinic).WithMany(clinic => clinic.ClinicComments).HasForeignKey(item => item.ClinicId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasIndex(item => item.ClinicReserveId).IsUnique().HasFilter("[ClinicReserveId] IS NOT NULL");
@@ -137,7 +136,6 @@ namespace Persistence.Context
 
             modelBuilder.Entity<SettlementClinic>(entity =>
             {
-                // هر رزرو فقط در یک تسویه پرداخت می‌شود.
                 entity.HasIndex(item => item.ClinicReserveId).IsUnique();
                 entity.HasIndex(item => item.SettlementId);
                 entity.HasOne(item => item.Settlement).WithMany().HasForeignKey(item => item.SettlementId).OnDelete(DeleteBehavior.Restrict);
@@ -151,7 +149,6 @@ namespace Persistence.Context
                 entity.Property(item => item.BookerNote).HasMaxLength(500);
                 entity.Property(item => item.CommissionPercent).HasPrecision(5, 2);
                 entity.HasIndex(item => item.ReserveCode).IsUnique().HasFilter("[ReserveCode] IS NOT NULL");
-                // ظرفیت و هم‌پوشانی نوبت‌ها: بر اساس کلینیک و بازه‌ی زمانی
                 entity.HasIndex(item => new { item.ClinicId, item.DoDate, item.EndDate });
                 entity.HasIndex(item => new { item.BookerId, item.CreateDate });
                 entity.HasIndex(item => new { item.OwnerDecision, item.OwnerApprovalDeadline });

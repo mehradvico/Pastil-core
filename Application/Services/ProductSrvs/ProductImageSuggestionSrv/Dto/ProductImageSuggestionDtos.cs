@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv.Dto
 {
-    // ---------- فروشنده ----------
 
     public class ProductImageSuggestionDto
     {
@@ -11,13 +10,10 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv.Dto
         public long ProductId { get; set; }
         public string ProductName { get; set; }
 
-        // تصویر پیشنهادیِ همین فروشگاه
         public string PictureUrl { get; set; }
 
-        // pending | approved | rejected
         public string Status { get; set; }
 
-        // فقط وقتی rejected است
         public string RejectionReason { get; set; }
         public DateTime CreatedAtUtc { get; set; }
         public DateTime? ReviewedAtUtc { get; set; }
@@ -29,7 +25,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv.Dto
         public int Total { get; set; }
     }
 
-    // ---------- ادمین ----------
 
     public class ProductImageSuggestionAdminDto : ProductImageSuggestionDto
     {
@@ -37,11 +32,9 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv.Dto
         public string StoreName { get; set; }
         public string BrandName { get; set; }
 
-        // تصویر اصلیِ فعلیِ محصول؛ null = محصول هنوز تصویر ندارد
         public string ProductPictureUrl { get; set; }
         public bool ProductHasPicture { get; set; }
 
-        // فقط برای تأییدشده‌ای که جای تصویر قبلی نشسته
         public string ReplacedPictureUrl { get; set; }
     }
 
@@ -53,7 +46,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv.Dto
 
     public class ProductImageSuggestionAdminSearchDto
     {
-        // pending (پیش‌فرض) | approved | rejected | all
         public string Status { get; set; }
         public string Q { get; set; }
         public long? StoreId { get; set; }
@@ -66,7 +58,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv.Dto
     {
         public long Id { get; set; }
 
-        // اگر محصول از قبل تصویر دارد، فقط با true جایگزین می‌شود (پنل قبلش مودال تأیید نشان می‌دهد)
         public bool ConfirmReplace { get; set; }
     }
 
@@ -74,7 +65,6 @@ namespace Application.Services.ProductSrvs.ProductImageSuggestionSrv.Dto
     {
         public long ProductId { get; set; }
 
-        // true = تصویر قبلی محصول عوض شد؛ false = محصول تصویر نداشت و برایش ثبت شد
         public bool Replaced { get; set; }
     }
 

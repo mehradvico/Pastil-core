@@ -1,7 +1,7 @@
 # رفع «هر طرف فقط دوربین خودش را می‌بیند» در تماس تصویری — تاریخ ۲۰۲۶-۱۰-۲۸
 
 ## علت
-- سیگنالینگ سالم است: `Api/Hubs/CallHub.cs` در `JoinSessionCall` (خط ۱۴۶–۲۱۴) هر دو طرف را در گروه `call-{-sessionId}` می‌گذارد و `SendSignal` (خط ۴۷۰–۴۸۸) offer/answer/ice را به `OthersInGroup` رله می‌کند. ساخت جلسه‌ی مشاوره هم درست است (`ConsultationSessionService.cs:224-225`: Initiator = نماینده‌ی کلینیک/مربی، Target = مشتری) و به CompanionId وابسته نیست.
+- سیگنالینگ سالم است: `Api/Hubs/Calls/CallHub.cs` در `JoinSessionCall` (خط ۱۴۶–۲۱۴) هر دو طرف را در گروه `call-{-sessionId}` می‌گذارد و `SendSignal` (خط ۴۷۰–۴۸۸) offer/answer/ice را به `OthersInGroup` رله می‌کند. ساخت جلسه‌ی مشاوره هم درست است (`ConsultationSessionService.cs:224-225`: Initiator = نماینده‌ی کلینیک/مربی، Target = مشتری) و به CompanionId وابسته نیست.
 - مشکل در مسیر رسانه (ICE) است: وب‌اپ `iceServers` را از `runtimeConfig.public.turnServers` می‌خواند (`webapp/app/components/call/CallScreen.vue:430,457`) که پیش‌فرضش خالی است (`webapp/nuxt.config.ts:286`؛ در خروجی بیلد `.output/server/chunks/_/nitro.mjs` هم `"turnServers": ""`). یعنی اگر روی سرور `NUXT_PUBLIC_TURN_SERVERS` تنظیم نشده باشد، وب‌اپ فقط STUN گوگل دارد. پشت CGNAT موبایل ایران بدون TURN، offer/answer رد و بدل می‌شود ولی مسیر رسانه ساخته نمی‌شود ⇒ هر کس فقط پیش‌نمایش دوربین خودش را می‌بیند. TURN (`46.34.163.222:3478`) فقط در سند فلاتر آمده و تنظیم آن در هر کلاینت جداست.
 
 ## تغییر بک (انجام شد، commit نشده، بدون مایگریشن)

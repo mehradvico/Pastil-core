@@ -4,9 +4,6 @@ using System;
 
 namespace Entities.Entities.SchoolField
 {
-    // ثبت‌نام یک پت در یک دوره‌ی مدرسه. ظرفیت دوره (SchoolCourse.Capacity) در سرویس، در برابر
-    // تعداد SchoolReserve های غیرلغوشده‌ی همان دوره چک می‌شود - نه اینجا.
-    // StatusId: Application.Common.Enumerable.Code.SchoolReserveStatusEnum (مستقل از جدول Codes).
     public class SchoolReserve : Id_Field, IVenueCompletableReserve
     {
         public string ReserveCode { get; set; }
@@ -46,7 +43,6 @@ namespace Entities.Entities.SchoolField
 
         public double ProviderShare { get; set; }
         public double SiteShare { get; set; }
-        // true وقتی سهم مدرسه (کلینیک) در یک تسویه آمده است
         public bool Permitted { get; set; }
 
         public SchoolCourse SchoolCourse { get; set; }

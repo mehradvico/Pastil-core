@@ -8,9 +8,7 @@ namespace Application.Services.FinanceSrvs.FinanceDriverSrv.Dto
     {
         public string Q { get; set; }
         public bool? Available { get; set; }
-        // true = کمیسیون تنظیم‌شده (> ۰)، false = بدون کمیسیون
         public bool? HasCommission { get; set; }
-        // ۱ = جدیدترین، ۲ = قدیمی‌ترین
         public int SortBy { get; set; } = 1;
         public int PageIndex { get; set; } = 1;
         public int PageSize { get; set; } = 20;

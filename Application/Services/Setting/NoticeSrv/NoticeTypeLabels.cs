@@ -31,7 +31,6 @@ namespace Application.Services.Setting.NoticeSrv
         public const string PastilMatchProfileSubmitted = "PastilMatch.ProfileSubmitted";
         public const string PastilMatchVerificationRequested = "PastilMatch.VerificationRequested";
         public const string PastilMatchReportSubmitted = "PastilMatch.ReportSubmitted";
-        // ثبت/ویرایش ارائه‌دهنده که تا تأیید ادمین غیرفعال می‌ماند (VenueReviewNotifier)
         public const string ClinicSubmitted = "Clinic.Submitted";
         public const string ClinicUpdated = "Clinic.Updated";
         public const string CoachSubmitted = "Coach.Submitted";
@@ -43,7 +42,6 @@ namespace Application.Services.Setting.NoticeSrv
         public const string ConsultationPackageSubmitted = "ConsultationPackage.Submitted";
         public const string ConsultationPackageUpdated = "ConsultationPackage.Updated";
         public const string ConsultationChatResponseOverdue = "Consultation.ChatResponseOverdue";
-        // فروشگاه برای یک محصول کاتالوگ تصویر پیشنهاد داد (ProductImageSuggestionService)
         public const string ProductImageSuggestionSubmitted = "ProductImageSuggestion.Submitted";
     }
 }

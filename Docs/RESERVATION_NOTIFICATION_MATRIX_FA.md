@@ -99,7 +99,7 @@
 | ۱۴ | [ReservationTimeChanges](../Application/Services/ReserveRescheduleSrv/ReservationTimeChanges.cs)، [VenueRescheduleWorkflow](../Application/Services/ReserveRescheduleSrv/VenueRescheduleWorkflow.cs) |
 | ۱۵ | [StaySchoolReserveCompletion](../Application/Services/ReserveCompleteSrv/StaySchoolReserveCompletion.cs) |
 | ۱۶ | [SchoolTeachingService](../Application/Services/SchoolSrvs/SchoolTeachingSrv/SchoolTeachingService.cs) |
-| ۱۷ | [ConsultationSessionService](../Application/Services/ConsultationSrvs/ConsultationSessionSrv/ConsultationSessionService.cs)، [CallHub](../Api/Hubs/CallHub.cs) |
+| ۱۷ | [ConsultationSessionService](../Application/Services/ConsultationSrvs/ConsultationSessionSrv/ConsultationSessionService.cs)، [CallHub](../Api/Hubs/Calls/CallHub.cs) |
 | ۱۸ | [ReservationRefundNoticeJob](../Application/Services/ReservationReviewSrv/ReservationRefundNoticeJob.cs) |
 | ۱۹ | [SchoolCourseLiveService](../Application/Services/SchoolSrvs/SchoolCourseLiveSrv/SchoolCourseLiveService.cs) |
 | ۲۰ | [PaymentReminderService](../Application/Services/MarketingSrv/PaymentReminderService.cs)، [PaymentReminderRules](../Application/Services/MarketingSrv/PaymentReminderRules.cs)، [MarketingQuietHours](../Application/Services/MarketingSrv/MarketingQuietHours.cs) |

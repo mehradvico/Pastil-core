@@ -373,6 +373,22 @@ public static class ConfigureServices
 {
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
+        services.AddScoped<Application.Services.ProviderSrvs.ProviderOnboardingSrv.Iface.IProviderOnboardingAdminService, Application.Services.ProviderSrvs.ProviderOnboardingSrv.ProviderOnboardingAdminService>();
+        services.AddScoped<Application.Services.ProviderSrvs.ProviderOnboardingSrv.Iface.IProviderOnboardingService, Application.Services.ProviderSrvs.ProviderOnboardingSrv.ProviderOnboardingService>();
+        services.AddScoped<Application.Services.ReserveCompleteSrv.Iface.IReserveInvoiceAnalysisService, Application.Services.ReserveCompleteSrv.ReserveInvoiceAnalysisService>();
+        services.AddScoped<Application.Services.ReserveCompleteSrv.Iface.IReserveInvoiceService, Application.Services.ReserveCompleteSrv.ReserveInvoiceService>();
+        services.AddScoped<Application.Services.Order.PaymentSrv.Iface.IPaymentAnalyticsReceiptService, Application.Services.Order.PaymentSrv.PaymentAnalyticsReceiptService>();
+        services.AddScoped<Application.Services.Accounting.UserTokenSrv.Iface.ITarantulaSessionReader, Application.Services.Accounting.UserTokenSrv.TarantulaSessionReader>();
+        services.AddScoped<Application.Services.ProviderSrvs.VenueHistorySrv.Iface.IVenueChangeHistoryService, Application.Services.ProviderSrvs.VenueHistorySrv.VenueChangeHistoryService>();
+        services.AddScoped<Application.Services.ReservationAutomationSrv.Iface.IReservationAutomationQueries, Application.Services.ReservationAutomationSrv.ReservationAutomationQueries>();
+        services.AddScoped<Application.Services.Order.RebateSrv.Iface.IProviderRebateAccessService, Application.Services.Order.RebateSrv.ProviderRebateAccessService>();
+        services.AddScoped<Application.Services.CommonSrv.PushSubscriptionSrv.Iface.IPushDiagnosticsService, Application.Services.CommonSrv.PushSubscriptionSrv.PushDiagnosticsService>();
+        services.AddScoped<Application.Services.ProductSrvs.ProductSrv.Iface.IProductMainPictureService, Application.Services.ProductSrvs.ProductSrv.ProductMainPictureService>();
+        services.AddScoped<Application.Services.Accounting.DriverSrv.Iface.IDriverOnlineStatusService, Application.Services.Accounting.DriverSrv.DriverOnlineStatusService>();
+        services.AddScoped<Application.Services.CommonSrv.SearchSrv.Iface.ISearchAnalyticsService, Application.Services.CommonSrv.SearchSrv.SearchAnalyticsService>();
+        services.AddScoped<Application.Services.CommonSrv.DashboardSrv.Iface.IUserStatsService, Application.Services.CommonSrv.DashboardSrv.UserStatsService>();
+        services.AddScoped<Application.Services.CommonSrv.DashboardSrv.Iface.ISiteDashboardService, Application.Services.CommonSrv.DashboardSrv.SiteDashboardService>();
+        services.AddScoped<Application.Services.CommonSrv.DashboardSrv.Iface.IDashboardService, Application.Services.CommonSrv.DashboardSrv.DashboardService>();
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
         services.AddLocalization(options => options.ResourcesPath = "Resource");
         services.Configure<PasswordHasherOptions>(options =>
@@ -397,14 +413,6 @@ public static class ConfigureServices
 
         services.Configure<RequestLocalizationOptions>(options =>
         {
-            // Persian text formatting, but invariant (dot-separator, Western
-            // digit) number parsing/formatting. Without this, CultureInfo("fa")'s
-            // own NumberFormat is used for every request thread, which breaks
-            // any code that parses a hardcoded invariant numeric string against
-            // the current culture - e.g. [Range(typeof(decimal), "0.01", ...)]
-            // throws FormatException on "0.01" because "." isn't fa's decimal
-            // separator. JSON payloads and hardcoded validation bounds are
-            // always invariant-formatted, so numbers must parse that way too.
             var faCulture = new CultureInfo("fa");
             faCulture.NumberFormat = CultureInfo.InvariantCulture.NumberFormat;
 
@@ -611,7 +619,6 @@ public static class ConfigureServices
         services.AddScoped<Application.Services.ProviderSrvs.ProviderUserSrv.IProviderUserRoleTemplateService, Application.Services.ProviderSrvs.ProviderUserSrv.ProviderUserRoleTemplateService>();
         services.AddScoped<Application.Services.SchoolSrvs.SchoolOwnershipSrv.ISchoolOwnershipService, Application.Services.SchoolSrvs.SchoolOwnershipSrv.SchoolOwnershipService>();
         services.AddScoped<Application.Services.PansionSrvs.PansionOwnershipSrv.IPansionOwnershipService, Application.Services.PansionSrvs.PansionOwnershipSrv.PansionOwnershipService>();
-        // ویژگی‌های تکمیلی مدرسه (۲۰۲۶-۱۰-۲۸)
         services.AddScoped<Application.Services.SchoolSrvs.SchoolWaitlistSrv.ISchoolWaitlistService, Application.Services.SchoolSrvs.SchoolWaitlistSrv.SchoolWaitlistService>();
         services.AddScoped<Application.Services.SchoolSrvs.SchoolTeachingSrv.ISchoolTeachingService, Application.Services.SchoolSrvs.SchoolTeachingSrv.SchoolTeachingService>();
         services.AddScoped<Application.Services.SchoolSrvs.SchoolInsightSrv.ISchoolInsightService, Application.Services.SchoolSrvs.SchoolInsightSrv.SchoolInsightService>();
@@ -621,10 +628,6 @@ public static class ConfigureServices
         services.AddScoped<Application.Services.SchoolSrvs.SchoolCoursePetSrv.Iface.ISchoolCoursePetService, Application.Services.SchoolSrvs.SchoolCoursePetSrv.SchoolCoursePetService>();
         services.AddScoped<Application.Services.SchoolSrvs.SchoolCourseLiveSrv.Iface.ISchoolCourseLiveService, Application.Services.SchoolSrvs.SchoolCourseLiveSrv.SchoolCourseLiveService>();
         services.AddScoped<Application.Services.SchoolSrvs.SchoolCourseLiveSrv.Iface.ILiveKitService, Application.Services.SchoolSrvs.SchoolCourseLiveSrv.LiveKitService>();
-        // SchoolCourseLiveService depends on this - must be registered for every service that pulls in
-        // ISchoolCourseLiveService (all of them, via this shared registration), not just Api. Was previously
-        // only registered in Api/Program.cs, which meant File/Payment/RealTime crashed on startup validation
-        // the moment they were redeployed after Pastil Live shipped.
         services.AddSingleton<Application.Services.SchoolSrvs.SchoolCourseLiveSrv.SchoolLiveParticipantTracker>();
         services.AddScoped<IParkService, ParkService>();
         services.AddScoped<IParkPictureService, ParkPictureService>();
@@ -746,7 +749,6 @@ public static class ConfigureServices
         services.AddScoped<Application.Services.ProductSrvs.ProductImageEnhanceSrv.Iface.IProductImageEnhanceService,
             Application.Services.ProductSrvs.ProductImageEnhanceSrv.ProductImageEnhanceService>();
         services.AddHttpClient<IAiProductMatchFileClient, AiProductMatchFileClient>();
-        // Singleton عمدی: وضعیت Jobهای async باید بین درخواست‌های HTTP مختلف (شروع و پول کردن) مشترک بماند.
         services.AddSingleton<IAiProductMatchJobStore, AiProductMatchJobStore>();
         services.AddScoped<Application.Services.ProductSrvs.MissingProductSrv.Iface.IMissingProductService, Application.Services.ProductSrvs.MissingProductSrv.MissingProductService>();
         services.AddScoped<Application.Services.ProductSrvs.ProductImageSuggestionSrv.Iface.IProductImageSuggestionService, Application.Services.ProductSrvs.ProductImageSuggestionSrv.ProductImageSuggestionService>();

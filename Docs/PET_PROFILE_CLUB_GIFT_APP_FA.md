@@ -91,7 +91,7 @@
 
 ## فایل‌های بک‌اند
 - `Application/Services/Accounting/UserPetSrv/PetProfileClubGift.cs` — ساخت پیشنهاد (اولین پت، یک‌بار، ۳۰ روز) و `GetStatusAsync`
-- `Api/Areas/EndUser/Controllers/PetProfileGiftController.cs` — API وضعیت
+- `Api/Areas/EndUser/Controllers/Pets/PetProfileGiftController.cs` — API وضعیت
 - `Application/Services/PastilClubSrvs/PetProfileSrv/ClubPetProfileCompletionService.cs` — قاعده‌ی کامل بودن و `MissingFields`
 - `Application/Services/PastilClubSrvs/RewardRedemptionSrv/ClubRewardRedemptionService.cs` — فعال‌سازی جایزه‌ی امتیاز صفر
 - `Application/Services/PastilClubSrvs/RewardOfferSrv/ClubRewardOfferPolicy.cs` — `CanRedeem` برای امتیاز صفر

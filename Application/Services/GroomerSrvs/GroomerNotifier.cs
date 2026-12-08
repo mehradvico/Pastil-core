@@ -9,7 +9,7 @@ using Application.Services.Setting.NoticeSrv;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -177,7 +177,6 @@ namespace Application.Services.GroomerSrvs
                     token1: r.GroomerName, token2: date, token3: Rules.Time(r.DoDate));
                 await _sms.SendMessageAsync(MessageTypeEnum.GroomerReserveRescheduledForUser, r.BookerMobile, null,
                     token1: Rules.SmsText(r.BookerFirstName), token2: Rules.SmsText(r.GroomerName), token3: date, token4: Rules.SmsTime(r.DoDate));
-                // وقتی خود آرایشگاه زمان را عوض کرده، به خودش خبر نمی‌دهیم؛ فقط اگر ادمین عوض کرده.
                 if (!byOwner)
                 {
                     await _push.SendPushAsync(PushTypeEnum.PushGroomerReserveRescheduledForGroomer, r.OwnerId,

@@ -4,7 +4,7 @@ using Application.Services.CommonSrv.PushBroadcastSrv.Dto;
 using Application.Services.CommonSrv.PushBroadcastSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -35,7 +35,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
         public async Task DispatchDueAsync(CancellationToken cancellationToken = default)
         {
             var tehranNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TehranTimeZone).DateTime;
-            // Keep due campaigns pending through quiet hours; do not mark them as already sent.
             if (!Application.Services.MarketingSrv.MarketingQuietHours.IsPushAllowed(tehranNow)) return;
 
             var messages = await _context.PushMessages
@@ -70,7 +69,6 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
 
             if (!message.AutoSend)
             {
-                // one-time: fires exactly once, the first time we notice it's due
                 if (message.LastSentDate.HasValue || anchor > tehranNow)
                     return false;
 

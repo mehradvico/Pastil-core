@@ -3,7 +3,7 @@ using Application.Services.ConsultationSrvs.ConsultationSessionSrv.Dto;
 using Application.Services.Filing.PictureSrv.Dto;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,8 +11,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
 {
-    // پروفایل کامل و سابقه‌ی پزشکی پت(های) یک خرید مشاوره؛ مشترک بین نماینده‌ی کلینیک/مربی و ادمین.
-    // بررسی دسترسی با فراخواننده است؛ اینجا فقط داده ساخته می‌شود.
     public static class ConsultationPetProfiles
     {
         private const int MaxPetHistoryItems = 20;
@@ -24,7 +22,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationSessionSrv
                 .Select(p => p.UserPetId)
                 .ToListAsync();
             if (selectedPetsOnly && petIds.Count == 0) return new List<ConsultationPetProfileVDto>();
-            // نمای ادمین برای خرید قدیمی بدون پت انتخاب‌شده: پت‌های مشتری
             var petQuery = context.UserPets.AsNoTracking().Where(p => p.UserId == userId);
             petQuery = petIds.Count > 0 ? petQuery.Where(p => petIds.Contains(p.Id)) : petQuery.Where(p => !p.Deleted);
             var pets = await petQuery

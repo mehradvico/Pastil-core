@@ -20,7 +20,6 @@ namespace Entities.Entities
         public string SubNews { get; set; }
         public bool IsOld { get; set; }
         public string PictureUrl { get; set; }
-        //FKey
         public long? CategoryId { get; set; }
         public long? PictureId { get; set; }
         public long UserId { get; set; }
@@ -28,7 +27,6 @@ namespace Entities.Entities
         public long? ParentId { get; set; }
         public bool Edited { get; set; }
         public int CommentCount { get; set; }
-        //Relation
         public User User { get; set; }
         public User Admin { get; set; }
         public Picture Picture { get; set; }

@@ -2,7 +2,7 @@ using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Entities.Entities.NotificationWorkflowField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;

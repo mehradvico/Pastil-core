@@ -4,7 +4,7 @@ using Application.Common.Security;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;

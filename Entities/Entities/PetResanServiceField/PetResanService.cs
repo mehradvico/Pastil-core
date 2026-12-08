@@ -15,8 +15,6 @@ namespace Entities.Entities.PetResanServiceField
     public class PetResanService : Id_Field
     {
         public long UserId { get; set; }
-        // پت اول (سازگاری با کدهای قبلی/گزارش سریع)؛ فهرست کامل پت‌ها در Pets است. همان الگوی
-        // Trip.UserPetId / Trip.TripPets.
         public long UserPetId { get; set; }
 
         public Point Origin { get; set; }
@@ -26,7 +24,6 @@ namespace Entities.Entities.PetResanServiceField
 
         public DateTime StartDate { get; set; }
 
-        // null یعنی بی‌نهایت/باز (تا خودِ کاربر لغو کند)
         public int? TotalWeeks { get; set; }
         public DateTime? EndDate { get; set; }
 
@@ -34,12 +31,8 @@ namespace Entities.Entities.PetResanServiceField
         public DateTime CreateDate { get; set; }
         public DateTime? CancelDate { get; set; }
 
-        // UUID supplied by the client for a create request. It lets a retry return this
-        // service instead of creating another weekly plan.
         public string IdempotencyKey { get; set; }
 
-        // فقط برای پیش‌نمایش قیمت به کاربر؛ قیمت واقعیِ هر occurrence دوباره در لحظه‌ی
-        // ساخت Trip با نرخ همان ساعت محاسبه می‌شود (مثل بقیه‌ی سفرهای پت‌رسان).
         public double PricePerOccurrence { get; set; }
 
         public User User { get; set; }

@@ -7,7 +7,7 @@ using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Iface;
 using Application.Services.Filing.PictureSrv.Dto;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -62,7 +62,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     DurationMinutes = dto.DurationMinutes,
                     Price = dto.Price,
                     Active = dto.Active,
-                    // بسته‌ی کلینیک/مربی تا تأیید ادمین به کاربر نمایش داده نمی‌شود
                     Approved = owner.Kind == ConsultationOwnerKind.Provider,
                     Bookable = dto.Bookable ?? false,
                     Name = ConsultationPackageRules.NormalizeName(dto.Name),
@@ -74,7 +73,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                 row.Assign(owner);
                 await _context.ConsultationPackages.AddAsync(row);
                 await _context.SaveChangesAsync();
-                // بسته‌ی کلینیک/مربی تا تأیید ادمین نمایش داده نمی‌شود: اعلان ادمین
                 if (!row.Approved && _reviewNotifier != null)
                     await _reviewNotifier.ConsultationPackageAsync(true, owner.Kind.ToString(), owner.Id, row.Id, row.Name, null);
 
@@ -103,7 +101,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                 if (row == null)
                     return new BaseResultDto<ConsultationPackageItemDto>(false, Resource.Notification.NothingFound, null);
 
-                // تغییر محتوایی بسته‌ی کلینیک/مربی دوباره به تأیید ادمین نیاز دارد (روشن/خاموش کردن و ترتیب نه)
                 var approvalReset = false;
                 if (owner.Kind != ConsultationOwnerKind.Provider && row.Approved && (
                         row.ChannelId != dto.ChannelId || row.DurationMinutes != dto.DurationMinutes || row.Price != dto.Price
@@ -127,7 +124,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                 if (dto.SortOrder > 0)
                     row.SortOrder = dto.SortOrder;
                 row.UpdateDate = DateTime.Now;
-                // کانتکست پروژه پیش‌فرض NoTracking است؛ Update صریح لازم است
                 _context.ConsultationPackages.Update(row);
                 await _context.SaveChangesAsync();
                 if (approvalReset && _reviewNotifier != null)
@@ -243,7 +239,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                 .ToListAsync();
         }
 
-        // null یعنی معتبر؛ غیر از آن پاسخ خطای آماده‌ی برگشتی
         private async Task<BaseResultDto<T>> ValidateAsync<T>(ConsultationOwner owner, ConsultationPackageItemDto dto, bool isUpdate) where T : class
         {
             switch (ConsultationPackageRules.Validate(dto))
@@ -274,7 +269,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv
                     return new BaseResultDto<T>(false, Resource.Notification.NothingFound, null);
             }
 
-            // نام تکراری زیر همان کانال (بدون حساسیت به حروف/فاصله) - ویرایش خودِ پکیج تکراری حساب نمی‌شود
             var key = ConsultationPackageRules.NameKey(dto.Name);
             var sameChannelNames = await _context.ConsultationPackages.AsNoTracking()
                 .ForOwner(owner).Where(s => !s.Deleted && s.ChannelId == dto.ChannelId && (!isUpdate || s.Id != dto.Id))

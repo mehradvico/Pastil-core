@@ -4,7 +4,6 @@ using Application.Common.Helpers;
 
 namespace Application.Services.ProductSrvs.WalletSrv
 {
-    // ورودی ساخت «شرح تراکنش» کیف پول؛ هم از موجودیت Wallet و هم از WalletVDto/WalletDto پر می‌شود
     public sealed class WalletDescribeInput
     {
         public string Name { get; set; }
@@ -27,7 +26,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
             PastilAiSubscriptionId.HasValue || SchoolReserveId.HasValue || GroomerReserveId.HasValue || ClinicReserveId.HasValue || CoachReserveId.HasValue || ConsultationPurchaseId.HasValue;
     }
 
-    // کدهای قابل نمایش (RSV-... / ORD-... / PAY-...) که سرویس به‌صورت دسته‌ای از دیتابیس می‌خواند
     public sealed class WalletCodeLookup
     {
         public Dictionary<long, string> Payments { get; } = new();
@@ -43,9 +41,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
         public Dictionary<long, string> Trips { get; } = new();
     }
 
-    // شرح تراکنش کیف پول هرگز خالی نیست و می‌گوید پول برای چه آمد/رفت (شارژ کاربر، شارژ دستی ادمین، پرداخت رزرو RSV-…،
-    // لغو رزرو و بازگشت وجه، ...). Name بعضی ردیف‌ها کلید ضدتکرار دفتر است (PaymentRefund:12 و ...) و نباید عوض شود؛
-    // این کلیدها فقط موقع نمایش به متن فارسی ترجمه می‌شوند.
     public static class WalletDescriptionRules
     {
         public const string PaymentRefundPrefix = "PaymentRefund:";
@@ -106,8 +101,6 @@ namespace Application.Services.ProductSrvs.WalletSrv
             if (ledger != null)
                 return ledger;
 
-            // Name آزاد (غیر از «پرداخت آنلاین» قدیمی): ردیف‌های مرجع‌دار (مثل متن قدیمی بدهی خدمت) همان متن را نشان می‌دهند؛
-            // ردیف بی‌مرجع و بی‌پرداخت فقط از فرم شارژ/کسر دستی پنل ساخته می‌شد
             if (!string.IsNullOrWhiteSpace(name) && name != Resource.Lang.OnlinePayment)
             {
                 if (wallet.HasReference || wallet.PaymentId.HasValue)

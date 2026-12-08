@@ -9,8 +9,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.FinanceSrvs.HesabfaSrv
 {
-    // Singleton: one request at a time, below Hesabfa's 120 requests/minute limit.
-    // No response bodies, request bodies, credentials or customer data are logged.
     public sealed class HesabfaClient
     {
         private readonly IHttpClientFactory _factory;
@@ -39,7 +37,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             _throttle = throttle;
         }
 
-        // Isolated fiscal context; all year clients share the account's request throttle.
         public HesabfaClient ForYear(int yearId) => new(_factory, _options.ForYear(yearId), _throttle);
 
         public async Task<JsonElement> PostAsync(string method, object parameters = null,
@@ -79,7 +76,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 {
                     var code = root.TryGetProperty("ErrorCode", out var error) && error.TryGetInt32(out var n) ? n : 0;
                     if (code == 101) _throttle.NextRequest = DateTimeOffset.UtcNow.AddSeconds(11);
-                    // Return only the numeric code. Provider messages can echo submitted secrets or personal data.
                     throw new HesabfaException($"حسابفا درخواست را نپذیرفت (کد {code}).", code, outcomeUnknown: code == 120);
                 }
                 return root.GetProperty("Result").Clone();
@@ -88,7 +84,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             catch (HesabfaException) { throw; }
             catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException || ex is JsonException)
             {
-                // A timeout does not mean the write failed. The reconciler looks up remote identity before retrying.
                 throw new HesabfaException("پاسخ معتبر از حسابفا دریافت نشد؛ وضعیت ارسال در اجرای بعدی بازیابی می‌شود.", outcomeUnknown: true);
             }
             finally

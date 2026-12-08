@@ -11,7 +11,6 @@ public sealed record BallResult(int Hits, int Misses, int Score);
 
 public static class ParkBallScoring
 {
-    // Park–Miller, seed in 1..2147483646. Stable across C# and the mobile client.
     public static int[] CreateLanes(int seed, ParkBallRules rules)
     {
         if (seed <= 0 || seed == int.MaxValue) throw new ArgumentOutOfRangeException(nameof(seed));
@@ -25,7 +24,6 @@ public static class ParkBallScoring
         return targets;
     }
 
-    // Pure scoring for completed sessions. Wallet writes and session admission belong to M2.
     public static BallResult Finish(IReadOnlyList<int> targets, IReadOnlyList<ThrowEvent> events,
         int sessionElapsedMs, ParkBallRules rules, int? maxEvents = null)
     {

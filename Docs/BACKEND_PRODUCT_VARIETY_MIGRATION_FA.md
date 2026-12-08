@@ -26,7 +26,7 @@
 | تکراری‌نبودن نام | فقط در کد و **سراسری** (نه per-Variety)، بدون نرمال‌سازی، ردیف‌های حذف‌شده را هم می‌شمارد. در دیتابیس تضمینی نیست | `VarietyItemService.NameIsUnique` |
 | ساخت فرم آیتم | حاصل‌ضرب **همه‌ی** مقدارهای غیرحذف‌شده‌ی Variety(ها) | `ProductItemService.GetInsertOrUpdateListAsync` |
 | ثبت آیتم | `InsertOrUpdateAsync` → `InsertOrUpdate`. آیتم جدید فقط وقتی ساخته می‌شود که `BasePrice > 0 && Quantity > 0`. **هیچ اعتبارسنجی‌ای روی `VarietyItemId` ندارد** (فروشنده می‌تواند هر id دلخواه بفرستد) | `ProductItemService.cs` |
-| ساخت محصول توسط فروشنده | `POST api/Seller/ProductAdmin` می‌تواند `VarietyId/Variety2Id` را در `ProductDto` بگیرد (`InsertAsyncDto`). ویرایش فقط برای محصول پیش‌نویس همان فروشگاه | `Api/Areas/Seller/Controllers/ProductAdminController.cs`، `ProductService.InsertAsyncDto/UpdateDtoAsync` |
+| ساخت محصول توسط فروشنده | `POST api/Seller/ProductAdmin` می‌تواند `VarietyId/Variety2Id` را در `ProductDto` بگیرد (`InsertAsyncDto`). ویرایش فقط برای محصول پیش‌نویس همان فروشگاه | `Api/Areas/Seller/Controllers/Catalog/ProductAdminController.cs`، `ProductService.InsertAsyncDto/UpdateDtoAsync` |
 | تغییر تنوع محصول | `ChangeProductVarietiesAsync` (ادمین) — جزئیات در بخش ۳ | `ProductService.cs` |
 | سبد | `UpdateCartAsync` آیتم‌هایی را که `ProductItem.SystemActive == false` باشند بی‌صدا حذف می‌کند | `CartService.cs` |
 | سفارش/تخفیف | `ProductOrderItem`، `CartItem`، `Discount` و `MissingProduct` فقط به `ProductItemId` وصل‌اند، نه مستقیم به `VarietyItem`. `VarietyItem` فقط برای نمایش نام Include می‌شود | `Entities/Entities/*.cs` |
@@ -225,7 +225,7 @@ DROP TABLE #Norm;
 - **پذیرش:** درخواست نامعتبر → `isSuccess:false` با پیام فارسی و **هیچ سطری ذخیره نشود** (کل درخواست رد شود). درخواست‌های معتبرِ فعلی (JSON فعلی) بدون تغییر کار کنند.
 
 ### R8. فرم قیمت‌گذاری فروشنده (شکل جدید، سازگار با قدیم)
-- **کجا:** `GetInsertOrUpdateListAsync` و `Api/Areas/Seller/Controllers/ProductItemController.cs` (`GET api/Seller/ProductItem/id`). ادمین هم از همین متد استفاده می‌کند (`Api/Areas/Admin/Controllers/ProductItemController.cs`) — **رفتار ادمین نباید عوض شود**.
+- **کجا:** `GetInsertOrUpdateListAsync` و `Api/Areas/Seller/Controllers/Catalog/ProductItemController.cs` (`GET api/Seller/ProductItem/id`). ادمین هم از همین متد استفاده می‌کند (`Api/Areas/Admin/Controllers/Catalog/ProductItemController.cs`) — **رفتار ادمین نباید عوض شود**.
 - **چه:** پارامترهای **اختیاری** `varietyItemIds` و `variety2ItemIds` (لیست جدا شده با کاما). اگر بیایند فقط سطرهای همان مقدارها + آیتم‌های موجود همین فروشگاه برگردند؛ اگر نیایند رفتار قدیمی (حاصل‌ضرب کامل).
 - **چرا:** با مخزن مشترک، فرم قدیمی برای هر محصول به‌اندازه‌ی کل مخزن (مثلاً ۴۰ رنگ) سطر می‌شود.
 - **⚠️ نکته:** `Variety` سراسری است، پس مخزن یک Variety بین همه‌ی محصولاتی که آن Variety را دارند مشترک است.
@@ -244,7 +244,7 @@ DROP TABLE #Norm;
 | `DELETE api/Admin/VarietyItemManage/{id}` | حذف نرم مطابق R9 |
 
 ### R11. امنیت مسیرهای قدیمی (⚠️ اصل ماجرا: بدون این‌ها قفل قابل دور زدن است)
-- `Api/Areas/Admin/Controllers/VarietyItemController.cs` (کلاس `varietyItemController`) و `ProductChangeVarietyController.cs` فقط `[Authorize]` دارند. یعنی **هر کاربر لاگین‌شده** (مشتری هم) می‌تواند مقدارها را بسازد/تغییر نام بدهد/حذف کند، و از `PUT api/Admin/ProductChangeVariety` همه‌ی آیتم‌های هر محصول را پاک کند.
+- `Api/Areas/Admin/Controllers/Catalog/VarietyItemController.cs` (کلاس `varietyItemController`) و `ProductChangeVarietyController.cs` فقط `[Authorize]` دارند. یعنی **هر کاربر لاگین‌شده** (مشتری هم) می‌تواند مقدارها را بسازد/تغییر نام بدهد/حذف کند، و از `PUT api/Admin/ProductChangeVariety` همه‌ی آیتم‌های هر محصول را پاک کند.
 - پیشنهاد: `AdminOnly`. ریسک: اگر کاربر پنلی وجود دارد که `RoleId` ادمین ندارد، دسترسی‌اش قطع می‌شود؛ قبل از deploy چک شود (تصمیم ۹-۶).
 
 ### R12. `NameIsUnique` قدیمی

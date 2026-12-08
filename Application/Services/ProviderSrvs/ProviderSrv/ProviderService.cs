@@ -6,7 +6,7 @@ using Application.Services.ProviderSrvs.ProviderSrv.Iface;
 using AutoMapper;
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -159,7 +159,6 @@ namespace Application.Services.ProviderSrvs.ProviderSrv
         /// <summary>فقط Active/Approved/Note قابل ویرایش است؛ UserId بعد از ثبت ثابت می‌ماند.</summary>
         public override BaseResultDto UpdateDto(ProviderDto dto)
         {
-            // DbContext پیش‌فرض NoTracking است؛ بدون AsTracking تغییرها ذخیره نمی‌شوند.
             var item = _context.Providers.AsTracking().FirstOrDefault(x => x.Id == dto.Id && !x.Deleted);
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.ProviderNotFound);
@@ -172,7 +171,6 @@ namespace Application.Services.ProviderSrvs.ProviderSrv
 
         public override BaseResultDto DeleteDto(long id)
         {
-            // DbContext پیش‌فرض NoTracking است؛ بدون AsTracking حذف ذخیره نمی‌شد و موفق برمی‌گشت.
             var item = _context.Providers.AsTracking().Include(x => x.User).FirstOrDefault(x => x.Id == id && !x.Deleted);
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.ProviderNotFound);

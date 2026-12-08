@@ -9,7 +9,7 @@ using Entities.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
-using Persistence.Interface;
+using Application.Common.Interface;
 using RestSharp;
 using System;
 using System.Threading.Tasks;
@@ -33,7 +33,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
         {
             try
             {
-                // آدرس برگشت باید callbackToken همین پرداخت را داشته باشد (قبلاً PaymentUrl + id بود و callback بدون توکن رد می‌شد)
                 if (string.IsNullOrWhiteSpace(dto.CallbackUrl))
                     return new GatewayStartResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.ErrorOnStartPayment };
 
@@ -59,7 +58,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                 if (item.status != 1)
                     return new GatewayStartResultDto { IsSuccess = false, ErrorMessage = item.errordesc };
 
-                // نکته: این بهتره تو فرانت هندل بشه، ولی فعلاً همان مدل خودت:
                 var html = $"<form id='f' action='https://sep.shaparak.ir/OnlinePG/OnlinePG' method='post'>" +
                            $"<input type='hidden' name='Token' value='{item.token}' />" +
                            $"<input type='hidden' name='GetMethod' value='true' />" +
@@ -95,7 +93,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                 if (!string.Equals(state?.Trim(), "OK", StringComparison.OrdinalIgnoreCase))
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.PaymentNotCompletedAtGateway, Description = $"GATEWAY_{state}" };
 
-                // نتیجه باید مال همین پرداخت باشد: شماره‌ی سفارش (ResNum) و توکنی که SEP موقع شروع داد
                 var resNum = HttpRequestParamReaderHelper.Get(request, "ResNum");
                 var callbackToken = HttpRequestParamReaderHelper.Get(request, "Token");
                 if (!string.Equals(resNum?.Trim(), payment.Id.ToString(), StringComparison.Ordinal) ||
@@ -103,7 +100,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                     !string.Equals(payment.Token.Trim(), callbackToken.Trim(), StringComparison.Ordinal))
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.InvalidData };
 
-                // یک RefNum فقط برای یک پرداخت موفق (verify تکراریِ همان تراکنش برای پرداخت دیگری پذیرفته نمی‌شود)
                 if (await _context.Payments.AsNoTracking().AnyAsync(s =>
                         s.Id != payment.Id && s.IsSuccess == true && s.RefNumber == refNum && s.MerchantId == payment.MerchantId))
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.InvalidData };
@@ -124,7 +120,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
 
                 var verifyObj = JsonConvert.DeserializeObject<SamanKishVerifyResponseDto>(verifyRes.Content);
 
-                // فقط verify اولِ همین تراکنش (resultCode 0) با مبلغ همین پرداخت پذیرفته می‌شود؛ مبلغ نامطابق برگشت داده می‌شود
                 var expectedAmount = Convert.ToInt64(payment.Amount * 10);
                 if (verifyObj?.Success == true &&
                     (verifyObj.resultCode != 0 || verifyObj.TransactionDetail == null ||
@@ -134,7 +129,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                     {
                         var reverseReq = new RestRequest("verifyTxnRandomSessionkey/ipg/ReverseTransaction", method: Method.Post);
                         reverseReq.AddJsonBody(verifyDto);
-                        try { client.ExecutePost(reverseReq); } catch { /* برگشت best-effort؛ تأییدنشده از سمت ما = ناموفق */ }
+                        try { client.ExecutePost(reverseReq); } catch {   }
                     }
                     return new GatewayCallbackResultDto
                     {

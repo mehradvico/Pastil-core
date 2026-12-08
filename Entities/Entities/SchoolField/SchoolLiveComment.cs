@@ -4,7 +4,6 @@ using System;
 
 namespace Entities.Entities.SchoolField
 {
-    // یک کامنتِ زنده‌ی کاربر حین پخش. تاریخچه هم بعد از پایان لایو نگه داشته می‌شود (برای مرور).
     public class SchoolLiveComment : Id_Field
     {
         public long SchoolCourseLiveSessionId { get; set; }

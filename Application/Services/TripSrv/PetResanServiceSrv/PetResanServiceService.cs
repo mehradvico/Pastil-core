@@ -10,7 +10,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -56,18 +56,9 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
             }
         }
 
-        // تعداد ردیف‌های یکتای هفته: ترکیب‌های یکتای (روز هفته، ساعتِ رفت). یک ردیف با ReturnTime هم همچنان
-        // یک «ردیف/نوبت» حساب می‌شود (برای PricePerOccurrence نمایشی)، حتی اگر واقعاً دو Trip بسازد.
         private static int CountWeeklyOccurrences(List<PetResanServiceScheduleDto> schedules) =>
             (schedules ?? new List<PetResanServiceScheduleDto>()).Select(s => $"{s.WeekDayId}:{s.Time}").Distinct().Count();
 
-        // مبلغ هفتگی: قیمت هر نوبت باید با نرخِ همان ساعتِ نوبت حساب شود (شب/روز نرخ فرق دارد)، نه با نرخ لحظه‌ی
-        // درخواست. به تفکیک هر ساعتِ یکتا (نه هر (روز، ساعت)) یک‌بار قیمت گرفته می‌شود — چون در
-        // PriceCalculationService.CalculateTripPrice فقط ساعت اثر دارد نه روز هفته — و حاصل‌جمع نوبت‌ها برگردانده می‌شود.
-        //
-        // اگر یک ردیف ReturnTime داشته باشد، «رفت‌وبرگشتِ کلی» جایش را به دو قیمت یک‌طرفه‌ی جدا می‌دهد: رفت با نرخ
-        // ساعتِ Time، برگشت (مبدا/مقصد جابه‌جا) با نرخ ساعتِ ReturnTime — دقیقاً هم‌ارز دو Tripی که
-        // GeneratePetResanServiceTripsAsync برای همین ردیف می‌سازد؛ رفتار قدیمی (بدون ReturnTime) دست‌نخورده می‌ماند.
         private async Task<(double Total, int OccurrenceCount)> CalculateWeeklyTotalPriceAsync(PetResanServiceCreateDto dto)
         {
             var schedules = dto.Schedules ?? new List<PetResanServiceScheduleDto>();
@@ -78,7 +69,6 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
 
             if (uniqueSchedules.Count == 0)
             {
-                // بدون هیچ نوبتی هنوز (پیش‌نمایش اولیه‌ی فرم): یک نوبت با نرخ همین لحظه، مثل رفتار قبلی
                 var now = await CalculateOccurrencePriceAsync(dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, DateTime.Now, dto.TripOptionIds, dto.RoundTrip);
                 return (now, 1);
             }
@@ -100,7 +90,6 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
             {
                 if (!string.IsNullOrWhiteSpace(schedule.ReturnTime))
                 {
-                    // دو یک‌طرفه‌ی جدا: رفت (مبدا→مقصد) و برگشت (مقصد→مبدا)
                     total += await PriceAtAsync($"go:{schedule.Time}", dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, schedule.Time, false);
                     total += await PriceAtAsync($"ret:{schedule.ReturnTime}", dto.Destination, dto.Origin, dto.ToAddress, dto.FromAddress, schedule.ReturnTime, false);
                 }
@@ -204,9 +193,6 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
             double price;
             try
             {
-                // میانگین قیمتِ هر ردیف با نرخِ واقعیِ ساعتِ همان نوبت (نه نرخ لحظه‌ی ثبت درخواست)؛ فقط برای
-                // پیش‌نمایش/نمایش به کاربر است — قیمت قطعی هر Trip دوباره در GeneratePetResanServiceTripsAsync
-                // با نرخ همان ساعت محاسبه می‌شود.
                 var (total, occurrenceCount) = await CalculateWeeklyTotalPriceAsync(new PetResanServiceCreateDto
                 {
                     Origin = dto.Origin,

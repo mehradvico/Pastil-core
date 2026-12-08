@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.Order.ShippingSrv.Dto
 {
-    // مرسوله‌ی یک سفارش برای پنل ادمین (زمان‌ها UTC با Kind=Utc تا JSON با Z برود)
     public class AdminShipmentVDto
     {
         public long Id { get; set; }
@@ -28,7 +27,6 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public DateTime? ReadyDeadlineUtc { get; set; }
         public DateTime? PickupDeadlineUtc { get; set; }
         public DateTime? RequestedAtUtc { get; set; }
-        // زمان‌های مراحل (برای «زمان‌بندی سفارش» در پنل)
         /// <summary>لحظه‌ای که فروشگاه سفارش را تأیید کرد (اکسپرس: همان لحظه‌ی درخواست پیک).</summary>
         public DateTime? SellerConfirmedAtUtc { get; set; }
         /// <summary>لحظه‌ای که فروشگاه «آماده تحویل به پیک / درخواست پیک» زد.</summary>
@@ -39,10 +37,8 @@ namespace Application.Services.Order.ShippingSrv.Dto
         /// <summary>بازه‌ی تحویل انتخاب‌شده‌ی مشتری (ارسال غیراکسپرس).</summary>
         public DateTime? SlotStartUtc { get; set; }
         public DateTime? SlotEndUtc { get; set; }
-        // دکمه‌ی «تمدید مهلت فروشنده» فقط وقتی true است
         public bool CanExtendSellerDeadline { get; set; }
 
-        // آخرین اطلاعات پیک از وب‌هوک میاره (ادمین همه‌چیز را می‌بیند) و تاریخچه‌ی رویدادها
         public string CourierName { get; set; }
         public string CourierPhone { get; set; }
         public double? CourierLatitude { get; set; }
@@ -50,7 +46,6 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public DateTime? CourierLocationAtUtc { get; set; }
         public string LastMiareState { get; set; }
         public DateTime? LastMiareEventAtUtc { get; set; }
-        // مبدأ (فروشگاه) و مقصد (آدرس مشتری) برای نقشه‌ی پنل؛ اگر ثبت نشده باشد null
         public double? StoreLatitude { get; set; }
         public double? StoreLongitude { get; set; }
         public double? DestinationLatitude { get; set; }

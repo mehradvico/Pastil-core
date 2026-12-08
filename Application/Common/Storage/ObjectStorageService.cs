@@ -59,7 +59,6 @@ namespace Application.Common.Storage
                     BucketName = options.BucketName,
                     Key = key
                 };
-                // پخش ویدیو در Safari/iOS بدون پاسخ 206 به درخواست Range ممکن نیست
                 if (!string.IsNullOrWhiteSpace(byteRange))
                     request.ByteRange = new ByteRange(byteRange);
 

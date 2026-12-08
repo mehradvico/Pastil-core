@@ -13,7 +13,6 @@ namespace Application.Services.PansionSrvs.PansionPetSrv.Dto
     {
         public long? ProviderId { get; set; }
         public long? PansionId { get; set; }
-        // فقط پنل/اپ ارائه‌دهنده: پانسیون‌های «این کاربر»؛ سمت کنترلر از کاربر پر می‌شود
         public long? OwnerUserId { get; set; }
     }
 }

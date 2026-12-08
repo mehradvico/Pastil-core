@@ -41,15 +41,9 @@ public static class OpenTelemetryConfiguration
                 .AddAspNetCoreInstrumentation(options =>
                 {
                     options.RecordException = true;
-                    // Probe traffic is high-volume and not useful for diagnosing
-                    // customer requests. The endpoint remains observable through
-                    // its HTTP status and collector-side availability checks.
                     options.Filter = context => !context.Request.Path.StartsWithSegments("/health");
                 })
                 .AddHttpClientInstrumentation(options => options.RecordException = true)
-                // The instrumentation's default avoids query-parameter capture;
-                // duration, outcome, and dependency identity are retained for
-                // database diagnosis without exporting parameter values.
                 .AddSqlClientInstrumentation(options =>
                 {
                     options.RecordException = true;
@@ -69,8 +63,6 @@ public static class OpenTelemetryConfiguration
                 metrics.AddOtlpExporter(options => options.Endpoint = endpoint);
         });
 
-        // لاگ‌ها هم به OTLP می‌روند تا alert روی رویدادهای امنیتی (Security.Audit / Security.Alert) در Grafana/Loki ممکن باشد؛
-        // برای کم‌ماندن حجم فقط این دو category در سطح Information و بقیه از Warning به بالا export می‌شوند.
         if (endpoint is not null)
         {
             services.AddLogging(logging =>
@@ -100,8 +92,6 @@ public static class OpenTelemetryConfiguration
             (endpoint.Scheme == Uri.UriSchemeHttp || endpoint.Scheme == Uri.UriSchemeHttps))
             return endpoint;
 
-        // A malformed monitoring URL must not prevent the customer-facing API
-        // from starting. The deployment log still makes the misconfiguration clear.
         Console.Error.WriteLine("OpenTelemetry is disabled because the OTLP endpoint is not a valid HTTP(S) URI.");
         return null;
     }

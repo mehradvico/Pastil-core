@@ -9,7 +9,7 @@ using Application.Services.PastilClubSrvs.RewardRedemptionSrv.Dto;
 using Application.Services.PastilClubSrvs.RewardRedemptionSrv.Iface;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -133,7 +133,6 @@ namespace Application.Services.PastilClubSrvs.RewardRedemptionSrv
                 .FirstOrDefaultAsync(cancellationToken);
             if (account == null && offer.PointCostSnapshot == 0)
             {
-                // جایزه‌ی رایگان برای کاربری که هنوز حساب امتیاز ندارد: حساب خالی ساخته می‌شود تا ردیف تراکنش صفر ثبت شود
                 account = new ClubPointAccount
                 {
                     UserId = userId,

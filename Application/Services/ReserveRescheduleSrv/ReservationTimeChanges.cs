@@ -2,7 +2,7 @@ using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -53,7 +53,6 @@ namespace Application.Services.ReserveRescheduleSrv
                 .Select(c => new PendingRescheduleDto(c.Id, c.CurrentStart, c.ProposedStart)).FirstOrDefaultAsync(ct);
         }
 
-        // The caller holds the reservation lock until both the proposal and the notification have committed.
         public async Task<ReservationTimeChange> RecordAsync(string kind, long reserveId, DateTime? currentStart,
             DateTime proposedStart, long proposedByUserId, long bookerId, DateTime now, long? slotId = null,
             string reason = null, CancellationToken ct = default)
@@ -70,7 +69,6 @@ namespace Application.Services.ReserveRescheduleSrv
 
                 var deadline = Deadline(previous);
                 await InvalidateAsync(previous, deadline < now ? Expired : Superseded, deadline < now ? deadline : now, ct);
-                // Release the filtered unique index before inserting its replacement in this transaction.
                 await _context.SaveChangesAsync(ct);
             }
             var change = new ReservationTimeChange

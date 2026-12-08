@@ -5,9 +5,6 @@ using System.Linq;
 
 namespace Application.Services.Accounting.OtpVerifySrv
 {
-    // محدودیت ارسال کد برای هر شماره/ایمیل (جدا از محدودیت per-IP در Program.cs و قفل ۳ کد در ۱۰ دقیقه‌ی OtpVerify):
-    // حداکثر یک کد در ۲ دقیقه و ۵ کد در هر ساعت؛ جلوی SMS bombing روی شماره‌ی دیگران از IPهای مختلف را می‌گیرد.
-    // حافظه‌ی همین نمونه‌ی API نگه داشته می‌شود (یک کانتینر)؛ با ری‌استارت صفر می‌شود که برای این محدودیت قابل قبول است.
     public static class OtpSendRules
     {
         public static readonly TimeSpan MinInterval = TimeSpan.FromMinutes(2);
@@ -36,7 +33,6 @@ namespace Application.Services.Accounting.OtpVerifySrv
 
         private static readonly object Gate = new();
 
-        // بررسی و ثبت در یک قفل تا دو درخواست هم‌زمان هر دو از محدودیت رد نشوند
         public static Decision TryRegisterSend(IMemoryCache cache, string recipient, DateTime now)
         {
             if (cache == null || string.IsNullOrWhiteSpace(recipient))

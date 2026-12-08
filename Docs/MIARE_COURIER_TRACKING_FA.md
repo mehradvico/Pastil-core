@@ -190,7 +190,7 @@ FROM ShipmentEvents e ORDER BY e.Id DESC;
 - «ثبت خودکار گزارش مشکل به میاره» همچنان دستی است (بخش آخر `MIARE_SHIPPING_LIFECYCLE_FA.md`).
 
 ## ۱۱) کدها
-`ShipmentCourierRules` (قواعد خالص + تست)، `ShipmentService` (`HandleMiareWebhookAsync`، `RecordMiareEventAsync`، `GetForOrderAsync`)، `ShipmentTrackingService` (مشتری/فروشنده)، `Api/Areas/EndUser/Controllers/ShipmentTrackingController.cs`، `Api/Areas/Seller/Controllers/ShipmentController.cs` (`Tracking`)، موجودیت‌های `Shipment`/`ShipmentEvent`، Migration `AddShipmentCourierTracking`، پنل `pages/admin/productorder/detail-[id].vue`.
+`ShipmentCourierRules` (قواعد خالص + تست)، `ShipmentService` (`HandleMiareWebhookAsync`، `RecordMiareEventAsync`، `GetForOrderAsync`)، `ShipmentTrackingService` (مشتری/فروشنده)، `Api/Areas/EndUser/Controllers/Shipping/ShipmentTrackingController.cs`، `Api/Areas/Seller/Controllers/Shipping/ShipmentController.cs` (`Tracking`)، موجودیت‌های `Shipment`/`ShipmentEvent`، Migration `AddShipmentCourierTracking`، پنل `pages/admin/productorder/detail-[id].vue`.
 
 ## زمان‌بندی سفارش در پنل ادمین (۲۰۲۶-۱۱-۱۵، پس از بخش بالا)
 

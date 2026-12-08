@@ -11,10 +11,8 @@ namespace Application.Services.Setting.NoticeSrv.Iface
     public interface ITelegramNoticeService
     {
         bool IsConfigured { get; }
-        // Null means Telegram acknowledged delivery. Otherwise retry after the returned interval.
         Task<TimeSpan?> SendNoticeAsync(long noticeId, string title, string message, string navigationUrl, NoticeImportance importance, CancellationToken ct);
         Task SendFeedReportAsync(string text, IReadOnlyList<TelegramTextEntity> entities, CancellationToken ct);
-        // A retry interval is returned only for a confirmed rejection or an unavailable configuration.
         Task<TimeSpan?> SendFeedMilestoneAsync(long milestone, string text, IReadOnlyList<TelegramTextEntity> entities, CancellationToken ct);
     }
 }

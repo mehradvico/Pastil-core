@@ -9,7 +9,7 @@ using Application.Services.Setting.NoticeSrv;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -90,7 +90,6 @@ namespace Application.Services.ClinicSrvs
                 await _sms.SendMessageAsync(MessageTypeEnum.ServiceReserveForProvider, r.OwnerMobile, null,
                     token1: r.ServiceName, token2: r.BookerFirstName);
 
-                // رزرو آنلاین: دو یادآور زمان‌بندی‌شده (۱۰ دقیقه قبل و سر ساعت) برای پزشک/کلینیک
                 if (r.Mode == (int)Entities.Entities.ClinicField.ClinicServiceModeEnum.Online)
                 {
                     var targetUserId = r.AssigneeUserId ?? r.OwnerId;
@@ -177,7 +176,6 @@ namespace Application.Services.ClinicSrvs
                     token1: Rules.SmsText(r.ClinicName), token2: Rules.JalaliDate(oldDoDate), token3: date,
                     token4: Rules.SmsTime(r.DoDate),
                     token5: Rules.SmsText(byOwner ? Resource.Notification.ClinicRescheduleReasonByOwner : Resource.Notification.ClinicRescheduleReasonBySupport));
-                // وقتی خود کلینیک زمان را عوض کرده، به خودش خبر نمی‌دهیم؛ فقط اگر ادمین عوض کرده.
                 if (!byOwner)
                 {
                     await _push.SendPushAsync(PushTypeEnum.PushClinicReserveRescheduledForClinic, r.OwnerId,

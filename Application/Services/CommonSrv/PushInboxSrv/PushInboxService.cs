@@ -5,7 +5,7 @@ using Application.Services.CommonSrv.PushInboxSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -23,15 +23,6 @@ namespace Application.Services.CommonSrv.PushInboxSrv
             _mapper = mapper;
         }
 
-        // پایه‌ی مشترک همه‌ی کوئری‌های Inbox.
-        //
-        // فیلتر Title != null عمدی است: ردیف PushNotification در لحظه‌ی ساخت فقط
-        // Tokenها را دارد و Title/Body بعداً هنگام Dispatch از روی PushPattern
-        // ساخته می‌شود. بدون این فیلتر، اعلان‌های زمان‌بندی‌شده‌ی آینده و ردیف‌هایی که
-        // قبل از ساخت متن Fail شده‌اند به‌صورت آیتم خالی در Inbox دیده می‌شدند.
-        //
-        // توجه: عدم موفقیت تحویل (SentDate == null) آیتم را حذف نمی‌کند؛ کل هدف
-        // Inbox همین است که کاربر اعلان تحویل‌نشده را هم ببیند.
         private IQueryable<PushNotification> InboxQuery(long userId) =>
             _context.PushNotifications
                 .AsNoTracking()
@@ -67,8 +58,6 @@ namespace Application.Services.CommonSrv.PushInboxSrv
 
         public async Task<BaseResultDto> MarkReadAsync(long userId, long notificationId)
         {
-            // AsTracking اجباری است: DataBaseContext سراسری NoTracking است و بدون آن
-            // مقداردهی ReadDateUtc بی‌صدا ذخیره نمی‌شود.
             var item = await _context.PushNotifications
                 .AsTracking()
                 .FirstOrDefaultAsync(x => x.Id == notificationId && x.UserId == userId);
@@ -76,7 +65,6 @@ namespace Application.Services.CommonSrv.PushInboxSrv
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-            // Idempotent: خواندن دوباره‌ی یک اعلان خوانده‌شده خطا نیست و زمان اولیه را عوض نمی‌کند.
             if (item.ReadDateUtc == null)
             {
                 item.ReadDateUtc = DateTime.UtcNow;

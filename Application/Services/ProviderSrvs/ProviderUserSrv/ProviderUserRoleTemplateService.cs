@@ -3,7 +3,7 @@ using Application.Services.ProviderSrvs.ProviderUserSrv.Dto;
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -99,7 +99,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                         return new BaseResultDto<ProviderUserRoleVDto>(false, Resource.Notification.ProviderUserRoleNotFound, null);
                 }
 
-                // نمایندگیِ نقش موجود عوض نمی‌شود (کارمندانی که این نقش را دارند ناگهان به نمایندگی دیگری دسترسی نگیرند)
                 var scope = role?.Scope ?? dto.Scope?.Trim();
                 if (!IsKnownScope(scope))
                     return new BaseResultDto<ProviderUserRoleVDto>(false, Resource.Notification.InvalidData, null);
@@ -124,7 +123,6 @@ namespace Application.Services.ProviderSrvs.ProviderUserSrv
                 role.Priority = dto.Priority;
                 await _context.SaveChangesAsync();
 
-                // جایگزینی کامل دسترسی‌ها؛ از درخواست بعدیِ همه‌ی کارمندانِ این نقش در همه‌ی ارائه‌دهنده‌ها اثر می‌کند
                 await _context.ProviderUserRolePermissions.Where(p => p.ProviderUserRoleId == role.Id).ExecuteDeleteAsync();
                 if (keys.Count > 0)
                 {

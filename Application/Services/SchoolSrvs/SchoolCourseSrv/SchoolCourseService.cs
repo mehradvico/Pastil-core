@@ -7,7 +7,7 @@ using AutoMapper;
 using Entities.Entities.SchoolField;
 using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,21 +37,16 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             return capacity.Value - takenCount;
         }
 
-        // خلاصه‌ی «چند جلسه در هفته / کل دوره چند هفته طول می‌کشد» را از روی تاریخ واقعی
-        // جلسات (SchoolCourseSessions) حساب می‌کند، نه یک الگوی هفتگی فرضی - چون یک دوره
-        // می‌تواند نامنظم هم زمان‌بندی شده باشد. دوره‌ی تک‌جلسه‌ای (SessionCount==1) هفته/بازه ندارد.
         private static void ApplySessionSummary(SchoolCourseVDto vdto, IEnumerable<SchoolCourseSession> sessions)
         {
             vdto.IsSingleSession = vdto.SessionCount <= 1;
             var liveSessions = sessions.Where(s => !s.Deleted).ToList();
 
-            // جلسات همیشه به ترتیب تاریخ و ساعت برمی‌گردند (قبلاً به ترتیب ثبت، پس «جلسه ۲» می‌توانست قبل از «جلسه ۱» باشد)
             vdto.SchoolCourseSessions = vdto.SchoolCourseSessions?
                 .OrderBy(s => SchoolCourseRules.SessionStart(s.SessionDate, s.StartTime))
                 .ThenBy(s => s.Id)
                 .ToList();
 
-            // باز بودن و قیمت ثبت‌نام همان قاعده‌ی ثبت‌نام واقعی (ثبت‌نام دیرهنگام: بسته / قیمت کامل / قیمت نسبی)
             var enrollment = SchoolCourseRules.Enrollment(vdto.Price, vdto.LateEnrollmentMode,
                 liveSessions.Select(s => SchoolCourseRules.SessionStart(s.SessionDate, s.StartTime)).ToList(), VenueBookingDates.TehranNow());
             vdto.EnrollPrice = enrollment.Price;
@@ -171,15 +166,12 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
                 return new BaseResultDto<SchoolCourseDto>(false, Resource.Notification.InvalidData, dto);
             if (dto.SessionCount <= 0)
                 return new BaseResultDto<SchoolCourseDto>(false, Resource.Notification.InvalidData, dto);
-            // Capacity=null یعنی نامحدود - مجاز است؛ فقط مقدار صفر/منفیِ صریح رد می‌شود
             if (dto.Capacity.HasValue && dto.Capacity <= 0)
                 return new BaseResultDto<SchoolCourseDto>(false, Resource.Notification.InvalidData, dto);
             if (dto.CourseTypeId != (int)SchoolCourseTypeEnum.Video &&
                 dto.CourseTypeId != (int)SchoolCourseTypeEnum.Live &&
                 dto.CourseTypeId != (int)SchoolCourseTypeEnum.InPerson)
                 return new BaseResultDto<SchoolCourseDto>(false, Resource.Notification.InvalidData, dto);
-            // بخش «آنلاین» مدرسه فعلاً غیرفعال است (Application.Common.FeatureFlags.SchoolOnlineCoursesEnabled) -
-            // کد کامل است و حذف نشده، فقط ساخت دوره‌ی جدید از این نوع مسدود است.
             if (dto.CourseTypeId == (int)SchoolCourseTypeEnum.Live && !Application.Common.FeatureFlags.SchoolOnlineCoursesEnabled)
                 return new BaseResultDto<SchoolCourseDto>(false, Resource.Notification.FeatureTemporarilyDisabled, dto);
 
@@ -202,14 +194,12 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
         {
             if (dto == null || dto.SessionCount <= 0 || dto.Price <= 0)
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
-            // «تعداد جلسات» نمی‌تواند از جلسات تعریف‌شده کمتر شود (دوره‌ی «۴ جلسه» با فقط ۲ جلسه هم با همین عدد در صفحه دیده می‌شود)
             var definedCount = _context.SchoolCourseSessions.Count(s => s.SchoolCourseId == dto.Id && !s.Deleted);
             if (dto.SessionCount < definedCount)
                 return new BaseResultDto(false, Resource.Notification.SchoolCourseSessionCountBelowDefined);
             var policyError = ValidateExtrasAsync(dto).GetAwaiter().GetResult();
             if (policyError != null)
                 return new BaseResultDto(false, policyError);
-            // سیاست لغو نیامده = مقدار ذخیره‌شده (کلاینت قدیمی این فیلدها را نمی‌فرستد)؛ امتیاز دوره فقط از نظرها
             var stored = _context.SchoolCourses.AsNoTracking().Where(c => c.Id == dto.Id)
                 .Select(c => new { c.FullRefundHoursBeforeStart, c.LateCancelRefundPercent }).FirstOrDefault();
             dto.FullRefundHoursBeforeStart ??= stored?.FullRefundHoursBeforeStart ?? 24;
@@ -217,7 +207,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             return base.UpdateDto(dto);
         }
 
-        // سطح، پیش‌نیاز (دوره‌ی دیگرِ همین مدرسه، نه خودش)، حالت ثبت‌نام دیرهنگام و سیاست لغو
         private async Task<string> ValidateExtrasAsync(SchoolCourseDto dto)
         {
             if (!Enum.IsDefined(typeof(SchoolCourseLevelEnum), dto.Level) || !Enum.IsDefined(typeof(SchoolLateEnrollmentEnum), dto.LateEnrollmentMode))
@@ -264,7 +253,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
                     return new BaseResultDto<List<SchoolCourseSessionDto>>(false, Resource.Notification.SchoolSessionMustBeInFuture, null);
                 slots.Add((s.SessionDate.Date, start, end, startAt, SchoolCourseRules.SessionStart(s.SessionDate, end)));
             }
-            // هم‌پوشانی دو جلسه‌ی یک روز (یا تکرار همان زمان)
             var ordered = slots.OrderBy(x => x.StartAt).ToList();
             for (var i = 1; i < ordered.Count; i++)
                 if (ordered[i].StartAt < ordered[i - 1].EndAt)
@@ -302,7 +290,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
 
         public async Task<bool> CanReadLessonFileAsync(long fileId, long userId, bool isAdmin)
         {
-            // ویدیوی حذف‌شده هم محافظت‌شده می‌ماند (شناسه‌اش قبلاً در پاسخ عمومی دوره بوده)
             var courses = await _context.SchoolCourseVideos.AsNoTracking()
                 .Where(v => v.FileId == fileId)
                 .Select(v => new { v.SchoolCourseId, ProviderUserId = v.SchoolCourse.School.Provider != null && !v.SchoolCourse.School.Provider.Deleted ? (long?)v.SchoolCourse.School.Provider.UserId : null })
@@ -311,7 +298,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
                 return true;
             if (isAdmin)
                 return true;
-            // مالکِ ارائه‌دهنده‌ی مدرسه (مدرسه‌های بدون نمایندگی)
             if (courses.Any(c => c.ProviderUserId == userId))
                 return true;
             var courseIds = courses.Select(c => c.SchoolCourseId).ToList();
@@ -357,7 +343,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             if (!await CanManageCourseAsync(dto.SchoolCourseId, ownedSchoolId))
                 return new BaseResultDto<SchoolCourseSessionDto>(false, Resource.Notification.AccessDenied, dto);
 
-            // لینک کلاس در پنل ادمین/وب‌اپ به‌صورت href رندر می‌شود؛ `javascript:` و امثال آن (XSS ذخیره‌شده علیه ادمین) رد می‌شود.
             dto.MeetingUrl = string.IsNullOrWhiteSpace(dto.MeetingUrl) ? null : dto.MeetingUrl.Trim();
             if (dto.MeetingUrl != null &&
                 !(System.Uri.TryCreate(dto.MeetingUrl, System.UriKind.Absolute, out var meetingUri) &&
@@ -379,7 +364,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
                 item = await _context.SchoolCourseSessions.AsTracking().FirstOrDefaultAsync(s => s.Id == dto.Id && s.SchoolCourseId == dto.SchoolCourseId);
                 if (item == null)
                     return new BaseResultDto<SchoolCourseSessionDto>(false, Resource.Notification.NothingFound, dto);
-                // جلسه‌ی گذشته را فقط بدون جابه‌جایی زمانش می‌شود ویرایش کرد (مثلاً لینک)؛ زمان جدید باید در آینده باشد
                 var timeChanged = item.SessionDate.Date != dto.SessionDate.Date || item.StartTime != dto.StartTime || item.EndTime != dto.EndTime;
                 if (timeChanged && SchoolCourseRules.SessionStart(dto.SessionDate, dto.StartTime) <= DateTime.Now)
                     return new BaseResultDto<SchoolCourseSessionDto>(false, Resource.Notification.SchoolSessionMustBeInFuture, dto);
@@ -393,7 +377,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             {
                 if (SchoolCourseRules.SessionStart(dto.SessionDate, dto.StartTime) <= DateTime.Now)
                     return new BaseResultDto<SchoolCourseSessionDto>(false, Resource.Notification.SchoolSessionMustBeInFuture, dto);
-                // تعداد جلسات تعریف‌شده نباید از «تعداد جلسات» دوره بیشتر شود (دوره‌ی «۴ جلسه» با ۵ جلسه)
                 var definedCount = await _context.SchoolCourseSessions.CountAsync(s => s.SchoolCourseId == dto.SchoolCourseId && !s.Deleted);
                 if (definedCount >= course.SessionCount)
                     return new BaseResultDto<SchoolCourseSessionDto>(false, Resource.Notification.SchoolSessionCountExceeded, dto);

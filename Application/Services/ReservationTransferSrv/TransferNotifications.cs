@@ -28,7 +28,6 @@ public sealed partial class ReservationTransferService
         var message = $"رزرو {code} از {source.VenueName} به {venue.Name} منتقل شد. زمان خدمت {time} است.";
         var bookerUrl = kind is "clinic" or "coach" ? $"/{kind}/reserve-center-{id}" : $"/{kind}/reserve-{id}";
         var providerUrl = $"/center-reservation/{kind}/{id}";
-        // Inbox rows and the transfer commit together. The normal delivery worker sends after commit.
         void Queue(long user, string notificationTitle, string body, string url) => _db.PushNotifications.Add(new PushNotification
         {
             UserId = user, PushPatternId = pattern.Id, CreateDate = now, Title = notificationTitle, Body = body, Url = url,
@@ -55,7 +54,6 @@ public sealed partial class ReservationTransferService
             throw new TransferException("تنظیمات پیامک درخواست جدید مرکز کامل نیست.");
         var customerName = await _db.Users.AsNoTracking().Where(u => u.Id == source.Row.BookerId)
             .Select(u => u.FirstName).SingleOrDefaultAsync(ct);
-        // Persist with the transfer. The SMS worker dispatches only after commit.
         _db.Smses.Add(new Sms
         {
             SmsTypeId = smsTypeId.Value, Receptor = mobile, CreateDate = now, SendDate = now,

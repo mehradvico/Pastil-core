@@ -12,7 +12,6 @@ namespace Api.Filters;
 /// </summary>
 public sealed class ScrubAnonymousUserPiiFilter : IAsyncResultFilter
 {
-    // Account: پاسخ‌ها متعلق به خود درخواست‌دهنده است (ورود/بازیابی)؛ نباید دست‌کاری شود.
     private static readonly HashSet<string> ExemptControllers = new(StringComparer.OrdinalIgnoreCase)
     {
         "Account"

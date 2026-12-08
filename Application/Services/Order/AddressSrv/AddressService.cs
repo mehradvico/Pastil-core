@@ -7,8 +7,9 @@ using Application.Services.Order.AddressSrv.iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Microsoft.Extensions.Logging;
 using System;
+using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -19,33 +20,22 @@ namespace Application.Services.Content.AddressSrv
         private readonly IDataBaseContext _context;
         private readonly IMapper mapper;
         private readonly ICurrentUserHelper _currentUserHelper;
-        public AddressService(IDataBaseContext _context, IMapper mapper, ICurrentUserHelper currentUserHelper) : base(_context, mapper)
+        private readonly ILogger<AddressService> _logger;
+        public AddressService(IDataBaseContext _context, IMapper mapper, ICurrentUserHelper currentUserHelper, ILogger<AddressService> logger) : base(_context, mapper)
         {
             this._context = _context;
             this.mapper = mapper;
             this._currentUserHelper = currentUserHelper;
+            _logger = logger;
         }
         public override async Task<BaseResultDto<AddressDto>> InsertAsyncDto(AddressDto dto)
         {
             dto.UserId = _currentUserHelper.CurrentUser.UserId;
 
-            // اولین آدرسِ هر کاربر خودکار منتخب می‌شه — بقیه باید صریحاً از SelectAsync استفاده کنن.
-            // عمداً روی خودِ dto ورودی چیزی ست نمی‌کنیم (UpdateDto این متد رو داخلی و روی یک شیء موقت هم
-            // صدا می‌زنه؛ اگه اینجا dto.IsSelected رو تغییر بدیم، همون تغییر روی شیء اصلیِ ویرایش هم اثر
-            // می‌ذاره چون هردو یک reference هستن) — به‌جاش بعد از ساخته‌شدن، مستقیم روی ردیف تازه‌ساخته‌شده اعمال می‌کنیم.
-            var hasAnyAddress = await _context.Addresses.AnyAsync(s => s.UserId == dto.UserId && !s.Deleted);
+            if (!dto.IsSelected)
+                dto.IsSelected = !await _context.Addresses.AnyAsync(s => s.UserId == dto.UserId && !s.Deleted);
 
-            var result = await base.InsertAsyncDto(dto);
-
-            if (!hasAnyAddress && result.IsSuccess && result.Data != null)
-            {
-                await _context.Addresses
-                    .Where(s => s.Id == result.Data.Id)
-                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsSelected, true));
-                result.Data.IsSelected = true;
-            }
-
-            return result;
+            return await base.InsertAsyncDto(dto);
         }
 
         public async Task<BaseResultDto<AdminAddressVDto>> FindAdminAsyncDto(long id)
@@ -85,42 +75,53 @@ namespace Application.Services.Content.AddressSrv
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
-        public override BaseResultDto UpdateDto(AddressDto dto)
+        public override BaseResultDto UpdateDto(AddressDto dto) => UpdateAddressAsync(dto).GetAwaiter().GetResult();
+
+        public async Task<BaseResultDto> UpdateAddressAsync(AddressDto dto)
         {
+            var validation = ModelHelper<AddressDto>.ModelErrors(dto);
+            if (!validation.IsSuccess)
+                return validation;
+
+            var userId = _currentUserHelper.CurrentUser.UserId;
             try
             {
-                var modelCheker = ModelHelper<AddressDto>.ModelErrors(dto);
-                if (!modelCheker.IsSuccess)
+                await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+                await _context.AcquireTransactionLockAsync($"address-edit:{userId}:{dto.Id}");
+
+                var address = await _context.Addresses.IgnoreAutoIncludes().AsTracking()
+                    .FirstOrDefaultAsync(s => s.Id == dto.Id && s.UserId == userId && !s.Deleted);
+                if (address == null)
+                    return new BaseResultDto(false, Resource.Notification.AccessDenied);
+
+                dto.UserId = address.UserId;
+                dto.IsSelected = address.IsSelected;
+                if (!dto.HasBuildingNumber)
+                    dto.BuildingNumber = address.BuildingNumber;
+                mapper.Map(dto, address);
+
+                var orders = _context.ProductOrders.Where(s => s.AddressId == address.Id);
+                Address orderAddress = null;
+                if (await orders.AnyAsync())
                 {
-                    return modelCheker;
+                    // Orders keep a dedicated copy of the submitted address, hidden from the address book.
+                    orderAddress = mapper.Map<Address>(dto);
+                    orderAddress.Id = 0;
+                    orderAddress.Deleted = true;
+                    orderAddress.IsSelected = false;
+                    _context.Addresses.Add(orderAddress);
                 }
-                else
-                {
-                    var existingAddress = _context.Addresses.AsNoTracking()
-                        .FirstOrDefault(s => s.Id == dto.Id && !s.Deleted);
 
-                    if (existingAddress == null || existingAddress.UserId != _currentUserHelper.CurrentUser.UserId)
-                        return new BaseResultDto(isSuccess: false, val: Resource.Notification.AccessDenied);
+                await _context.SaveChangesAsync();
+                if (orderAddress != null)
+                    await orders.ExecuteUpdateAsync(s => s.SetProperty(x => x.AddressId, orderAddress.Id));
 
-                    long addressId = dto.Id;
-                    dto.Id = 0;
-                    var newAddress = InsertAsyncDto(dto).Result;
-                    _context.ProductOrders.Where(s => s.AddressId == addressId).ExecuteUpdate(s => s.SetProperty(x => x.AddressId, newAddress.Data.Id));
-                    DeleteDto(newAddress.Data);
-                    dto.Id = addressId;
-
-
-                    var item = mapper.Map<Address>(dto);
-                    item.Deleted = false;
-                    _context.Addresses.Attach(item);
-                    _context.Entry(item).State = EntityState.Modified;
-
-                    _context.SaveChanges();
-                    return new BaseResultDto(isSuccess: true);
-                }
+                await transaction.CommitAsync();
+                return new BaseResultDto(true);
             }
-            catch (Exception)
+            catch (Exception exception)
             {
+                _logger.LogWarning(exception, "Could not update address {AddressId} for user {UserId}", dto.Id, userId);
                 return new BaseResultDto(isSuccess: false, val: Resource.Notification.Unsuccess);
             }
         }

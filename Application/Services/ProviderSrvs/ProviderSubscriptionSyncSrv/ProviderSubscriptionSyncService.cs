@@ -1,7 +1,7 @@
 using Application.Services.ProviderSrvs.ProviderSubscriptionSrv;
 using Application.Services.ProviderSrvs.ProviderSubscriptionSyncSrv.Iface;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -29,7 +29,6 @@ namespace Application.Services.ProviderSrvs.ProviderSubscriptionSyncSrv
             var (gold, silver, silverCreate) = current == null
                 ? ProviderSubscriptionRules.ToLegacyAccountDates(null, now, now)
                 : ProviderSubscriptionRules.ToLegacyAccountDates(current.Level, current.StartDate, current.EndDate);
-            // آرایشگاه‌ها (Groomer) هم همین سطح را می‌گیرند؛ فقط تاریخ‌های طلایی/نقره‌ای دارند.
             var groomers = await _context.Groomers
                 .AsTracking()
                 .Where(x => x.ProviderId == providerId && !x.Deleted)
@@ -40,7 +39,6 @@ namespace Application.Services.ProviderSrvs.ProviderSubscriptionSyncSrv
                 groomer.SilverAccountDate = silver;
             }
 
-            // کلینیک‌ها (Clinic) هم همین سطح را می‌گیرند؛ فقط تاریخ‌های طلایی/نقره‌ای دارند.
             var clinics = await _context.Clinics
                 .AsTracking()
                 .Where(x => x.ProviderId == providerId && !x.Deleted)
@@ -50,7 +48,6 @@ namespace Application.Services.ProviderSrvs.ProviderSubscriptionSyncSrv
                 clinic.GoldAccountDate = gold;
                 clinic.SilverAccountDate = silver;
             }
-            // مربی‌ها (Coach) هم همین سطح را می‌گیرند؛ فقط تاریخ‌های طلایی/نقره‌ای دارند.
             var coaches = await _context.Coaches
                 .AsTracking()
                 .Where(x => x.ProviderId == providerId && !x.Deleted)

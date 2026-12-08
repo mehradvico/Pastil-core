@@ -58,7 +58,6 @@ public sealed class TipaxShippingProvider : IShippingProvider
             int service = cities.Origin == cities.Destination ? _options.IntracityServiceId : _options.IntercityServiceId;
             var available = await _api.CallAsync(HttpMethod.Post, "Pricing/GetServicesBetweenCities",
                 new { sourceCityId = cities.Origin, destinationCityId = cities.Destination }, cancellationToken);
-            // The coverage API identifies route services separately from the tariff IDs returned by Pricing.
             if ((TryProperty(available, "status", out _) && GetInt(available, "status") != 1) ||
                 !TryProperty(available, "serviceList", out var list) || list.ValueKind != JsonValueKind.Array ||
                 !list.EnumerateArray().Any(row => GetInt(row, "serviceId") == _options.RouteServiceId))
@@ -88,7 +87,6 @@ public sealed class TipaxShippingProvider : IShippingProvider
 
     private static JsonElement RateForService(JsonElement result, int service)
     {
-        // V4 prices one row per package, with one nested Rate per service class.
         if (result.ValueKind != JsonValueKind.Array || result.GetArrayLength() != 1) return default;
         var row = result[0];
         if (row.ValueKind != JsonValueKind.Object) return default;
@@ -174,8 +172,6 @@ public sealed class TipaxShippingProvider : IShippingProvider
         try
         {
             var result = await _api.CallAsync(HttpMethod.Put, "Parcels/Cancel/" + Uri.EscapeDataString(code), null, cancellationToken, mutation: true);
-            // Swagger documents a string but gives no guaranteed success text. Unrecognized replies
-            // leave the shipment cancellation pending until the carrier's tracking state confirms it.
             if (result.ValueKind == JsonValueKind.True ||
                 (result.ValueKind == JsonValueKind.String && ConfirmedCancellation(result.GetString())) ||
                 (TryProperty(result, "isSuccess", out var success) && success.ValueKind == JsonValueKind.True))

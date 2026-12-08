@@ -84,7 +84,6 @@ namespace Application.Services.Setting.NoticeSrv
         private static string Query(string path, string name, long? id, string configuredNavigationUrl) =>
             id.HasValue ? $"{path}?{name}={id.Value}" : Fallback(configuredNavigationUrl);
 
-        // خدمت/بسته‌ی مشاوره در صفحه‌ی جزئیات مرکزش بررسی می‌شود (metadata: venueKind + venueId)
         private static string VenueDetail(IReadOnlyDictionary<string, string> metadata, string configuredNavigationUrl)
         {
             string kind = null;

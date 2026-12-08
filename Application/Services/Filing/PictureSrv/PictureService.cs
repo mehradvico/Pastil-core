@@ -5,7 +5,7 @@ using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.Filing.PictureSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;

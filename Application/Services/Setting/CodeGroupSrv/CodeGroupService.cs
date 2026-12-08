@@ -5,7 +5,7 @@ using Application.Services.Setting.CodeGroupSrv.Dto;
 using Application.Services.Setting.CodeGroupSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 
 namespace Application.Services.Setting.CodeGroupSrv

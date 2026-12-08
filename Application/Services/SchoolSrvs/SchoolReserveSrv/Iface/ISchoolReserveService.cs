@@ -24,8 +24,6 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv.Iface
         Task<BaseResultDto> ClearRebateCodeAsync(long id);
         Task<BaseResultDto> SetWalletAsyncDto(SchoolReserveWalletDto dto);
 
-        // Hangfire recurring job - هر چند دقیقه یک‌بار جلسات زنده‌ی نزدیک به زمان شروع را پیدا
-        // و برای همه‌ی ثبت‌نام‌کنندگان همان دوره پوش «کلاس شروع شد» می‌فرستد.
         Task SendClassStartingPushesAsync(CancellationToken cancellationToken);
     }
 }

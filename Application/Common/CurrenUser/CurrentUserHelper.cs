@@ -27,7 +27,6 @@ namespace Application.Common.CurrentUser
                 if (context?.User?.Identity?.IsAuthenticated != true)
                     return null;
 
-                // کارمند پنل ارائه‌دهنده که برای همین درخواست اعتبارسنجی شده (ProviderPanelAccessFilter): هویت مالک با ردِ کاربر واقعی
                 var acting = ProviderActingContext.Get(context);
                 if (acting != null)
                     return acting;
@@ -36,10 +35,6 @@ namespace Application.Common.CurrentUser
                 if (string.IsNullOrWhiteSpace(token))
                     return null;
 
-                // این Property در هر درخواست بارها خوانده می‌شود و هر بار یک کوئری سنگین با
-                // چندین Include + انتظار هم‌زمان (sync-over-async) اجرا می‌کرد. نتیجه را
-                // یک‌بار برای همان درخواست نگه می‌داریم (کلید = خود توکن، پس عوض‌شدن توکن
-                // وسط یک درخواست کش قدیمی برنمی‌گرداند).
                 if (context.Items.TryGetValue(CacheKey, out var cached)
                     && cached is (string cachedToken, CurrentUserDto cachedUser)
                     && cachedToken == token)
@@ -72,8 +67,6 @@ namespace Application.Common.CurrentUser
             }
             catch (InvalidOperationException)
             {
-                // سرویس‌هایی مانند Payment درخواست Callback ناشناس دارند و
-                // عمداً Authentication Scheme در آن‌ها ثبت نشده است.
             }
 
             var authorization = context.Request.Headers.Authorization.ToString();

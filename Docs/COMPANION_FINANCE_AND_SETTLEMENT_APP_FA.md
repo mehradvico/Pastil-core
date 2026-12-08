@@ -269,5 +269,5 @@ GET /api/Companion/Settlement/77
 - `Api/Areas/Companion/Controllers/SettlementController.cs`
 - `Application/Services/FinanceSrvs/FinanceCompanionSrv/FinanceCompanionService.cs`
 - `Application/Services/FinanceSrvs/SettlementSrv/SettlementService.cs`
-- `Api/Areas/EndUser/Controllers/UserBankCardController.cs`
+- `Api/Areas/EndUser/Controllers/Finance/UserBankCardController.cs`
 - `Application/Services/FinanceSrvs/UserBankCardSrv/UserBankCardService.cs`

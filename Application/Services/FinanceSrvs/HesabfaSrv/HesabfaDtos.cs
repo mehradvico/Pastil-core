@@ -24,7 +24,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
         public string ContactKey { get; set; }
         public string Service { get; set; }
         public string Source { get; set; }
-        // Positive = debit, negative = credit; amounts in Toman, including legitimate negative shares.
         public decimal SignedAmount { get; set; }
     }
 

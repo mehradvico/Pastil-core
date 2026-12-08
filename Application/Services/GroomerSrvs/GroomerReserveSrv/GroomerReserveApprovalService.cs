@@ -7,7 +7,7 @@ using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Entities.Entities.GroomerField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -117,7 +117,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 return new BaseResultDto(false, Resource.Notification.GroomerReserveCannotCancel);
             }
 
-            // پرداخت‌نشده: فقط بسته می‌شود. پرداخت‌شده: اگر هنوز منتظر تأیید آرایشگاه است یا در مهلت لغو رایگان است، کل مبلغ برمی‌گردد.
             var refund = reserve.IsReserved &&
                          (GroomerReserveRules.IsPending(reserve.OwnerDecision) || GroomerReserveRules.IsRefundableCancel(now, reserve.DoDate, reserve.RescheduleCount));
             ApplyCancel(reserve, now, null, byBooker: true);
@@ -180,9 +179,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
-        // ------------------------------------------------------------------ داخلی
 
-        // لغو + برگشت کل مبلغ پرداخت‌شده در یک تراکنش؛ اگر درخواست بازپرداخت ثبت نشد، لغو هم نمی‌شود.
         private async Task<BaseResultDto> CancelWithRefundAsync(
             long reserveId, long? ownerUserId, GroomerReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
@@ -200,7 +197,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             }
 
             var now = DateTime.Now;
-            // An expiry job may have selected this reservation before an admin extended it.
             if (decision == GroomerReserveOwnerDecisionEnum.Expired &&
                 (!reserve.OwnerApprovalDeadline.HasValue || reserve.OwnerApprovalDeadline.Value > now))
                 return new BaseResultDto(false, "مهلت پاسخ این رزرو هنوز تمام نشده است.");
@@ -234,7 +230,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             reserve.CancelledByBooker = byBooker;
         }
 
-        // ثبت درخواست بازپرداخت کل مبلغ پرداخت‌شده؛ کلید دفتر (Name) یکتاست پس اجرای دوباره (تلاش مجدد/ریس) پول را دوباره برنمی‌گرداند.
         private async Task<bool> RefundAsync(GroomerReserve reserve, CancellationToken ct)
         {
             var dueAt = (DateTime?)reserve.DoDate;

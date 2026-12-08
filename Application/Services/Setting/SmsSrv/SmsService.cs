@@ -6,7 +6,7 @@ using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
-using Persistence.Interface;
+using Application.Common.Interface;
 using RestSharp;
 using System;
 using System.Linq;
@@ -17,6 +17,7 @@ namespace Application.Services.Setting.SmsSrv
     public class SmsService : ISmsService, IAdminRegistrationSmsDispatcher
     {
         internal const string IncompleteCheckoutSuppressed = "INCOMPLETE_CHECKOUT_SMS_SUPPRESSED";
+        private const string OrderStaffUpdateSuppressed = "ORDER_STAFF_UPDATE_SMS_SUPPRESSED";
 
         private readonly IDataBaseContext _context;
         private readonly IPostCommitQueue _postCommit;
@@ -35,7 +36,6 @@ namespace Application.Services.Setting.SmsSrv
             var justNow = DateTime.Now;
 
             var labels = AdminRegistrationSms.Labels;
-            // Close the batch reader before claiming individual deliveries in their own transactions.
             var items = await _context.Smses
                 .Where(s => labels.Contains(s.SmsType.Label) == adminOnly)
                 .Where(s => s.IsSend == false && s.Status == null && (s.SendDate == null || (s.SendDate.HasValue && s.SendDate.Value < justNow)))
@@ -64,7 +64,7 @@ namespace Application.Services.Setting.SmsSrv
         public async Task SendSmsAsync(MessageTypeEnum smsType, string receptor, string body = null, string token1 = null, string token2 = null, string token3 = null, string token4 = null, string token5 = null, DateTime? sendDate = null)
         {
             var label = smsType.ToString();
-            if (IsIncompleteCheckoutReminder(label)) return;
+            if (IsIncompleteCheckoutReminder(label) || IsSuppressedOrderStaffUpdate(label)) return;
 
             var smsSetting = await _context.SmsSettings.Include(s => s.SmsType).Include(s => s.SmsNumber).ThenInclude(s => s.SmsProvider).FirstOrDefaultAsync(s => s.SmsType.Label == label);
             if (smsSetting != null)
@@ -78,7 +78,6 @@ namespace Application.Services.Setting.SmsSrv
                     if (sendDate != null) continue;
                     if (_postCommit?.IsActive == true && _context.CurrentTransaction != null)
                     {
-                        // Persist the SMS with the payment. After commit, dispatch it from a fresh scope.
                         var id = sms.Id;
                         _postCommit.Add($"payment-sms:{id}", services => services.GetRequiredService<SmsService>().DispatchQueuedAsync(id));
                     }
@@ -98,11 +97,12 @@ namespace Application.Services.Setting.SmsSrv
         private async Task SendSmsAsync(SmsSetting smsSetting, Sms sms)
         {
             var label = smsSetting.SmsType.Label;
-            if (IsIncompleteCheckoutReminder(label) || !await CanSendPansionRegistrationAsync(label, sms))
+            var suppressOrderStaffUpdate = IsSuppressedOrderStaffUpdate(label);
+            if (suppressOrderStaffUpdate || IsIncompleteCheckoutReminder(label) || !await CanSendPansionRegistrationAsync(label, sms))
             {
                 sms.IsSend = true;
                 sms.Status = false;
-                sms.StatusText = IncompleteCheckoutSuppressed;
+                sms.StatusText = suppressOrderStaffUpdate ? OrderStaffUpdateSuppressed : IncompleteCheckoutSuppressed;
                 await _context.SaveChangesAsync();
                 return;
             }
@@ -133,6 +133,19 @@ namespace Application.Services.Setting.SmsSrv
                 await SendSingleKavenegarLookupAsync(smsSetting.SmsNumber, smsSetting.SmsType, sms);
             }
         }
+
+        private static bool IsSuppressedOrderStaffUpdate(string label) => label is
+            nameof(MessageTypeEnum.ProductOrderCancelRequest) or
+            nameof(MessageTypeEnum.ProductOrderCancelledByAdminStore) or
+            nameof(MessageTypeEnum.ProductOrderCancelledByStoreAdmin) or
+            nameof(MessageTypeEnum.ProductOrderItemChangedByAdminStore) or
+            nameof(MessageTypeEnum.ProductOrderReceivedAdmin) or
+            nameof(MessageTypeEnum.ProductOrderReceivedStore) or
+            nameof(MessageTypeEnum.ProductOrderNotReceivedAdmin) or
+            nameof(MessageTypeEnum.ProductOrderSellerReminderStore) or
+            nameof(MessageTypeEnum.ProductOrderReadyNowStore) or
+            nameof(MessageTypeEnum.ProductOrderReadyUrgentStore) or
+            nameof(MessageTypeEnum.ProductOrderScheduledConfirmStore);
 
         private static bool IsIncompleteCheckoutReminder(string label) => label is
             nameof(MessageTypeEnum.PaymentFailedReminder) or nameof(MessageTypeEnum.UnpaidReserveReminder) or
@@ -201,7 +214,6 @@ namespace Application.Services.Setting.SmsSrv
                 AddLookupToken(request, "token2", sms.Token2);
                 AddLookupToken(request, "token3", sms.Token3);
                 AddLookupToken(request, "token10", sms.Token4);
-                // Paid pansion registration uses Token5 as an internal reservation reference.
                 if (!UsesPansionPaymentReference(messageType.Label)) AddLookupToken(request, "token20", sms.Token5);
                 var response = await client.ExecuteAsync(request);
                 dynamic result = JsonConvert.DeserializeObject(response.Content);

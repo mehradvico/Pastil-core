@@ -1,7 +1,7 @@
 using Entities.Entities.ShippingField;
 using Application.Common.Enumerable;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,7 +10,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
 {
     public sealed class PastilDeliveryCosts
     {
-        // ProviderCost is stored in rials; all values in this projection are tomans.
         public double CostAdjustment { get; set; }
         public double Cost { get; set; }
         public int PendingCount { get; set; }

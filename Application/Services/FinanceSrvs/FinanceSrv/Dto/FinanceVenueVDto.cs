@@ -1,6 +1,5 @@
 namespace Application.Services.FinanceSrvs.FinanceSrv.Dto
 {
-    // یک مرکز در تب «مراکز و متخصصین» حسابداری؛ هر نوع از جدول خودش
     public class FinanceVenueVDto
     {
         /// <summary>clinic | coach | groomer | pansion | school</summary>

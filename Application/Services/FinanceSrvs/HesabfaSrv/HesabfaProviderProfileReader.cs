@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,8 +38,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                     x.CompanyNationalId, x.BusinessName, x.BusinessAddress, x.BusinessPhone, x.City, x.CardNumber, x.Iban }).FirstOrDefaultAsync(ct);
 
             var businesses = new List<Business>();
-            // Each field is taken only when the non-empty business values agree; do not pick
-            // an arbitrary branch or use a customer's shipping address.
             businesses.AddRange(await _db.Stores.AsNoTracking().Where(x => x.ProviderId == providerId && !x.Deleted)
                 .Select(x => new Business { Name = x.Name, Phone = x.Phone, Email = x.Email, Address = x.Address,
                     City = x.City.Name, State = x.City.State.Name, Country = x.City.State.Country.Name }).ToListAsync(ct));
@@ -68,8 +66,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 NationalCode = legal ? HesabfaProviderProfileRules.National(approved.CompanyNationalId, 11)
                     : First(HesabfaProviderProfileRules.National(owner.NaturalCode, 10), natural ? HesabfaProviderProfileRules.National(approved.NationalCode, 10) : null),
                 ContactType = legal ? 2 : natural ? 1 : 0,
-                // Hesabfa infers a legal person whenever Company is populated. A venue's
-                // trade name is not evidence of a registered company.
                 Company = legal ? First(approved.CompanyName) : null,
                 Phone = First(approved?.BusinessPhone, Agree(businesses.Select(x => x.Phone))),
                 Address = First(approved?.BusinessAddress, Agree(businesses.Select(x => x.Address)))

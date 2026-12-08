@@ -60,7 +60,6 @@ public sealed class AreaMembershipAuthorizationHandler : AuthorizationHandler<Ar
             return Task.CompletedTask;
 
         var user = _currentUser.CurrentUser;
-        // کارمند پنل ارائه‌دهنده با هدر X-Provider-Id: عضویت و دسترسیِ دقیق همان endpoint را ProviderPanelAccessFilter (سخت‌گیرانه، رد پیش‌فرض) چک می‌کند
         if (IsProviderActingRequest(context, requirement.Area))
         {
             context.Succeed(requirement);

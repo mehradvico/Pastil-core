@@ -5,7 +5,7 @@ using Application.Services.Content.StoryGroupSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,7 +27,6 @@ namespace Application.Services.Content.StoryGroupSrv
             this._baseQuery = _context.StoryGroups.Where(s => !s.Deleted);
         }
 
-        // گروه‌های فعال صفحه‌ی اصلی، فقط آن‌هایی که استوری فعال و منقضی‌نشده دارند، با اولین استوری (جدیدترین، همان ترتیب پیش‌فرض لیست آیتم‌ها)
         public async Task<List<StoryGroupHomeVDto>> HomeAsync()
         {
             var now = DateTime.Now;

@@ -245,9 +245,9 @@ Authorization: Bearer {accessToken}
 
 ## ۸. منابع کد برای بررسی قرارداد
 
-- `Api/Areas/Seller/Controllers/MissingProductController.cs` و `Api/Areas/Admin/Controllers/MissingProductController.cs`: مسیرها و دسترسی.
+- `Api/Areas/Seller/Controllers/Catalog/MissingProductController.cs` و `Api/Areas/Admin/Controllers/Catalog/MissingProductController.cs`: مسیرها و دسترسی.
 - `Application/Services/ProductSrvs/MissingProductSrv/Dto/MissingProductDtos.cs`: مدل‌های ورودی/خروجی.
 - `Application/Services/ProductSrvs/MissingProductSrv/MissingProductService.cs`: اعتبارسنجی، وضعیت‌ها، لیست‌ها، approve/reject.
 - `Entities/Entities/MissingProduct.cs` و `Persistence/Context/DataBaseContext.cs`: موجودیت، ایندکس یکتا و روابط.
-- `Api/Controllers/ProductController.cs` و `Api/Areas/Seller/Controllers/ProductItemController.cs`: جست‌وجوی کاتالوگ و ثبت موجودی کالای موجود.
+- `Api/Controllers/Catalog/ProductController.cs` و `Api/Areas/Seller/Controllers/Catalog/ProductItemController.cs`: جست‌وجوی کاتالوگ و ثبت موجودی کالای موجود.
 - `Application/Services/ProductSrvs/AiProductMatchSrv/Dto/AiProductMatchResultItemDto.cs`: تمایز `catalogMatchFailed` از ناموجودی واقعی.

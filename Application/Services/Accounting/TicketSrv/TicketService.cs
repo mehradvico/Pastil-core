@@ -18,7 +18,6 @@ using AutoMapper;
 using Microsoft.Extensions.Configuration;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -58,8 +57,6 @@ namespace Application.Services.TicketSrv
             return await SearchAsync(dto, false, false, cancellationToken);
         }
 
-        // تیکت‌های پشتیبانی محرمانه‌اند: فقط «ادمین اصلی» (SuperAdminIdentity) همه‌ی تیکت‌ها را می‌بیند و مدیریت می‌کند.
-        // هر ادمین دیگر (از جمله نقش «مدیر») فقط تیکت‌هایی را می‌بیند که خودش مسئولشان است (AdminId = خودش).
         private bool IsSuperAdmin => _currentUser?.IsSuperAdmin == true;
 
         private bool CanAccessTicket(Ticket ticket) =>
@@ -186,7 +183,6 @@ namespace Application.Services.TicketSrv
             return await FindUserAsync(ticket.Id, cancellationToken);
         }
 
-        // اعلان «پیام جدید تیکت» برای ادمین (زنگوله + پوش)؛ خطا هرگز ثبت تیکت را خراب نمی‌کند
         private async Task NotifyAdminsAsync(Ticket ticket)
         {
             if (_noticeEventService == null)
@@ -205,14 +201,9 @@ namespace Application.Services.TicketSrv
             }
             catch
             {
-                // مهم نیست
             }
         }
 
-        // پیام خودکار «درخواست شما در حال پیگیری است» از طرف پشتیبانی بعد از ثبت اولین تیکت کاربر.
-        // در UI کاربر فقط «پیام پشتیبانی» دیده می‌شود، نه نام ادمین؛ چون TicketItem.UserId اجباری است، فرستنده‌ی فنی
-        // Ticket:AutoReplyUserId (اگر تنظیم شده) یا آخرین کاربری است که در تیکتی به کاربر دیگری پاسخ پشتیبانی داده.
-        // پیدا نشود، پیامی ارسال نمی‌شود. وضعیت تیکت عوض نمی‌شود و خطا هرگز ثبت تیکت را خراب نمی‌کند.
         private async Task AddAutoReplySafeAsync(long ticketId, long ticketUserId, CancellationToken cancellationToken)
         {
             try
@@ -394,7 +385,6 @@ namespace Application.Services.TicketSrv
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             }
 
-            // واگذاری تیکت: ادمین اصلی هر تیکتی را به هر کسی می‌دهد؛ ادمین دیگر فقط تیکتِ خودش را (نه بگیرد، نه از دیگری بکشد)
             if (!CanAccessTicket(ticket))
             {
                 return new BaseResultDto(false, Resource.Notification.ThisTicketBlongsToAnotherAdmin);
@@ -424,7 +414,6 @@ namespace Application.Services.TicketSrv
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             }
 
-            // «گرفتن» تیکتِ آزاد یعنی دیدن تیکتِ کاربری که به این ادمین واگذار نشده؛ فقط ادمین اصلی (یا واگذاریِ او) تیکت می‌دهد
             if (!IsSuperAdmin)
             {
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);

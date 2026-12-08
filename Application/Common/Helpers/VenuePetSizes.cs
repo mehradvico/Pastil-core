@@ -76,8 +76,6 @@ namespace Application.Common.Helpers
             return normalized == null || normalized.Split(',').Contains(One(petSize));
         }
 
-        // Classify only distinct stored strings in the scoped query. Filtering package rows, counts and paging stay in SQL.
-        // An ordinal column comparison also prevents the database's default collation folding corrupt text into a valid code.
         private const string SizeCollation = "Latin1_General_100_BIN2";
 
         private static IQueryable<string> StoredSets<T>(IQueryable<T> packages) where T : class =>

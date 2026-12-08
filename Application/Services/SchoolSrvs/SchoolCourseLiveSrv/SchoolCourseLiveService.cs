@@ -10,7 +10,7 @@ using Entities.Entities.SchoolField;
 using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -82,9 +82,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             return new BaseResultDto<SchoolCourseLiveSessionVDto>(true, _mapper.Map<SchoolCourseLiveSessionVDto>(item));
         }
 
-        // برای کاربر: از schoolCourseSessionId (همان چیزی که در پوش «شروع شد» می‌آید) به liveSessionId
-        // می‌رسد - این Endpoint عمداً لایو را نمی‌سازد (فقط مربی با Start می‌سازد)؛ اگر مربی هنوز حتی
-        // یک‌بار هم لایو را باز نکرده، NothingFound می‌دهد و فرانت باید «هنوز شروع نشده» نشان دهد.
         public async Task<BaseResultDto<SchoolCourseLiveSessionVDto>> GetForEnrolledUserAsync(long schoolCourseSessionId, long userId)
         {
             var session = await _context.SchoolCourseSessions
@@ -108,7 +105,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
 
         public async Task<BaseResultDto<SchoolLiveTokenVDto>> StartAsync(SchoolLiveStartDto dto, long ownedSchoolId)
         {
-            // بخش آنلاین مدرسه فعلاً غیرفعال است - کد کامل است، فقط اجرا (شروع پخش واقعی) مسدود است.
             if (!Application.Common.FeatureFlags.SchoolOnlineCoursesEnabled)
                 return new BaseResultDto<SchoolLiveTokenVDto>(false, Resource.Notification.FeatureTemporarilyDisabled, null);
 
@@ -152,7 +148,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
                 await _context.SaveChangesAsync();
             }
 
-            // میزبان = خودِ مدرسه (مالک ممکن است ارائه‌دهنده‌ی بدون نمایندگی باشد)
             var schoolName = await _context.Schools.AsNoTracking().Where(sc => sc.Id == ownedSchoolId).Select(sc => sc.Name).FirstOrDefaultAsync();
             var token = _liveKit.GenerateAccessToken(item.RoomName, $"school-{ownedSchoolId}", schoolName, canPublish: true, canSubscribe: false);
 
@@ -310,7 +305,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             if (live == null)
                 return new BaseResultDto<SchoolLiveCommentDto>(false, Resource.Notification.NothingFound, null);
 
-            // دسترسی: یا مربی صاحبِ دوره است، یا بیننده‌ای که حداقل یک پت فعال در این دوره ثبت‌نام کرده
             var courseId = await _context.SchoolCourseLiveSessions.Where(l => l.Id == liveSessionId)
                 .Select(l => l.SchoolCourseSession.SchoolCourseId).FirstOrDefaultAsync();
             var isProviderOwner = await IsProviderOwnerByUserIdAsync(liveSessionId, userId);
@@ -417,9 +411,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             await _context.SaveChangesAsync();
         }
 
-        // Job زمان‌بندی‌شده (Hangfire، هر دقیقه): ۵ دقیقه مانده به شروع یک جلسه‌ی زنده‌ی مدرسه، به همه‌ی
-        // ثبت‌نام‌کنندگانِ فعال آن دوره پوش یادآوری می‌فرستد. جدا از StartingPushSentDate (که سرِ لحظه‌ی
-        // شروع، با دکمه‌ی «ورود به جلسه»، در SchoolReserveService.SendClassStartingPushesAsync می‌رود).
         public async Task SendClassReminderPushesAsync(CancellationToken cancellationToken)
         {
             var now = DateTime.Now;

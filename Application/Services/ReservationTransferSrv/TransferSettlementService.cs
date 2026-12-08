@@ -10,7 +10,7 @@ using Application.Services.ReservationReviewSrv;
 using Application.Services.ReserveCompleteSrv;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Globalization;
@@ -60,8 +60,6 @@ public sealed class TransferSettlementService
     {
         var recorded = await Rows(kind, id).AsNoTracking().Select(x => (double?)x.OriginalPaid).FirstOrDefaultAsync(ct);
         if (recorded.HasValue) return recorded.Value;
-        // Package removals already reduced the reservation's PaymentPrice, including requests awaiting review.
-        // Restore that basis once, then deduct only outstanding or approved refund obligations.
         var adjustments = await Refunds(kind, id).Where(r =>
             r.SourceKey.StartsWith("VenuePackageRefund:") || r.SourceKey.StartsWith("ClinicPackageRefund:"))
             .SumAsync(r => r.Amount, ct);
@@ -87,7 +85,6 @@ public sealed class TransferSettlementService
                  || p.GatewayStatus == "REVERSE_UNKNOWN"), ct);
     }
 
-    // Retire an abandoned link before another tender takes its place. A callback can only claim a still-undecided row.
     private Task<int> ExpireAbandonedAsync(string target, CancellationToken ct)
     {
         var cutoff = DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime;
@@ -131,7 +128,6 @@ public sealed class TransferSettlementService
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "withdrawn").SetProperty(r => r.DecidedAt, DateTime.Now)
                 .SetProperty(r => r.DecisionNote, "مبلغ در تسویهٔ جدید همین رزرو محاسبه شد."), ct);
 
-    // The caller holds the reservation lock. A full cancellation replaces pending surplus with one refund for all funds.
     public async Task<double> CancellationBaseAsync(string kind, long id, double legacyPaid, bool full, CancellationToken ct = default)
     {
         if (!await Rows(kind, id).AnyAsync(ct)) return legacyPaid;
@@ -140,7 +136,6 @@ public sealed class TransferSettlementService
         return net;
     }
 
-    // Release the unpaid portion first. Only funds exceeding the remaining deposit are refundable.
     public async Task<double> PackageRefundAsync(string kind, long id, double previousDeposit, double reduction)
     {
         if (reduction <= 0 || !await Rows(kind, id).AnyAsync()) return reduction;
@@ -304,7 +299,6 @@ public sealed class TransferSettlementService
         return (await StateAsync(kind, id, default))?.Code;
     }
 
-    // Both gateway start and verified application call this inside their own serializable transaction.
     public async Task<BaseResultDto> VerifyAsync(string target, long user, double amount, bool starting, long? paymentId = null)
     {
         if (!ParseTarget(target, out var kind, out var id, out var transferId)) return new(false, Resource.Notification.InvalidData);

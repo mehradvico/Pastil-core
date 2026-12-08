@@ -13,13 +13,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
 {
-    // پوشش نازک روی LiveKit Cloud: تولید توکن JWT ورود (استاندارد LiveKit access token) + فراخوانی
-    // Twirp RPCهای RoomService/Egress برای ساخت/حذف اتاق و شروع/توقف ضبط. مقادیر واقعیِ کلید/سکرت
-    // در appsettings/Environment تنظیم می‌شوند (LiveKitOptions) - اینجا هیچ‌کدام هاردکد نیست.
-    //
-    // نکته برای تیم عملیات: نام‌گذاری دقیق فیلدهای JSON این RPCها مطابق مستندات رسمی LiveKit در
-    // زمان نوشتن این کد است؛ قبل از اتصال کلیدهای واقعی، حتماً با یک تماس آزمایشی (مثلاً CreateRoom
-    // روی یک روم تستی) تأیید شود که نسخه‌ی فعلی LiveKit Cloud همین قرارداد را می‌پذیرد.
     public class LiveKitService : ILiveKitService
     {
         private readonly LiveKitOptions _options;
@@ -67,7 +60,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             return handler.WriteToken(token);
         }
 
-        // Twirp APIهای LiveKit با یک توکن سرور-به-سرور (grant: roomCreate/roomAdmin/roomRecord) احراز می‌شوند
         private string GenerateServerToken(params string[] grantNames)
         {
             var videoGrant = new Dictionary<string, object>();
@@ -127,7 +119,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseLiveSrv
             }
             catch (InvalidOperationException)
             {
-                // اتاقی که از قبل بسته/پاک شده - نادیده گرفته می‌شود، پایان لایو نباید به همین خاطر شکست بخورد
             }
         }
 

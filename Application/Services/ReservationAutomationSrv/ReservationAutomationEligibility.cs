@@ -1,6 +1,6 @@
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading;
@@ -20,8 +20,6 @@ namespace Application.Services.ReservationAutomationSrv
         public static async Task<ReservationAutomationFact> ReadFactAsync(IDataBaseContext db, ReservationAutomationSnapshot r, CancellationToken ct)
         {
             var fact = await db.ReservationAutomationFacts.AsNoTracking().SingleOrDefaultAsync(x => x.Kind == r.Kind && x.ReserveId == r.ReserveId && x.Revision == r.Revision, ct);
-            // Readiness belongs to a schedule; a customer dispute belongs to the booking.
-            // Moving an appointment must not silently resolve its existing dispute.
             var dispute = await db.ReservationAutomationFacts.AsNoTracking().Where(x => x.Kind == r.Kind && x.ReserveId == r.ReserveId && x.DisputedAt != null)
                 .OrderByDescending(x => x.DisputedAt).FirstOrDefaultAsync(ct);
             if (dispute == null || dispute.Revision == r.Revision) return fact;
@@ -60,7 +58,6 @@ namespace Application.Services.ReservationAutomationSrv
                 case "provider_start": return active && accepted && f?.StartedAt == null && r.NativeStartedAt == null ? r.StartAt : null;
                 case "provider_complete":
                     if (!active || !accepted) return null;
-                    // A multi-session course is completed through its actual sessions, not its first slot's end.
                     if (r.Kind == "coach" && await db.CoachReserves.AnyAsync(x => x.Id == r.ReserveId && x.SessionCount > 1 &&
                         db.CoachTrainingSessions.Count(s => s.CoachReserveId == x.Id && !s.Cancelled && s.CompletedAtUtc != null) < x.SessionCount, ct)) return null;
                     return r.EndAt;

@@ -4,7 +4,7 @@ using Application.Services.Order.ShippingSrv.Dto;
 using Application.Services.Order.ShippingSrv.Iface;
 using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -102,7 +102,6 @@ namespace Application.Services.Order.ShippingSrv
                 Build(row, TrackingAudience.Seller, times.GetValueOrDefault(row.Shipment.Id), DateTime.UtcNow));
         }
 
-        // مراحل فعلی از رویدادهای سفر جاری خوانده می‌شود. سوابق سفر لغوشده در تاریخچهٔ ادمین باقی می‌ماند.
         private async Task<Dictionary<long, Dictionary<string, DateTime>>> LoadStateTimesAsync(
             List<long> shipmentIds,
             CancellationToken cancellationToken)
@@ -184,7 +183,6 @@ namespace Application.Services.Order.ShippingSrv
                 && ShipmentCourierRules.IsUsable(row.StoreLatitude.Value, row.StoreLongitude.Value))
                 dto.Store = new ShipmentPointVDto { Latitude = row.StoreLatitude.Value, Longitude = row.StoreLongitude.Value };
 
-            // مختصات مشتری فقط در پاسخ خودِ مشتری
             ShipmentPointVDto destination = null;
             if (audience == TrackingAudience.Customer && row.DestinationLatitude.HasValue && row.DestinationLongitude.HasValue
                 && ShipmentCourierRules.IsUsable(row.DestinationLatitude.Value, row.DestinationLongitude.Value))
@@ -255,7 +253,6 @@ namespace Application.Services.Order.ShippingSrv
             var courier = new ShipmentCourierVDto();
             if (showName && !string.IsNullOrEmpty(shipment.CourierName))
             {
-                // مشتری فقط نام کوچک؛ فروشنده برای شناسایی در تحویل نام کامل
                 courier.Name = audience == TrackingAudience.Customer
                     ? AbandonedCartReminderRules.FirstNameOnly(shipment.CourierName) ?? shipment.CourierName
                     : shipment.CourierName;
@@ -276,7 +273,6 @@ namespace Application.Services.Order.ShippingSrv
                     : null;
                 courier.LocationStale = ShipmentCourierRules.IsLocationStale(shipment.CourierLocationAtUtc, nowUtc);
 
-                // پیک بعد از برداشتن کالا به‌سمت مشتری می‌رود؛ قبلش به‌سمت فروشگاه
                 var towardDestination = audience == TrackingAudience.Customer && shipment.Status == ShipmentStatusEnum.PickedUp;
                 var target = towardDestination ? destination : store;
                 if (target != null)

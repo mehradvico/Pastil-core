@@ -23,7 +23,6 @@ namespace Application.Maping
             CreateMap<Coach, SearchCoachDto>();
             CreateMap<Entities.Entities.Security.User, CoachOwnerVDto>();
             CreateMap<Entities.Entities.ProviderField.Provider, CoachProviderVDto>();
-            // گفتگوی رزرو مربی
             CreateMap<CoachReserveMessage, CoachReserveMessageDto>();
             CreateMap<CoachReserveMessageDto, CoachReserveMessage>()
                 .ForMember(x => x.DeliveredDate, x => x.Ignore()).ForMember(x => x.ReadDate, x => x.Ignore())

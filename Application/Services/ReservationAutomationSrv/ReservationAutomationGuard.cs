@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -12,9 +12,6 @@ namespace Application.Services.ReservationAutomationSrv
     {
         internal static bool AllowsChannel(string scenario, string channel) => scenario != "payment" || channel != "sms";
 
-        // Queue uniqueness is insufficient when two dispatchers read the same unsent row.
-        // Persist the claim before I/O. SMS outcomes are never blindly retried; push's existing
-        // explicit retry state advances AttemptCount and permits one claimant for that attempt.
         public static async Task<bool> TryClaimAsync(IDataBaseContext db, long? smsId = null, long? pushId = null, int pushAttempt = 0)
         {
             var found = await db.ReservationAutomationDeliveries.AsNoTracking()
@@ -22,7 +19,6 @@ namespace Application.Services.ReservationAutomationSrv
             if (found == null)
             {
                 if (!smsId.HasValue) return true;
-                // The periodic sender and a payment's post-commit sender may both see the same SMS.
                 return await db.Smses.Where(s => s.Id == smsId.Value && !s.IsSend && s.Status == null)
                     .ExecuteUpdateAsync(set => set.SetProperty(s => s.IsSend, true)) == 1;
             }
@@ -78,8 +74,6 @@ namespace Application.Services.ReservationAutomationSrv
             var settings = await db.ReservationAutomationSettings.AsNoTracking().SingleOrDefaultAsync(ct);
             if (settings?.Enabled != true) return false;
             var r = await new ReservationAutomationSource(db).FindAsync(kind, id, ct);
-            // New payment, acceptance, schedule and workflow events can enroll an older booking too.
-            // Use the same enrollment signals as the source adapter to prevent both workers reminding it.
             return r != null && (r.CreatedAt >= settings.ActivatedAt || r.PaidAt >= settings.ActivatedAt ||
                 r.DecisionAt >= settings.ActivatedAt || r.ScheduleChangedAt >= settings.ActivatedAt ||
                 r.DoneAt >= settings.ActivatedAt || r.CancelledAt >= settings.ActivatedAt ||

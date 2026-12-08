@@ -72,7 +72,6 @@ namespace Api.Middleware
                         var username = decoded[..separatorIndex];
                         var password = decoded[(separatorIndex + 1)..];
 
-                        // مقایسه‌ی زمان‌ثابت (بدون short-circuit) تا از timing حدس‌زده نشود
                         var isValid = credentials.Any(c =>
                             (System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(c.Username), Encoding.UTF8.GetBytes(username)) &
                              System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(c.Password), Encoding.UTF8.GetBytes(password))));
@@ -86,7 +85,6 @@ namespace Api.Middleware
                 }
                 catch (FormatException)
                 {
-                    // Malformed header, fall through to the 401 challenge below.
                 }
             }
 

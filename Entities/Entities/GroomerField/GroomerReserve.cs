@@ -66,7 +66,6 @@ namespace Entities.Entities.GroomerField
         public DateTime? PaidDate { get; set; }
         public DateTime? DoneDate { get; set; }
 
-        // ---- ثبت نتیجه‌ی تکمیل (IVenueCompletableReserve)
         public double? FinalAmount { get; set; }
         public double ReceivedAtVenue { get; set; }
         public bool NotReceived { get; set; }

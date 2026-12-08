@@ -22,12 +22,10 @@ namespace Application.Common.Configuration
             OverrideFcmServiceAccountJson(configuration);
             Override(configuration, "Security:PasswordPepper", "PASTIL_PASSWORD_PEPPER");
             Override(configuration, "Security:ClientIpAttestationKey", "PASTIL_CLIENT_IP_ATTESTATION_KEY");
-            // فهرست Hostهای مجاز (جداشده با ;) به‌جای "*"؛ مثال در .env.example. بدون این متغیر همان مقدار appsettings (پیش‌فرض "*") می‌ماند.
             Override(configuration, "AllowedHosts", "PASTIL_ALLOWED_HOSTS");
             Override(configuration, "Security:AreaPolicyMode", "PASTIL_AREA_POLICY_MODE");
             Override(configuration, "Security:OtpLength", "PASTIL_OTP_LENGTH");
             Application.Common.Helpers.GenerateHelper.ConfigureOtpLength(configuration["Security:OtpLength"]);
-            // هشدار لحظه‌ای امنیتی (اختیاری): webhook عمومی یا ربات تلگرام؛ بدون آن‌ها هشدار فقط در لاگ (Critical, Security.Alert) می‌آید
             Override(configuration, "Security:AlertWebhookUrl", "PASTIL_SECURITY_ALERT_WEBHOOK_URL");
             Override(configuration, "Security:AlertTelegramBotToken", "PASTIL_SECURITY_ALERT_TELEGRAM_BOT_TOKEN");
             Override(configuration, "Security:AlertTelegramChatId", "PASTIL_SECURITY_ALERT_TELEGRAM_CHAT_ID");
@@ -59,15 +57,12 @@ namespace Application.Common.Configuration
             Override(configuration, "Shipping:Miare:ApiKey", "PASTIL_SHIPPING_MIARE_API_KEY");
             Override(configuration, "Shipping:Miare:AccountingBaseUrl", "PASTIL_SHIPPING_MIARE_ACCOUNTING_BASE_URL");
 
-            // Liara Object Storage (S3-compatible) - فقط سرویس File واقعاً از این استفاده می‌کند؛
-            // بدون این متغیرها ObjectStorageService.IsConfigured=false می‌ماند و آپلود جدید و fallback سرو محلی همچنان از دیسک کار می‌کنند
             Override(configuration, "ObjectStorage:Endpoint", "PASTIL_OBJECT_STORAGE_ENDPOINT");
             Override(configuration, "ObjectStorage:AccessKey", "PASTIL_OBJECT_STORAGE_ACCESS_KEY");
             Override(configuration, "ObjectStorage:SecretKey", "PASTIL_OBJECT_STORAGE_SECRET_KEY");
             Override(configuration, "ObjectStorage:BucketName", "PASTIL_OBJECT_STORAGE_BUCKET");
 
-            // کلید رمزنگاری ستونی شماره کارت/شبا؛ بدون کلید معتبر مقدارهای جدید بدون رمز ذخیره می‌شوند (هشدار در استارتاپ)
-            Persistence.Security.SensitiveDataProtector.Configure(configuration["Security:BankCardEncryptionKey"]);
+            Application.Common.Security.SensitiveDataProtector.Configure(configuration["Security:BankCardEncryptionKey"]);
 
             if (includeVapidKeys)
             {
@@ -93,9 +88,6 @@ namespace Application.Common.Configuration
             const string configurationKey = "Fcm:ServiceAccountJson";
             var encodedValue = Environment.GetEnvironmentVariable("PASTIL_FCM_SERVICE_ACCOUNT_JSON_BASE64");
 
-            // Base64 is the dependable option for Docker/.env: the JSON private_key field itself
-            // contains escaped line breaks, which some dotenv parsers can transform on the way
-            // into a container. Keep the original variable as a backwards-compatible fallback.
             if (!string.IsNullOrWhiteSpace(encodedValue))
             {
                 try
@@ -109,8 +101,6 @@ namespace Application.Common.Configuration
                 }
                 catch (FormatException)
                 {
-                    // Fall back to the legacy JSON environment variable. FcmSender emits the
-                    // user-facing configuration failure if neither value is usable.
                 }
             }
 

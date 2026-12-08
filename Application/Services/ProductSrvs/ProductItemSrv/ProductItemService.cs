@@ -13,7 +13,7 @@ using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -80,7 +80,6 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
             }
             else
             {
-                // آیتم جدید با قیمت مثبت ساخته می‌شود؛ موجودی ۰ یعنی «ناموجود» (نه «ساخته نشود»). سطر خالی (قیمت ۰) ساخته نمی‌شود.
                 if (productItem.BasePrice > 0 && productItem.Quantity >= 0)
                 {
                     item = mapper.Map<ProductItem>(productItem);
@@ -112,8 +111,6 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 item.ConditionDescription?.Length > 500))
                 return new BaseResultDto(false, "بازه انقضا یا وضعیت سلامت نامعتبر است؛ برای کالای آسیب‌دیده توضیح بنویسید.");
 
-            // فروشنده فقط برای مقدارهای تنوعِ «همین محصول» (تعیین‌شده توسط ادمین) قیمت/موجودی می‌دهد؛ هر سطر نامعتبر
-            // کل درخواست را رد می‌کند و هیچ‌چیز ذخیره نمی‌شود.
             var productVarieties = await _context.Products.AsNoTracking()
                 .Where(product => product.Id == productItemListUpdate.ProductId)
                 .Select(product => new { product.VarietyId, product.Variety2Id })
@@ -156,8 +153,6 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
 
                 InsertOrUpdate(productItemListUpdate.ProductItems);
 
-                // ثبت موجودی در بالا انجام شده است. اعلان و بازسازی قیمت کارهای جانبی‌اند؛
-                // خرابی آن‌ها نباید باعث شود پاسخ ثبت کاتالوگ به اشتباه ناموفق برگردد.
                 try
                 {
                     var currentItems = await _context.ProductItems
@@ -234,7 +229,6 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                     varietyItems = product.Variety.VarietyItems.ToList();
                     if (productItemListrequest.VarietyItemIds?.Count > 0)
                     {
-                        // فقط مقدارهای انتخاب‌شده + مقدارهایی که این فروشگاه از قبل آیتم دارد
                         var keep = product.ProductItems.Where(i => i.VarietyItemId.HasValue).Select(i => i.VarietyItemId.Value).ToHashSet();
                         keep.UnionWith(productItemListrequest.VarietyItemIds);
                         varietyItems = varietyItems.Where(v => keep.Contains(v.Id)).ToList();
@@ -353,7 +347,7 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
 
         public async Task<BaseResultDto> GetVarietyAsync(long productId)
         {
-            var product = await _context.Products.AsTracking().Include(s => s.Variety).Include(s => s.Variety2)/*.ThenInclude(s => s.VarietyItems.Where(s => s.Deleted == false))*/.Include(s => s.ProductItems.OrderByDescending(o => o.SystemActive).ThenBy(s => s.Price)).ThenInclude(s => s.Store).FirstOrDefaultAsync(s => s.Id == productId && s.Status.Label == ProductStatusEnum.ProductStatus_Available.ToString() && s.Active && s.Deleted == false);
+            var product = await _context.Products.AsTracking().Include(s => s.Variety).Include(s => s.Variety2) .Include(s => s.ProductItems.OrderByDescending(o => o.SystemActive).ThenBy(s => s.Price)).ThenInclude(s => s.Store).FirstOrDefaultAsync(s => s.Id == productId && s.Status.Label == ProductStatusEnum.ProductStatus_Available.ToString() && s.Active && s.Deleted == false);
             if (product != null && product.ProductItems.Any())
             {
                 var result = new ProductItemVarietyVDto();
@@ -379,7 +373,6 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 result.Variety2 = mapper.Map<VarietyShowVDto>(product.Variety2);
                 result.VarietyItem1Id = varietyItem1Id;
                 result.VarietyItem2Id = varietyItem2Id;
-                // آیتمِ بدون مقدار روی محصول دارای تنوع (داده‌ی قدیمی/ناهماهنگ) قابل‌نمایش نیست و قبلاً NullReference می‌داد.
                 var hasVariety1 = product.VarietyId != null;
                 var hasVariety2 = product.Variety2Id != null;
                 var productItems = _context.ProductItems
@@ -398,7 +391,6 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                     {
                         var group = productItems.GroupBy(g => g.VarietyItem);
                         result.VarietyItems1 = mapper.Map<List<VarietyItemMinVDto>>(group.Select(s => s.Key).ToList());
-                        // مقدار انتخابی نامعتبر/ناموجود (مثلاً id دست‌کاری‌شده) ⇒ به اولین مقدار موجود برمی‌گردیم، نه خطای ۵۰۰
                         if (result.VarietyItem1Id == null || !result.VarietyItems1.Any(v => v.Id == result.VarietyItem1Id))
                             result.VarietyItem1Id = result.VarietyItems1.FirstOrDefault()?.Id;
                         if (result.Variety2 != null)
@@ -435,7 +427,6 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
             if (product == null)
                 return new BaseResultDto<ProductItemForProductDto>(false, Resource.Notification.NothingFound, null);
 
-            // همه‌ی فروشگاه‌هایی که این کالا را «قابل‌فروش» دارند (نه فقط ارزان‌ترین)، به ترتیب قیمت از کم به زیاد
             var items = await _context.ProductItems.AsNoTracking()
                 .Include(s => s.Store).ThenInclude(s => s.Type)
                 .Include(s => s.Store).ThenInclude(s => s.Picture)

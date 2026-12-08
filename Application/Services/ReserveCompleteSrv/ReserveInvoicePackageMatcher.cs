@@ -31,7 +31,6 @@ namespace Application.Services.ReserveCompleteSrv
             if (row.Words.Count == 0 || name.Words.Count == 0) return new(package, 0, false);
             var shared = row.Words.Count(name.Words.Contains);
             if (shared == row.Words.Count && shared == name.Words.Count) return new(package, 0.96, true);
-            // Extra qualifiers on the package (size, formulation, etc.) require explicit review.
             var covered = shared >= 2 && shared == name.Words.Count;
             var score = 2.0 * shared / (row.Words.Count + name.Words.Count);
             return new(package, score, covered);
@@ -55,7 +54,6 @@ namespace Application.Services.ReserveCompleteSrv
                 var best = ranked.FirstOrDefault();
                 var nextScore = ranked.Count > 1 ? ranked[1].Score : 0;
                 if (nextScore == 1) ranked.RemoveAll(c => c.Score < 1);
-                // A unique literal name wins. For approximate names allow a margin for competing variants.
                 ReserveInvoiceCatalogItem match = null;
                 var source = ranked.Count > 0 ? "review" : "none";
                 if (best != null && best.Covered &&
@@ -67,7 +65,6 @@ namespace Application.Services.ReserveCompleteSrv
                 else if (ranked.Count == 1 && best.Package.Id == modelId && name.Compact.Length > 0 &&
                     !string.IsNullOrEmpty(modelName) && (best.Score == 0 || best.Covered))
                 {
-                    // Preserve an unopposed model alias (e.g. English on the invoice and Persian in the catalog).
                     match = best.Package;
                     source = "model";
                 }

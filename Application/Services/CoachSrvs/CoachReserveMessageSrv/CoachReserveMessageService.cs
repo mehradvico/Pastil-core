@@ -11,7 +11,6 @@ using Application.Services.CoachSrvs.CoachReserveMessageSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -385,7 +384,6 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
             return DeleteDto(dto.Id);
         }
 
-        // چک مجاز بودن دقیقاً همون منطق سه‌حالته‌ی Api/Hubs/CallHub.cs:JoinCall - رزروکننده، صاحب
         private static bool IsParticipant(CoachReserve reserve, long userId)
         {
             if (reserve.BookerId == userId)
@@ -399,7 +397,6 @@ namespace Application.Services.CoachSrvs.CoachReserveMessageSrv
 
         private static bool IsChatOnlineReserve(CoachReserve reserve)
         {
-            // گفتگو فقط برای رزرو پرداخت‌شده‌ی «آنلاین» (نحوه‌ی ارائه ۳۷) باز است.
             return reserve.IsReserved && !reserve.IsCancel && reserve.Mode == (int)CoachServiceModeEnum.Online;
         }
 

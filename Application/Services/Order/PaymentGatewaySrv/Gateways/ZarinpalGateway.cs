@@ -41,8 +41,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
         {
             try
             {
-                // آدرس برگشت باید callbackToken همین پرداخت را داشته باشد (قبلاً از تنظیم ادمین PaymentUrl + id ساخته می‌شد و
-                // callback بدون توکن همیشه رد می‌شد)
                 if (string.IsNullOrWhiteSpace(dto.CallbackUrl))
                     return new GatewayStartResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.ErrorOnStartPayment };
 
@@ -97,11 +95,9 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                 if (string.IsNullOrEmpty(status) || string.IsNullOrEmpty(authority))
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.InvalidData };
 
-                // NOK = کاربر «انصراف» زد یا بانک تراکنش را رد کرد؛ verify نمی‌شود و کاربر دلیل را روی صفحه‌ی نتیجه می‌بیند
                 if (!string.Equals(status.Trim(), "OK", StringComparison.OrdinalIgnoreCase))
                     return new GatewayCallbackResultDto { IsSuccess = false, ErrorMessage = Resource.Notification.PaymentNotCompletedAtGateway, Description = "GATEWAY_NOK" };
 
-                // Authority باید همانی باشد که زرین‌پال موقع شروع برای همین پرداخت داد؛ Authority پرداخت دیگری verify نمی‌شود
                 if (string.IsNullOrWhiteSpace(payment.Token) ||
                     !string.Equals(payment.Token.Trim(), authority.Trim(), StringComparison.Ordinal))
                 {
@@ -118,13 +114,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             }
         }
 
-        // verify با Authority ذخیره‌شده‌ی همین پرداخت و مبلغ همین پرداخت. هم callback از این استفاده می‌کند و هم job تطبیق
-        // (پرداخت‌هایی که کاربر در درگاه پرداخت کرد ولی مرورگرش هرگز به callback برنگشت).
-        //  - ۱۰۰ = موفق؛ ۱۰۱ = «قبلاً verify شده» برای همین Authority و همین مبلغ، یعنی پرداخت واقعی است (یک verify قبلی که
-        //    جوابش به ما نرسید یا قبل از ذخیره قطع شد) و موفق حساب می‌شود؛ اعمال روی سفارش خودش یک‌بار‌مصرف است.
-        //  - پاسخ قطعی منفی (پرداخت نشده/ناموفق/مبلغ نامطابق) = ناموفق.
-        //  - تایم‌اوت، خطای شبکه، HTTP 5xx/429 یا پاسخ نامعتبر = IsPending: پرداخت «ناموفق» ثبت نمی‌شود (قبلاً می‌شد و پولِ
-        //    کسرشده هرگز به سفارش نمی‌رسید). callback دو تلاش کوتاه دارد و job تطبیق زمان بیشتری برای هر تلاش دارد.
 
         public Task<GatewayCallbackResultDto> VerifyStoredAuthorityAsync(Payment payment, Merchant merchant) =>
             VerifyAuthorityAsync(payment, merchant, ReconcileAttemptTimeout);
@@ -194,7 +183,6 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             };
         }
 
-        // پاسخ موفق: {"data":{"code":100,"ref_id":...},"errors":[]}؛ پاسخ خطا: {"data":[],"errors":{"code":-53,...}}
         private static (int? Code, double? RefId) ParseVerifyResponse(string json)
         {
             if (string.IsNullOrWhiteSpace(json))

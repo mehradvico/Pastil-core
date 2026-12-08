@@ -12,7 +12,6 @@ using System.Linq;
 
 namespace Application.Services.FinanceSrvs.FinanceReportSrv
 {
-    // One fact per fulfilled purchase, regardless of payment attempts, wallet use or package count.
     public sealed class CompletedRevenueFact
     {
         public string OrderId { get; set; }
@@ -23,7 +22,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
 
     public static class CompletedRevenueQueries
     {
-        // Delivered legacy orders predate UserReceived. An explicit negative receipt remains excluded.
         public static IQueryable<CompletedRevenueFact> Orders(IQueryable<ProductOrder> rows) => rows
             .Where(x => x.IsPaid && !x.Deleted && x.UserReceived != false
                 && x.ProductOrderStatusId == (long)ProductOrderStatusEnum.ProductOrderStatus_Delivered
@@ -31,8 +29,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             .Select(x => new CompletedRevenueFact { OrderId = x.Id, CompletedAt = x.UserReceivedDate ?? x.CreateDate,
                 GrossAmount = x.PaymentPrice, SiteShare = x.SiteShare });
 
-        // Completed status is the source of truth. Some historical completions have no DoneDate.
-        // Price is a fallback only for records completed before independent FinalAmount was introduced.
         public static IQueryable<CompletedRevenueFact> Clinics(IQueryable<ClinicReserve> rows) => rows
             .Where(x => x.IsReserved && !x.IsCancel && x.Status == 2)
             .Select(x => new CompletedRevenueFact { CompletedAt = x.DoneDate ?? x.CreateDate,
@@ -53,7 +49,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             .Where(x => x.IsReserved && !x.IsCancel && x.StatusId == (long)SchoolReserveStatusEnum.Complete)
             .Select(x => new CompletedRevenueFact { CompletedAt = x.DoneDate ?? x.CreateDate,
                 GrossAmount = x.FinalAmount ?? x.Price, SiteShare = x.SiteShare });
-        // Each consultation purchase belongs to exactly one owner; count it once independently of venue reserves.
         public static IQueryable<CompletedRevenueFact> Consultations(IQueryable<ConsultationPurchase> rows) => rows
             .Where(x => x.Status == (int)ConsultationPurchaseStatusEnum.Completed)
             .Select(x => new CompletedRevenueFact { CompletedAt = (x.OnlineSession != null ? x.OnlineSession.EndDate : null) ?? x.ExpireDate ?? x.StartDate ?? x.CreateDate,
@@ -64,8 +59,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
             .Select(x => new CompletedRevenueFact { CompletedAt = x.ProgressUpdateDate ?? x.TripStartDateTime ?? x.CreateDate,
                 GrossAmount = x.PaymentPrice, SiteShare = x.SiteShare });
 
-        // Subscription fulfillment is successful activation, not the end of the subscription term.
-        // AI stores UTC timestamps; the other domains store business-local timestamps (Tehran).
         public static IQueryable<CompletedRevenueFact> Ai(IQueryable<PastilAiSubscription> rows) => rows
             .Where(x => x.ClubRewardRedemptionId == null && x.PaymentId != null && x.Payment != null
                 && x.Payment.IsSuccess == true && x.Payment.UserId == x.UserId
@@ -73,7 +66,6 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                 && x.StartDateUtc != null
                 && (x.Status == PastilAiSubscriptionStatus.Active || x.Status == PastilAiSubscriptionStatus.Expired))
             .Select(x => new CompletedRevenueFact { CompletedAt = x.StartDateUtc.Value.AddMinutes(210),
-                // PriceSnapshot was saved after rebate by PastilAiPlanService; do not deduct it again.
                 GrossAmount = (double)x.PriceSnapshot, SiteShare = (double)x.PriceSnapshot });
 
         public static IQueryable<CompletedRevenueFact> InPeriod(IQueryable<CompletedRevenueFact> rows,

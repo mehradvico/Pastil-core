@@ -8,7 +8,7 @@ using AutoMapper;
 using Entities.Entities.GroomerField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,7 +33,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
             _logger = logger;
         }
 
-        // ------------------------------------------------------------------ پست‌ها (مدیریت)
 
         public async Task<BaseResultDto<GroomerPortfolioPostVDto>> CreateAsync(GroomerPortfolioPostInputDto dto, long? ownerUserId)
         {
@@ -50,7 +49,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
                     return Fail<GroomerPortfolioPostVDto>(Resource.Notification.NothingFound);
                 if (ownerUserId.HasValue && groomer.OwnerId != ownerUserId.Value)
                     return Fail<GroomerPortfolioPostVDto>(Resource.Notification.AccessDenied);
-                // آرایشگاه تأییدنشده هنوز فعال نشده؛ نمونه‌کارش هم منتشر نمی‌شود.
                 if (!groomer.Approved)
                     return Fail<GroomerPortfolioPostVDto>(Resource.Notification.AccessDenied);
 
@@ -65,7 +63,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
                     PetId = dto.PetId,
                     GroomerServiceId = dto.GroomerServiceId,
                     Active = true,
-                    // پست‌ها بعد از انتشار بازبینی می‌شوند؛ ادمین می‌تواند هر پست را پنهان کند (ModerateAsync).
                     Approved = true,
                     CreateDate = DateTime.Now,
                     Pictures = BuildPictures(dto),
@@ -99,7 +96,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
                 if (ownerUserId.HasValue && ownerId != ownerUserId.Value)
                     return Fail<GroomerPortfolioPostVDto>(Resource.Notification.AccessDenied);
 
-                // آرایشگاه پست را عوض نمی‌کند (GroomerId از خود پست می‌آید).
                 dto.GroomerId = post.GroomerId;
                 var error = await ValidatePostAsync(dto);
                 if (error != null)
@@ -159,7 +155,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ فید و جستجو
 
         public async Task<GroomerPortfolioPage<GroomerPortfolioPostVDto>> SearchPublicAsync(GroomerPortfolioPostSearchInputDto input, long? userId)
         {
@@ -188,7 +183,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
             return await PageAsync(query, input, ownerUserId, includeModeration: true);
         }
 
-        // ------------------------------------------------------------------ لایک
 
         public async Task<BaseResultDto<GroomerPortfolioLikeResultDto>> LikeAsync(long postId, long userId)
         {
@@ -205,7 +199,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
                 }
                 catch (DbUpdateException)
                 {
-                    // لایک هم‌زمان همان کاربر (ایندکس یکتا): یعنی قبلاً ثبت شده؛ ادامه می‌دهیم و فقط شمارنده را درست می‌کنیم.
                     (_context as DbContext)?.ChangeTracker.Clear();
                 }
             }
@@ -222,7 +215,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
             return await RefreshLikeResultAsync(postId, liked: false);
         }
 
-        // ------------------------------------------------------------------ کامنت
 
         public async Task<BaseResultDto<GroomerPortfolioCommentVDto>> AddCommentAsync(GroomerPortfolioCommentInputDto dto, long userId)
         {
@@ -245,7 +237,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
                         .FirstOrDefaultAsync();
                     if (parent == null)
                         return Fail<GroomerPortfolioCommentVDto>(Resource.Notification.PortfolioParentCommentInvalid);
-                    // فقط یک سطح پاسخ (مثل اینستاگرام): پاسخ به پاسخ به همان نظر اصلی وصل می‌شود.
                     parentId = parent.ParentId ?? parent.Id;
                 }
 
@@ -287,7 +278,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
             var accept = (long)CommentEnum.Comment_Accept;
             var query = _context.GroomerPortfolioComments.AsNoTracking()
                 .Where(c => c.PostId == input.PostId && !c.Deleted && c.StatusId == accept && c.ParentId == input.ParentId);
-            // نظر اصلی‌ها جدیدترین اول؛ پاسخ‌ها قدیمی‌ترین اول (مثل گفتگو).
             query = input.ParentId.HasValue ? query.OrderBy(c => c.Id) : query.OrderByDescending(c => c.Id);
 
             var total = await query.CountAsync();
@@ -331,7 +321,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
             if (!isAdmin && comment.UserId != userId && comment.GroomerOwnerId != userId)
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
-            // با حذف نظر اصلی، پاسخ‌هایش هم حذف می‌شوند.
             await _context.GroomerPortfolioComments
                 .Where(c => c.Id == commentId || c.ParentId == commentId)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.Deleted, true));
@@ -339,7 +328,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ کمکی
 
         private async Task<string> ValidatePostAsync(GroomerPortfolioPostInputDto dto)
         {
@@ -440,7 +428,6 @@ namespace Application.Services.GroomerSrvs.GroomerPortfolioSrv
                 LikeCount = r.LikeCount,
                 CommentCount = r.CommentCount,
                 LikedByMe = r.LikedByMe,
-                // وضعیت تأیید/دلیل رد فقط در لیست‌های مدیریتی؛ در فید عمومی همیشه فقط پست‌های تأییدشده‌اند.
                 Approved = includeModeration ? r.Approved : true,
                 Active = includeModeration ? r.Active : true,
                 ApprovalValue = includeModeration ? r.ApprovalValue : null,

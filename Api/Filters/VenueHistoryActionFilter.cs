@@ -1,3 +1,4 @@
+using Application.Services.ProviderSrvs.VenueHistorySrv;
 using Api.Authorization;
 using Api.Services.VenueHistory;
 using Application.Common.CurrentUser;
@@ -8,7 +9,6 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Persistence.Context;
-using Persistence.Interface;
 
 namespace Api.Filters;
 
@@ -34,7 +34,6 @@ public sealed class VenueHistoryActionFilter : IAsyncActionFilter
         var actorId = ProviderActingContext.RealUserId(current);
         var actor = await db.Users.Where(u => u.Id == actorId).Select(u => new { u.FirstName, u.LastName }).FirstOrDefaultAsync(ct);
         if (actorId <= 0 || actor == null) { await next(); return; }
-        // Never trust a raw header. ActingProviderId is only set by the authorization filter after membership checks.
         var providerId = await db.Providers.Where(p => p.UserId == current.UserId &&
                 (!current.ActingProviderId.HasValue || p.Id == current.ActingProviderId.Value))
             .Select(p => (long?)p.Id).FirstOrDefaultAsync(ct);
@@ -46,7 +45,6 @@ public sealed class VenueHistoryActionFilter : IAsyncActionFilter
         context.HttpContext.Items[VenueHistoryRequest.ItemKey] = request;
         context.ActionDescriptor.RouteValues.TryGetValue("controller", out var controller);
         context.ActionDescriptor.RouteValues.TryGetValue("action", out var action);
-        // Resolve before executing so a bulk DELETE still has its original ownership path.
         var scopes = await ResolveOperationScopes(db, context, request, controller ?? "", current.StoreId, ct);
         var executed = await next();
         if (executed.Exception != null && !executed.ExceptionHandled) return;
@@ -58,7 +56,6 @@ public sealed class VenueHistoryActionFilter : IAsyncActionFilter
                 "Panel history operation omitted because venue/provider scope was unresolved: {Area}/{Controller}/{Action}", area, controller, action);
             return;
         }
-        // Explicitly operation-level: a successful command may be a no-op. Never invent before/after values.
         foreach (var scope in scopes.DistinctBy(s => (s.Kind, s.ResolvedId)))
             await VenueHistorySupport.Insert(db, request, scope, DateTime.UtcNow, "Operation",
                 VenueHistorySupport.Limit($"{area}/{controller}/{action}", 160), null, "[]", "ProviderPanelOperation", true, CancellationToken.None);
@@ -83,7 +80,6 @@ public sealed class VenueHistoryActionFilter : IAsyncActionFilter
         foreach (var argument in context.ActionArguments)
         {
             arguments[argument.Key] = argument.Value;
-            // Read only IDs needed for ownership resolution, never copy DTO contents into the audit.
             if (argument.Value == null || argument.Value is string || argument.Value.GetType().IsPrimitive) continue;
             foreach (var property in argument.Value.GetType().GetProperties().Where(p => p.CanRead && p.GetIndexParameters().Length == 0 &&
                          p.Name.EndsWith("Id", StringComparison.OrdinalIgnoreCase) &&
@@ -91,7 +87,7 @@ public sealed class VenueHistoryActionFilter : IAsyncActionFilter
                 arguments[property.Name] = property.GetValue(argument.Value);
         }
 
-        foreach (var kind in VenueHistorySupport.VenueKinds)
+        foreach (var kind in VenueHistoryFormat.VenueKinds)
         {
             if (!TryId(arguments, kind + "Id", out var id)) continue;
             var type = db.Model.GetEntityTypes().FirstOrDefault(t => t.ClrType.Name.Equals(kind, StringComparison.OrdinalIgnoreCase));
@@ -105,7 +101,6 @@ public sealed class VenueHistoryActionFilter : IAsyncActionFilter
                 result.AddRange(await VenueHistorySupport.ResolveReference(db, referenceKind, venueId, false, true, ct));
         }
 
-        // Controller prefixes are matched only against an explicit action suffix, not arbitrary substring guesses.
         var suffixes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "", "Admin", "Active", "Approve", "Reject", "Cancel", "ChangeStatus", "ChangeState", "Finance", "Settlement", "ChangeDescriptions", "TrackingCode" };
         var entityType = db.Model.GetEntityTypes().Where(t => t.ClrType != typeof(Dictionary<string, object>))
@@ -113,13 +108,10 @@ public sealed class VenueHistoryActionFilter : IAsyncActionFilter
                 suffixes.Contains(controller[t.ClrType.Name.Length..]))
             .OrderByDescending(t => t.ClrType.Name.Length).FirstOrDefault();
         context.ActionDescriptor.RouteValues.TryGetValue("action", out var action);
-        // These controllers share service and package endpoints. The same numeric ID has different meaning.
         var packageAction = (controller is "ClinicService" or "CoachService" or "GroomerService") &&
             (action is "PostPackage" or "PutPackage" or "PackageActive" or "DeletePackage");
         if (packageAction)
             entityType = db.Model.GetEntityTypes().FirstOrDefault(t => t.ClrType.Name == controller + "Package");
-        // A custom action's bare id may identify a nested resource (instructor, skill, package, etc.).
-        // Only conventional entity actions may infer the ID's type from the controller name.
         var conventionalEntityAction = action is "Post" or "Put" or "Patch" or "Delete" or "Active" or "PutActive" or
             "SetActive" or "Start" or "Complete" or "Approve" or "Reject" or "Cancel" or "ChangeStatus" or "ChangeState";
         if (entityType != null)
@@ -135,7 +127,6 @@ public sealed class VenueHistoryActionFilter : IAsyncActionFilter
         context.ActionDescriptor.RouteValues.TryGetValue("area", out var area);
         if (result.Count == 0 && string.Equals(area, "Seller", StringComparison.OrdinalIgnoreCase) && storeId > 0)
             result.Add(new("store", storeId));
-        // Only truly provider-wide controllers get provider-wide fallback. Unresolved venue operations are omitted.
         if (result.Count == 0 && request.ProviderId > 0 && controller is "ProviderUser" or "ProviderUserRole" or "ProviderPermission")
             result.Add(new("provider", request.ProviderId.Value));
 

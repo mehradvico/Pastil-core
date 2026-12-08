@@ -5,7 +5,7 @@ using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -66,8 +66,6 @@ namespace Application.Services.Order.ShippingSrv
             var trace = "PST" + shipment.Id.ToString(CultureInfo.InvariantCulture);
             var now = DateTime.UtcNow;
 
-            // The status and trace commit before any provider call. A lost HTTP response,
-            // crash, second click or competing server can only trigger a tracking lookup.
             var claimed = await query.Where(s => s.Id == shipment.Id && s.Status == ShipmentStatusEnum.Preparing && s.TipaxTraceCode == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, ShipmentStatusEnum.Pending)
                     .SetProperty(s => s.TipaxTraceCode, trace).SetProperty(s => s.ReadyAtUtc, (DateTime?)now)
@@ -75,7 +73,6 @@ namespace Application.Services.Order.ShippingSrv
             if (claimed == 0)
                 return ReadyResult(await Shipments.Where(s => s.Id == shipment.Id).Select(s => s.Status).SingleAsync(cancellationToken));
 
-            // A disconnected seller cannot cancel the in-flight registration or its local completion.
             var completion = CancellationToken.None;
             ShippingProviderShipmentResult result;
             try
@@ -207,7 +204,6 @@ namespace Application.Services.Order.ShippingSrv
             var active = Shipments.Where(s => s.Id == id && s.TipaxTraceCode != null &&
                 (s.Status == ShipmentStatusEnum.Pending || s.Status == ShipmentStatusEnum.Accepted ||
                  s.Status == ShipmentStatusEnum.PickedUp || s.Status == ShipmentStatusEnum.CancellationPending));
-            // Throttle across Hangfire, all replicas and concurrent seller/customer polls.
             if (await active.Where(s => s.TipaxLastCheckedAtUtc == null || s.TipaxLastCheckedAtUtc < due)
                     .ExecuteUpdateAsync(set => set.SetProperty(s => s.TipaxLastCheckedAtUtc, (DateTime?)now), token) == 0) return;
             var shipment = await active.Include(s => s.ProductOrderStore.ProductOrder).SingleOrDefaultAsync(token);
@@ -221,7 +217,6 @@ namespace Application.Services.Order.ShippingSrv
             await RegisteredAsync(id, tracked.TrackingCode, token);
             var next = CarrierState(tracked.StatusId, tracked.Status);
             var label = Limit(tracked.Status, 200);
-            // A late read cannot overwrite a newer poll, a completed cancellation or a delivery.
             var matching = active.Where(s => s.TipaxLastCheckedAtUtc == now &&
                 (s.Status != ShipmentStatusEnum.PickedUp || next != ShipmentStatusEnum.Accepted));
             await using var transaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, token);
@@ -300,8 +295,6 @@ namespace Application.Services.Order.ShippingSrv
             var shipment = await Shipments.Where(s => s.TipaxTraceCode != null &&
                     ((trace != null && s.TipaxTraceCode == trace) || (correlation != null && s.TipaxCorrelationId == correlation) ||
                      (barcode != null && (s.TrackingCode == barcode || s.ExternalShipmentId == barcode)))).Take(2).ToListAsync(token);
-            // A callback containing only the correlation ID may arrive before the POST returns.
-            // Ask for redelivery. The scheduled tracking pass also uses the pre-committed trace.
             if (shipment.Count != 1) return false;
             var row = shipment[0];
             if ((trace != null && !string.Equals(row.TipaxTraceCode, trace, StringComparison.OrdinalIgnoreCase)) ||

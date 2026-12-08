@@ -59,7 +59,6 @@ namespace Application.Common.Security
                         currentResult == PasswordVerificationResult.SuccessRehashNeeded);
                 }
 
-                // Allows enabling a pepper after hashes have already been created.
                 if (!string.IsNullOrEmpty(_pepper) &&
                     VerifyIdentityHash(user, identityHash, providedPassword) !=
                     PasswordVerificationResult.Failed)
@@ -70,14 +69,12 @@ namespace Application.Common.Security
                 return new UserPasswordVerificationResult(false, false);
             }
 
-            // Compatibility with any unprefixed ASP.NET Identity hashes.
             var unprefixedResult = VerifyIdentityHash(user, storedHash, providedPassword);
             if (unprefixedResult != PasswordVerificationResult.Failed)
             {
                 return new UserPasswordVerificationResult(true, true);
             }
 
-            // Compatibility with Pastil's previous unsalted SHA-256 hashes.
             return VerifyLegacySha256(storedHash, providedPassword)
                 ? new UserPasswordVerificationResult(true, true)
                 : new UserPasswordVerificationResult(false, false);

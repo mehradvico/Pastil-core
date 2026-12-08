@@ -2,7 +2,7 @@ using Application.Common.Helpers;
 using Application.Services.CoachSrvs.CoachReserveSrv;
 using Microsoft.EntityFrameworkCore;
 using Entities.Entities.CommonField;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -93,7 +93,6 @@ namespace Application.Services.ReserveCompleteSrv
             long[] onlyIds, CancellationToken ct) where T : Id_Field
         {
             if (onlyIds != null) return query.Where(p => onlyIds.Contains(p.Id)).Select(selector).ToListAsync(ct);
-            // Fetch one extra row to signal truncation. Keep the reservation's existing packages in view.
             return query.OrderByDescending(onReserve).ThenBy(p => p.Id).Take(AnalysisLimit + 1).Select(selector).ToListAsync(ct);
         }
     }

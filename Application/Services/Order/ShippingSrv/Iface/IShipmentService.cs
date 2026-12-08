@@ -21,24 +21,20 @@ namespace Application.Services.Order.ShippingSrv.Iface
             string productOrderId,
             CancellationToken cancellationToken = default);
 
-        // تأیید بازه‌ای برای درخواست خودکار صف می‌شود. تأیید اکسپرس پیک را همان لحظه درخواست می‌کند.
         Task<BaseResultDto> ConfirmBySellerAsync(
             long storeId,
             long productOrderStoreId,
             CancellationToken cancellationToken = default);
 
-        // مسیر سازگار با اپ‌های قبلی برای همان اقدام تأیید.
         Task<BaseResultDto> MarkReadyBySellerAsync(
             long storeId,
             long productOrderStoreId,
             CancellationToken cancellationToken = default);
 
-        // مرسوله‌های منتظر اقدام فروشنده (مرحله‌ی ۱ و ۲) این فروشگاه (برای اپ فروشنده)
         Task<BaseResultDto<List<SellerShipmentVDto>>> GetAwaitingForStoreAsync(
             long storeId,
             CancellationToken cancellationToken = default);
 
-        // پنل ادمین: مرسوله‌های یک سفارش (وضعیت، مهلت‌ها، دلیل شکست) و تمدید دستی مهلت فروشنده
         Task<BaseResultDto<List<AdminShipmentVDto>>> GetForOrderAsync(
             string productOrderId,
             CancellationToken cancellationToken = default);
@@ -49,12 +45,10 @@ namespace Application.Services.Order.ShippingSrv.Iface
             long adminUserId,
             CancellationToken cancellationToken = default);
 
-        // job (هر ۵ دقیقه): یادآوری ۱۵ دقیقه مانده به مهلت و شکست مرسوله‌ی تأییدنشده؛ تعداد مرسوله‌ی منقضی را برمی‌گرداند
         Task<int> ProcessUnconfirmedAsync(CancellationToken cancellationToken = default);
 
         Task ProcessScheduledCourierActionsAsync(CancellationToken cancellationToken = default);
 
-        // مشتری بعد از «تحویل شدن» با میاره «تحویل نگرفتم» زد: به ادمین اطلاع می‌دهد (فرصت گزارش به میاره ۳ ساعت)
         Task ReportNotReceivedAsync(
             string productOrderId,
             CancellationToken cancellationToken = default);

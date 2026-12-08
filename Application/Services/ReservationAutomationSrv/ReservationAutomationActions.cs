@@ -2,7 +2,7 @@ using Application.Common.Enumerable;
 using Application.Common.Security;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -64,7 +64,6 @@ namespace Application.Services.ReservationAutomationSrv
             var source = await _source.FindAsync(kind, id, ct);
             if (source == null) return Error(404, "رزرو یافت نشد.");
             var allowed = action is "customer_complete" or "dispute" or "customer_present" ? source.CustomerId == actorId : await IsProviderActorAsync(source, actorId, ct);
-            // Missing and unrelated bookings have the same response and never reveal booking details.
             if (!allowed) return Error(404, "رزرو یافت نشد.");
             if (source.IsCancelled && action is not ("dispute" or "resolve_dispute")) return Error(409, "رزرو لغو شده است.");
             var fact = await _db.ReservationAutomationFacts.AsTracking().FirstOrDefaultAsync(f => f.Kind == kind && f.ReserveId == id && f.Revision == source.Revision, ct);

@@ -5,7 +5,6 @@ using System.Text;
 
 namespace Application.Services.Accounting.PetMicrochipSrv
 {
-    // قواعد خالص (بدون دیتابیس) برای تست‌پذیری. طراحی: backend/Docs/PET_MICROCHIP_LOOKUP_FA.md
     public static class PetMicrochipRules
     {
         public const int MinDigits = 9;

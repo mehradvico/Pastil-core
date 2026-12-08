@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -46,7 +46,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
 
         public async Task<List<HesabfaCatalogItem>> ReadAsync(CancellationToken ct)
         {
-            // One shared embedded SQL projection also drives the operational bootstrap.
             if (_db is not DbContext context) throw new HesabfaException("اتصال دیتابیس کاتالوگ در دسترس نیست.");
             using var resource = typeof(HesabfaCatalogReader).Assembly.GetManifestResourceStream("Application.HesabfaSellableCatalog.sql")
                 ?? throw new HesabfaException("کوئری کاتالوگ در خروجی برنامه موجود نیست.");

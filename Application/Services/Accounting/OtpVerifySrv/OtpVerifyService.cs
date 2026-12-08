@@ -11,7 +11,7 @@ using AutoMapper;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -86,13 +86,11 @@ namespace Application.Services.Accounting.OtpVerifySrv
                     var otpMobile = adminOtp ? admin.Mobile : dto.Mobile;
                     if (adminOtp)
                     {
-                        // ورود با ایمیل هم کد پنل را به موبایلِ ثبت‌شده‌ی همان حساب می‌فرستد.
                         if (string.IsNullOrWhiteSpace(otpMobile) ||
                             !await _context.SmsSettings.AnyAsync(setting => setting.SmsType.Label == nameof(MessageTypeEnum.AdminOtp)))
                             return new BaseResultDto<OtpVerifyVDto>(false, Resource.Notification.SettingsAreNotComplete, dto);
                     }
 
-                    // محدودیت هر گیرنده: ۱ کد در ۲ دقیقه و ۵ کد در ساعت (OtpSendRules)
                     var sendDecision = OtpSendRules.TryRegisterSend(_cache, string.IsNullOrEmpty(otpMobile) ? dto.Email : otpMobile, DateTime.Now);
                     if (!sendDecision.Allowed)
                     {
@@ -108,9 +106,6 @@ namespace Application.Services.Accounting.OtpVerifySrv
 
                     if (item != null)
                     {
-                        // بعد از ۳ بار درخواست کد (TryCount از ۰ شروع می‌شه، پس ۲ یعنی این چهارمین درخواسته)
-                        // بدون ورود موفق، تا ۱۰ دقیقه اجازه‌ی درخواست کد جدید نداره - جلوگیری از تموم شدن
-                        // شارژ پیامک با درخواست‌های پشت‌سرهم. زمان همون ۱۰ دقیقه‌ی از قبل موجوده.
                         if (item.TryCount > 1 && item.UpdateDate.AddMinutes(10) > DateTime.Now)
                         {
                             var timeSpan = (item.UpdateDate.AddMinutes(10) - DateTime.Now).Minutes;
@@ -142,7 +137,6 @@ namespace Application.Services.Accounting.OtpVerifySrv
                         await _context.OtpVerifies.AddAsync(item);
                         await _context.SaveChangesAsync();
                     }
-                    //dto.Code = newCode;
                     await _messageSenderService.SendMessageAsync(messageType: messageType, mobileReceptor: otpMobile, emailReceptor: adminOtp ? null : dto.Email, token1: newCode);
                     dto.CodeLength = codeLength;
                     return new BaseResultDto<OtpVerifyVDto>(isSuccess: true, dto);
@@ -203,8 +197,6 @@ namespace Application.Services.Accounting.OtpVerifySrv
                             errors.Add(new Tuple<string, string>(string.Format(Resource.Pattern.WrongVrifyCodeCount, timeSpan), nameof(dto.Mobile)));
                             return new BaseResultDto(isSuccess: false, messages: errors);
                         }
-                        // هر حدس باید اول «نوبت» همین وضعیت را اتمی بگیرد (TryCount و Code همان که خواندیم)؛
-                        // قبلاً صدها درخواست هم‌زمان همه با همان کد زنده مقایسه می‌شدند و شمارنده‌ی تلاش عملاً دور زده می‌شد.
                         var claimed = await _context.OtpVerifies
                             .Where(s => s.Id == item.Id && s.TryCount == item.TryCount && s.Code == item.Code)
                             .ExecuteUpdateAsync(set => set.SetProperty(s => s.TryCount, s => s.TryCount + 1));
@@ -272,7 +264,6 @@ namespace Application.Services.Accounting.OtpVerifySrv
             dto.Email = await dto.Email.ToEnglishDigitsAsync();
             dto.Code = await dto.Code.ToEnglishDigitsAsync();
 
-            // کد چهاررقمی وب‌اپ نباید برای ورود پنل ادمین پذیرفته شود.
             if (dto.IsAdmin && dto.Code?.Length != 6)
                 return new BaseResultDto(false, Resource.Notification.TheCodeIsWrong, nameof(dto.Code));
 

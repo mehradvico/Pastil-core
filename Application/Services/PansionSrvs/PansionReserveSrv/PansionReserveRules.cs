@@ -1,6 +1,6 @@
 using Application.Common.Helpers;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,20 +9,15 @@ using System.Threading.Tasks;
 
 namespace Application.Services.PansionSrvs.PansionReserveSrv
 {
-    // قواعد قیمت و زمان رزرو پانسیون/مهد؛ همه‌ی اعداد مالی فقط از همین‌جا و از روی داده‌ی سرور ساخته می‌شوند، نه از بدنه‌ی درخواست
     public static class PansionReserveRules
     {
-        // تعرفه‌ی پانسیون «هر شب» است: ورود ۲۰ و خروج ۲۱ = ۱ شب. قبلاً روزها شمرده می‌شد ((to-from)+1) و هر رزرو یک شب اضافه می‌گرفت.
         public static int NightCount(DateTime fromDate, DateTime toDate) => (toDate.Date - fromDate.Date).Days;
 
-        // مهد ساعتی است و ساعت ناقص یک ساعت کامل حساب می‌شود (۰۸:۰۰ تا ۰۹:۳۰ = ۲ ساعت)
         public static int DaycareHourCount(TimeSpan start, TimeSpan end) => (int)Math.Ceiling((end - start).TotalHours);
 
-        // دو اقامت شبانه فقط وقتی تداخل دارند که شبی مشترک داشته باشند؛ روز خروج یکی می‌تواند روز ورود دیگری باشد
         public static bool StaysOverlap(DateTime firstFrom, DateTime firstTo, DateTime secondFrom, DateTime secondTo) =>
             firstFrom.Date < secondTo.Date && secondFrom.Date < firstTo.Date;
 
-        // OpenHour/CloseHour متن آزادِ پنل است («08:00»، «8»، «24:00»)؛ اگر قابل خواندن نبود چک ساعت کاری انجام نمی‌شود
         public static bool TryParseHour(string value, out TimeSpan hour)
         {
             hour = default;
@@ -48,7 +43,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
         public enum PetRateMatch { Accepted, PetNotAccepted, SizeNotAccepted }
 
-        // فهرست خالی یعنی مرکز همه را می‌پذیرد. ردیف هم‌سایز بر ردیف «همه‌ی سایزها» مقدم است؛ پت بدون سایز فقط با ردیف «همه‌ی سایزها» می‌خواند.
         public static PetRateMatch MatchPetRate(IReadOnlyCollection<Entities.Entities.PansionField.PansionPet> pansionPets, long petId, string petSize, out Entities.Entities.PansionField.PansionPet rate)
         {
             rate = null;
@@ -71,7 +65,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
         public static double HourPrice(Entities.Entities.PansionField.Pansion pansion, Entities.Entities.PansionField.PansionPet rate) =>
             rate?.SchoolPrice > 0 ? rate.SchoolPrice.Value : pansion.SchoolPrice;
 
-        // ردیف تعرفه‌ی پتِ این رزرو؛ null = تعرفه‌ی پایه‌ی مرکز.
         public static async Task<Entities.Entities.PansionField.PansionPet> FindRateAsync(IDataBaseContext context, long pansionId, long userPetId)
         {
             var pet = await context.UserPets.AsNoTracking()
@@ -89,8 +82,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
         public enum RepriceResult { Unchanged, Changed, Invalid }
 
-        // شروع پرداخت: مبلغ پایه دوباره از تعرفه‌ی فعلی مرکز × شب/ساعت ساخته می‌شود و همان به درگاه می‌رود (رزروهای قدیمی‌ترِ پرداخت‌نشده
-        // با فرمول «روز + ۱» هم این‌جا اصلاح می‌شوند). تخفیفِ اعمال‌شده دست نمی‌خورد؛ اگر با پایه‌ی جدید نخواند، اعتبارسنجی تخفیف ردش می‌کند.
         public static RepriceResult Reprice(Entities.Entities.PansionField.PansionReserve reserve, Entities.Entities.PansionField.Pansion pansion, Entities.Entities.PansionField.PansionPet rate = null)
         {
             if (reserve == null || pansion == null)

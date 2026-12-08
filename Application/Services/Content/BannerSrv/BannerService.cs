@@ -6,7 +6,7 @@ using Application.Services.Content.BannerSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Net;
 using System.Linq;
 using System.Text.RegularExpressions;

@@ -7,7 +7,7 @@ using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Entities.Entities.CoachField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -119,7 +119,6 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 return new BaseResultDto(false, Resource.Notification.CoachReserveCannotCancel);
             }
 
-            // پرداخت‌نشده: فقط بسته می‌شود. پرداخت‌شده: اگر هنوز منتظر تأیید مربی است یا در مهلت لغو رایگان است، کل مبلغ برمی‌گردد.
             var refund = reserve.IsReserved &&
                          (CoachReserveRules.IsPending(reserve.OwnerDecision) || CoachReserveRules.IsRefundableCancel(now, reserve.DoDate, reserve.DailyPrice.HasValue, reserve.RescheduleCount));
             ApplyCancel(reserve, now, null, byBooker: true);
@@ -217,9 +216,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
-        // ------------------------------------------------------------------ داخلی
 
-        // لغو + برگشت کل مبلغ پرداخت‌شده در یک تراکنش؛ اگر درخواست بازپرداخت ثبت نشد، لغو هم نمی‌شود.
         private async Task<BaseResultDto> CancelWithRefundAsync(
             long reserveId, long? ownerUserId, CoachReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
@@ -237,7 +234,6 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             }
 
             var now = DateTime.Now;
-            // An expiry job may have selected this reservation before an admin extended it.
             if (decision == CoachReserveOwnerDecisionEnum.Expired &&
                 (!reserve.OwnerApprovalDeadline.HasValue || reserve.OwnerApprovalDeadline.Value > now))
                 return new BaseResultDto(false, "مهلت پاسخ این رزرو هنوز تمام نشده است.");
@@ -272,7 +268,6 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             reserve.CancelledByBooker = byBooker;
         }
 
-        // ثبت درخواست بازپرداخت کل مبلغ پرداخت‌شده؛ کلید دفتر (Name) یکتاست پس اجرای دوباره (تلاش مجدد/ریس) پول را دوباره برنمی‌گرداند.
         private async Task<bool> RefundAsync(CoachReserve reserve, CancellationToken ct)
         {
             var dueAt = (DateTime?)reserve.DoDate;

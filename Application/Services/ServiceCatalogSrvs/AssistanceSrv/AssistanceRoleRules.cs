@@ -23,7 +23,6 @@ namespace Application.Services.ServiceCatalogSrvs.AssistanceSrv
                 case ProviderRoleLabels.Groomer:
                     return a => a.IsGrooming || (a.ProviderRole != null && a.ProviderRole.Label == ProviderRoleLabels.Groomer);
                 default:
-                    // Clinic / Coach / Pansion / School و هر نقش دیگر: فقط خدمت‌های دقیقاً همین نقش.
                     return a => !a.IsGrooming && a.ProviderRole != null && a.ProviderRole.Label == roleLabel;
             }
         }

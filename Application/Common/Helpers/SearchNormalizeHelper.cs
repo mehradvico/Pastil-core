@@ -93,9 +93,6 @@ namespace Application.Common.Helpers
             return values.Where(value => value.Length >= 2).Take(20).ToArray();
         }
 
-        // عبارت‌هایی که امتیازدهی با آن‌ها انجام می‌شود: فقط عبارت‌های ≥۳ حرفی (بیگرام‌های فازی نویز هستند)، ولی خودِ
-        // عبارت کاربر همیشه می‌ماند. قبلاً «سگ» (۲ حرفی) حذف می‌شد و فقط مترادفش «هاپو» امتیاز می‌گرفت، پس تنها
-        // برند «هاپومیل» می‌آمد و هر نتیجه‌ی حاوی «سگ» امتیاز ۰ می‌گرفت و حذف می‌شد.
         public static IReadOnlyList<string> ScoringTerms(string normalizedQuery, IEnumerable<string> searchTerms)
         {
             var terms = searchTerms
@@ -104,8 +101,6 @@ namespace Application.Common.Helpers
             return terms.Count > 0 ? terms : [normalizedQuery];
         }
 
-        // «شاید منظورتان بود»: فقط وقتی جستجو هیچ نتیجه‌ای نداشته. مترادف‌ها (سگ ← هاپو)، خودِ کلمه‌ها و نسخه‌ی بدون فاصله
-        // تصحیح املایی نیستند؛ وقتی نتیجه هست پیشنهاد دادنشان فقط گمراه‌کننده است («سگ» را درست نوشته و «هاپو» می‌پرسد).
         public static List<string> BuildSuggestions(string normalizedQuery, IEnumerable<string> searchTerms, int totalCount)
         {
             if (totalCount > 0)
@@ -158,8 +153,6 @@ namespace Application.Common.Helpers
                 ["پانسیون"] = ["اقامتگاه", "نگهداری"],
                 ["اقامتگاه"] = ["پانسیون"],
                 ["اصلاح"] = ["ارایش", "گرومینگ"],
-                // «آرایش/آرایشگاه/آموزش» بعد از Normalize به «ارایش/ارایشگاه/اموزش» تبدیل می‌شوند (حذف
-                // نشانه‌ی مد از «آ»)؛ کلید دیکشنری باید همان شکل نرمال‌شده باشد وگرنه هیچ‌وقت match نمی‌شود.
                 ["ارایش"] = ["اصلاح", "گرومینگ"],
                 ["واکسن"] = ["واکسیناسیون"],
                 ["واکسیناسیون"] = ["واکسن"],

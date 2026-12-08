@@ -4,7 +4,6 @@ using System;
 
 namespace Entities.Entities.SchoolField
 {
-    // ویژگی‌های تکمیلی دوره‌ی مدرسه (۲۰۲۶-۱۰-۲۸): لیست انتظار، حضور و غیاب، کارنامه‌ی مهارت، گواهی، مدرس‌ها.
 
     /// <summary>لیست انتظار دوره‌ی پر: وقتی جایی خالی شد، به‌ترتیب ثبت به نفرات پیام داده می‌شود.</summary>
     public class SchoolCourseWaitlist : Id_Field
@@ -13,7 +12,6 @@ namespace Entities.Entities.SchoolField
         public long UserId { get; set; }
         public long UserPetId { get; set; }
         public DateTime CreateDate { get; set; }
-        // آخرین باری که «جا خالی شد» برای این نفر فرستاده شد (null = هنوز نه)
         public DateTime? NotifiedDate { get; set; }
         public bool Deleted { get; set; }
 
@@ -32,7 +30,6 @@ namespace Entities.Entities.SchoolField
         public long RecordedByUserId { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? UpdateDate { get; set; }
-        // پیام «جلسه را از دست دادی» (یک‌بار)
         public DateTime? MissedPushSentDate { get; set; }
 
         public SchoolCourseSession SchoolCourseSession { get; set; }

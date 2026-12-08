@@ -4,7 +4,7 @@ using Application.Services.ProviderSrvs.ProviderVenueSrv.Iface;
 using Application.Services.ProviderSrvs.ProviderSubscriptionSyncSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Entities.Entities.ProviderField;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -139,7 +139,6 @@ namespace Application.Services.ProviderSrvs.ProviderVenueSrv
             if (!await HasRoleAsync(dto.ProviderId, ProviderRoleLabels.School))
                 return new BaseResultDto(false, Resource.Notification.ProviderRoleRequired);
             item.ProviderId = dto.ProviderId;
-            // نمایندگی‌ای که مال همین ارائه‌دهنده نیست جدا می‌شود تا مالکیت و تسویه دوگانه نشود
             await _context.SaveChangesAsync();
             return new BaseResultDto(true);
         }

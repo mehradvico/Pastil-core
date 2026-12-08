@@ -86,7 +86,7 @@ namespace Application.Services.MarketingSrv
             await CollectNextWeekCapacityAsync(tehran, ct);
         }
 
-        private Task<bool> SixScenarioCurrentAsync(Persistence.Interface.IDataBaseContext db, string key, long user) =>
+        private Task<bool> SixScenarioCurrentAsync(Application.Common.Interface.IDataBaseContext db, string key, long user) =>
             Workflows.SixScenarioEligibility.IsCurrentAsync(db, key, user, _clock.GetUtcNow());
 
         private async Task CollectNextWeekCapacityAsync(DateTime tehran, CancellationToken ct)

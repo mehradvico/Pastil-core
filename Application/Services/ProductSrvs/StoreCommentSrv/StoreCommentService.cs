@@ -9,7 +9,7 @@ using Application.Services.StoreSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -103,8 +103,6 @@ namespace Application.Services.ProductSrvs.StoreCommentSrv
             var query = _context.StoreComments.Include(s => s.Store).AsQueryable();
             if (searchDto.StoreId.HasValue)
                 query = query.Where(s => s.StoreId == searchDto.StoreId).Include(s => s.User);
-            // فیلتر وضعیت (قبلاً اصلاً اعمال نمی‌شد و نظرات در انتظار/ردشده هم در صفحه‌ی فروشگاه دیده می‌شد):
-            // Available=true فقط تأییدشده، false فقط ردشده؛ null = بدون فیلتر (برای صف تأیید ادمین/فروشنده). AllStatus=true هم فیلتر را کنار می‌گذارد.
             if (searchDto.AllStatus != true && searchDto.Available.HasValue)
             {
                 var label = searchDto.Available.Value ? CommentEnum.Comment_Accept.ToString() : CommentEnum.Comment_Reject.ToString();

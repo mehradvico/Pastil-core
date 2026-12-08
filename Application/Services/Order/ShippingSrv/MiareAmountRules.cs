@@ -3,11 +3,6 @@ using System.Text.Json;
 
 namespace Application.Services.Order.ShippingSrv
 {
-    // واحد مبلغ‌های API میاره (برآورد قیمت /estimate/price/، مبلغ سطح‌های Boost، و delivery_cost وب‌هوک).
-    //
-    // قرارداد فعلی محصول: عدد خام میاره همان مبلغ تومانی مشتری است؛ مثلاً ۳۲۰٬۰۰۰ خام = ۳۲۰٬۰۰۰ تومان.
-    // مقدار قدیمی Shipping:Miare:AmountUnit ممکن است در env باقی مانده باشد، ولی دیگر نباید مبلغ مشتری را تقسیم بر ۱۰ کند.
-    // ProviderCost همچنان در پایگاه داده به ریال ذخیره می‌شود.
     public static class MiareAmountRules
     {
         public static bool IsRial(string unit)

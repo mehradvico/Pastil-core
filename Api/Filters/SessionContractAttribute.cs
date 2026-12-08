@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc.Infrastructure;
 
 namespace Api.Filters;
 
-// MVC can reject media types before invoking the action. Keep that error in the session envelope too.
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class SessionContractAttribute : Attribute, IAlwaysRunResultFilter
 {

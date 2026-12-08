@@ -13,7 +13,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 
 namespace Api.Filters;
 
@@ -61,7 +60,6 @@ public sealed class ProviderPanelAccessFilter : IAsyncAuthorizationFilter
             return;
         }
 
-        // بدون هدر (یا endpoint شخصی): رفتار ناحیه‌ی Seller همان قاعده‌ی عضویت فروشگاه است (AreaMembership)
         if (!string.Equals(area, "Provider", StringComparison.OrdinalIgnoreCase))
             return;
 
@@ -119,13 +117,11 @@ public sealed class ProviderPanelAccessFilter : IAsyncAuthorizationFilter
             return;
         }
 
-        // فروشگاه این درخواست: فروشگاهِ همین ارائه‌دهنده (نه هر فروشگاهی که مالک در Store.Users دارد)
         if (string.Equals(area, "Seller", StringComparison.OrdinalIgnoreCase))
         {
             owner.StoreId = await staffService.ResolveStoreIdAsync(membership.ProviderId, membership.OwnerUserId) ?? 0;
         }
 
-        // نقش سیستمیِ درخواست همیشه نقش خودِ کارمند است، نه مالک: اگر مالک ادمین باشد، کارمند نباید از راه جانشینی میان‌برهای ادمین را بگیرد
         owner.RoleId = current.RoleId;
         owner.RoleName = current.RoleName;
         owner.RoleEnum = current.RoleEnum;

@@ -84,7 +84,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                     if (transaction != null) await transaction.CommitAsync();
                 }
 
-                // شکست پوش، انتقال ثبت‌شده را شکست‌خورده نشان نمی‌دهد؛ job اعلان خرید تلاش مجدد دارد.
                 try { if (_notifications != null) await _notifications.NotifyPurchasedAsync(id); } catch { }
                 return await GetPurchaseAsync(id);
             }

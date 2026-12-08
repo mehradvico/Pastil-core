@@ -521,7 +521,7 @@ catch (error) {
 
 کد مرجع:
 
-- `Api/Areas/Seller/Controllers/DeliveryController.cs`
+- `Api/Areas/Seller/Controllers/Shipping/DeliveryController.cs`
 - `Application/Services/Order/DeliverySrv/DeliveryService.cs`
 - `Application/Services/Order/ShippingSrv/ShippingQuoteService.cs`, `ShipmentService.cs`
 - `Entities/Entities/Delivery.cs`, `Entities/Entities/ShippingField/*`

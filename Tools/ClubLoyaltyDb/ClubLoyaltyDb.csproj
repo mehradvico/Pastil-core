@@ -7,6 +7,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Persistence/Persistence.csproj" />
-    <Compile Include="../../Application/Common/Configuration/DotEnvLoader.cs" Link="DotEnvLoader.cs" />
   </ItemGroup>
 </Project>

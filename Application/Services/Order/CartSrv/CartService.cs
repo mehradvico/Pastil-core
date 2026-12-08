@@ -24,7 +24,6 @@ using AutoMapper;
 using Entities.Entities;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -150,7 +149,6 @@ namespace Application.Services.Order.CartSrv
                     }
                 case Common.Enumerable.CartUpdateEnum.SetActiveCart:
                     {
-                        // کد تخفیف روی فروشگاه قبلی محاسبه شده (ممکن است مختص همان فروشگاه باشد)
                         if (cart.CartStores.Any(s => s.Active && s.StoreId != cartUpdate.StoreId))
                             await CartRemoveRebateAsync(cart);
                         await CartSetActiveAsync(cartUpdate, cart);
@@ -649,9 +647,6 @@ namespace Application.Services.Order.CartSrv
 
                 if (!insertedProductOrder.IsSuccess)
                 {
-                    // 👈 قبلاً اینجا یک BaseResultDto عمومی و تازه ساخته می‌شد که پیام واقعی
-                    // insertedProductOrder (شامل جزئیات Exception در Item2 برای عیب‌یابی) رو
-                    // کامل دور می‌ریخت. الان همون نتیجه‌ی واقعی برگردونده می‌شه.
                     return insertedProductOrder;
                 }
 
@@ -705,9 +700,6 @@ namespace Application.Services.Order.CartSrv
 
             }
         }
-        // هر checkout سفارش تازه می‌سازد؛ درگاهِ نیمه‌کاره‌ی سفارش قبلیِ «همین فروشگاه» کنار گذاشته می‌شود تا کاربر با برگشتن به
-        // درگاه قدیمی دو سفارش تکراری نخرد. پرداخت فروشگاه‌های دیگر هرگز دست نمی‌خورد (خرید هم‌زمان از دو فروشگاه سالم می‌ماند).
-        // تلاش قدیمی‌تر از دو برابر عمر درگاه دیگر قابل اعمال نیست و بررسی نمی‌شود. null یعنی checkout ادامه پیدا کند.
         private async Task<BaseResultDto> ReleaseStaleStoreCheckoutsAsync(long userId, long storeId)
         {
             var label = PaymentCallbackTypeEnum.ProductOrder.ToString();
@@ -738,7 +730,6 @@ namespace Application.Services.Order.CartSrv
                     .SetProperty(s => s.GatewayStatus, PaymentAttemptRules.SupersededGatewayStatus)
                     .SetProperty(s => s.Description, "Superseded by a newer checkout of the same store"));
 
-            // باقی‌مانده = بانک همین الان در حال تأیید سفارش قبلی است (یا تأیید شده و در حال اعمال)؛ چند ثانیه صبر
             var stillOpen = await _context.Payments.AsNoTracking().AnyAsync(s =>
                 s.UserId == userId && s.CallBackTypeLabel == label && sameStoreOrderIds.Contains(s.CallBackId) &&
                 s.AppliedDate == null && s.IsSuccess != false && s.CreateDate >= verifyingSince);

@@ -56,7 +56,6 @@ public sealed partial class HesabfaSyncService
         };
     }
 
-    // Called under the SAME account lock as the daily cash/wallet journals. No payment callback calls Hesabfa.
     private async Task<bool> ReconcileNativeIncomeAsync(HesabfaConnectionDto remote, IStorageConnection storage, CancellationToken ct)
     {
         _options.ValidateNativeIncome();
@@ -106,8 +105,6 @@ public sealed partial class HesabfaSyncService
             entries[key] = entry;
             NativeSet(storage, "cursor", key);
         }
-        // New IDs can sort behind the persisted cursor while a multi-job pass is running.
-        // They must not fall through to legacy sale posting at the end of this pass.
         var complete = remaining.Count <= batch.Count && sources.Keys.All(key => entries.TryGetValue(key, out var entry)
             && entry.Committed && entry.Pending == null);
         if (remaining.Count <= batch.Count && !complete) NativeSet(storage, "cursor", "");
@@ -117,7 +114,6 @@ public sealed partial class HesabfaSyncService
         NativeSet(storage, "activeCount", entries.Values.Count(e => e.Active && e.Committed).ToString(CultureInfo.InvariantCulture));
         NativeSet(storage, "backlog", (!complete).ToString());
         _reader.SetNativeIncomeSources(entries.Values.Where(e => e.Committed).Select(e => e.Key));
-        // Never let the legacy exporter recognize an unprocessed source in a partially imported snapshot.
         return complete;
     }
 
@@ -127,7 +123,6 @@ public sealed partial class HesabfaSyncService
         var state = storage.GetAllEntriesFromHash(StateKey) ?? new Dictionary<string, string>();
         var numbers = state.Where(p => p.Key.StartsWith("document:", StringComparison.Ordinal))
             .Select(p => int.Parse(p.Value, CultureInfo.InvariantCulture)).ToHashSet();
-        // Recover documents not yet mapped locally, including old readback failures.
         for (var skip = 0; ; skip += 100)
         {
             var page = await _client.PostAsync("document/getDocuments", new { queryInfo = new
@@ -151,7 +146,6 @@ public sealed partial class HesabfaSyncService
     private async Task ReconcileNativeSourceAsync(NativeEntry entry, HesabfaNativeIncomeSource? source,
         HesabfaConnectionDto remote, IStorageConnection storage, CancellationToken ct)
     {
-        // Finish the exact uncertain request BEFORE considering a changed/cancelled source.
         if (entry.Pending != null)
         {
             try { await ApplyNativeMutationAsync(entry, storage, ct); }
@@ -390,7 +384,6 @@ public sealed partial class HesabfaSyncService
         var amount = item.GetProperty("amount").GetDecimal();
         bool Empty(JsonElement value, string key) => !value.TryGetProperty(key, out var p) || p.ValueKind == JsonValueKind.Null;
         return Text(actual,"Description") == Text(expected,"description") && Text(actual,"Currency") == Text(expected,"currency")
-            // The UI retains the submitted time, but public receipt/get returns midnight.
             && Text(actual,"DateTime").Length >= 10 && Text(actual,"DateTime")[..10] == Text(expected,"dateTime")[..10]
             && actual.GetProperty("Amount").GetDecimal() == amount && actual.GetProperty("CurrencyRate").GetDecimal() == 1m
             && items.Count == 1 && transactions.Count == 1 && NativeAccount(items[0]) == Text(item,"account")
@@ -403,7 +396,6 @@ public sealed partial class HesabfaSyncService
 
     private static string NativeHash(JsonElement value)
     {
-        // Includes observed headers and every returned field: subsequent manual edits are never silently adopted.
         object? Canonical(JsonElement element) => element.ValueKind switch
         {
             JsonValueKind.Object => element.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal)

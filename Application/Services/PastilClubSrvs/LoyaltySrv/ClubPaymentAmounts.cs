@@ -12,7 +12,6 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
             order.ProductOrderStores.Where(s => !s.Deleted).SelectMany(s => s.ProductOrderItems
                 .Where(i => !i.Deleted && i.Count > 0).Select(i => new { i.Id, Rate = (int)decimal.Floor(s.Store.CommissionPercent * 100m) }))
                 .ToDictionary(i => i.Id, i => i.Rate));
-        // Targeted coupons have an explicit funding split; legacy global coupons are Pastil-funded.
         public static double PastilCoupon(Rebate rebate, double amount) => rebate?.TargetType != null
             ? (double)decimal.Floor((decimal)amount * (rebate.SiteFundedPercent ?? 0m) / 100m) : amount;
 

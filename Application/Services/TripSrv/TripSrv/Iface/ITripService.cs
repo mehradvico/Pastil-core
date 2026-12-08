@@ -47,12 +47,10 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         Task SyncDriverAcceptAsync();
         Task NotifyAdminForUnassignedTripsAsync();
 
-        // پت‌رسان — مراحل ریز پیشرفت سفر
         Task<BaseResultDto<TripVDto>> AdvanceTripProgressAsync(long tripId, long driverId, TripProgressStageEnum targetStage);
         Task<BaseResultDto<TripLiveDto>> GetLiveForUserAsync(long tripId, long userId);
         Task<BaseResultDto<TripLiveDto>> GetLiveForDriverAsync(long tripId, long driverId);
 
-        // پت‌رسان — حالت دو: سفر متصل به رزرو
         Task<BaseResultDto<TripDto>> CreateReservationLinkedTripForPansionAsync(TripPansionReservationCreateDto dto, long userId);
         Task<BaseResultDto<TripVDto>> GetTripForPansionReservationAsync(long pansionReserveId, long userId);
         Task<BaseResultDto<TripDto>> CreateReservationLinkedTripForClinicAsync(TripClinicReservationCreateDto dto, long userId);
@@ -65,25 +63,19 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         Task<BaseResultDto<TripVDto>> GetTripForSchoolReservationAsync(long schoolReserveId, long userId);
         Task GeneratePetResanServiceTripsAsync();
         Task SendPetResanWalletTopUpRemindersAsync();
-        // بعد از ثبت یک سرویس هفتگی: اگر job روزانه‌ی امروز قبلاً اجرا شده، نوبت‌های فردای همین سرویس همان لحظه ساخته می‌شود
-        // (وگرنه تا job فردا که فقط «پس‌فردا» را می‌سازد از دست می‌رفت). تعداد نوبت‌های ساخته‌شده را برمی‌گرداند.
         Task<int> GeneratePetResanServiceTripsForNewServiceAsync(long serviceId);
         Task DispatchScheduledTripsAsync();
         Task AutoCancelUnassignedTripsAsync();
         Task<BaseResultDto<TripVDto>> RequestAdminDriverSelectionAsync(long tripId, long userId);
 
-        // پت‌رسان — حالت سه: سفر تاریخ‌دار (نه لحظه‌ای، نه متصل به رزرو)
         Task<BaseResultDto<TripDto>> CreateScheduledTripAsync(TripScheduledCreateDto dto, long userId);
 
-        // پت‌رسان — نقشه‌ی زنده‌ی ادمین
         Task<BaseResultDto<List<TripAdminLiveDto>>> GetActiveTripsForAdminAsync();
 
-        // پت‌رسان — Broadcast سفر لحظه‌ای به همه‌ی راننده‌ها
         Task<BaseResultDto<List<TripVDto>>> GetAvailableTripsForDriverAsync(long driverId);
         Task<BaseResultDto<TripVDto>> CancelByDriverAsync(TripDriverCancelDto dto, long driverId);
         Task<BaseResultDto<TripVDto>> CancelByUserAsync(TripUserCancelDto dto, long userId);
 
-        // پت‌رسان — سفرهای رزروشده/سرویسِ پیشِ‌روی راننده + یادآوری ۳۰ دقیقه‌ی مانده
         Task<BaseResultDto<List<TripVDto>>> GetUpcomingTripsForDriverAsync(long driverId);
         Task SendUpcomingTripReminderPushAsync();
     }

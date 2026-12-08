@@ -9,7 +9,7 @@ using AutoMapper;
 using Entities.Entities;
 using Entities.Entities.PansionField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -117,7 +117,6 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
             return new BaseResultDto(true);
         }
 
-        // سایز و قیمت را استاندارد می‌کند؛ خروجی متن خطا یا null. هر مرکز برای هر پت/سایز فقط یک ردیف دارد.
         private async Task<string> ValidateRateAsync(PansionPetDto dto)
         {
             if (string.IsNullOrWhiteSpace(dto.PetSize))

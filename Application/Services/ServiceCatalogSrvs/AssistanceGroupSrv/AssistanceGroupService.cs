@@ -5,7 +5,7 @@ using Application.Services.ServiceCatalogSrvs.AssistanceGroupSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 using System.Threading.Tasks;
 

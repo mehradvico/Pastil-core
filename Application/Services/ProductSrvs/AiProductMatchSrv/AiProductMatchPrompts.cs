@@ -5,12 +5,8 @@ using System.Text.Json;
 
 namespace Application.Services.ProductSrvs.AiProductMatchSrv
 {
-    // متن‌های Prompt عمداً به انگلیسی نوشته شده‌اند (دقت بالاتر و توکن کمتر برای پیروی دقیق از
-    // Schema ساختاریافته با مدل‌های Gemini)؛ این متن هرگز مستقیم به کاربر نمایش داده نمی‌شود.
     public static class AiProductMatchPrompts
     {
-        // بدون Encoder صریح، System.Text.Json هر حرف فارسی را به \uXXXX (۶ کاراکتر) تبدیل می‌کند؛ پیام مرحله‌ی تطبیق
-        // ~۳ برابر بزرگ و کند می‌شد و فراخوانی مدل به Timeout می‌خورد. خروجی فقط به مدل می‌رود (نه HTML)، پس Relaxed امن است.
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = false,
@@ -19,9 +15,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
         };
         private const int MaxPackagesPerCandidateInPrompt = 12;
 
-        // دو مرحله عمداً نقش‌های متفاوت دارند: مرحله‌ی اول فقط «آنچه واقعاً دیده می‌شود» را به یک عبارت
-        // جست‌وجوپذیر فارسی تبدیل می‌کند و مرحله‌ی دوم فقط بین کاندیدهای واقعی دیتابیس تصمیم می‌گیرد.
-        // این جداسازی، هم hallucination شناسه را مهار می‌کند و هم در صورت ضعیف‌بودن عکس اجازه‌ی abstain می‌دهد.
         public const string ShelfExtractionSystemInstruction = """
             You are a meticulous visual-evidence extractor for an Iranian pet-supplies retail catalog. You extract
             catalog-search evidence from exactly one photo of a store shelf or display. You are NOT the final
@@ -95,10 +88,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             Be conservative: omit uncertain variants instead of guessing. Return the required JSON object only.
             """;
 
-        // برای veterinary/sepidar وقتی Bridge نتوانسته جدول نرم‌افزار انبار را متنی بخواند و به‌جایش
-        // اسکرین‌شات گرفته. عمداً از پرامپت قفسه جداست: اینجا هر عکس یک جدول داده‌ی دیجیتال تمیز است
-        // (نه عکاسی فیزیکی از بسته‌بندی)، پس بر خلاف قفسه، price/quantity باید واقعی برگردند نه null —
-        // این دقیقاً همان چیزی است که این حالت را برای فروشنده ارزشمند می‌کند (بدون تایپ دستی).
         public const string TableCaptureExtractionSystemInstruction = """
             You read screenshots of an inventory/POS desktop application's product table (Persian pet-supplies
             retailer software, such as Sepidar or a veterinary-clinic inventory tool). Each image may contain

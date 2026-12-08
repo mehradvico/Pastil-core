@@ -10,7 +10,7 @@ using Application.Services.PastilAISrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Entities.Entities.PastilAIField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -153,8 +153,6 @@ namespace Application.Services.PastilAISrv
             if (!typeId.HasValue)
                 return new BaseResultDto(false, Resource.Notification.PastilAiPaymentTypeNotConfigured);
 
-            // خریدهای «در انتظار پرداخت» قبلیِ رهاشده (برگشت از درگاه بدون پرداخت) کنار گذاشته می‌شوند تا کاربر با برگشتن به
-            // درگاه قدیمی، دو اشتراک نخرد؛ فقط callbackِ در حال verify (چند ثانیه) خرید تازه را متوقف می‌کند.
             var pastilAiLabel = PaymentCallbackTypeEnum.PastilAI.ToString();
             await PaymentAttemptRules.SupersedeUserPendingAsync(_context, userId, pastilAiLabel);
             var stalePendingIds = await _context.PastilAiSubscriptions.AsNoTracking()
@@ -233,8 +231,6 @@ namespace Application.Services.PastilAISrv
         internal async Task<(PastilAiPlan Plan, PastilAiSubscription Subscription)> ResolvePlanAsync(long userId, CancellationToken cancellationToken)
         {
             var now = DateTime.UtcNow;
-            // اشتراکِ خریده‌شده تا پایان مدتش معتبر است حتی اگر ادمین بعداً پلن را غیرفعال کند (قبلاً کاربر به پلن رایگان
-            // برمی‌گشت در حالی که سفارشش «فعال» نشان داده می‌شد). فروش پلن را PurchaseEnabled کنترل می‌کند.
             var subscription = await _context.PastilAiSubscriptions.AsNoTracking().Include(x => x.Plan)
                 .Where(x => x.UserId == userId && x.Status == PastilAiSubscriptionStatus.Active &&
                             x.StartDateUtc <= now && x.EndDateUtc > now)

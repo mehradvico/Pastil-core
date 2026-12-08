@@ -4,7 +4,7 @@ using Entities.Entities;
 using Entities.Entities.ProviderField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -43,8 +43,6 @@ namespace Application.Services.Setting.NoticeSrv
             }
             try
             {
-                // Existing indexes: applications (Kind,Status,SubmittedAt), events (ApplicationId,CreatedAt),
-                // and the unique Notice.DeduplicationKey. Only 100 event ids enter application memory.
                 var ids = await PendingSubmissions(_context.ProviderOnboardingEvents.AsNoTracking(),
                         _context.Notices.AsNoTracking())
                     .OrderBy(x => x.Id).Select(x => x.Id).Take(100).ToListAsync(ct);
@@ -67,16 +65,12 @@ namespace Application.Services.Setting.NoticeSrv
             NoticeCreateDto notice = null;
             try
             {
-                // NoticeEventService dispatches immediately after SaveChanges: never enlist it in an
-                // uncommitted caller transaction or the short transaction that seeds its notice types.
                 if (HasAmbientTransaction())
                 {
                     _logger.LogWarning("Onboarding notice for event {EventId} deferred until transaction commit.", eventId);
                     return;
                 }
                 await EnsureNoticeTypesAsync(ct);
-                // Recheck the event/application immediately before delivery; skip old, reviewed, or
-                // already notified submissions. Project only fields safe for the admin notification.
                 var submission = await PendingSubmissions(_context.ProviderOnboardingEvents.AsNoTracking(),
                         _context.Notices.AsNoTracking())
                     .Where(x => x.Id == eventId)
@@ -102,8 +96,6 @@ namespace Application.Services.Setting.NoticeSrv
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
-                // NoticeEventService handles unique-key conflicts, but another failed SaveChanges
-                // can leave its new Notice Added. Do not carry that failed insert into the next event.
                 if (notice != null)
                     foreach (var pending in _context.Notices.Local.Where(x => x.DeduplicationKey == notice.DeduplicationKey
                         && _context.Entry(x).State == EntityState.Added).ToList())
@@ -181,16 +173,13 @@ namespace Application.Services.Setting.NoticeSrv
                     _context.NoticeTypes.Add(definition);
                     added.Add(definition);
                 }
-                // Existing settings (including deliberate deactivation) are never reset.
                 if (added.Count > 0) await _context.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
             }
             finally
             {
-                // A failed insert/commit must not poison subsequent submission notifications in this scope.
                 foreach (var definition in added) _context.Entry(definition).State = EntityState.Detached;
             }
-            // The transaction has been disposed before this method returns to CreateAsync's caller.
         }
     }
 }

@@ -3,7 +3,6 @@ using System;
 
 namespace Application.Services.PansionSrvs.PansionReserveSrv
 {
-    // قواعد خالص تأیید رزرو توسط مرکز بعد از پرداخت (بدون دیتابیس) تا تست‌پذیر باشد.
     public static class PansionReserveApprovalRules
     {
         /// <summary>مهلت پاسخ مرکز از لحظه‌ی پرداخت.</summary>
@@ -30,14 +29,12 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
         public static bool IsPending(int decision) => decision == (int)PansionReserveOwnerDecisionEnum.Pending;
 
-        // فقط رزرو پرداخت‌شده، لغو‌نشده و منتظر پاسخ قابل تأیید/رد است
         public static bool CanDecide(bool isReserved, bool isCancel, int decision) =>
             isReserved && !isCancel && IsPending(decision);
 
         public static bool IsOverdue(int decision, DateTime? deadline, DateTime now) =>
             IsPending(decision) && deadline.HasValue && deadline.Value <= now;
 
-        // «تکمیل‌شده» فقط برای رزروی که نیازی به تأیید ندارد یا تأیید شده است
         public static bool CanComplete(int decision) =>
             decision == (int)PansionReserveOwnerDecisionEnum.NotRequired ||
             decision == (int)PansionReserveOwnerDecisionEnum.Approved;

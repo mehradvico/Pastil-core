@@ -5,7 +5,7 @@ using Application.Services.Setting.NotifyMessageSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,13 +32,8 @@ namespace Application.Services.Setting.NotifyMessageSrv
             if (msg == null)
                 return;
 
-            // اینجا PushService رو صدا می‌زنی (WebPush)
-            // یا SignalR Notification Hub
-            // مثلا:
-            // await _pushService.Broadcast(msg);
         }
 
-        // ✔ ارسال نوتیف به یک کاربر
         public async Task SendToUserAsync(long notifyMessageId, long userId)
         {
             var msg = await _context.NotifyMessages.FirstOrDefaultAsync(x => x.Id == notifyMessageId);
@@ -46,8 +41,6 @@ namespace Application.Services.Setting.NotifyMessageSrv
             if (msg == null)
                 return;
 
-            // اینجا PushService رو صدا می‌زنی
-            // await _pushService.SendToUser(userId, msg);
         }
     }
 }

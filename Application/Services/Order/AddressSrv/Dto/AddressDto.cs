@@ -7,6 +7,8 @@ namespace Application.Services.Order.AddressSrv.Dto
 {
     public class AddressDto : Name_FieldDto
     {
+        private string _buildingNumber;
+
         [Display(Name = nameof(Resource.Field.City), ResourceType = typeof(Resource.Field))]
         [Required(ErrorMessageResourceType = typeof(Resource.Pattern),
 ErrorMessageResourceName = nameof(Resource.Pattern.PleaseSelectT1))]
@@ -28,6 +30,19 @@ ErrorMessageResourceName = nameof(Resource.Pattern.PleaseInsertT1))]
         [Required(ErrorMessageResourceType = typeof(Resource.Pattern),
 ErrorMessageResourceName = nameof(Resource.Pattern.PleaseInsertT1))]
         public string AddressValue { get; set; }
+        [Display(Name = nameof(Resource.Field.BuildingNumber), ResourceType = typeof(Resource.Field))]
+        [MaxLength(20)]
+        public string BuildingNumber
+        {
+            get => _buildingNumber;
+            set
+            {
+                _buildingNumber = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+                HasBuildingNumber = true;
+            }
+        }
+        // An older client can edit the address while omitting the building number.
+        internal bool HasBuildingNumber { get; private set; }
         [MaxLength(20)]
         public string Unit { get; set; }
         [MaxLength(20)]

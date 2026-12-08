@@ -15,7 +15,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
         public static bool Allows(HttpContext httpContext)
         {
             var metadata = httpContext?.GetEndpoint()?.Metadata;
-            if (metadata == null) return false; // مسیر نامشخص: رفتار قبلی (fail-closed)
+            if (metadata == null) return false;
             if (metadata.GetMetadata<IAllowAnonymous>() != null) return true;
             return metadata.GetMetadata<IAuthorizeData>() == null;
         }

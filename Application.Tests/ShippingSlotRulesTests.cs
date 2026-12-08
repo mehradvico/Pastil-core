@@ -164,21 +164,23 @@ public class ShippingSlotRulesTests
     private static bool Offered(int startHour, int endHour, (DayOfWeek, TimeSpan, TimeSpan)[] hours, DayOfWeek day = DayOfWeek.Monday)
         => ShippingSlotRules.IsWithinStoreHours(day, TimeSpan.FromHours(startHour), TimeSpan.FromHours(endHour), 60, hours);
 
-    [Fact]
-    public void A_store_open_10_to_17_does_not_offer_the_evening_slot()
+    [Theory]
+    [InlineData(10, 13, false)]
+    [InlineData(12, 15, true)]
+    [InlineData(17, 20, true)]
+    [InlineData(18, 21, false)]
+    [InlineData(20, 23, false)]
+    public void A_slot_must_fit_within_the_working_hours_of_its_day(int startHour, int endHour, bool expected)
     {
-        Assert.True(Offered(10, 13, EveryDay10To17));
-        Assert.True(Offered(13, 17, EveryDay10To17));
-        Assert.False(Offered(17, 21, EveryDay10To17));  // بعد از بسته‌شدن
-        Assert.False(Offered(19, 23, EveryDay10To17));
-        Assert.False(Offered(6, 9, EveryDay10To17));    // قبل از بازشدن
+        var hours = new[] { (DayOfWeek.Monday, TimeSpan.FromHours(12), TimeSpan.FromHours(20)) };
+        Assert.Equal(expected, Offered(startHour, endHour, hours));
     }
 
     [Fact]
-    public void The_courier_must_still_have_time_to_deliver_after_the_store_opens()
+    public void A_slot_within_working_hours_must_leave_time_for_pickup_and_delivery()
     {
-        Assert.True(Offered(9, 11, EveryDay10To17));    // پیک ۱۰:۰۰ = آخرین ساعت تحویل (۱۱ − ۱) ← مرز
-        Assert.False(Offered(9, 10, EveryDay10To17));   // بازه‌ی ۹ تا ۱۰: تا پیک بیاید بازه تمام شده
+        Assert.True(Offered(10, 12, EveryDay10To17));
+        Assert.False(Offered(10, 11, EveryDay10To17));
     }
 
     [Fact]

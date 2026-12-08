@@ -159,17 +159,13 @@ namespace Application.Maping
 
         public AllMap()
         {
-            //From A to Z
 
 
-            //Address
             CreateMap<Address, AddressDto>().ReverseMap();
             CreateMap<Address, AddressVDto>().ReverseMap();
             CreateMap<Address, AdminAddressVDto>();
-            //Address End ----------------------------------------------
 
 
-            //Assistance
             CreateMap<AssistanceGroup, AssistanceGroupDto>().ReverseMap();
             CreateMap<AssistanceGroup, AssistanceGroupVDto>();
             CreateMap<Assistance, AssistanceDto>().ReverseMap();
@@ -182,10 +178,8 @@ namespace Application.Maping
             CreateMap<Expertise, ExpertiseVDto>()
                 .ForMember(x => x.ProviderRoleName, o => o.MapFrom(s => s.ProviderRole != null ? s.ProviderRole.Name : null))
                 .ForMember(x => x.ProviderRoleLabel, o => o.MapFrom(s => s.ProviderRole != null ? s.ProviderRole.Label : null));
-            //Assistance End ----------------------------------------------
 
 
-            //Bank
             CreateMap<Bank, BankDto>().ReverseMap();
             CreateMap<Bank, BankVDto>();
             CreateMap<BankCard, BankCardDto>().ReverseMap();
@@ -197,34 +191,26 @@ namespace Application.Maping
             CreateMap<UserBankCard, UserBankCardVDto>()
                 .ForMember(d => d.CanEdit, o => o.MapFrom(c => c.CreateDate == c.LastUpdateDate ||
                     (c.User != null && c.User.Provider != null && !c.User.Provider.Deleted)));
-            //Bank End ----------------------------------------------
 
 
-            //Banner
             CreateMap<Banner, BannerDto>().ReverseMap();
             CreateMap<Banner, BannerVDto>();
-            //Banner End ----------------------------------------------
 
 
-            //Brand
             CreateMap<Brand, BrandVDto>();
             CreateMap<Brand, BrandDto>();
             CreateMap<BrandDto, Brand>().ForMember(x => x.Picture, y => y.Ignore());
             CreateMap<Brand, BrandCategoryDto>().ForMember(x => x.BrandDto, y => y.MapFrom(y => y)).ForMember(x => x.CategoryDto, y => y.MapFrom(y => y.Categories));
-            //Brand End ----------------------------------------------
 
 
-            //Cargo
             CreateMap<Cargo, CargoDto>();
             CreateMap<CargoDto, Cargo>().ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.Status, y => y.Ignore()).ForMember(x => x.Price, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.FromState, y => y.Ignore()).ForMember(x => x.ToState, y => y.Ignore()).ForMember(x => x.DefaultPrice, y => y.Ignore()).ForMember(x => x.NotAccompanyPrice, y => y.Ignore()).ForMember(x => x.ReturnPrice, y => y.Ignore()).ForMember(x => x.StatusDetail, y => y.Ignore());
             CreateMap<Cargo, CargoVDto>();
             CreateMap<CargoUpdateStatusDto, Cargo>();
             CreateMap<CargoSetRebateCodeDto, Cargo>();
             CreateMap<CargoSetWalletDto, Cargo>();
-            //CargoEnd ----------------------------------------------
 
 
-            //Cart
             CreateMap<Cart, CartVDto>().ReverseMap();
             CreateMap<CartItem, CartItemVDto>().ReverseMap();
             CreateMap<Cart, ProductOrderDto>().ForMember(x => x.DiscountPrice, o => o.MapFrom(m => m.BasePrice - m.Price)).ForMember(x => x.ProductOrderStores, o => o.MapFrom(m => m.CartStores.Where(s => s.Active))).ForMember(x => x.DeliveryTypeId, o => o.MapFrom(m => m.Delivery.DeliveryTypeId));
@@ -233,10 +219,8 @@ namespace Application.Maping
             CreateMap<CartStore, CartStoreDto>().ReverseMap();
             CreateMap<CartStore, CartStoreVDto>();
             CreateMap<CartItem, ProductOrderItemDto>().ForMember(x => x.DiscountPrice, o => o.MapFrom(m => m.ProductItem.BasePrice - m.ProductItem.Price)).ForMember(x => x.DiscountPercent, o => o.MapFrom(m => m.ProductItem.DiscountPercent)).ForMember(x => x.PastilDiscountUnit, o => o.MapFrom(m => m.ProductItem.PastilDiscountAmount)).ForMember(x => x.BasePrice, o => o.MapFrom(m => m.ProductItem.BasePrice)).ForMember(x => x.Price, o => o.MapFrom(m => m.ProductItem.Price)).ForMember(x => x.Id, y => y.Ignore());
-            //Cart End ----------------------------------------------
 
 
-            //Category
             CreateMap<Category, CategoryDto>();
             CreateMap<CategoryDto, Category>().ForMember(x => x.Picture, y => y.Ignore()).ForMember(x => x.Icon, y => y.Ignore());
             CreateMap<Category, CategoryVDto>();
@@ -244,41 +228,31 @@ namespace Application.Maping
             CreateMap<Category, CategoryChildrenVDto>();
             CreateMap<Category, CategoryCompleteVDto>();
             CreateMap<Category, SearchCategoryDto>();
-            //Category End ----------------------------------------------
 
 
-            //ClubReward
             CreateMap<ClubReward, ClubRewardDto>().ReverseMap();
             CreateMap<ClubReward, ClubRewardVDto>();
-            //ClubReward End ----------------------------------------------
 
 
-            //Code
             CreateMap<CodeGroup, CodeGroupDto>().ReverseMap();
             CreateMap<Code, CodeDto>().ReverseMap();
             CreateMap<Code, CodeVDto>();
-            //Code End ----------------------------------------------
 
 
-            //ContactUs
             CreateMap<ContactUs, ContactUsDto>().ReverseMap();
             CreateMap<ContactUs, ContactUsVDto>().ReverseMap();
             CreateMap<ContactUsItem, ContactUsItemDto>().ReverseMap();
             CreateMap<ContactUsGroup, ContactUsGroupDto>().ReverseMap();
             CreateMap<ContactUsItem, ContactUsItemDto>().ReverseMap();
-            //ContactUs End ----------------------------------------------
 
 
-            //Comment
             CreateMap<CommentLike, CommentLikeDto>().ReverseMap();
-            //Comment End ----------------------------------------------
 
 
             CreateMap<WeekDay, WeekDayDto>().ReverseMap();
             CreateMap<WeekDay, WeekDayVDto>();
 
 
-            // ---- Provider (ارائه‌دهنده) ----
             CreateMap<Provider, ProviderDto>();
             CreateMap<ProviderDto, Provider>()
                 .ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.RoleAssignments, y => y.Ignore())
@@ -305,42 +279,31 @@ namespace Application.Maping
                 .ForMember(d => d.IsActive, o => o.MapFrom(s => ProviderSubscriptionRules.IsActiveAt(s.StartDate, s.EndDate, DateTime.Now)));
 
 
-            //City
             CreateMap<City, CityDto>().ReverseMap();
             CreateMap<City, CityVDto>();
             CreateMap<City, CityStateVDto>().ForMember(x => x.StateName, o => o.MapFrom(m => m.State.Name)).AfterMap((src, dest) => dest.FullName = $"{dest.StateName} - {dest.Name}");
-            //City End ----------------------------------------------
 
 
-            //Country
             CreateMap<Country, CountryDto>().ReverseMap();
             CreateMap<Country, CountryVDto>();
-            //Country End ----------------------------------------------
 
 
-            //Country
             CreateMap<ClubReward, ClubRewardDto>().ReverseMap();
             CreateMap<ClubReward, ClubRewardVDto>();
-            //Country End ----------------------------------------------
 
 
-            //Delivery
             CreateMap<Delivery, DeliveryDto>().ReverseMap();
             CreateMap<Delivery, DeliveryVDto>();
             CreateMap<Delivery, DeliveryResultVDto>();
             CreateMap<DeliveryDistance, DeliveryDistanceVDto>();
             CreateMap<DeliveryDistance, DeliveryDistanceDto>().ReverseMap();
-            //Delivery End ----------------------------------------------
 
 
-            //Detail
             CreateMap<Detail, DetailDto>().ReverseMap();
             CreateMap<Detail, DetailVDto>().ReverseMap();
             CreateMap<BaseDetail, BaseDetailDto>().ReverseMap();
-            //Detail End ----------------------------------------------
 
 
-            //Discussion
             CreateMap<DiscussionAnswerLike, DiscussionAnswerLikeDto>().ReverseMap();
             CreateMap<DiscussionQuestion, DiscussionQuestionDto>().ReverseMap();
             CreateMap<DiscussionQuestion, DiscussionQuestionVDto>().ForMember(x => x.PendingAnswerCount, o => o.Ignore());
@@ -350,26 +313,20 @@ namespace Application.Maping
                 .ForMember(x => x.UserIsLike, o => o.MapFrom(m => (m.DiscussionAnswerLikes != null && m.DiscussionAnswerLikes.Any()) ? (bool?)m.DiscussionAnswerLikes.First().IsLike : null))
                 .ForMember(x => x.StoreName, o => o.MapFrom(m => m.Store != null ? m.Store.Name : null))
                 .ForMember(x => x.IsStoreAnswer, o => o.MapFrom(m => m.StoreId != null));
-            //Discussion End ----------------------------------------------
 
 
-            //Discount
             CreateMap<Discount, DiscountVDto>();
             CreateMap<Discount, DiscountDto>();
             CreateMap<DiscountDto, Discount>().ForMember(x => x.Synced, y => y.Ignore());
             CreateMap<DiscountGroup, DiscountGroupVDto>();
             CreateMap<DiscountGroup, DiscountGroupDto>();
             CreateMap<DiscountGroupDto, DiscountGroup>().ForMember(x => x.Picture, y => y.Ignore());
-            //Discount End ----------------------------------------------
 
 
-            //Driver
             CreateMap<Driver, DriverDto>().ReverseMap();
             CreateMap<Driver, DriverVDto>().ForMember(dest => dest.Owner, opt => opt.MapFrom(src => src.Owner));
-            //Driver End ----------------------------------------------
 
 
-            //Feature
             CreateMap<Feature, FeatureDto>().ReverseMap();
             CreateMap<Feature, FeatureVDto>().ReverseMap();
             CreateMap<Feature, FeatureMinVDto>();
@@ -381,59 +338,41 @@ namespace Application.Maping
             CreateMap<Category, CategoryFeatureDto>().ReverseMap();
             CreateMap<Feature, ProductFeatureVDto>();
             CreateMap<IGrouping<Feature, ProductFeatureValue>, ProductFeatureVDto>().ForMember(x => x.ProductFeatureValues, o => o.MapFrom(m => m.ToList()));
-            //Feature End ----------------------------------------------
 
 
-            //File
             CreateMap<File, FileDto>().ReverseMap();
             CreateMap<File, FileVDto>().ForMember(x => x.Url, y => y.MapFrom(w => w.Url + "/" + w.Name));
-            //File End ----------------------------------------------
 
 
-            //Gallery
             CreateMap<Gallery, GalleryVDto>();
             CreateMap<Gallery, GalleryDto>().ReverseMap();
             CreateMap<GalleryItem, GalleryItemDto>().ReverseMap();
             CreateMap<GalleryItem, GalleryItemVDto>();
-            //Gallery End ----------------------------------------------
 
 
-            //Hashtag
             CreateMap<Hashtag, HashtagDto>();
-            //Hashtag End ----------------------------------------------
 
 
-            //Location
             CreateMap<State, LocationBoundaryVDto>();
             CreateMap<City, LocationBoundaryVDto>();
             CreateMap<Neighborhood, LocationBoundaryVDto>();
-            //Location End ----------------------------------------------
 
 
-            //Map
             CreateMap<MapKey, MapKeyDto>().ReverseMap();
             CreateMap<MapKey, MapKeyVDto>();
-            //Map End ----------------------------------------------
 
 
-            //Merchant
             CreateMap<Merchant, MerchantDto>().ReverseMap();
             CreateMap<Merchant, MerchantVDto>().ReverseMap();
-            //Merchant End ----------------------------------------------
 
 
-            //Neighborhood
             CreateMap<Neighborhood, NeighborhoodDto>().ReverseMap();
             CreateMap<Neighborhood, NeighborhoodVDto>();
-            //Neighborhood End ----------------------------------------------
 
 
-            //NewsLetter
             CreateMap<Newsletter, NewsletterDto>().ReverseMap();
-            //NewsLetter ----------------------------------------------
 
 
-            //Notification
             CreateMap<NoticeType, NoticeTypeVDto>();
             CreateMap<NoticeRead, NoticeReadDto>();
             CreateMap<Notice, NoticeDto>()
@@ -447,10 +386,8 @@ namespace Application.Maping
                 .ForMember(x => x.ActorUser, y => y.Ignore())
                 .ForMember(x => x.Read, y => y.Ignore())
                 .ForMember(x => x.PushNotifications, y => y.Ignore());
-            //Notification
 
 
-            //Pansion
             CreateMap<Pansion, PansionDto>();
             CreateMap<PansionDto, Pansion>().ForMember(x => x.CommentCount, y => y.Ignore()).ForMember(x => x.RateAvg, y => y.Ignore()).ForMember(x => x.RateCount, y => y.Ignore());
             CreateMap<Pansion, PansionVDto>()
@@ -482,9 +419,7 @@ namespace Application.Maping
             CreateMap<PansionReserve, PansionReserveVDto>();
             CreateMap<PansionReserve, PansionUpdateCommissionDto>();
             CreateMap<Pansion, SearchPansionDto>().ForMember(d => d.Picture, o => o.MapFrom(s => s.Picture));
-            //Pansion ----------------------------------------------
 
-            //School
             CreateMap<School, SchoolDto>().ReverseMap();
             CreateMap<School, SchoolVDto>()
                 .ForMember(d => d.ProviderName, o => o.MapFrom(s => s.Provider != null && s.Provider.User != null
@@ -508,18 +443,14 @@ namespace Application.Maping
             CreateMap<SchoolReserve, SchoolReserveVDto>();
             CreateMap<SchoolReserve, SchoolReserveCancelDto>().ReverseMap();
             CreateMap<SchoolReserve, SchoolReserveStatusDto>().ReverseMap();
-            //School ----------------------------------------------
 
 
-            //Park
             CreateMap<Park, ParkDto>().ReverseMap();
             CreateMap<Park, ParkVDto>();
             CreateMap<ParkPicture, ParkPictureDto>().ReverseMap();
             CreateMap<ParkPicture, ParkPictureVDto>();
-            //Park End ----------------------------------------------
 
 
-            //PastilMatch
             CreateMap<PastilMatchProfile, PastilMatchProfileDto>();
             CreateMap<PastilMatchProfileDto, PastilMatchProfile>();
             CreateMap<PastilMatchProfile, PastilMatchProfileVDto>();
@@ -577,10 +508,8 @@ namespace Application.Maping
             CreateMap<PastilMatchMessageReaction, PastilMatchMessageReactionItemVDto>();
 
 
-            //PastilMatch End ----------------------------------------------
 
 
-            //Pet
             CreateMap<Pet, PetDto>();
             CreateMap<PetDto, Pet>();
 
@@ -605,28 +534,22 @@ namespace Application.Maping
             CreateMap<PetBreed, PetBreedVDto>();
             CreateMap<PetBreedCharacteristic, PetBreedCharacteristicDto>().ReverseMap();
             CreateMap<PetBreedCharacteristic, PetBreedCharacteristicVDto>();
-            //Pet End ----------------------------------------------
 
 
-            //Permission
             CreateMap<Permission, PermissionDto>().ReverseMap();
             CreateMap<Permission, PermissionVDto>();
             CreateMap<Permission, PermissionMenuDto>();
             CreateMap<Role, RolePermissionDto>().ForMember(x => x.RoleDto, y => y.MapFrom(y => y)).ForMember(x => x.PermissionsDto, y => y.MapFrom(y => y.Permissions));
-            //Permission End ----------------------------------------------
 
 
-            //Picture
             CreateMap<Picture, PictureVDto>().ForMember(x => x.BaseUrl, o => o.MapFrom(m => m.Url)).ForMember(x => x.Url, o => o.MapFrom(m => m.Url + "/" + m.Name));
             CreateMap<Picture, PictureDto>().ReverseMap();
             CreateMap<PictureVDto, Picture>().IgnoreAllSourcePropertiesWithAnInaccessibleSetter();
-            //Picture End ----------------------------------------------
 
 
-            //Post
             CreateMap<PostPicture, PostPictureVDto>();
             CreateMap<PostFile, PostFileVDto>();
-            CreateMap<Post, PostVDto>().ForMember(x => x.PostPictures, o => o.MapFrom(m => m.PostPictures)).ForMember(x => x.PostFiles, o => o.MapFrom(m => m.PostFiles))/*.ForMember(x => x.CreateDate, o => o.MapFrom(m => m.CreateDate.ToShortDate())).ForMember(x => x.PublishDate, o => o.MapFrom(m => m.PublishDate.ToShortDate()))*/;
+            CreateMap<Post, PostVDto>().ForMember(x => x.PostPictures, o => o.MapFrom(m => m.PostPictures)).ForMember(x => x.PostFiles, o => o.MapFrom(m => m.PostFiles)) ;
             CreateMap<Post, PostDto>().ForMember(x => x.PostPicturesList, o => o.MapFrom(m => m.PostPictures)).ForMember(x => x.PostFilesList, o => o.MapFrom(m => m.PostFiles)).ForMember(x => x.CategoryIds, o => o.MapFrom(m => m.Categories.Select(s => s.Id))).ForMember(x => x.HashTagList, o => o.MapFrom(m => m.Hashtags.Select(s => s.Name)));
             CreateMap<PostDto, Post>().ForMember(x => x.CommentCount, y => y.Ignore()).ForMember(x => x.CreateDate, y => y.Ignore()).ForMember(x => x.VisitCount, y => y.Ignore()).ForMember(x => x.Categories, y => y.Ignore()).ForMember(x => x.PostFiles, y => y.Ignore()).ForMember(x => x.Hashtags, y => y.Ignore()).ForMember(x => x.Picture, y => y.Ignore());
             CreateMap<PostComment, PostCommentVDto>().ForMember(x => x.CreateDate, o => o.MapFrom(m => m.CreateDate.ToShortDate())).ForMember(x => x.PostName, o => o.MapFrom(m => m.Post.Name));
@@ -636,10 +559,8 @@ namespace Application.Maping
             CreateMap<PostPictureDto, PostPicture>().ForMember(x => x.Id, opt => opt.Ignore()).ForMember(x => x.Picture, opt => opt.Ignore());
             CreateMap<PostPicture, PostPictureDto>();
             CreateMap<Post, PostProductDto>().ForMember(s => s.Products, o => o.MapFrom(m => m.Products));
-            //Post End ----------------------------------------------
 
 
-            //Product
             CreateMap<Product, ProductDto>().ForMember(x => x.CategoryIds, o => o.MapFrom(m => m.Categories.Select(s => s.Id)));
             CreateMap<Product, ProductVDto>().ForMember(x => x.StoreItemAvailable, o => o.Ignore());
             CreateMap<Product, ProductGroupVDto>();
@@ -673,16 +594,12 @@ namespace Application.Maping
             CreateMap<UserProduct, UserProductVDto>();
             CreateMap<ProductReport, ProductReportDto>().ReverseMap();
             CreateMap<ProductReport, ProductReportVDto>();
-            //Product End ----------------------------------------------
 
 
-            //ProductOrder
-            // تحویل‌گیری توسط کاربر: کلاینت هرگز نمی‌تواند این فیلدها را روی سفارش بنویسد (فقط ConfirmDeliveryAsync)
             CreateMap<ProductOrder, ProductOrderDto>()
                 .ForMember(x => x.CanConfirmDelivery, o => o.MapFrom(s =>
                     s.IsPaid && !s.Deleted && s.UserReceived != true &&
                     s.ProductOrderStatus != null &&
-                    // «ارسال» یا (بعد از پرسش «آیا تحویل گرفتید؟» راس پایان بازه‌ی میاره) حتی قبل از ارسال
                     (s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Send) ||
                      (s.ReceiptAskedAtUtc != null &&
                       (s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Insert) ||
@@ -705,7 +622,6 @@ namespace Application.Maping
                 .ForMember(x => x.CanConfirmDelivery, o => o.MapFrom(s =>
                     s.IsPaid && !s.Deleted && s.UserReceived != true &&
                     s.ProductOrderStatus != null &&
-                    // «ارسال» یا (بعد از پرسش «آیا تحویل گرفتید؟» راس پایان بازه‌ی میاره) حتی قبل از ارسال
                     (s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Send) ||
                      (s.ReceiptAskedAtUtc != null &&
                       (s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Insert) ||
@@ -720,39 +636,28 @@ namespace Application.Maping
             CreateMap<ProductOrderStore, ProductOrderStoreVDto>();
             CreateMap<ProductOrderItem, ProductOrderItemDto>().ReverseMap();
             CreateMap<ProductOrderItem, ProductOrderItemVDto>();
-            //ProductOrder End ----------------------------------------------
 
 
-            //Payment
             CreateMap<PaymentDto, Payment>().ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.Merchant, y => y.Ignore()).ForMember(x => x.Type, y => y.Ignore());
             CreateMap<Payment, PaymentDto>().ReverseMap();
             CreateMap<Payment, PaymentVDto>();
             CreateMap<PaymentStartDto, Payment>().ForMember(x => x.User, y => y.Ignore()).ForMember(x => x.Merchant, y => y.Ignore())
                 .ForMember(x => x.VenuePetResanDraft, y => y.Ignore());
-            //Payment End ----------------------------------------------
 
 
-            //Point
             CreateMap<Point, PointDto>().ConvertUsing(source => source == null ? null : new PointDto(source.X, source.Y){ DistanceMeter = 0});
             CreateMap<PointDto, Point>().ConvertUsing(source => source == null ? null : new Point(source.x, source.y){SRID = 4326});
-            //Point End ----------------------------------------------
 
-            //UserCurrentLocation
             CreateMap<UserCurrentLocationDto, UserCurrentLocation>()
                 .ForMember(x => x.User, y => y.Ignore())
                 .ForMember(x => x.City, y => y.Ignore())
                 .ForMember(x => x.Neighborhood, y => y.Ignore());
             CreateMap<UserCurrentLocation, UserCurrentLocationDto>();
             CreateMap<UserCurrentLocation, UserCurrentLocationVDto>();
-            //UserCurrentLocation End ----------------------------------------------
 
 
-            //Push
             CreateMap<PushMessage, PushMessageDto>().ReverseMap();
             CreateMap<PushMessage, PushMessageVDto>();
-            // Icon عمداً اینجا مپ نمی‌شه: Picture.Url یه مسیر نسبی خامه (بدون GuidName/Extension/دامنه‌ی
-            // فایل‌سرور) و برای Notification API قابل استفاده نیست؛ PushBroadcastService بعد از این
-            // Map، Icon رو خودش با BuildAbsolutePictureUrl می‌سازه.
             CreateMap<PushMessage, PushPayloadDto>();
             CreateMap<PushSubscribeDto, PushSubscription>().ForMember(d => d.P256dh, o => o.MapFrom(s => s.Keys.P256dh)).ForMember(d => d.Auth, o => o.MapFrom(s => s.Keys.Auth))
                      .ForMember(d => d.Endpoint, o => o.MapFrom(s => s.Endpoint)).ForMember(d => d.UserAgent, o => o.MapFrom(s => s.UserAgent))
@@ -763,22 +668,16 @@ namespace Application.Maping
                      .ForMember(d => d.Id, o => o.Ignore()).ForMember(d => d.UserId, o => o.Ignore()).ForMember(d => d.DeviceKey, o => o.Ignore())
                      .ForMember(d => d.CreateDate, o => o.Ignore()).ForMember(d => d.LastSeen, o => o.Ignore()).ForMember(d => d.IsActive, o => o.Ignore())
                      .ForMember(d => d.Provider, o => o.Ignore()).ForMember(d => d.Endpoint, o => o.Ignore()).ForMember(d => d.P256dh, o => o.Ignore()).ForMember(d => d.Auth, o => o.Ignore());
-            // Inbox اعلان‌های کاربر. Type از PushType.Label می‌آید (همان مقدار data.type در payload پوش)
-            // و IsRead از وجود ReadDateUtc مشتق می‌شود.
             CreateMap<PushNotification, NotificationInboxVDto>()
                      .ForMember(d => d.Type, o => o.MapFrom(s => s.PushPattern != null && s.PushPattern.PushType != null ? s.PushPattern.PushType.Label : null))
                      .ForMember(d => d.IsRead, o => o.MapFrom(s => s.ReadDateUtc != null));
-            //Push End ----------------------------------------------
 
 
-            //Rebate
             CreateMap<RebateDto, Rebate>().ForMember(x => x.UsedCount, y => y.Ignore());
             CreateMap<Rebate, RebateDto>();
             CreateMap<Rebate, RebateVDto>();
-            //Rebate End ----------------------------------------------
 
 
-            //Reminder
             CreateMap<ReminderType, ReminderTypeDto>().ReverseMap();
             CreateMap<ReminderType, ReminderTypeVDto>();
             CreateMap<ReminderCycle, ReminderCycleDto>().ReverseMap();
@@ -786,37 +685,27 @@ namespace Application.Maping
             CreateMap<Reminder, ReminderDto>();
             CreateMap<ReminderDto, Reminder>().ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.ReminderCycle, y => y.Ignore()).ForMember(x => x.ReminderType, y => y.Ignore());
             CreateMap<Reminder, ReminderVDto>();
-            //Reminder End ----------------------------------------------
 
 
-            //ScoreTransaction
             CreateMap<ScoreTransaction, ScoreTransactionDto>().ReverseMap();
             CreateMap<ScoreTransaction, ScoreTransactionVDto>();
-            //ScoreTransaction End ----------------------------------------------
 
 
-            //Settlement
             CreateMap<Settlement, SettlementDto>().ReverseMap();
             CreateMap<Settlement, SettlementVDto>();
             CreateMap<Provider, ProviderMinVDto>();
             CreateMap<SettlementStoreDto, SettlementStore>().ReverseMap();
             CreateMap<SettlementReservationDto, SettlementReservation>().ReverseMap();
-            //Settlement End ----------------------------------------------
 
 
-            //State
             CreateMap<State, StateDto>().ReverseMap();
             CreateMap<State, StateVDto>();
-            //State End ----------------------------------------------
 
 
-            //StaticPage
             CreateMap<StaticPage, StaticPageDto>().ReverseMap();
             CreateMap<StaticPage, StaticPageVDto>();
-            //StaticPage ----------------------------------------------
 
 
-            //Store
             CreateMap<Store, StoreDto>();
             CreateMap<StoreDto, Store>().ForMember(x => x.ExpressShippingEnabled, o => { o.PreCondition(src => src.ExpressShippingEnabled.HasValue); o.MapFrom(src => src.ExpressShippingEnabled.Value); }).ForMember(x => x.MaxPreparationMinutes, o => { o.PreCondition(src => src.MaxPreparationMinutes.HasValue); o.MapFrom(src => Math.Clamp(src.MaxPreparationMinutes.Value, 0, 10080)); }).ForMember(x => x.Users, opt => opt.Ignore()).ForMember(x => x.RateAvg, y => y.Ignore()).ForMember(x => x.RateCount, y => y.Ignore()).ForMember(x => x.CommentCount, y => y.Ignore()).ForMember(x => x.MaxDiscountPercent, y => y.Ignore()).ForMember(x => x.Picture, y => y.Ignore()).ForMember(x => x.Icon, y => y.Ignore()).ForMember(x => x.ReferralCode, y => y.Ignore()).ForMember(x => x.ProviderId, y => y.Ignore()).ForMember(x => x.Provider, y => y.Ignore());
             CreateMap<Store, StoreMinVDto>().ForMember(x => x.StoreId, o => o.MapFrom(m => m.Id));
@@ -825,26 +714,20 @@ namespace Application.Maping
             CreateMap<StoreComment, StoreCommentVDto>().ForMember(x => x.CreateDate, o => o.MapFrom(m => m.CreateDate.ToShortDate())).ForMember(x => x.StoreName, o => o.MapFrom(m => m.Store.Name));
             CreateMap<StoreComment, StoreCommentDto>().ReverseMap();
             CreateMap<Store, SearchStoreDto>().ForMember(d => d.Icon, o => o.MapFrom(s => s.Icon)).ForMember(d => d.Picture, o => o.MapFrom(s => s.Picture));
-            //Store End ----------------------------------------------
 
 
-            //Story
             CreateMap<StoryGroup, StoryGroupDto>().ReverseMap();
             CreateMap<StoryGroup, StoryGroupVDto>();
             CreateMap<StoryItem, StoryItemDto>().ReverseMap();
             CreateMap<StoryItem, StoryItemVDto>();
             CreateMap<StoryUserLike, StoryUserLikeDto>().ReverseMap();
-            //Story End ----------------------------------------------
 
 
-            //Ticket
             CreateMap<Ticket, TicketVDto>().ForMember(destination => destination.CanReply, option => option.Ignore()).ForMember( destination => destination.UnreadCount, option => option.Ignore()).ForMember( destination => destination.LastMessage, option => option.Ignore());
             CreateMap<TicketItem, TicketItemVDto>().ForMember(destination => destination.IsMine, option => option.Ignore()).ForMember( destination => destination.IsFromSupport, option => option.Ignore());
             CreateMap<TicketItem, TicketItemMinVDto>().ForMember(destination => destination.IsMine, option => option.Ignore()).ForMember(destination => destination.IsFromSupport, option => option.Ignore());
-            //Ticket End ----------------------------------------------
 
 
-            //Trip
             CreateMap<Trip, TripDto>().ForMember(x => x.UserPetIds, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPetId).ToList() : new List<long>()));
             CreateMap<TripDto, Trip>().ForMember(x => x.ReserveCode, y => y.Ignore())
                 .ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.PaymentPrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore()).ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.IsPaid, y => y.Ignore()).ForMember(x => x.ManualPayDate, y => y.Ignore()).ForMember(x => x.DriverStatus, y => y.Ignore()).ForMember(x => x.TripStatus, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.Driver, y => y.Ignore()).ForMember(x => x.FromCity, y => y.Ignore()).ForMember(x => x.TripStop, y => y.Ignore()).ForMember(x => x.TripOptions, y => y.Ignore()).ForMember(x => x.TripPets, y => y.Ignore()).ForMember(x => x.PansionReserve, y => y.Ignore()).ForMember(x => x.CancelReasonCode, y => y.Ignore()).ForMember(x => x.PreviousTrip, y => y.Ignore()).ForMember(x => x.VehicleType, y => y.Ignore());
@@ -869,10 +752,8 @@ namespace Application.Maping
             CreateMap<TripAddress, TripAddressVDto>();
             CreateMap<PriceCalculation, PriceCalculationVDto>();
             CreateMap<PriceCalculation, PriceCalculationDto>().ReverseMap();
-            //Trip End ----------------------------------------------
 
 
-            //User
             CreateMap<Role, RoleDto>().ReverseMap();
             CreateMap<User, UserDto>().ForMember(x => x.Password, opt => opt.Ignore());
             CreateMap<UserDto, User>()
@@ -911,10 +792,8 @@ namespace Application.Maping
                 .ForMember(x => x.ReferredByStoreId, opt => opt.Ignore());
             CreateMap<CreateUserTokenDto, UserTokenDto>();
             CreateMap<CreateUserTokenDto, UserToken>();
-            //User End ----------------------------------------------
 
 
-            //Variety
             CreateMap<Variety, VarietyDto>().ReverseMap();
             CreateMap<Variety, VarietyVDto>();
             CreateMap<Variety, VarietyShowVDto>();
@@ -922,7 +801,6 @@ namespace Application.Maping
             CreateMap<VarietyItem, VarietyItemVDto>().ForMember(x => x.VarietyName, y => y.MapFrom(w => w.Variety.Name));
             CreateMap<VarietyItem, VarietyItemMinVDto>();
             CreateMap<IGrouping<VarietyItem, ProductItem>, VarietyItemShowVDto>().ForMember(x => x.VarietyItem, o => o.MapFrom(m => m.Key)).ForMember(x => x.ProductItems, o => o.MapFrom(m => m.Where(s => s.SystemActive).ToList()));
-            //Variety End ----------------------------------------------
 
 
             CreateMap<Entities.Entities.ClinicField.Clinic, Application.Services.Content.StoryItemSrv.Dto.StoryTargetVDto>();
@@ -933,7 +811,6 @@ namespace Application.Maping
                 .ForMember(x => x.Name, opt => opt.MapFrom(x => (x.User.FirstName + " " + x.User.LastName).Trim()))
                 .ForMember(x => x.Picture, opt => opt.MapFrom(x => x.User.Picture));
 
-            //Wallet
             CreateMap<Wallet, WalletDto>().ReverseMap();
             CreateMap<Wallet, WalletVDto>()
                 .ForMember(destination => destination.PaymentCode,
@@ -944,7 +821,6 @@ namespace Application.Maping
                         source.ProductOrder != null ? source.ProductOrder.OrderCode :
                         source.PansionReserve != null ? source.PansionReserve.ReserveCode : null));
             CreateMap<Wallet, Wallet>().ForMember(x => x.Id, y => y.Ignore()).ForMember(x => x.TransactionCode, y => y.Ignore()).ForMember(x => x.ProductOrderId, y => y.Ignore()).ForMember(x => x.ProductOrder, y => y.Ignore());
-            //Wallet End ----------------------------------------------
         }
     }
 }

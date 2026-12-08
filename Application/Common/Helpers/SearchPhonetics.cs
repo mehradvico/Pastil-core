@@ -76,7 +76,6 @@ namespace Application.Common.Helpers
                 }
                 else
                 {
-                    // حرف آخرِ کلمه‌ی کاربر حذف‌شدنی نیست
                     if (!IsVowel(word[i]) || i == word.Length - 1) return false;
                     i++;
                 }

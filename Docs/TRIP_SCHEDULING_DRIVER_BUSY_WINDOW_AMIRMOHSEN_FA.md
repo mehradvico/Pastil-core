@@ -61,7 +61,7 @@ Job هر دقیقه اجرا می‌شود (`* * * * *`) — یعنی حداکث
 
 ## ۴. بخش «سفرهای پیشِ‌روی راننده»
 
-Endpoint جدید: **`GET /api/Driver/TripUpcoming`** ([`TripUpcomingController.cs`](../Api/Areas/Driver/Controllers/TripUpcomingController.cs) → `ITripService.GetUpcomingTripsForDriverAsync`).
+Endpoint جدید: **`GET /api/Driver/TripUpcoming`** ([`TripUpcomingController.cs`](../Api/Areas/Driver/Controllers/Trips/TripUpcomingController.cs) → `ITripService.GetUpcomingTripsForDriverAsync`).
 
 - تمام Tripهای **Accepted** خودِ همین راننده که `TripStartDateTime` در آینده دارند را برمی‌گرداند، مرتب‌شده بر اساس نزدیک‌ترین اول.
 - شامل هم رزروهای متصل (خدمت/پانسیون/مدرسه)، هم سفرهای تاریخ‌دار مستقل، هم نوبت‌های سرویس هفتگی — همه در یک لیست، چون همه از یک فیلد (`TripStartDateTime`) استفاده می‌کنند.

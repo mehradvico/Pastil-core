@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.CoachSrvs.CoachProfileSrv.Dto
 {
-    // ---- پرسنل
     public class CoachStaffAddDto
     {
         public long CoachId { get; set; }
@@ -22,7 +21,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv.Dto
 
     public class CoachStaffVDto
     {
-        // نقش/تخصص‌ها (۲۰۲۶-۱۰-۲۸): ExpertiseId = اصلی؛ ExpertiseName = متن آماده‌ی نمایش («دامپزشک، جراح»)
         public long? ExpertiseId { get; set; }
         public List<Application.Services.ServiceCatalogSrvs.ExpertiseSrv.Dto.ExpertiseVDto> Expertises { get; set; } = new();
         public string ExpertiseName { get; set; }
@@ -49,7 +47,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv.Dto
         public System.DateTime? InviteDate { get; set; }
     }
 
-    // ---- ساعت کاری
     public class CoachTimeInputDto
     {
         public long WeekDayId { get; set; }
@@ -69,7 +66,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv.Dto
         public string WeekDayName { get; set; }
     }
 
-    // ---- محدوده‌ی پوشش
     public class CoachZoneInputDto
     {
         public long StateId { get; set; }
@@ -87,7 +83,6 @@ namespace Application.Services.CoachSrvs.CoachProfileSrv.Dto
         public string NeighborhoodName { get; set; }
     }
 
-    // ---- گالری
     public class CoachPictureAddDto
     {
         public long CoachId { get; set; }

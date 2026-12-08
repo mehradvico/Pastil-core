@@ -5,7 +5,7 @@ using Application.Services.Content.NewsletterSrv.Dto;
 using Application.Services.Content.NewsletterSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;

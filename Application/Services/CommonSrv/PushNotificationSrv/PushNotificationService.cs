@@ -9,7 +9,7 @@ using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,14 +31,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
         private readonly Application.Common.PostCommit.IPostCommitQueue _postCommit;
         private readonly IServiceProvider _services;
         private const int MaxAttemptCount = 3;
-        // هر دستگاه حداکثر این‌قدر منتظر می‌ماند؛ WebPush پیش‌فرض ۱۰۰ ثانیه صبر می‌کرد و یک اندپوینت دست‌نیافتنی (از سرور ایران)
-        // کل ثبت سفارش را ده‌ها ثانیه نگه می‌داشت. بعد از آن ارسال «خطای گذرا» حساب می‌شود و job دوباره تلاش می‌کند.
         private static readonly TimeSpan WebPushTimeout = TimeSpan.FromSeconds(15);
-        // برخی الگوهای Push (مثل PushMemoryReminder) هیچ‌وقت مقدار Icon نداشتن (NULL در دیتابیس)
-        // و صرفاً به fallback سمت service worker وب‌اپ متکی بودن؛ اگه یه نسخه‌ی قدیمی‌تر sw.js
-        // (که هنوز آپدیت نشده روی گوشی کاربر) اون fallback رو نداشته باشه، آیکون واقعی پاستیل
-        // اصلاً نمایش داده نمی‌شه و اندروید یه آواتار حرف اول دامنه می‌سازه. برای دفاع در عمق،
-        // همیشه یه مقدار پیش‌فرض معتبر از همینجا هم می‌فرستیم.
         private const string DefaultPushIcon = "/icon-192x192.png";
 
         public PushNotificationService(
@@ -90,8 +83,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             string token5 = null,
             DateTime? sendDate = null)
         {
-            // Enum values are logical identifiers; persisted PushType IDs may differ.
-            // A defined enum must resolve by label and must never fall back to an unrelated row with that numeric ID.
             var label = Enum.GetName(typeof(PushTypeEnum), pushType);
             var actualType = label != null
                 ? await _context.PushTypes.AsNoTracking().FirstOrDefaultAsync(type => type.Label == label)
@@ -136,8 +127,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 Token5 = token5
             };
 
-            // Serialize allowance checks with insertion across all reminder jobs/API instances.
-            // Release our transaction before network delivery; reuse a caller's transaction when present.
             var allowanceTransaction = isMarketing && _context.CurrentTransaction == null
                 ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted) : null;
             try
@@ -159,8 +148,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
 
             if (sendDate == null)
             {
-                // داخل تراکنش پرداخت، کاربر پشت ارسال منتظر می‌ماند و قفل‌های دیتابیس نگه داشته می‌شود: ردیف الان ذخیره می‌شود و
-                // ارسال بعد از Commit در پس‌زمینه انجام می‌شود (اگر تراکنش برگردد، ردیف هم برمی‌گردد و چیزی نمی‌رود).
                 if (_postCommit.IsActive && _context.CurrentTransaction != null)
                 {
                     var notificationId = notif.Id;
@@ -239,7 +226,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
 
         private static PushTypeEnum? LogicalPushType(string label)
         {
-            // Unknown/custom labels remain unknown even when their persisted ID collides with a defined enum.
             return Enum.TryParse<PushTypeEnum>(label, out var value)
                 && string.Equals(Enum.GetName(typeof(PushTypeEnum), value), label, StringComparison.Ordinal)
                 ? value : null;
@@ -332,16 +318,12 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                     Tag = notif.Tag
                 };
 
-                // پوش «شروع تماس درون‌برنامه‌ای» علاوه بر متن عادی، باید مثل زنگ تلفن واقعی رفتار کند:
-                // دکمه‌های پاسخ/رد روی خود نوتیفیکیشن (اندروید/دسکتاپ - iOS از اکشن نوتیفیکیشن پشتیبانی نمی‌کند)
-                // و requireInteraction تا با ورود پیام دیگری بلافاصله از صفحه ناپدید نشود.
                 var isSessionVideoCall = logicalType == PushTypeEnum.PushOnlineSessionVideoCallStarted;
                 var isSessionCall = logicalType == PushTypeEnum.PushOnlineSessionCallStarted || isSessionVideoCall;
                 if (logicalType == PushTypeEnum.PushInAppCallStarted || isSessionCall)
                 {
                     payloadDto.Type = "call";
                     payloadDto.RequireInteraction = true;
-                    // تماس جلسه‌ی آنلاین (بدون رزرو) شناسه‌ی جلسه را در SessionId می‌فرستد، تماس رزرو در ReserveId
                     if (isSessionCall) payloadDto.SessionId = notif.Token2;
                     else payloadDto.ReserveId = notif.Token2;
                     payloadDto.CallerName = notif.Token1;
@@ -353,9 +335,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                     };
                 }
 
-                // پوش «اپراتور خدمت را کامل کرد»: کاربر باید بتواند مستقیم روی خود پوش تأیید کند، بدون باز کردن اپ و
-                // پیدا کردن رزرو. کلیک روی این دکمه در service-worker به‌جای باز کردن ساده‌ی صفحه، همان لحظه با
-                // ?confirm=1 صفحه‌ی جزئیات رزرو را باز می‌کند و آن صفحه خودش تأیید را به سرور می‌فرستد (بند notificationclick در sw.js).
                 if (logicalType == PushTypeEnum.PushCompleteReserveUser)
                 {
                     payloadDto.Actions = new List<PushActionDto>
@@ -364,8 +343,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                     };
                 }
 
-                // پوش «آیا سفارش را تحویل گرفتید؟»: دکمه‌های بله/خیر روی خود پوش. service-worker صفحه‌ی سفارش را با ?delivery=received
-                // یا ?delivery=not باز می‌کند و همان صفحه پاسخ را به سرور می‌فرستد (مثل پوش تأیید رزرو).
                 if (logicalType == PushTypeEnum.PushOrderAskReceived)
                 {
                     payloadDto.RequireInteraction = true;
@@ -376,8 +353,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                     };
                 }
 
-                // اعلان ماندگار سفر: تا کاربر نبندد روی صفحه می‌ماند و با tag ثابت جایگزین می‌شود (بدون صدا/ویبره‌ی تکراری)؛
-                // اعلان پایان همان tag را جایگزین می‌کند و service-worker بعد از چند ثانیه آن را می‌بندد.
                 if (logicalType == PushTypeEnum.PushTripOngoing)
                 {
                     payloadDto.Type = "tripOngoing";
@@ -394,8 +369,6 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
                 });
 
-                // کانال ویندوز مستقل از وجود Subscription ذخیره‌شده است (فقط به اتصال زنده‌ی
-                // SignalR نیاز دارد)، پس همیشه تلاش می‌شود و در شمارش موفقیت/شکست زیر شرکت نمی‌کند.
                 try
                 {
                     await _signalRPushSender.SendAsync(

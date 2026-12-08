@@ -6,8 +6,6 @@ namespace Persistence.Context
     {
         internal static void Configure(ModelBuilder modelBuilder)
         {
-            // Dates are read back after the database trigger executes, including inserts.
-            // Keep the established server-local DateTime convention of Product/Category/Brand.
             foreach (var entityType in new System.Type[]
             {
                 typeof(Entities.Entities.Banner),

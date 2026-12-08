@@ -31,8 +31,6 @@ namespace Entities.Entities.CommonField
                         "Label فقط می‌تواند شامل حروف انگلیسی و اعداد باشد.");
                 }
 
-                // Whitespace, repeated separators and extra punctuation are
-                // normalized to one hyphen instead of causing an error.
                 separatorPending = slug.Length > 0;
             }
 

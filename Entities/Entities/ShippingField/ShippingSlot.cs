@@ -3,8 +3,6 @@ using System;
 
 namespace Entities.Entities.ShippingField
 {
-    // بازه‌ی زمانی تحویل (مثلاً ۹ تا ۱۳) برای یک روز هفته؛ سراسری و از پنل ادمین تنظیم می‌شود.
-    // طراحی: backend/Docs/MIARE_SHIPPING_SLOTS_FA.md
     public class ShippingSlot : Id_Field
     {
         /// <summary>روز هفته (System.DayOfWeek: یکشنبه = 0 ... شنبه = 6).</summary>

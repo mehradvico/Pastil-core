@@ -4,7 +4,6 @@ using System.Linq;
 
 namespace Application.Services.TripSrv.TripSrv
 {
-    // قواعد خالص ساخت نوبت‌های سرویس هفتگی پت‌رسان (بدون دیتابیس) تا تست‌پذیر باشد.
     public static class PetResanServiceTripRules
     {
         /// <summary>چند روزِ سرویسِ پشت‌سرهم بدون راننده (لغو خودکار) تا سرویس هفتگی خودکار متوقف شود.</summary>

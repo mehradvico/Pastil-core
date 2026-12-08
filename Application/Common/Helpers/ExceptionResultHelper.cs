@@ -26,7 +26,6 @@ namespace Application.Common.Helpers
             }
             catch
             {
-                // لاگ‌کردن هرگز نباید خودش خطا بسازد.
             }
             return Resource.Notification.SomethingWentWrong;
         }

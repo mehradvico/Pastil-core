@@ -21,11 +21,9 @@ namespace Application.Services.ReserveCompleteSrv
 
     public sealed record ReserveCompleteResult(string Error, double FinalAmount, double ReceivedAtVenue, bool NotReceived, double DebtAmount, string Detail);
 
-    // طراحی و پاسخ سؤال‌های تیم اپ: backend/Docs/RESERVE_COMPLETE_FINAL_AMOUNT_NEMAYANDE_APP_FA.md
     public static class ReserveCompleteRules
     {
         public const int MaxDetailLength = 500;
-        // تلورانس گرد کردن ریال (مثل PayFromWalletAsync)
         private const double Tolerance = 0.01;
 
         /// <summary>
@@ -69,8 +67,6 @@ namespace Application.Services.ReserveCompleteSrv
             received = Math.Min(received, remainder);
 
             var debt = dto.NotReceived ? Math.Round(remainder - received, 2) : 0;
-            // بدهی خودکار از کیف پول مشتری کسر می‌شود؛ پس سقفش همان باقی‌مانده‌ی قیمتی است که مشتری پذیرفته (قیمت − آنلاین).
-            // هزینه‌ی اضافه بالاتر از قیمت رزرو باید در محل دریافت شود، نه بدهی.
             if (debt > Math.Max(0, (acceptedPrice ?? price) - paidOnline) + Tolerance)
                 return Fail(Resource.Notification.ReserveCompleteDebtAbovePrice);
             var notReceived = dto.NotReceived && debt > 0;

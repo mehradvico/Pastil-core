@@ -1,3 +1,5 @@
+using Application.Services.ProviderSrvs.VenueHistorySrv;
+using Application.Services.ProviderSrvs.VenueHistorySrv.Dto;
 using System.Data.Common;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -48,7 +50,6 @@ public sealed class VenueHistorySaveInterceptor(IHttpContextAccessor accessor) :
             {
                 var state = entry.State;
                 var before = state == EntityState.Added ? null : await VenueHistorySupport.DatabaseValues(entry, async, ct);
-                // A detached Update() snapshot is not a trustworthy original. Never fabricate before-values.
                 if (state != EntityState.Added && before == null) continue;
                 var scopes = new List<AuditScope>();
                 if (before != null) scopes.AddRange(await VenueHistorySupport.ResolveScopes(db, entry, before, async, ct));
@@ -74,7 +75,7 @@ public sealed class VenueHistorySaveInterceptor(IHttpContextAccessor accessor) :
                 }
                 if (state == EntityState.Modified && changes.Count == 0) continue;
                 pending.Add(new(entry, state == EntityState.Added ? "Create" : state == EntityState.Deleted ? "Delete" : "Update",
-                    JsonSerializer.Serialize(changes, VenueHistorySupport.JsonOptions), scopes.Distinct().ToList()));
+                    JsonSerializer.Serialize(changes, VenueHistoryFormat.JsonOptions), scopes.Distinct().ToList()));
             }
             _pending.Add(db, new(request, DateTime.UtcNow, pending, owned));
         }
@@ -125,7 +126,6 @@ public sealed class VenueHistorySaveInterceptor(IHttpContextAccessor accessor) :
         }
         catch
         {
-            // Never allow an outer caller to commit a domain write whose audit insert failed.
             var transaction = pending.OwnedTransaction ?? db.Database.CurrentTransaction;
             if (transaction != null)
             {
@@ -161,30 +161,5 @@ public sealed class VenueHistorySaveInterceptor(IHttpContextAccessor accessor) :
         if (db == null || !_pending.Remove(db, out var pending) || pending.OwnedTransaction == null) return;
         if (async) { await pending.OwnedTransaction.RollbackAsync(CancellationToken.None); await pending.OwnedTransaction.DisposeAsync(); }
         else { pending.OwnedTransaction.Rollback(); pending.OwnedTransaction.Dispose(); }
-    }
-}
-
-/// <summary>Only observes bulk-command metadata and affected rows; SQL and parameters are never retained.</summary>
-public sealed class VenueHistoryBulkInterceptor(IHttpContextAccessor accessor) : DbCommandInterceptor
-{
-    public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result)
-    {
-        Observe(eventData, result);
-        return result;
-    }
-
-    public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
-        CancellationToken cancellationToken = default)
-    {
-        Observe(eventData, result);
-        return ValueTask.FromResult(result);
-    }
-
-    private void Observe(CommandExecutedEventData data, int affected)
-    {
-        if (affected <= 0) return;
-        var source = data.CommandSource.ToString();
-        var request = VenueHistoryRequest.Get(accessor);
-        if (request != null && !request.InsertingAudit && source is "ExecuteUpdate" or "ExecuteDelete" or "ExecuteSqlRaw") request.BulkMutation = true;
     }
 }

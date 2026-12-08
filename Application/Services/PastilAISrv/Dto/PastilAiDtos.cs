@@ -72,7 +72,6 @@ namespace Application.Services.PastilAISrv.Dto
         public int? DailyVideoLimit { get; set; }
         public int? RemainingChats => DailyChatLimit.HasValue ? Math.Max(0, DailyChatLimit.Value - UsedChats) : null;
         public int? RemainingImages => DailyImageLimit.HasValue ? Math.Max(0, DailyImageLimit.Value - UsedImages) : null;
-        // وضعیت واحد اشتراک برای صفحه‌ی /ai و لیست سفارش‌ها (هر دو باید همین را نشان دهند)
         public bool IsSubscribed => SubscriptionEndDateUtc.HasValue;
         public DateTime? ExpiresAt => SubscriptionEndDateUtc;
     }
@@ -115,8 +114,6 @@ namespace Application.Services.PastilAISrv.Dto
         public long? DurationMilliseconds { get; set; }
         public List<PastilAiAttachmentDto> Attachments { get; set; } = new();
         public List<PastilAiProviderAttemptDto> ProviderAttempts { get; set; } = new();
-        // کارت‌های قابل‌کلیکِ پیشنهادشده توسط PastilAI. این اطلاعات همراه خود پیام ذخیره
-        // می‌شود تا با باز کردن دوبارهٔ مکالمه هم از بین نرود.
         public List<PastilAiRecommendedProductDto> RecommendedProducts { get; set; } = new();
         public string ProductRequestText { get; set; }
         public PastilAiProductRequestDraftDto ProductRequest { get; set; }

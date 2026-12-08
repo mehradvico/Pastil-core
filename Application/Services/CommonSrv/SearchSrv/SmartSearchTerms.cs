@@ -23,7 +23,6 @@ namespace Application.Services.CommonSrv.SearchSrv
             foreach (var word in plan.Words)
             {
                 terms.AddRange(word.Tokens);
-                // شکل خامِ دیتابیس (مثلاً «آرایش» با مد) تا LIKE به collation وابسته نباشد
                 terms.AddRange(word.LikeTerms.Where(term => term.Length == 1).Select(term => term[0]));
             }
 

@@ -9,7 +9,7 @@ using Entities.Entities.ProviderField;
 using Application.Services.ServiceCatalogSrvs.AssistanceSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,7 +32,6 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
             _reviewNotifier = reviewNotifier;
         }
 
-        // ------------------------------------------------------------------ لیست
 
         public async Task<BaseResultDto<List<ClinicServiceVDto>>> ListManageAsync(long clinicId, long? ownerUserId)
         {
@@ -52,11 +51,9 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                 .Where(s => s.ClinicId == clinicId && !s.Deleted && s.Active && s.Approved
                             && s.Clinic.Active && s.Clinic.Approved && !s.Clinic.Deleted);
             var list = await ProjectAsync(query, petSize, onlyActivePackages: true);
-            // خدمتی که برای این سایز هیچ بسته‌ی قابل‌رزرو ندارد نمایش داده نمی‌شود.
             return new BaseResultDto<List<ClinicServiceVDto>>(true, list.Where(s => s.Packages.Count > 0).ToList());
         }
 
-        // ------------------------------------------------------------------ خدمت
 
         public async Task<BaseResultDto<ClinicServiceVDto>> AddServiceAsync(ClinicServiceInputDto dto, long? ownerUserId)
         {
@@ -75,7 +72,6 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                     .Where(a => a.Id == dto.AssistanceId && a.Active && !a.Deleted).FirstOrDefaultAsync();
                 if (assistance == null)
                     return new BaseResultDto<ClinicServiceVDto>(false, Resource.Notification.ClinicServiceAssistanceInvalid, null);
-                // خدمت فقط برای مراکزِ نقشِ مالکش قابل ثبت است (کلینیک خدمت مربی/آرایشگاه را نمی‌گیرد و برعکس).
                 if (!AssistanceRoleRules.IsAllowedForRole(assistance, ProviderRoleLabels.Clinic))
                     return new BaseResultDto<ClinicServiceVDto>(false, Resource.Notification.AssistanceNotForRole, null);
                 if (await _context.ClinicServices.AnyAsync(s => s.ClinicId == dto.ClinicId && s.AssistanceId == dto.AssistanceId && !s.Deleted))
@@ -88,12 +84,10 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                     DurationMinutes = dto.DurationMinutes,
                     Description = dto.Description?.Trim(),
                     Active = true,
-                    // خدمتِ تعریف‌شده توسط مالک تا تأیید ادمین قابل رزرو نیست؛ ادمین مستقیم تأییدشده می‌سازد.
                     Approved = !ownerUserId.HasValue,
                 };
                 await _context.ClinicServices.AddAsync(service);
                 await _context.SaveChangesAsync();
-                // خدمتِ تعریف‌شده توسط مالک منتظر تأیید است: اعلان ادمین
                 if (ownerUserId.HasValue && _reviewNotifier != null)
                     await _reviewNotifier.ServiceSubmittedAsync("Clinic", dto.ClinicId, service.Id, ownerUserId);
 
@@ -177,7 +171,6 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
             var wanted = (userIds ?? Array.Empty<long>()).Where(id => id > 0).Distinct().ToList();
-            // فقط مالک و پرسنل فعالِ همین کلینیک می‌توانند گرومرِ یک خدمت باشند.
             var allowed = await _context.ClinicUsers.AsNoTracking()
                 .Where(u => u.ClinicId == service.ClinicId && !u.Deleted && u.Active && u.UserAccept == true)
                 .Select(u => u.UserId).ToListAsync();
@@ -198,7 +191,6 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ بسته‌ی قیمتی
 
         public async Task<BaseResultDto<ClinicServicePackageVDto>> AddPackageAsync(ClinicServicePackageInputDto dto, long? ownerUserId)
         {
@@ -320,7 +312,6 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ کمکی
 
         private async Task<long?> OwnerOfClinicAsync(long clinicId) =>
             await _context.Clinics.AsNoTracking().Where(g => g.Id == clinicId && !g.Deleted).Select(g => (long?)g.OwnerId).FirstOrDefaultAsync();

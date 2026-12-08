@@ -1,7 +1,7 @@
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -11,8 +11,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.FinanceSrvs.HesabfaSrv
 {
-    // Read-only projections. A payment, a wallet debit and an order are not three sales.
-    // The customer current account holds both purchase advances and cash wallet balances.
     public sealed class HesabfaLedgerReader
     {
         private readonly IDataBaseContext _db;
@@ -51,7 +49,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
         {
             if (from >= toExclusive) return false;
             try { return (await ReadPeriodAsync(from.Date, toExclusive.Date, ct)).SourceCount > 0; }
-            // A full period exceeding the journal limit necessarily contains activity.
             catch (HesabfaLedgerLimitException) { return true; }
         }
 
@@ -80,7 +77,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 opening.SourceCount += chunk.SourceCount;
                 foreach (var line in chunk.Lines)
                 {
-                    // Prior-period income is equity, never revenue of the new year.
                     var account = line.Account == _options.RevenueAccount ? _options.OpeningEquityAccount : line.Account;
                     var key = (account, line.ContactKey);
                     balances[key] = balances.TryGetValue(key, out var amount) ? amount + line.SignedAmount : line.SignedAmount;
@@ -103,8 +99,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
             var testOrders = TestIds("ProductOrder");
             var testAi = TestIds("PastilAI");
 
-            // Successful verified money, including a verified receipt moved to the refund queue.
-            // Failed attempts, reversals and zero-value wallet-only Payment rows are excluded.
             var receipts = await _db.Payments.AsNoTracking()
                 .Where(x => (x.AppliedDate ?? x.CreateDate) >= day && (x.AppliedDate ?? x.CreateDate) < to && x.Amount > 0
                     && (x.GatewayStatus == null || !x.GatewayStatus.StartsWith("TEST_"))
@@ -122,8 +116,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 result.SourceCount++;
             }
 
-            // Purchases and refund credits with business links only redistribute an existing
-            // customer balance. Only standalone adjustments create new movements here.
             var adjustments = await _db.Wallets.AsNoTracking()
                 .Where(x => !x.Deleted && !x.Painding && x.CreateDate >= day && x.CreateDate < to && x.PaymentId == null
                     && !_db.ReservationRefundRequests.Any(r => r.WalletId == x.Id)
@@ -145,8 +137,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 result.SourceCount++;
             }
 
-            // Promotional tender is not cash, but it funds the customer's purchase. Only
-            // consumed credit is expensed; issuing or expiring an unused offer creates no cash.
             var promotions = await _db.ClubPromotionalCreditUsages.AsNoTracking()
                 .Where(x => x.CreateDate.AddMinutes(210) >= day && x.CreateDate.AddMinutes(210) < to
                     && !testOrders.Select(id => "product-order:" + id).Contains(x.ReferenceKey)
@@ -283,8 +273,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
         private async Task VenueAsync(HesabfaDayPreviewDto result, string source, string legacyKind,
             IQueryable<Sale> query, DateTime day, DateTime to, CancellationToken ct)
         {
-            // Also read debt-payment days: a debt paid after a prior provider settlement is
-            // deliberately not added to the old reserve's shares by ReserveDebtService.
             var rows = await query.Where(x => x.Date >= day && x.Date < to || x.DebtPaidAt >= day && x.DebtPaidAt < to)
                 .OrderBy(x => x.Id).Take(_options.MaxRowsPerDay + 1).ToListAsync(ct);
             CheckCount(rows.Count);
@@ -295,7 +283,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 var debtKey = source + "Debt:" + sale.Id;
                 var nativeBase = _nativeIncomeSources.Contains(baseKey) || nativeKind && InNativeScope(sale.PaidAt);
                 var nativeDebt = _nativeIncomeSources.Contains(debtKey) || nativeKind && InNativeScope(sale.DebtPaidAt);
-                // Exclude the entire native cutoff scope, including sources committed AFTER the native snapshot.
                 if (nativeBase && (nativeDebt || !sale.DebtPaidByWallet || !sale.DebtPaidAt.HasValue)) continue;
                 var key = sale.ProviderId.HasValue ? Provider(sale.ProviderId.Value) : legacyKind + ":" + sale.VenueId;
                 var paidDebt = sale.DebtPaidAt.HasValue && sale.DebtPaidByWallet ? Money(sale.Debt) : 0m;
@@ -382,7 +369,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 throw new HesabfaException("جمع سهم‌ها با مبلغ پرداخت‌شده سازگار نیست: " + source);
             if (partnerAmount != 0 && partner == null)
                 throw new HesabfaException("ارائه‌دهندهٔ خرید مشخص نیست: " + source);
-            // Derive the debit from rounded shares to preserve exact double-entry balance.
             Add(result, _options.CustomerAccount, siteAmount + partnerAmount + delivery, source, User(userId));
             Add(result, _options.ProviderAccount, -partnerAmount, source, partner);
             Add(result, _options.RevenueAccount, -siteAmount - deliveryDiscount, source, service: service);

@@ -24,7 +24,6 @@ public static class PaymentAnalyticsCanonicalReceiptRules
         else if(target.CallBackTypeLabel=="ProductOrder")
         {
             var orderId=target.ProductOrderId;
-            // Shop finance keys on ProductOrderId even if an older applied row has a legacy callback label.
             candidates=candidates.Where(payment=>payment.ProductOrderId==orderId);
         }
         else
@@ -32,7 +31,6 @@ public static class PaymentAnalyticsCanonicalReceiptRules
             var callbackType=target.CallBackTypeLabel;var callbackId=target.CallBackId;
             candidates=candidates.Where(payment=>payment.CallBackTypeLabel==callbackType&&payment.CallBackId==callbackId);
         }
-        // Do NOT apply the 24-hour browser window here: an old first receipt must suppress a new debt receipt.
         return candidates.OrderBy(payment=>payment.AppliedDate).ThenBy(payment=>payment.Id);
     }
 }

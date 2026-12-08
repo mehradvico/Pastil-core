@@ -18,7 +18,7 @@ using Entities.Entities.GroomerField;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -64,7 +64,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                     Resource.Notification.GroomerReserveTimeInPast), LoadRescheduleBookingAsync, FindAsync, logger);
         }
 
-        // ------------------------------------------------------------------ قیمت و زمان‌های آزاد
 
         public Task<BaseResultDto<GroomerReserveQuoteDto>> QuoteAsync(long packageId, bool pickupRequested) =>
             QuoteAsync(new[] { packageId }, pickupRequested);
@@ -149,7 +148,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             return new BaseResultDto<GroomerAvailabilityDto>(true, result);
         }
 
-        // ------------------------------------------------------------------ ساخت رزرو
 
         public async Task<BaseResultDto<GroomerReserveVDto>> CreateAsync(GroomerReserveInputDto dto, long bookerId)
         {
@@ -178,7 +176,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                     .Where(p => p.GroomerId == dto.GroomerId && !p.Deleted).Select(p => p.PetId).ToListAsync();
                 if (accepted.Count > 0 && !accepted.Contains(pet.PetId))
                     return Fail(Resource.Notification.GroomerReservePetTypeNotAccepted);
-                // هر بسته‌ی انتخابی باید با سایز حیوان بخواند.
                 if (set.Packages.Any(p => !VenuePetSizes.Matches(p.PetSize, pet.Size)))
                     return Fail(Resource.Notification.GroomerReservePetSizeMismatch);
 
@@ -204,7 +201,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
 
                 await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
 
-                // نوبتِ پرداخت‌نشده‌ی قبلیِ همین کاربر برای همین پت در همین بازه، با نوبت جدید جایگزین می‌شود (کاربر پرداخت را رها کرده و دوباره می‌خواهد).
                 var staleHolds = await _context.GroomerReserves.AsTracking()
                     .Where(r => r.BookerId == bookerId && r.UserPetId == dto.UserPetId && !r.IsReserved && !r.IsCancel
                                 && r.DoDate < endDate && r.EndDate > doDate)
@@ -282,7 +278,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             }
         }
 
-        // ------------------------------------------------------------------ تغییر زمان
 
         public Task<BaseResultDto<GroomerReserveVDto>> RescheduleAsync(long id, DateTime newDoDate, long? ownerUserId) =>
             _reschedule.ProposeAsync(id, newDoDate, ownerUserId);
@@ -326,7 +321,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 actor => Task.FromResult(reserve.Groomer.OwnerId == actor), CheckAsync, MoveAsync, NotifyMovedAsync);
         }
 
-        // ------------------------------------------------------------------ جستجو و نمایش
 
         public GroomerReservePage Search(GroomerReserveSearchInputDto input)
         {
@@ -341,7 +335,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 query = query.Where(r => r.Groomer.OwnerId == input.OwnerUserId.Value);
             if (input.AssigneeUserId.HasValue)
             {
-                // پنل اپراتور: فقط تا وقتی کاربر مالک یا عضو پذیرفته‌شده‌ی فعال مرکز است.
                 var assignee = input.AssigneeUserId.Value;
                 query = query.Where(r => r.AssigneeUserId == assignee &&
                     (r.Groomer.OwnerId == assignee || r.Groomer.GroomerUsers.Any(u => u.UserId == assignee && !u.Deleted && u.Active && u.UserAccept == true)));
@@ -378,7 +371,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             var now = DateTime.Now;
             foreach (var row in rows)
                 Finish(row, now);
-            // سفر پت‌رسانِ متصل؛ مرکز (مالک/ارائه‌دهنده/پرسنل) فقط مبلغ رزرو خودش را می‌بیند.
             var hideTripAmounts = input.OwnerUserId.HasValue || input.ProviderId.HasValue || input.AssigneeUserId.HasValue;
             var linkedTrips = Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper
                 .ForGroomerReservesAsync(_context, rows.Select(r => r.Id)).GetAwaiter().GetResult();
@@ -418,7 +410,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 item.IsReserved && !item.IsCancel && item.DoneDate == null && item.Status != (int)GroomerReserveStatusEnum.Complete);
             var trips = await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper.ForGroomerReservesAsync(_context, new[] { item.Id });
             item.PetResanTrip = trips.TryGetValue(item.Id, out var linkedTrip) ? linkedTrip : null;
-            // مشتری و ادمین: رزرو + پت‌رسان (جدا و جمع). مرکز (مالک/پرسنل): فقط مبلغ رزرو خودش.
             item.TotalPrice = item.PaymentPrice + (item.PetResanTrip?.Payable() ?? 0);
             if (ownerUserId.HasValue)
             {
@@ -427,7 +418,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             }
             if (bookerId.HasValue)
             {
-                // کاربر سهم‌های حسابداری را نمی‌بیند.
                 item.HideCommission = true;
                 item.ProviderShare = 0;
                 item.SiteShare = 0;
@@ -447,7 +437,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             var result = await FindAsync(id, null, null);
             if (result.IsSuccess && result.Data != null)
             {
-                // پرسنل سهم‌های حسابداری مرکز را نمی‌بیند.
                 result.Data.HideCommission = true;
                 result.Data.ProviderShare = 0;
                 result.Data.SiteShare = 0;
@@ -520,7 +509,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             }
         }
 
-        // ------------------------------------------------------------------ تخفیف و کیف پول
 
         public async Task<BaseResultDto> SetRebateCodeAsync(long id, string rebateCode, long bookerId)
         {
@@ -549,7 +537,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                     return new BaseResultDto(false, Resource.Notification.NotPossibleUseRebateCode);
             }
 
-            // پایه‌ی تخفیف همان OnlineAmount سرور است؛ تخفیف از مبلغ آنلاین کم می‌شود نه از باقی‌مانده‌ی حضوری.
             reserve.RebateId = rebate.Data.Id;
             reserve.ServiceRebateQuoted = VenueServiceDiscounts.IsScoped(rebate.Data.ScopeType);
             reserve.RebatePrice = Math.Min(rebate.Data.FinalPrice, reserve.OnlineAmount);
@@ -615,9 +602,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 _context, PaymentCallbackTypeEnum.GroomerReserve.ToString(), reserveId.ToString(),
                 Resource.Notification.PaymentReserveAlreadyPaid);
 
-        // ------------------------------------------------------------------ پرداخت
 
-        // از داخل PaymentService.ApplyAndMapPaymentAsync (که تراکنش Serializable باز کرده) صدا زده می‌شود؛ بیرون از آن خودمان تراکنش باز می‌کنیم.
         public async Task<BaseResultDto> GroomerReservePaymentCallback(long? reserveId, bool fromWallet = false)
         {
             if (_context.CurrentTransaction != null)
@@ -647,13 +632,11 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                     return new BaseResultDto(false, Resource.Notification.GroomerReserveCannotCancel);
 
                 var now = DateTime.Now;
-                // بین ساخت رزرو و برگشت از درگاه ممکن است زمان نوبت گذشته باشد؛ اعمال نمی‌شود و پول درگاه به کیف پول برمی‌گردد.
                 if (reserve.DoDate <= now)
                     return new BaseResultDto(false, Resource.Notification.GroomerReserveDatePassed);
                 if (!reserve.Groomer.Active || !reserve.Groomer.Approved || reserve.Groomer.Deleted)
                     return new BaseResultDto(false, Resource.Notification.GroomerReserveGroomerUnavailable);
 
-                // ظرفیت دوباره بررسی می‌شود (فقط رزروهای پرداخت‌شده؛ نگه‌داشت‌های موقت دیگران جلوی پرداخت موفق را نمی‌گیرند).
                 var slot = await CheckSlotAsync(reserve.GroomerId, reserve.DoDate, reserve.EndDate, reserve.AssigneeUserId, reserve.UserPetId,
                     includeHolds: false, excludeReserveId: reserve.Id, reserve.Groomer.MaxConcurrentPets);
                 if (slot.Error != null)
@@ -695,7 +678,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 reserve.OwnerApprovalDeadline = GroomerReserveRules.Deadline(now, reserve.DoDate);
 
 
-                // امتیاز خرید (مثل پانسیون: هر ۱۰٬۰۰۰ تومان = ۱ امتیاز). نبودن ردیف نوع امتیاز نباید پرداخت را خراب کند.
                 var earnedScore = Math.Floor(reserve.PaymentPrice / 10000);
                 if (earnedScore > 0)
                 {
@@ -720,7 +702,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             }
         }
 
-        // ------------------------------------------------------------------ تکمیل
 
         public async Task<BaseResultDto<GroomerReserveVDto>> CompleteAsync(long id, long? userId, ReserveCompleteDto dto = null)
         {
@@ -732,7 +713,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 .FirstOrDefaultAsync();
             if (reserve == null)
                 return Fail(Resource.Notification.NothingFound);
-            // فقط مالک یا پرسنلِ انتخاب‌شده‌ی همین رزرو (userId خالی = ادمین)
             if (!ReserveCompleteRules.CanComplete(userId, reserve.OwnerId, reserve.AssigneeUserId))
                 return Fail(Resource.Notification.AccessDenied);
             if (reserve.Status == (int)GroomerReserveStatusEnum.Complete)
@@ -756,7 +736,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             var amounts = await _context.GroomerReserves.AsNoTracking().Where(r => r.Id == id)
                 .Select(r => new { r.Price, r.OnlineAmount, r.PaymentPrice, r.SiteShare, r.CommissionPercent }).FirstAsync();
 
-            // بدون بدنه = مبلغ نهایی همان قیمت و باقی‌مانده در محل دریافت شده (رفتار نسخه‌های قبلی اپ)
             if (await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context).HasOutstandingAsync("groomer", id))
                 return Fail(Application.Services.ReservationTransferSrv.TransferSettlementService.CollectBeforeCompletion);
             var result = ReserveCompleteRules.Evaluate(amounts.Price, amounts.OnlineAmount, dto, reserve.Price);
@@ -767,7 +746,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 amounts.SiteShare, amounts.CommissionPercent);
 
             var now = DateTime.Now;
-            // گذار اتمی: درخواست هم‌زمان دوم چیزی تغییر نمی‌دهد و «قبلاً تکمیل شده» می‌گیرد
             var completeStatus = (int)GroomerReserveStatusEnum.Complete;
             var updated = await _context.GroomerReserves
                 .Where(r => r.Id == id && r.Status != completeStatus && r.IsReserved && !r.IsCancel)
@@ -790,10 +768,9 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 return Fail(Resource.Notification.GroomerReserveAlreadyCompleted);
 
             await completionTransaction.CommitAsync();
-            await completionTransaction.DisposeAsync(); // post-commit debt/notification work must not join this transaction
+            await completionTransaction.DisposeAsync();
 
             await SafeAsync(() => _clubPoints.GroomerReserveCompletedAsync(reserve.BookerId, id), id, "club points");
-            // بدهی ثبت شد: همان سیاست بدهی همراه (کسر فوری از کیف پول، job هر ۵ دقیقه، یادآوری، قفل بعد از ۷ روز)
             if (result.NotReceived && _debtService != null)
                 await SafeAsync(() => _debtService.CollectForUserAsync(reserve.BookerId), id, "unpaid debt auto collect");
 
@@ -812,7 +789,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             return new BaseResultDto<GroomerReserveVDto>(true, Resource.Notification.Success, item);
         }
 
-        // ------------------------------------------------------------------ کمکی
 
         private sealed record PackageSet(List<PackageInfo> Packages, PackageInfo Primary, int DurationMinutes);
 
@@ -824,7 +800,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
         {
             var requested = (packageIds ?? Array.Empty<long>()).Where(id => id > 0).ToList();
             var ids = requested.Distinct().ToList();
-            // یکتایی بر اساس شناسه‌ی «بسته» است: چند بسته از یک خدمت مجاز است، ولی تکرار همان بسته رد می‌شود.
             if (ids.Count != requested.Count)
                 return (null, Resource.Notification.GroomerReserveDuplicateService);
             if (ids.Count == 0)
@@ -839,7 +814,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             }
             if (packages.Select(p => p.GroomerId).Distinct().Count() > 1)
                 return (null, Resource.Notification.GroomerReservePackageInvalid);
-            // خدمات هم‌زمان ارائه می‌شوند: مدت نوبت = طولانی‌ترین بسته، نه جمع مدت‌ها.
             var duration = packages.Max(p => GroomerReserveRules.EffectiveDuration(p.DurationMinutes));
             if (duration > GroomerReserveRules.MaxTotalMinutes)
                 return (null, Resource.Notification.GroomerReserveTooLong);
@@ -857,7 +831,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             if (reserve.ServiceRebateQuoted && VenueFundedRebateRules.IsFundedBy(reserve.Rebate, ClubRewardTargetTypeEnum.Groomer, reserve.GroomerId) &&
                 VenueServiceDiscounts.IsScoped(reserve.Rebate))
             {
-                // Gateway and manual payments retain the funding shares saved with the payment attempt.
                 if (reserve.PaymentPrice > 0 && Math.Abs(reserve.ProviderShare + reserve.SiteShare - reserve.PaymentPrice) < 0.01)
                     return;
 
@@ -885,7 +858,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
 
             if (items.Count == 0)
             {
-                // رزرو قدیمیِ بدون آیتم (نباید پیش بیاید): همان قاعده‌ی تک‌خدمتی
                 reserve.CommissionPercent = GroomerReserveRules.ResolveCommission(reserve.GroomerService.CommissionPercent, groomerPercent);
                 if (funded)
                 {
@@ -912,7 +884,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             }
             reserve.ProviderShare = shares.Sum(s => s.Provider);
             reserve.SiteShare = shares.Sum(s => s.Site);
-            // درصد مؤثر کل رزرو (برای نمایش)
             reserve.CommissionPercent = reserve.PaymentPrice > 0
                 ? Math.Round((decimal)reserve.SiteShare * 100m / (decimal)reserve.PaymentPrice, 2)
                 : parts[0].Percent;
@@ -1040,7 +1011,6 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             if (assigneeUserId.HasValue && overlapping.Any(r => r.AssigneeUserId == assigneeUserId))
                 return new SlotCheck(Resource.Notification.GroomerReserveSlotFull, null);
 
-            // یک پت هم‌زمان در دو جا نوبت نمی‌گیرد (در هر آرایشگاهی؛ فقط رزروهای پرداخت‌شده).
             var petBusy = await _context.GroomerReserves.AsNoTracking().AnyAsync(r =>
                 r.UserPetId == userPetId && r.IsReserved && !r.IsCancel && r.DoDate < end && r.EndDate > start &&
                 (excludeReserveId == null || r.Id != excludeReserveId));

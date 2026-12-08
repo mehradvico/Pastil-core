@@ -5,12 +5,10 @@ using System.Collections.Generic;
 
 namespace Entities.Entities.PrescriptionField
 {
-    // برای هر هدف فقط یک نسخه وجود دارد (ایندکس یکتا)؛ نماینده همان را ویرایش می‌کند (حین تماس هم ذخیره‌ی خودکار).
     public class OnlinePrescription : Id_Field
     {
         public long? ClinicReserveId { get; set; }
         public long? ConsultationPurchaseId { get; set; }
-        // نمایندهای که نسخه را نوشته (پزشک/همکار)
         public long AuthorUserId { get; set; }
         public string Text { get; set; }
         public DateTime CreateDate { get; set; }

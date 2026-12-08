@@ -7,7 +7,7 @@ using Application.Services.ProductSrvs.VarietySrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -23,7 +23,6 @@ namespace Application.Services.ProductSrvs.VarietySrv
             this._context = _context;
             this.mapper = mapper;
         }
-        // ادمین تنوعی را که روی محصولی تنظیم شده یا مقدارهایش در آیتم‌ها/سفارش‌ها استفاده شده حذف نمی‌کند.
         public override BaseResultDto DeleteDto(long id)
         {
             var usedByProduct = _context.Products.AsNoTracking()

@@ -5,7 +5,7 @@ using Application.Services.PrescriptionSrv.Dto;
 using Application.Services.PrescriptionSrv.Iface;
 using Entities.Entities.PrescriptionField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -30,7 +30,6 @@ namespace Application.Services.PrescriptionSrv
             _context = context;
         }
 
-        // هدف تشخیص‌داده‌شده: دقیقاً یکی از رزرو/خرید + مالکیت‌ها
         private sealed record Resolved(long? ClinicReserveId, long? PurchaseId, long? ClinicId, long BookerId, bool Writable);
 
         private async Task<Resolved> ResolveAsync(PrescriptionTargetDto target)
@@ -154,7 +153,6 @@ namespace Application.Services.PrescriptionSrv
                      (target.PurchaseId.HasValue && s.ConsultationPurchaseId == target.PurchaseId)))
                 .Select(s => (long?)s.Id)
                 .FirstOrDefaultAsync();
-            // هنوز نسخه‌ای ثبت نشده: موفق با data = null (کلاینت «بدون نسخه» نشان می‌دهد)
             if (!id.HasValue)
                 return new BaseResultDto<PrescriptionVDto>(true, null);
             return await LoadAsync(id.Value);

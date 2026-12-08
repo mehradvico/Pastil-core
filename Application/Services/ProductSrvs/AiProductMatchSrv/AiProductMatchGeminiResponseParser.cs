@@ -17,12 +17,9 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
         public string Unit { get; set; }
         public double? NameConfidence { get; set; }
 
-        // هر عنصر [ymin, xmin, ymax, xmax] خام مدل؛ تبدیل/اعتبارسنجی در AiProductMatchMatchingHelper.NormalizeBoxes
         public List<double[]> Boxes { get; set; } = new();
     }
 
-    // بر خلاف قفسه (که فقط از روی بسته‌بندی فیزیکی حدس می‌زند)، این ردیف‌ها از اسکرین‌شات جدول یک
-    // نرم‌افزار انبار می‌آیند؛ متن دیجیتال تمیز است، پس price/quantity/externalCode واقعی‌اند نه حدس.
     public class AiProductMatchTableExtractedRow
     {
         public string DetectedName { get; set; }
@@ -49,8 +46,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
         public List<AiProductMatchRankedCandidate> Ranked { get; set; } = new();
     }
 
-    // مسئول پارس دو شکل کاملاً متفاوت از پاسخ Gemini؛ عمداً از ParseModelOutput چت پاستیل‌AI
-    // جدا نگه داشته شده چون آن‌جا فقط شکل {answer, scope, isEmergency} را می‌فهمد.
     public static class AiProductMatchGeminiResponseParser
     {
         public static List<AiProductMatchShelfExtractedRow> ParseShelfExtraction(string rawJson)

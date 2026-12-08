@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Application.Services.ProductSrvs.AiProductMatchSrv
 {
-    // مدل‌های داخلی پردازش — فقط بین مراحل AnalyzeAsync رد‌وبدل می‌شوند، بخشی از قرارداد عمومی API نیستند.
 
     public class AiProductMatchWorkingRow
     {
@@ -14,18 +13,13 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
         public int? Quantity { get; set; }
         public string Unit { get; set; }
 
-        // فقط برای ردیف‌های استخراج‌شده از عکس (قفسه یا اسکرین‌شات جدول) پر می‌شوند؛ سیگنال ساختاریافته‌ی
-        // مرحله‌ی تطبیق، به‌جای اتکای صرف به شباهت متنی روی detectedName.
         public string Brand { get; set; }
         public string AnimalType { get; set; }
         public double? PackageSizeValue { get; set; }
         public string PackageSizeUnit { get; set; }
 
-        // وقتی مدل هنگام استخراج از عکس (نه مرحله‌ی تطبیق) به یک سلول/جزئیات ناخوانا برخورده — مستقیم
-        // به‌عنوان issue همان ردیف در پاسخ نهایی ظاهر می‌شود.
         public string ExtractionIssue { get; set; }
 
-        // فقط شلف: کادرهای نرمال‌شده و اطمینان مدل از خواندن نام (۰..۱)
         public List<AiProductMatchBoundingBoxDto> BoundingBoxes { get; set; } = new();
         public double? NameConfidence { get; set; }
     }

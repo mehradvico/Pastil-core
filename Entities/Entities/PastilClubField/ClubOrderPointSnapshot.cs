@@ -2,7 +2,6 @@ namespace Entities.Entities.PastilClubField
 {
     public class ClubOrderPointSnapshot
     {
-        // Namespaced source key: product order IDs are strings, reserve IDs are numeric.
         public string Id { get; set; }
         public long UserId { get; set; }
         public ClubPointSourceTypeEnum SourceType { get; set; }

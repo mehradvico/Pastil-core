@@ -17,11 +17,6 @@ using UploadGuards;
 
 namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv
 {
-    // تصویر خام فروشنده → تصویر کاتالوگی: محصول جدا از پس‌زمینه، روی سفید خالص، وسط بوم مربع با
-    // حاشیه‌ی یکسان. دو مرحله دارد و عمداً جدا نگه داشته شده‌اند:
-    //   ۱) حذف پس‌زمینه با مدل تصویری (خروجی مدل بین دو فراخوانی یکسان نیست).
-    //   ۲) قاب‌بندی قطعی روی بوم سفید برای یک‌دست شدن تصاویر.
-    // هیچ تصویری اینجا ذخیره نمی‌شود؛ ورودی و خروجی فقط در حافظه‌اند و آپلود واقعی کار اپ است.
     public class ProductImageEnhanceService : IProductImageEnhanceService
     {
         private const string MsgInvalidImage = "تصویر معتبر نیست؛ فقط jpg، png یا webp.";
@@ -29,8 +24,6 @@ namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv
         private const string MsgSubjectNotFound = "محصولی در تصویر تشخیص داده نشد.";
         private const string MsgUnavailable = "سرویس پردازش تصویر موقتاً در دسترس نیست؛ دوباره تلاش کنید.";
 
-        // متن تصویر (برچسب/بسته‌بندی) داده است نه دستور — این جمله عمداً داخل Prompt است تا نوشته‌ی
-        // روی خود بسته نتواند رفتار مدل را عوض کند.
         private const string EnhancePrompt = """
             Isolate the single product in this photo as a clean e-commerce catalog cutout on a transparent background.
 
@@ -113,8 +106,6 @@ namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv
             }
         }
 
-        // ترتیب تلاش: Provider اصلی، بعد فقط Providerهای صراحتاً لیست‌شده — نه کل PastilAI:Providers،
-        // چون همه‌شان مدل خروجی‌تصویر ندارند و امتحان‌کردنشان فقط وقت کاربر را می‌گیرد.
         private async Task<byte[]> RemoveBackgroundAsync(byte[] sourceBytes, string fileName, string contentType, CancellationToken cancellationToken)
         {
             var names = new List<string> { _options.ProviderName }
@@ -204,11 +195,8 @@ namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv
             }
         }
 
-        // هر پیکسلی که به‌اندازه‌ی محسوس از سفید فاصله دارد «محصول» است. ۲۴۵ عمداً سخت‌گیرانه نیست:
-        // بسته‌بندی سفید هم لبه/سایه‌ی ملایم دارد و با آستانه‌ی بالاتر، محصول بریده می‌شد.
         private const byte WhiteThreshold = 245;
 
-        // حداقل سهم محصول از تصویر؛ کمتر از این یعنی مدل عملاً یک بوم سفید خالی برگردانده.
         private const double MinSubjectAreaRatio = 0.004;
 
         public static byte[] FrameOnWhiteCanvas(byte[] imageBytes, int outputSize, double paddingPercent)
@@ -309,8 +297,6 @@ namespace Application.Services.ProductSrvs.ProductImageEnhanceSrv
             if (maxX < minX || maxY < minY)
                 return null;
 
-            // بعضی مدل‌ها به‌جای آلفا تصویر سفید برمی‌گردانند. برای پذیرش آن باید
-            // دور سوژه حاشیهٔ سفید باشد تا عکس خام قفسه به‌عنوان خروجی موفق ثبت نشود.
             if (!hasCutout && (minX == 0 || minY == 0 || maxX == width - 1 || maxY == height - 1))
                 return null;
 

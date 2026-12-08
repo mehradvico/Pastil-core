@@ -9,7 +9,7 @@ using Entities.Entities.ProviderField;
 using Application.Services.ServiceCatalogSrvs.AssistanceSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,7 +32,6 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
             _reviewNotifier = reviewNotifier;
         }
 
-        // ------------------------------------------------------------------ لیست
 
         public async Task<BaseResultDto<List<GroomerServiceVDto>>> ListManageAsync(long groomerId, long? ownerUserId)
         {
@@ -52,11 +51,9 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                 .Where(s => s.GroomerId == groomerId && !s.Deleted && s.Active && s.Approved
                             && s.Groomer.Active && s.Groomer.Approved && !s.Groomer.Deleted);
             var list = await ProjectAsync(query, petSize, onlyActivePackages: true);
-            // خدمتی که برای این سایز هیچ بسته‌ی قابل‌رزرو ندارد نمایش داده نمی‌شود.
             return new BaseResultDto<List<GroomerServiceVDto>>(true, list.Where(s => s.Packages.Count > 0).ToList());
         }
 
-        // ------------------------------------------------------------------ خدمت
 
         public async Task<BaseResultDto<GroomerServiceVDto>> AddServiceAsync(GroomerServiceInputDto dto, long? ownerUserId)
         {
@@ -87,12 +84,10 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                     DurationMinutes = dto.DurationMinutes,
                     Description = dto.Description?.Trim(),
                     Active = true,
-                    // خدمتِ تعریف‌شده توسط مالک تا تأیید ادمین قابل رزرو نیست؛ ادمین مستقیم تأییدشده می‌سازد.
                     Approved = !ownerUserId.HasValue,
                 };
                 await _context.GroomerServices.AddAsync(service);
                 await _context.SaveChangesAsync();
-                // خدمتِ تعریف‌شده توسط مالک منتظر تأیید است: اعلان ادمین
                 if (ownerUserId.HasValue && _reviewNotifier != null)
                     await _reviewNotifier.ServiceSubmittedAsync("Groomer", dto.GroomerId, service.Id, ownerUserId);
 
@@ -176,7 +171,6 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
             var wanted = (userIds ?? Array.Empty<long>()).Where(id => id > 0).Distinct().ToList();
-            // فقط مالک و پرسنل فعالِ همین آرایشگاه می‌توانند گرومرِ یک خدمت باشند.
             var allowed = await _context.GroomerUsers.AsNoTracking()
                 .Where(u => u.GroomerId == service.GroomerId && !u.Deleted && u.Active && u.UserAccept == true)
                 .Select(u => u.UserId).ToListAsync();
@@ -197,7 +191,6 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ بسته‌ی قیمتی
 
         public async Task<BaseResultDto<GroomerServicePackageVDto>> AddPackageAsync(GroomerServicePackageInputDto dto, long? ownerUserId)
         {
@@ -296,7 +289,6 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
             return new BaseResultDto(true);
         }
 
-        // ------------------------------------------------------------------ کمکی
 
         private async Task<long?> OwnerOfGroomerAsync(long groomerId) =>
             await _context.Groomers.AsNoTracking().Where(g => g.Id == groomerId && !g.Deleted).Select(g => (long?)g.OwnerId).FirstOrDefaultAsync();
@@ -320,7 +312,6 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                 return Resource.Notification.PleaseEnterTheName;
             if (dto.Price <= 0 || dto.PrePaymentPrice < 0 || double.IsNaN(dto.Price) || double.IsInfinity(dto.Price))
                 return Resource.Notification.GroomerPackagePriceInvalid;
-            // پیش‌پرداخت: حداکثر کل مبلغ (برای همه)، حداقل سهم پاستیل (فقط ارائه‌دهنده؛ ادمین می‌تواند عبور کند)
             var row = await _context.GroomerServices.AsNoTracking().Where(s => s.Id == dto.GroomerServiceId)
                 .Select(s => new { s.CommissionPercent, Venue = s.Groomer.CommissionPercent }).FirstOrDefaultAsync();
             var percent = enforceMinPrepay && row != null ? VenueCommission.Resolve(row.CommissionPercent, row.Venue) : 0m;

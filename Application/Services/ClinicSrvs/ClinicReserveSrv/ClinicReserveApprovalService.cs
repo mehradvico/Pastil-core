@@ -7,7 +7,7 @@ using Application.Services.ProductSrvs.WalletSrv.IFace;
 using Entities.Entities.ClinicField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Data;
 using System.Linq;
@@ -119,7 +119,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 return new BaseResultDto(false, Resource.Notification.ClinicReserveCannotCancel);
             }
 
-            // پرداخت‌نشده: فقط بسته می‌شود. پرداخت‌شده: اگر هنوز منتظر تأیید کلینیک است یا در مهلت لغو رایگان است، کل مبلغ برمی‌گردد.
             var refund = reserve.IsReserved &&
                          (ClinicReserveRules.IsPending(reserve.OwnerDecision) || ClinicReserveRules.IsRefundableCancel(now, reserve.DoDate, reserve.RescheduleCount));
             ApplyCancel(reserve, now, null, byBooker: true);
@@ -184,9 +183,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
-        // ------------------------------------------------------------------ داخلی
 
-        // لغو + برگشت کل مبلغ پرداخت‌شده در یک تراکنش؛ اگر درخواست بازپرداخت ثبت نشد، لغو هم نمی‌شود.
         private async Task<BaseResultDto> CancelWithRefundAsync(
             long reserveId, long? ownerUserId, ClinicReserveOwnerDecisionEnum decision, string reason, CancellationToken ct)
         {
@@ -204,7 +201,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             }
 
             var now = DateTime.Now;
-            // An expiry job may have selected this reservation before an admin extended it.
             if (decision == ClinicReserveOwnerDecisionEnum.Expired &&
                 (!reserve.OwnerApprovalDeadline.HasValue || reserve.OwnerApprovalDeadline.Value > now))
                 return new BaseResultDto(false, "مهلت پاسخ این رزرو هنوز تمام نشده است.");
@@ -239,7 +235,6 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             reserve.CancelledByBooker = byBooker;
         }
 
-        // ثبت درخواست بازپرداخت کل مبلغ پرداخت‌شده؛ کلید دفتر (Name) یکتاست پس اجرای دوباره (تلاش مجدد/ریس) پول را دوباره برنمی‌گرداند.
         private async Task<bool> RefundAsync(ClinicReserve reserve, CancellationToken ct)
         {
             var dueAt = (DateTime?)reserve.DoDate;

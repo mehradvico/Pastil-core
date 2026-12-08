@@ -293,7 +293,7 @@ public class AiProductMatchPackageDto
 ## ۷. کنترلر و Endpointها
 
 ```csharp
-// backend/Api/Areas/Seller/Controllers/AiProductMatchController.cs
+// backend/Api/Areas/Seller/Controllers/Catalog/AiProductMatchController.cs
 [Area("Seller")]
 [Route("api/[area]/[controller]")]
 [ApiController]

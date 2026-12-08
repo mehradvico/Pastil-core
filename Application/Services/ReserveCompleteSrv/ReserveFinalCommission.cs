@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,7 +31,6 @@ namespace Application.Services.ReserveCompleteSrv
             }
             var total = parts.Sum(p => p.Price);
             var percent = total > 0 ? parts.Sum(p => (decimal)p.Price * Math.Clamp(p.Percent, 0m, 100m)) / (decimal)total : fallbackPercent;
-            // Preserve the discount funding that was actually applied to the online payment.
             var grossOnlineSite = parts.Sum(p => Math.Round((decimal)p.Online * Math.Clamp(p.Percent, 0m, 100m) / 100m,
                 0, MidpointRounding.AwayFromZero));
             var siteDiscount = Math.Max(0m, grossOnlineSite - (decimal)previousSite);

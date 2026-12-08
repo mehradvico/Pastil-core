@@ -4,7 +4,7 @@ using Application.Common.Service;
 using Application.Services.Setting.SettingSrv.Dto;
 using AutoMapper;
 using Entities.Entities;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System.Linq;
 
 namespace Application.Services.Setting.SettingSrv

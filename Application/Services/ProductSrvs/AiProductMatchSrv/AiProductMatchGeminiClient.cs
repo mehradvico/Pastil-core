@@ -14,11 +14,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ProductSrvs.AiProductMatchSrv
 {
-    // فراخوانی مستقل و کاملاً جدا از PastilAiCompletionRouter — عمداً هیچ کدی از مسیر چت پاستیل‌AI
-    // (که همین الان در Production فعال است) تغییر یا فراخوانی نمی‌کند تا صفر ریسک رگرسیون داشته باشد.
-    // فقط برای خواندن تنظیمات/کلید همان Providerهای PastilAI (Gemini/AvalAI/GapGPT)، به‌صورت فقط-خواندنی
-    // استفاده می‌شود. اگر Gemini پاسخ ندهد (مثلاً به‌خاطر محدودیت شبکه)، به‌ترتیب Order روی بقیه‌ی
-    // Providerهای سازگار با OpenAI (AvalAI/GapGPT) که از قبل برای PastilAI تنظیم شده‌اند Fallback می‌زند.
     public class AiProductMatchGeminiClient : IAiProductMatchGeminiClient
     {
         private readonly IHttpClientFactory _httpClientFactory;
@@ -45,10 +40,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             return provider != null;
         }
 
-        // اولویت با همان Provider تنظیم‌شده در AiProductMatchOptions.ProviderName (پیش‌فرض Gemini)؛
-        // بعد از آن فقط Providerهای صراحتاً لیست‌شده در FallbackProviderNames (به همان ترتیب) —
-        // نه کل فهرست PastilAI:Providers — تا یک زنجیره‌ی طولانی از Providerهای احتمالاً معیوب/
-        // Rate-Limit‌شده‌ی چت باعث Timeout سمت کلاینت نشود.
         private List<PastilAiProviderDefinition> GetCandidateProviders(bool hasImages)
         {
             var orderedNames = new List<string> { _options.ProviderName }
@@ -187,9 +178,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             }
         }
 
-        // برای Providerهای سازگار با OpenAI (AvalAI/GapGPT) — همان شکل درخواست/پاسخ استفاده‌شده در
-        // PastilAiCompletionRouter.CallOpenAiCompatibleAsync، فقط بدون پارس پاسخ به شکل چت (answer/scope)؛
-        // اینجا فقط متن خام JSON پاسخ لازم است تا AiProductMatchGeminiResponseParser خودش پارسش کند.
         private async Task<AiProductMatchGeminiCallResult> CallOpenAiCompatibleAsync(
             PastilAiProviderDefinition provider,
             string apiKey,

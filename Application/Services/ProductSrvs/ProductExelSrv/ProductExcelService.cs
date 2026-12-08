@@ -20,7 +20,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using PersianDate.Standard;
-using Persistence.Context;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -34,12 +34,12 @@ namespace Application.Services.ProductSrvs.ProductExelSrv
     {
 
         private static string connectionString;
-        private readonly DataBaseContext _context;
+        private readonly IDataBaseContext _context;
         private readonly IMapper _mapper;
         private readonly IProductService _productService;
         private readonly IProductFeatureValueService _productFeatureValueService;
 
-        public ProductExcelService(DataBaseContext context, IConfiguration config, IMapper mapper, IProductService productService, IProductFeatureValueService productFeatureValueService)
+        public ProductExcelService(IDataBaseContext context, IConfiguration config, IMapper mapper, IProductService productService, IProductFeatureValueService productFeatureValueService)
         {
             _context = context;
             _mapper = mapper;
@@ -186,7 +186,6 @@ namespace Application.Services.ProductSrvs.ProductExelSrv
             worksheet.Cell(1, 1).Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
             worksheet.Cell(1, 1).Style.Font.SetFontSize(14);
 
-            // ---- Header ----
             worksheet.Cell(2, 1).Value = Resource.Lang.ProductName;
             worksheet.Cell(2, 2).Value = Resource.Lang.ProductLabel;
             worksheet.Cell(2, 3).Value = Resource.Lang.SecondName;

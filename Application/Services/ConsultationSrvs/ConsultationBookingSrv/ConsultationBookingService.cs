@@ -6,7 +6,7 @@ using Application.Services.ConsultationSrvs.ConsultationBookingSrv.Iface;
 using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,8 +14,6 @@ using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
 {
-    // برنامه‌ی هفتگی کلینیک + محاسبه‌ی اسلات‌ها + بررسی نهایی اسلات هنگام خرید.
-    // طراحی: backend/Docs/ONLINE_CONSULTATION_BOOKING_FA.md
     public class ConsultationBookingService : IConsultationBookingService
     {
         private const int MaxWindows = 50;
@@ -69,7 +67,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
                     ? await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
                     : null;
 
-                // جایگزینی کامل: ردیف‌های قبلی حذف نرم می‌شوند (رزروهای انجام‌شده به ردیف وابسته نیستند)
                 await _context.ConsultationAvailabilities
                     .ForOwner(owner).Where(s => !s.Deleted)
                     .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Deleted, true).SetProperty(s => s.Active, false));
@@ -196,7 +193,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
                 (s.Status == paid || s.Status == active || (s.Status == pending && s.CreateDate >= holdSince)));
         }
 
-        // ---- کمکی‌ها
 
         private async Task<ConsultationPackage> LoadBookablePackageAsync(long packageId)
         {
@@ -218,7 +214,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationBookingSrv
                 .ToListAsync();
         }
 
-        // رزروهای ساعت‌دارِ ظرفیت‌گیر: پرداخت‌شده، در جریان، و در انتظار پرداختِ تازه (تا BookingPendingHold)
         private async Task<List<(DateTime Start, DateTime End)>> ExistingAsync(ConsultationOwner owner, DateTime from, DateTime to, DateTime now)
         {
             var holdSince = now - ConsultationRules.BookingPendingHold;

@@ -3,7 +3,7 @@ using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Entities.Entities.SchoolField;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,7 +14,6 @@ namespace Application.Services.SchoolSrvs.SchoolInsightSrv
     public class SchoolCourseRateDto
     {
         public long SchoolReserveId { get; set; }
-        // ۱ تا ۵
         public int Rate { get; set; }
         public string Text { get; set; }
     }
@@ -39,14 +38,12 @@ namespace Application.Services.SchoolSrvs.SchoolInsightSrv
         public bool Active { get; set; }
         public int? Capacity { get; set; }
         public int Enrolled { get; set; }
-        // درصد پر شدن ظرفیت (دوره‌ی بدون سقف: null)
         public int? FillPercent { get; set; }
         public int Waiting { get; set; }
         public int Completed { get; set; }
         public int Cancelled { get; set; }
         public double Revenue { get; set; }
         public double ProviderShare { get; set; }
-        // درصد حضور از حضور و غیاب‌های ثبت‌شده
         public int? AttendancePercent { get; set; }
         public double RateAvg { get; set; }
         public int RateCount { get; set; }
@@ -143,7 +140,6 @@ namespace Application.Services.SchoolSrvs.SchoolInsightSrv
             return new BaseResultDto(true, Resource.Notification.Success);
         }
 
-        // نظرهای ردنشده (رد = پنهان و بیرون از میانگین)
         private async Task<List<SchoolCourseRateVDto>> Rates(System.Linq.Expressions.Expression<Func<SchoolComment, bool>> filter, int take)
         {
             var reject = await StatusIdAsync(CommentEnum.Comment_Reject) ?? -1;
@@ -157,7 +153,6 @@ namespace Application.Services.SchoolSrvs.SchoolInsightSrv
                 }).ToListAsync();
         }
 
-        // میانگین امتیاز دوره و مدرسه از نظرهای امتیازدارِ ردنشده
         private async Task RecomputeAsync(long courseId, long schoolId)
         {
             var reject = await StatusIdAsync(CommentEnum.Comment_Reject) ?? -1;
@@ -200,7 +195,6 @@ namespace Application.Services.SchoolSrvs.SchoolInsightSrv
                     Enrolled = c.SchoolReserves.Count(r => r.IsReserved && !r.IsCancel && (r.StatusId == paid || r.StatusId == started || r.StatusId == complete)),
                     Completed = c.SchoolReserves.Count(r => r.IsReserved && !r.IsCancel && r.StatusId == complete),
                     Cancelled = c.SchoolReserves.Count(r => r.IsReserved && r.IsCancel),
-                    // درآمد = پرداختی‌های لغونشده + بخشِ نگه‌داشته‌ی لغوشده‌ها (سهم‌ها)
                     Revenue = c.SchoolReserves.Where(r => r.IsReserved && !r.IsCancel).Sum(r => (double?)r.PaymentPrice) ?? 0,
                     ProviderShare = c.SchoolReserves.Where(r => r.IsReserved && (!r.IsCancel || r.ProviderShare > 0)).Sum(r => (double?)r.ProviderShare) ?? 0,
                     Waiting = _context.SchoolCourseWaitlists.Count(w => w.SchoolCourseId == c.Id && !w.Deleted),

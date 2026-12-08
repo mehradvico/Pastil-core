@@ -84,7 +84,6 @@ namespace Application.Services.Order.ProductOrderSrv
                     .Where(i => !i.Deleted && i.Count > 0).ToList();
                 if (items.Count == 0)
                 {
-                    // Some callers have only order-store snapshots. Never consult today's product price.
                     var rowGoods = store.Price > 0 ? Nonnegative(store.Price)
                         : Nonnegative(store.PaymentPrice) - Nonnegative(store.DeliveryPrice);
                     if (rowGoods < 0m) throw Invalid("مبلغ کالای فروشگاه معتبر نیست.");
@@ -111,8 +110,6 @@ namespace Application.Services.Order.ProductOrderSrv
                 grossCommission += Math.Round(rowItemGross * percent / 100m, 2, MidpointRounding.AwayFromZero);
             }
 
-            // Retain the captured product subsidy when item details were not loaded. A missing
-            // catalogue base in several stores cannot be allocated safely at different commission rates.
             var aggregateFunded = aggregateRows.Count > 0
                 ? Math.Max(0m, Nonnegative(order.PastilFundedAmount) - itemFunded) : 0m;
             var missingBases = aggregateRows.Count(r => r.MissingBase);

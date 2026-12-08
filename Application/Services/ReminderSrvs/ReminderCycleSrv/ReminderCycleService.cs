@@ -8,7 +8,7 @@ using Application.Services.ReminderSrvs.ReminderCycleSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -78,7 +78,6 @@ namespace Application.Services.ReminderSrvs.ReminderCycleSrv
                 return new BaseResultDto<ReminderCycleDto>(false, Resource.Notification.InvalidData, dto);
 
             var name = dto.Name.Trim();
-            // تکراری‌بودن با (Cycle, Unit) سنجیده می‌شود، نه فقط Cycle؛ وگرنه «هر ۱ روز» با «هر ۱ ماه» یکی حساب می‌شد.
             var duplicate = await _context.ReminderCycles.AsNoTracking().AnyAsync(item =>
                 !item.Deleted &&
                 (item.Name == name || (item.Cycle == dto.Cycle && item.UnitId == dto.UnitId)));

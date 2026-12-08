@@ -4,7 +4,7 @@ using Application.Services.Order.ShippingSrv.Iface;
 using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -92,7 +92,6 @@ namespace Application.Services.Order.ShippingSrv
                 : new BaseResultDto(true);
         }
 
-        // ساعت کاری هفتگی فروشگاه؛ لیست خالی = بدون محدودیت (بازه‌ها فقط به‌خاطر ساعت کاری حذف می‌شوند، نه اگر فروشگاه ساعتی ثبت نکرده)
         private async Task<List<(DayOfWeek Day, TimeSpan Open, TimeSpan Close)>> GetStoreHoursAsync(long storeId, CancellationToken cancellationToken)
         {
             var rows = await _context.StoreWorkingHours.AsNoTracking()
@@ -102,7 +101,6 @@ namespace Application.Services.Order.ShippingSrv
             return rows.Select(item => (item.DayOfWeek, item.OpenTime, item.CloseTime)).ToList();
         }
 
-        // حداکثر زمان آماده‌سازی فروشگاه (دقیقه)؛ فروشگاه ناشناخته → پیش‌فرض ۱۲۰
         private async Task<int> GetPrepMinutesAsync(long storeId, CancellationToken cancellationToken)
         {
             var minutes = await _context.Stores.AsNoTracking()
@@ -112,7 +110,6 @@ namespace Application.Services.Order.ShippingSrv
             return Math.Clamp(minutes ?? 120, 0, 10080);
         }
 
-        // تعداد مرسوله‌های پرداخت‌شده (لغو‌نشده) هر (بازه، تاریخ)
         private async Task<Dictionary<(long, DateTime), int>> CountUsedAsync(
             List<long> slotIds, List<DateTime> dates, CancellationToken cancellationToken)
         {
@@ -190,7 +187,6 @@ namespace Application.Services.Order.ShippingSrv
                 .FirstOrDefaultAsync(slot => slot.Id == id && !slot.Deleted, cancellationToken);
             if (entity == null)
                 return new BaseResultDto(false, Resource.Notification.ShippingSlotNotFound);
-            // سفارش‌های قبلی snapshot ساعت را در Shipment دارند، پس حذف نرم امن است
             entity.Deleted = true;
             entity.Active = false;
             await _context.SaveChangesAsync(cancellationToken);

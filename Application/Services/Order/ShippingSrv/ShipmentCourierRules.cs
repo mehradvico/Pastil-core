@@ -37,12 +37,6 @@ namespace Application.Services.Order.ShippingSrv
         public DateTime? AtUtc { get; set; }
     }
 
-    // قواعد خالص «ردیابی پیک»: استخراج اطلاعات پیک از وب‌هوک میاره، پاک‌سازی متن خام، قواعد نمایش برای ادمین/فروشنده/مشتری،
-    // مراحل و فاصله. طراحی: backend/Docs/MIARE_COURIER_TRACKING_FA.md
-    //
-    // ⚠️ ساختار دقیق وب‌هوک میاره در مخزن مستند نشده؛ استخراج عمداً تحمل‌پذیر است (نام‌های محتمل کلیدها، حساس‌نبودن به حروف)
-    // و فقط از شیء پیک یا کلیدهای با پیشوند courier_ می‌خواند، تا شماره‌ی گیرنده/فرستنده به‌اشتباه «تلفن پیک» نشود.
-    // متن خام هر رویداد در ShipmentEvents.PayloadJson ذخیره می‌شود تا بعد از اولین سفر واقعی نام فیلدها قطعی شود.
     public static class ShipmentCourierRules
     {
         public const int MaxPayloadChars = 6000;
@@ -65,13 +59,11 @@ namespace Application.Services.Order.ShippingSrv
         private static readonly string[] LngKeys = { "lng", "lon", "long", "longitude" };
         private static readonly string[] CourierPrefixes = { "courier_", "driver_", "rider_" };
 
-        // کلیدهایی که هرگز نباید در متن ذخیره‌شده بمانند (کد تحویل فقط به خود مشتری نشان داده می‌شود)
         private static readonly HashSet<string> SensitiveKeys = new(StringComparer.OrdinalIgnoreCase)
         {
             "delivery_code", "deliverycode", "pod", "proof_of_delivery", "delivery_pin", "pin", "otp"
         };
 
-        // ───────────────────────── استخراج از وب‌هوک ─────────────────────────
 
         public static CourierInfo Extract(JsonElement root)
         {
@@ -97,7 +89,6 @@ namespace Application.Services.Order.ShippingSrv
 
         private static void Fill(CourierInfo info, JsonElement scope)
         {
-            // ۱) شیء پیک: کلیدها بدون پیشوند
             foreach (var key in CourierObjectKeys)
             {
                 if (TryGet(scope, key, out var courier) && courier.ValueKind == JsonValueKind.Object)
@@ -106,7 +97,6 @@ namespace Application.Services.Order.ShippingSrv
                     break;
                 }
             }
-            // ۲) کلیدهای تخت با پیشوند courier_ روی خود وب‌هوک (هرگز کلید بدون پیشوند: ممکن است مال گیرنده/فرستنده باشد)
             foreach (var prefix in CourierPrefixes)
                 ReadInto(info, scope, prefix);
         }
@@ -170,7 +160,6 @@ namespace Application.Services.Order.ShippingSrv
             return true;
         }
 
-        // آرایه‌ی دوتایی بدون نام: ترتیبِ [lat,lng] یا GeoJSON [lng,lat] — بازه‌ی ایران ترتیب را مشخص می‌کند
         public static bool TryNormalizePair(double first, double second, out double lat, out double lng)
         {
             lat = lng = 0;
@@ -275,7 +264,6 @@ namespace Application.Services.Order.ShippingSrv
             return changed;
         }
 
-        // ───────────────────────── متن خام و ذخیره‌ی رویداد ─────────────────────────
 
         /// <summary>متن خام وب‌هوک بدون کد تحویل/رمزها و کوتاه‌شده برای ذخیره؛ اگر JSON معتبر نباشد null.</summary>
         public static string SanitizePayload(string payload)
@@ -341,9 +329,7 @@ namespace Application.Services.Order.ShippingSrv
             return !lastAtUtc.HasValue || nowUtc - lastAtUtc.Value >= MinSameStateEventGap;
         }
 
-        // ───────────────────────── قواعد نمایش ─────────────────────────
 
-        // نام: ادمین همیشه؛ فروشنده تا قبل از رسیدن پیک به فروشگاه (وضعیت ۳)؛ مشتری وقتی پیک در راه است (۳ و ۴)
         public static bool ShowName(TrackingAudience audience, ShipmentStatusEnum status) => audience switch
         {
             TrackingAudience.Admin => true,
@@ -351,7 +337,6 @@ namespace Application.Services.Order.ShippingSrv
             _ => status is ShipmentStatusEnum.Accepted or ShipmentStatusEnum.PickedUp
         };
 
-        // تلفن: ادمین همیشه؛ فروشنده فقط وقتی پیک به‌سمت فروشگاه می‌آید (هماهنگی تحویل)؛ مشتری فقط وقتی پیک کالا را برداشته و می‌آید
         public static bool ShowPhone(TrackingAudience audience, ShipmentStatusEnum status) => audience switch
         {
             TrackingAudience.Admin => true,
@@ -359,7 +344,6 @@ namespace Application.Services.Order.ShippingSrv
             _ => status == ShipmentStatusEnum.PickedUp
         };
 
-        // موقعیت زنده: ادمین همیشه (آخرین موقعیت معلوم)؛ فروشنده تا رسیدن پیک؛ مشتری وقتی پیک در راه است
         public static bool ShowLocation(TrackingAudience audience, ShipmentStatusEnum status) => audience switch
         {
             TrackingAudience.Admin => true,
@@ -381,7 +365,6 @@ namespace Application.Services.Order.ShippingSrv
             return earthRadiusKm * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
         }
 
-        // ───────────────────────── مراحل ─────────────────────────
 
         public static readonly string[] StepKeys = { "preparing", "courier_requested", "courier_assigned", "picked_up", "delivered" };
 

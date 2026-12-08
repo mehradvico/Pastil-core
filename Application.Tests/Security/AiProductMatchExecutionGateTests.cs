@@ -1,4 +1,4 @@
-using Api.Services.AiProductMatch;
+using Application.Services.ProductSrvs.AiProductMatchSrv;
 using Xunit;
 
 namespace Application.Tests.Security;

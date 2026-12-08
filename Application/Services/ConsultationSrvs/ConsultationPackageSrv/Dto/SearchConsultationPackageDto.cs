@@ -11,7 +11,6 @@ namespace Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto
         public long? ProviderId { get; set; }
         public long? ClinicId { get; set; }
         public long? CoachId { get; set; }
-        // نام مرکز مالک (نمایندگی / کلینیک / مربی)
         public string ProviderName { get; set; }
         public int ChannelId { get; set; }
         public int DurationMinutes { get; set; }

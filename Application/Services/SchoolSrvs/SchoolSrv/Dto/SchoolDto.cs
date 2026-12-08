@@ -8,7 +8,6 @@ namespace Application.Services.SchoolSrvs.SchoolSrv.Dto
         /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
         public System.DateTime UpdateDate { get; set; }
 
-        // مالک: ارائه‌دهنده (اصلی) و/یا نمایندگی (قدیمی)؛ سمت سرور از کاربر پر می‌شود و ورودی کلاینت نادیده گرفته می‌شود
         public long? ProviderId { get; set; }
         public bool Active { get; set; }
         public bool ShowToSite { get; set; }

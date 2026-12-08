@@ -321,8 +321,8 @@ Content-Type: application/json
 
 ### مرجع کد (برای هماهنگی با بک‌اند)
 
-- کنترلر اپ: `backend/Api/Areas/Seller/Controllers/StoreWorkingHourController.cs`
-- کنترلر ادمین: `backend/Api/Areas/Admin/Controllers/StoreWorkingHourController.cs` (`GET/PUT api/Admin/StoreWorkingHour/{storeId}`)
+- کنترلر اپ: `backend/Api/Areas/Seller/Controllers/Stores/StoreWorkingHourController.cs`
+- کنترلر ادمین: `backend/Api/Areas/Admin/Controllers/Stores/StoreWorkingHourController.cs` (`GET/PUT api/Admin/StoreWorkingHour/{storeId}`)
 - سرویس: `backend/Application/Services/Order/ShippingSrv/StoreWorkingHourService.cs`
 - قانون باز/بسته بودن: `ShippingExpressRules.IsStoreOpen` در `ShippingExpressRules.cs`
 - اعمال روی اکسپرس: `ShippingQuoteService` (ساخت قیمت، انتخاب، اعتبارسنجی هنگام پرداخت)

@@ -3,7 +3,7 @@ using Application.Services.ClinicSrvs.ClinicReserveItemSrv.Dto;
 using Application.Services.ClinicSrvs.ClinicReserveItemSrv.Iface;
 using Application.Services.ReservePackageSrv;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -63,7 +63,6 @@ namespace Application.Services.ReserveCompleteSrv
                 || ((kind == "coach" || kind == "groomer") && remaining.Length > 5))
                 return Resource.Notification.InvalidData;
 
-            // Add first so replacing every old package does not accidentally cancel the reservation.
             foreach (var id in add)
             {
                 BaseResultDto result = kind switch

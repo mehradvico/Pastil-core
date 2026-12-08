@@ -2,11 +2,6 @@ using System;
 
 namespace Application.Services.MarketingSrv
 {
-    // ساعت سکوت پیام‌های یادآوری/بازاریابی (سند اتوماسیون پیام، تأیید ۱۴۰۵/۰۸/۲۳). همه به وقت تهران:
-    //   پوش: نه بین ۲۱:۳۰ تا ۰۹:۰۰.
-    //   پیامک: نه بین ۲۱:۰۰ تا ۰۹:۰۰ و نه جمعه پیش از ۱۱:۰۰.
-    // پیامی که در ساعت سکوت بیفتد حذف نمی‌شود؛ jobها هر چند دقیقه اجرا می‌شوند و اولین اجرای بعد از پایان سکوت آن را می‌فرستند.
-    // پیام‌های تراکنشی (کد ورود، تأیید پرداخت، راننده در راه، ...) از این قاعده رد نمی‌شوند.
     public static class MarketingQuietHours
     {
         private static readonly TimeZoneInfo TehranTimeZone = TimeZoneInfo.FindSystemTimeZoneById(

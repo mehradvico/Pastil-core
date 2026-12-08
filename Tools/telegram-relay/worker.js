@@ -1,6 +1,7 @@
 // Cloudflare Worker for the Pastil Feed topic. Both secrets are Worker bindings.
 const feed = { chat_id: -1004461726506, message_thread_id: 1140 };
 const styles = new Set(["bold", "italic", "code"]);
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 
 /**
  * @param {number} status
@@ -60,8 +61,11 @@ export default {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(message),
-        redirect: "error"
+        redirect: "manual"
       });
+      if (redirectStatuses.has(response.status)) {
+        return error(502, "Unexpected redirect from Telegram");
+      }
       return new Response(response.body, {
         status: response.status,
         headers: { "Content-Type": "application/json" }

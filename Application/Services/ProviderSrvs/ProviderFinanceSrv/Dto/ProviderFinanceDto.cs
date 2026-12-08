@@ -124,9 +124,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
         public ProviderPoolSummaryVDto GroomerPool { get; set; }
         public ProviderPoolSummaryVDto ClinicPool { get; set; }
         public ProviderPoolSummaryVDto CoachPool { get; set; }
-        // ثبت‌نام مدرسه‌های ارائه‌دهنده (SettlementKindEnum.School)
         public ProviderPoolSummaryVDto SchoolPool { get; set; }
-        // رزرو پانسیون‌های ارائه‌دهنده (SettlementKindEnum.Pansion، ۲۰۲۶-۱۱-۰۳)
         public ProviderPoolSummaryVDto PansionPool { get; set; }
         public List<ProviderFinanceVenueVDto> Venues { get; set; } = new List<ProviderFinanceVenueVDto>();
         public List<ProviderFinanceCardVDto> Cards { get; set; } = new List<ProviderFinanceCardVDto>();
@@ -151,7 +149,6 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
         public decimal CommissionPercent { get; set; }
         public double SiteShare { get; set; }
         public double ProviderShare { get; set; }
-        // فقط Type=Order: ریز سهم پاستیل، با همان قرارداد FinanceStore.
         public double? GoodsPrice { get; set; }
         public double? DeliveryPrice { get; set; }
         public double? CommissionAmount { get; set; }

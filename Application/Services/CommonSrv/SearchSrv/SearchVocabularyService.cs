@@ -4,7 +4,7 @@ using Application.Services.CommonSrv.SearchSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -78,7 +78,6 @@ namespace Application.Services.CommonSrv.SearchSrv
             }
         }
 
-        // همان محصولاتی که مشتری می‌بیند (فعال و غیر پیش‌نویس)؛ اصلاح املایی به کلمه‌ای که فقط در محصول مخفی هست نتیجه‌ی خالی می‌داد
         private static List<string> LoadProductTexts(IDataBaseContext context)
         {
             var texts = new List<string>();

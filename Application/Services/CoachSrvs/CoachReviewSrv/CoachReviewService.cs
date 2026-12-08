@@ -7,7 +7,7 @@ using Application.Services.CoachSrvs.CoachSrv.Iface;
 using Entities.Entities.CoachField;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -124,7 +124,6 @@ namespace Application.Services.CoachSrvs.CoachReviewSrv
                 }
                 catch (DbUpdateException)
                 {
-                    // ثبت هم‌زمان دو نظر برای یک رزرو (ایندکس یکتا)
                     return Fail(Resource.Notification.CoachReviewAlreadyExists);
                 }
                 return await FindAsync(comment.Id);

@@ -5,7 +5,7 @@ using Application.Services.Content.DiscussionChatSrv.Iface;
 using Application.Services.Content.DiscussionQuestionSrv.Dto;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
-using Persistence.Interface;
+using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,7 +28,6 @@ namespace Application.Services.Content.DiscussionChatSrv
 
         public DiscussionChatService(IDataBaseContext context) => _context = context;
 
-        // ───────────── ثبت پرسش ─────────────
         public async Task<BaseResultDto<DiscussionQuestionDto>> SubmitQuestionAsync(long userId, DiscussionQuestionDto dto)
         {
             if (dto == null || dto.ProductId <= 0)
@@ -48,7 +47,7 @@ namespace Application.Services.Content.DiscussionChatSrv
                 ProductId = dto.ProductId,
                 UserId = userId,
                 CreateDate = DateTime.Now,
-                AdminConfirm = null,   // در انتظار تأیید ادمین؛ هرچه کلاینت فرستاده نادیده گرفته می‌شود
+                AdminConfirm = null,
                 Active = false,
                 AnswerCount = 0,
             };
@@ -61,7 +60,6 @@ namespace Application.Services.Content.DiscussionChatSrv
             });
         }
 
-        // ───────────── ثبت پاسخ (به پرسش یا به پاسخی دیگر) ─────────────
         public async Task<BaseResultDto<DiscussionAnswerDto>> SubmitAnswerAsync(long userId, DiscussionAnswerDto dto)
         {
             if (dto == null || dto.DiscussionQuestionId <= 0)
@@ -94,7 +92,7 @@ namespace Application.Services.Content.DiscussionChatSrv
                 UserId = userId,
                 CreateDate = DateTime.Now,
                 Active = false,
-                AdminConfirm = null,   // در انتظار تأیید ادمین
+                AdminConfirm = null,
                 ReplyToAnswerId = replyTo,
                 StoreId = await StoreOfAsync(userId, question.ProductId),
             };
@@ -107,7 +105,6 @@ namespace Application.Services.Content.DiscussionChatSrv
             });
         }
 
-        // ───────────── ویرایش / حذف پیامِ در انتظار ─────────────
         public async Task<BaseResultDto> EditAsync(long userId, DiscussionChatEditDto dto)
         {
             if (dto == null || dto.Id <= 0)
@@ -155,7 +152,6 @@ namespace Application.Services.Content.DiscussionChatSrv
             return new BaseResultDto(true);
         }
 
-        // ───────────── «پیام‌های من» ─────────────
         public async Task<DiscussionMyStatusVDto> MyStatusAsync(long userId, long productId)
         {
             var since = DateTime.Now.AddDays(-RejectedVisibleDays);
@@ -176,7 +172,6 @@ namespace Application.Services.Content.DiscussionChatSrv
             };
         }
 
-        // ───────────── کمکی‌ها ─────────────
 
         /// <summary>کاربر پیامی (پرسش یا پاسخ) دارد که هنوز ادمین بررسی نکرده؟ (کل کالاها)</summary>
         private async Task<bool> HasPendingAsync(long userId) =>
@@ -201,7 +196,6 @@ namespace Application.Services.Content.DiscussionChatSrv
             return string.IsNullOrEmpty(text) || text.Length < MinContent || text.Length > MaxContent ? null : text;
         }
 
-        // فقط صاحب پیام و فقط تا وقتی ادمین بررسی نکرده
         private static BaseResultDto Guard(long? ownerId, bool? adminConfirm, long userId)
         {
             if (ownerId == null)
