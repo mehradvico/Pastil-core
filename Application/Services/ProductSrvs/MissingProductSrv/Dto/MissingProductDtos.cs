@@ -10,6 +10,9 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Dto
         public string Brand { get; set; }
         public string PackageSize { get; set; }
         public string Source { get; set; }
+        public string Barcode { get; set; }
+        public long? Price { get; set; }
+        public int? Quantity { get; set; }
     }
 
     public class MissingProductBatchInputDto
@@ -47,6 +50,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Dto
         public string Brand { get; set; }
         public string PackageSize { get; set; }
         public string Description { get; set; }
+        public string Barcode { get; set; }
         public long? Price { get; set; }
         public int? Quantity { get; set; }
 
@@ -115,6 +119,8 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Dto
         public string SecondName { get; set; }
         public string Summary { get; set; }
         public string Description { get; set; }
+        /// <summary>Optional catalog barcode override. Omit it to use the reported barcode or send an empty string to clear it.</summary>
+        public string Barcode { get; set; }
 
         public long? PictureId { get; set; }
         public long? Price { get; set; }

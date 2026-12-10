@@ -29,7 +29,7 @@ namespace Api.Areas.Seller.Controllers
 
         private long StoreId => _currentUser.CurrentUser.StoreId;
 
-        /// <summary>ثبت دسته‌ای (از اسکن قفسه) — تکراری‌ها (نام نرمال‌شده در همین فروشگاه) ساخته نمی‌شوند</summary>
+        /// <summary>ثبت دسته‌ای درخواست‌ها؛ ورودی veterinary مستقیم به صف بررسی می‌رود</summary>
         [HttpPost]
         [ProducesResponseType(typeof(BaseResultDto<MissingProductBatchResultDto>), 200)]
         public async Task<IActionResult> Create([FromBody] MissingProductBatchInputDto dto)
@@ -64,7 +64,7 @@ namespace Api.Areas.Seller.Controllers
         public async Task<IActionResult> RemovePicture(long id, long pictureId)
             => Ok(await _service.RemovePictureAsync(StoreId, id, pictureId));
 
-        /// <summary>ارسال برای بررسی ادمین (فقط از draft؛ نام و تصویر لازم است)</summary>
+        /// <summary>ارسال پیش‌نویس برای بررسی ادمین؛ برای منبع veterinary تصویر اختیاری است</summary>
         [HttpPost("{id:long}/submit")]
         [ProducesResponseType(typeof(BaseResultDto<MissingProductDto>), 200)]
         public async Task<IActionResult> Submit(long id)

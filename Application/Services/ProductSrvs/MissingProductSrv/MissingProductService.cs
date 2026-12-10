@@ -7,6 +7,7 @@ using Application.Services.CommonSrv.SearchSrv.Dto;
 using Application.Services.ProductSrvs.AiProductMatchSrv.Iface;
 using Application.Services.ProductSrvs.MissingProductSrv.Dto;
 using Application.Services.ProductSrvs.MissingProductSrv.Iface;
+using Application.Services.ProductSrvs.ProductItemSrv;
 using Application.Services.ProductSrvs.ProductItemSrv.Dto;
 using Application.Services.ProductSrvs.ProductItemSrv.Iface;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
@@ -37,6 +38,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
         private const long MaxImageBytes = 8 * 1024 * 1024;
         private const int SimilarProductCount = 5;
         private const int MaxPicturesPerRequest = 5;
+        private const string VeterinarySource = "veterinary";
 
         private const string MsgNotFound = "درخواست یافت نشد.";
         private const string MsgInvalid = "اطلاعات ارسال‌شده معتبر نیست.";
@@ -100,6 +102,12 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                     continue;
                 }
 
+                var barcode = ProductItemBarcode.Normalize(item.Barcode);
+                if (barcode?.Length > ProductItem.BarcodeMaxLength || item.Price is < 0 || item.Quantity is < 0)
+                    return Fail<MissingProductBatchResultDto>(MsgInvalid);
+
+                var source = Trim(item.Source, 30) ?? "shelf";
+                var autoSubmit = IsVeterinarySource(source);
                 candidates[key] = new MissingProduct
                 {
                     StoreId = storeId,
@@ -107,8 +115,12 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                     NormalizedName = key,
                     Brand = Trim(item.Brand, MaxShortTextLength),
                     PackageSize = Trim(item.PackageSize, MaxShortTextLength),
-                    Source = Trim(item.Source, 30) ?? "shelf",
-                    Status = MissingProductStatus.Draft,
+                    Barcode = barcode,
+                    Price = item.Price,
+                    Quantity = item.Quantity,
+                    Source = autoSubmit ? VeterinarySource : source,
+                    Status = autoSubmit ? MissingProductStatus.Submitted : MissingProductStatus.Draft,
+                    SubmittedDate = autoSubmit ? now : null,
                     CreateDate = now,
                     UpdateDate = now
                 };
@@ -118,10 +130,10 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 return new BaseResultDto<MissingProductBatchResultDto>(true, new MissingProductBatchResultDto { Created = 0, AlreadyKnown = alreadyKnown });
 
             var keys = candidates.Keys.ToList();
-            var existingKeys = await _context.MissingProducts
+            var existingKeys = (await _context.MissingProducts
                 .Where(x => x.StoreId == storeId && keys.Contains(x.NormalizedName))
                 .Select(x => x.NormalizedName)
-                .ToListAsync();
+                .ToListAsync()).ToHashSet();
 
             var toInsert = candidates.Where(x => !existingKeys.Contains(x.Key)).Select(x => x.Value).ToList();
             alreadyKnown += candidates.Count - toInsert.Count;
@@ -152,13 +164,34 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                         catch (DbUpdateException inner) when (IsDuplicateKey(inner))
                         {
                             _context.Entry(entity).State = EntityState.Detached;
+                            await SubmitExistingVeterinaryDraftAsync(entity);
                             alreadyKnown++;
                         }
                     }
                 }
             }
 
+            foreach (var candidate in candidates.Values.Where(x => existingKeys.Contains(x.NormalizedName)))
+                await SubmitExistingVeterinaryDraftAsync(candidate);
+
             return new BaseResultDto<MissingProductBatchResultDto>(true, new MissingProductBatchResultDto { Created = created, AlreadyKnown = alreadyKnown });
+        }
+
+        private async Task SubmitExistingVeterinaryDraftAsync(MissingProduct request)
+        {
+            if (request.Status != MissingProductStatus.Submitted)
+                return;
+
+            await _context.MissingProducts
+                .Where(x => x.StoreId == request.StoreId && x.NormalizedName == request.NormalizedName
+                    && x.Status == MissingProductStatus.Draft && x.Source != null && x.Source.Trim().ToLower() == VeterinarySource)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(x => x.Status, MissingProductStatus.Submitted)
+                    .SetProperty(x => x.SubmittedDate, request.SubmittedDate)
+                    .SetProperty(x => x.UpdateDate, request.UpdateDate)
+                    .SetProperty(x => x.Barcode, x => request.Barcode ?? x.Barcode)
+                    .SetProperty(x => x.Price, x => request.Price ?? x.Price)
+                    .SetProperty(x => x.Quantity, x => request.Quantity ?? x.Quantity));
         }
 
         public async Task<BaseResultDto<MissingProductListDto>> ListAsync(long storeId, int pageSize)
@@ -302,7 +335,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
 
             if (string.IsNullOrWhiteSpace(entity.Name))
                 return Fail<MissingProductDto>(MsgNameRequired);
-            if (entity.PictureId == null)
+            if (entity.PictureId == null && !IsVeterinarySource(entity.Source))
                 return Fail<MissingProductDto>(MsgPictureRequired);
 
             var now = DateTime.UtcNow;
@@ -424,7 +457,8 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 return Fail<MissingProductApproveResultDto>(MsgNotSubmitted);
 
             var officialName = string.IsNullOrWhiteSpace(dto.Name) ? entity.Name : dto.Name.Trim();
-            if (officialName.Length > MaxNameLength)
+            var barcode = ProductItemBarcode.Normalize(dto.Barcode ?? entity.Barcode);
+            if (officialName.Length > MaxNameLength || barcode?.Length > ProductItem.BarcodeMaxLength)
                 return Fail<MissingProductApproveResultDto>(MsgInvalid);
 
             var now = DateTime.UtcNow;
@@ -442,6 +476,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             {
                 Name = officialName,
                 ProductLabel = dto.ProductLabel.Trim(),
+                CodeValue = barcode,
                 SecondName = dto.SecondName?.Trim(),
                 Summary = dto.Summary?.Trim(),
                 Description = string.IsNullOrWhiteSpace(dto.Description) ? entity.Description : dto.Description.Trim(),
@@ -728,6 +763,9 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
         private static bool IsDuplicateKey(DbUpdateException exception)
             => exception.InnerException is SqlException { Number: 2601 or 2627 };
 
+        private static bool IsVeterinarySource(string source)
+            => string.Equals(source?.Trim(), VeterinarySource, StringComparison.OrdinalIgnoreCase);
+
         private static string Trim(string value, int maxLength)
         {
             var trimmed = value?.Trim();
@@ -772,6 +810,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             dto.Brand = entity.Brand;
             dto.PackageSize = entity.PackageSize;
             dto.Description = entity.Description;
+            dto.Barcode = entity.Barcode;
             dto.Price = entity.Price;
             dto.Quantity = entity.Quantity;
             dto.PictureUrl = PictureUrl(entity.Picture);

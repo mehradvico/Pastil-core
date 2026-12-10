@@ -2418,6 +2418,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 e.Property(x => x.Brand).HasMaxLength(100);
                 e.Property(x => x.PackageSize).HasMaxLength(100);
                 e.Property(x => x.Description).HasMaxLength(2000);
+                e.Property(x => x.Barcode).HasMaxLength(ProductItem.BarcodeMaxLength);
                 e.Property(x => x.RejectionReason).HasMaxLength(500);
                 e.Property(x => x.Source).HasMaxLength(30);
 
