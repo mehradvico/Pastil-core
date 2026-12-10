@@ -3,6 +3,8 @@ using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Common.Service;
+using Application.Services.AgencySrvs.AgencySrv;
+using Application.Services.AgencySrvs.AgencySrv.Dto;
 using Application.Services.CommonSrv.SearchSrv.Dto;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Filing.PictureSrv.Dto;
@@ -58,17 +60,43 @@ namespace Application.Services.ProductSrvs.StoreSrv
         }
         public async Task<BaseResultDto<StoreVDto>> FindAsyncVDto(long id)
         {
-            var item = await _context.Stores
+            var item = await FindStoreDetailsAsync(id);
+            if (item == null)
+                return new BaseResultDto<StoreVDto>(false, null);
+            return new BaseResultDto<StoreVDto>(true, mapper.Map<StoreVDto>(item));
+        }
+
+        public async Task<BaseResultDto<StoreAdminVDto>> FindAdminAsyncVDto(long id)
+        {
+            var item = await FindStoreDetailsAsync(id);
+            if (item == null)
+                return new BaseResultDto<StoreAdminVDto>(false, null);
+
+            var view = mapper.Map<StoreAdminVDto>(item);
+            view.Owner = await StoreAgencyRows(id)
+                .Where(s => s.OwnerId > 0)
+                .Select(s => new AgencyOwnerVDto
+                {
+                    Id = s.OwnerId,
+                    FirstName = s.OwnerFirstName,
+                    LastName = s.OwnerLastName,
+                    Mobile = s.OwnerMobile
+                })
+                .FirstOrDefaultAsync();
+            return new BaseResultDto<StoreAdminVDto>(true, view);
+        }
+
+        private Task<Store> FindStoreDetailsAsync(long id) =>
+            _context.Stores
                 .Include(s => s.City).ThenInclude(p => p.State)
                 .Include(s => s.Picture)
                 .Include(s => s.Icon)
                 .Include(s => s.Type)
                 .Include(s => s.Users)
-                .FirstOrDefaultAsync(s => s.Id == id && s.Deleted == false); 
-            if (item == null)
-                return new BaseResultDto<StoreVDto>(false, null);
-            return new BaseResultDto<StoreVDto>(true, mapper.Map<StoreVDto>(item));
-        }
+                .FirstOrDefaultAsync(s => s.Id == id && !s.Deleted);
+
+        private IQueryable<AgencyRow> StoreAgencyRows(long id) =>
+            AgencyQueries.Stores(_context, new AgencyInputDto()).Where(s => s.Id == id);
 
         public async Task<BaseResultDto> UpdateSiteVisibilityAsync(long id, bool showToSite)
         {
@@ -359,46 +387,73 @@ namespace Application.Services.ProductSrvs.StoreSrv
             if (!dto.Approved && string.IsNullOrWhiteSpace(dto.ApprovalValue))
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterTheActivationValueReason);
 
-            var item = await _context.Stores
-                .Include(s => s.Users)
-                .AsTracking()
-                .FirstOrDefaultAsync(s => s.Id == dto.Id && !s.Deleted);
+            var item = await StoreAgencyRows(dto.Id)
+                .Select(s => new { s.Name, s.OwnerId })
+                .FirstOrDefaultAsync();
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-            var owner = item.Users.OrderBy(s => s.Id).FirstOrDefault();
-            if (owner == null)
+            if (item.OwnerId <= 0)
                 return new BaseResultDto(false, Resource.Notification.StoreOwnerNotSpecified);
 
-            item.Approved = dto.Approved;
-            item.Active = dto.Approved;
-            item.ApprovalValue = dto.Approved ? null : dto.ApprovalValue.Trim();
-            item.ShowToSite = dto.Approved && item.ShowToSite;
-            await _context.SaveChangesAsync();
+            var approved = dto.Approved;
+            var reason = approved ? null : dto.ApprovalValue.Trim();
+            var affected = await _context.Stores
+                .Where(s => s.Id == dto.Id && !s.Deleted)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(s => s.Approved, approved)
+                    .SetProperty(s => s.Active, approved)
+                    .SetProperty(s => s.ApprovalValue, reason)
+                    .SetProperty(s => s.ShowToSite, s => approved && s.ShowToSite));
+            if (affected == 0)
+                return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-            try
-            {
-                await _productService.UpdateProductPriceAsync(Common.Enumerable.ProductUpdateTypeEnum.Store, item.Id.ToString());
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Recomputing product prices after approval of store {StoreId} failed.", item.Id);
-            }
+            await RefreshStoreProductPricesAsync(dto.Id);
 
             try
             {
                 await _pushNotificationService.SendPushAsync(
-                    dto.Approved ? PushTypeEnum.PushStoreRequestApproved : PushTypeEnum.PushStoreRequestRejected,
-                    owner.Id,
+                    approved ? PushTypeEnum.PushStoreRequestApproved : PushTypeEnum.PushStoreRequestRejected,
+                    item.OwnerId,
                     token1: item.Name,
-                    token2: item.ApprovalValue);
+                    token2: reason);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Sending store decision push for {StoreId} failed.", item.Id);
+                _logger.LogError(ex, "Sending store decision push for {StoreId} failed.", dto.Id);
             }
 
             return new BaseResultDto(true);
+        }
+
+        public async Task<BaseResultDto> UpdateActiveAsync(long id, bool active)
+        {
+            var store = _context.Stores.Where(s => s.Id == id && !s.Deleted);
+            var affected = await store
+                .Where(s => !active || s.Approved)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Active, active));
+            if (affected == 0)
+            {
+                var message = active && await store.AnyAsync()
+                    ? Resource.Notification.AccessDenied
+                    : Resource.Notification.NothingFound;
+                return new BaseResultDto(false, message);
+            }
+
+            await RefreshStoreProductPricesAsync(id);
+            return new BaseResultDto(true);
+        }
+
+        private async Task RefreshStoreProductPricesAsync(long storeId)
+        {
+            try
+            {
+                await _productService.UpdateProductPriceAsync(ProductUpdateTypeEnum.Store, storeId.ToString());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Recomputing product prices for store {StoreId} failed.", storeId);
+            }
         }
 
         private async Task TryCreateNoticeAsync(Store item, string label, long userId)

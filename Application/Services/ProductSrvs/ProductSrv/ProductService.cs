@@ -4,10 +4,12 @@ using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Application.Services.CategorySrv.Iface;
 using Application.Services.CommonSrv.SearchSrv.Dto;
+using Application.Services.CommonSrv.SearchSrv.Iface;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.Order.ShippingSrv.Iface;
 using Application.Services.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductCategorySrv.Iface;
+using Application.Services.ProductSrvs.ProductItemSrv;
 using Application.Services.ProductSrvs.ProductPictureSrv.Iface;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Iface;
@@ -36,13 +38,16 @@ namespace Application.Services.ProductSrvs.ProductSrv
         private readonly IProductCategoryService _productCategoryService;
         private readonly IProductPictureService _productPictureService;
         private readonly IStoreWorkingHourService _workingHourService;
+        private readonly ProductRelationIdCache _relationIds;
         private const int MaxBatchSearchTerms = 40;
 
         private readonly string connectionString;
 
-        private readonly Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService _searchVocabulary;
+        private readonly ISearchVocabularyService _searchVocabulary;
 
-        public ProductService(IDataBaseContext _context, IConfiguration config, IMapper mapper, ICategoryService categoryService, IProductCategoryService productCategoryService, IProductPictureService productPictureService, Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService searchVocabulary, IStoreWorkingHourService workingHourService)
+        public ProductService(IDataBaseContext _context, IConfiguration config, IMapper mapper, ICategoryService categoryService,
+            IProductCategoryService productCategoryService, IProductPictureService productPictureService,
+            ISearchVocabularyService searchVocabulary, IStoreWorkingHourService workingHourService, ProductRelationIdCache relationIds)
         {
             this._searchVocabulary = searchVocabulary;
             this._context = _context;
@@ -51,6 +56,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             this._productCategoryService = productCategoryService;
             this._productPictureService = productPictureService;
             _workingHourService = workingHourService;
+            _relationIds = relationIds;
             this.connectionString = config.GetValue<string>(
             "connection");
         }
@@ -87,7 +93,8 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
         private IQueryable<Product> BaseSaerch(ProductInputDto searchDto) => BaseSaerch(searchDto, out _);
 
-        private IQueryable<Product> BaseSaerch(ProductInputDto searchDto, out SearchQueryPlan searchPlan, bool applyStoreFilters = true)
+        private IQueryable<Product> BaseSaerch(ProductInputDto searchDto, out SearchQueryPlan searchPlan, bool applyStoreFilters = true,
+            bool searchItemBarcodes = false)
         {
             searchPlan = null;
             var query = _context.Products.Include(s => s.Category).Include(s => s.Brand).Include(s => s.Status).Include(s => s.Type).Include(s => s.Picture).Where(s => !s.Deleted).AsQueryable();
@@ -147,14 +154,26 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 var point = mapper.Map<Point>(searchDto.Distance);
                 query = query.Where(s => s.Location != null && s.Location.Distance(point) < searchDto.Distance.DistanceMeter);
             }
-            if (!string.IsNullOrEmpty(searchDto.Q))
+            if (!string.IsNullOrWhiteSpace(searchDto.Q))
             {
                 searchPlan = (_searchVocabulary?.Products ?? SearchVocabulary.Empty).Plan(searchDto.Q);
+                var names = searchItemBarcodes ? _context.Products.AsNoTracking() : query;
+                bool hasNameTerms = false;
                 foreach (var word in searchPlan.Words)
                 {
                     if (searchDto.Available == true && searchPlan.IgnoredWords.Contains(word.Word)) continue;
-                    query = query.Where(NameMatchesAny(word.LikeTerms));
+                    names = names.Where(NameMatchesAny(word.LikeTerms));
+                    hasNameTerms = true;
                 }
+                if (searchItemBarcodes)
+                {
+                    var nameIds = names.Select(p => p.Id);
+                    var term = searchDto.Q.Trim();
+                    var barcodeIds = ProductItemBarcode.Matching(_context.ProductItems, ProductItemBarcode.Normalize(term), searchDto.StoreId)
+                        .Select(i => i.ProductId);
+                    query = query.Where(p => (hasNameTerms && nameIds.Contains(p.Id)) || p.CodeValue == term || barcodeIds.Contains(p.Id));
+                }
+                else query = names;
             }
 
             if (searchDto.PriceFrom.HasValue)
@@ -292,9 +311,9 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             return query;
         }
-        public ProductSearchDto Search(ProductInputDto baseSearchDto)
+        public ProductSearchDto Search(ProductInputDto baseSearchDto, bool searchItemBarcodes = false)
         {
-            var model = BaseSaerch(baseSearchDto, out var searchPlan);
+            var model = BaseSaerch(baseSearchDto, out var searchPlan, searchItemBarcodes: searchItemBarcodes);
             var result = new ProductSearchDto(baseSearchDto, model, mapper);
             if (searchPlan != null && baseSearchDto.Available == true && result.TotalCount > 0)
             {
@@ -313,7 +332,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             if (AdminStoreProductCatalog.Enabled(baseSearchDto))
             {
-                var scope = BaseSaerch(baseSearchDto, out _, applyStoreFilters: false);
+                var scope = BaseSaerch(baseSearchDto, out _, applyStoreFilters: false, searchItemBarcodes: searchItemBarcodes);
                 result.StoreFilterCounts = AdminStoreProductCatalog.Counts(
                     AdminStoreProductCatalog.States(scope, baseSearchDto.StoreId.Value), baseSearchDto);
                 AdminStoreProductCatalog.FillOffers(_context, result, baseSearchDto.StoreId.Value);
@@ -333,17 +352,13 @@ namespace Application.Services.ProductSrvs.ProductSrv
             });
 
         private IQueryable<Product> RelationBase() =>
-            _context.Products.AsNoTracking().Where(p => !p.Deleted && p.Active && p.CategoryId != null
-                && p.StatusId != (long)ProductStatusEnum.ProductStatus_Draft);
+            ProductRelationQueries.VisibleProducts(_context.Products.AsNoTracking());
 
-        private async Task<(ProductCandidate Source, List<ProductCandidate> Pool)> LoadRelationPoolAsync(long productId, bool wide)
+        private Task<List<ProductCandidate>> LoadRelationPoolAsync(ProductCandidate source, bool wide)
         {
-            var source = await RelationCandidates(_context.Products.AsNoTracking().Where(p => p.Id == productId && !p.Deleted && p.Active && p.CategoryId != null))
-                .FirstOrDefaultAsync();
-            if (source == null) return (null, new List<ProductCandidate>());
             var leafId = source.CategoryId;
             var parentId = source.ParentCategoryId;
-            var query = RelationBase().Where(p => p.Id != productId);
+            var query = RelationBase().Where(p => p.Id != source.Id);
             if (wide)
             {
                 var words = ProductRelationEngine.SpeciesLeafWords(ProductRelationEngine.Profile(source).Species).ToList();
@@ -360,19 +375,18 @@ namespace Application.Services.ProductSrvs.ProductSrv
             {
                 query = query.Where(p => p.CategoryId == leafId || (parentId != null && p.Category.ParentId == parentId));
             }
-            var pool = await RelationCandidates(query).Take(RelationPoolCap).ToListAsync();
-            return (source, pool);
+            return RelationCandidates(query).Take(RelationPoolCap).ToListAsync();
         }
 
-        private async Task<ProductSimilarVDto> LoadRelationResultAsync(List<long> ids, long? storeId = null)
+        private async Task<ProductSimilarVDto> LoadRelationResultAsync(IReadOnlyList<long> ids, IQueryable<Product> products,
+            long? storeId = null, ProductRelationKind? kind = null)
         {
             var result = new ProductSimilarVDto();
             if (ids.Count == 0) return result;
-            var entities = await _context.Products.AsNoTracking()
+            var entities = await products
                 .Include(s => s.Category).Include(s => s.Brand).Include(s => s.Status).Include(s => s.Type).Include(s => s.Picture)
                 .Where(s => ids.Contains(s.Id)).ToListAsync();
-            var byId = entities.ToDictionary(e => e.Id);
-            var ordered = ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+            var ordered = ProductRelationQueries.InRankOrder(ids, entities, kind);
             var list = mapper.Map<List<ProductVDto>>(ordered);
             MarkExpressShipping(list, storeId);
             MarkSellerStores(list);
@@ -381,59 +395,50 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return result;
         }
 
-        public async Task<ProductSimilarVDto> SimilarAsync(long productId, int take)
+        public Task<ProductSimilarVDto> SimilarAsync(long productId, int take) =>
+            ProductRelationsAsync(ProductRelationKind.Similar, productId, Math.Clamp(take <= 0 ? 12 : take, 1, RelationMaxTake));
+
+        public Task<ProductSimilarVDto> BoughtTogetherAsync(long productId, int take) =>
+            ProductRelationsAsync(ProductRelationKind.BoughtTogether, productId, Math.Clamp(take <= 0 ? 8 : take, 1, RelationMaxTake));
+
+        private async Task<ProductSimilarVDto> ProductRelationsAsync(ProductRelationKind kind, long productId, int take)
         {
-            take = Math.Clamp(take <= 0 ? 12 : take, 1, RelationMaxTake);
-            var (source, pool) = await LoadRelationPoolAsync(productId, wide: false);
-            if (source == null) return new ProductSimilarVDto();
-            return await LoadRelationResultAsync(ProductRelationEngine.Similar(source, pool, take));
+            if (productId <= 0) return new ProductSimilarVDto();
+            var sourceQuery = ProductRelationQueries.Source(_context.Products.AsNoTracking(), productId, kind);
+            if (!_relationIds.TryGet(kind, productId, take, out var ids))
+            {
+                var source = await RelationCandidates(sourceQuery).FirstOrDefaultAsync();
+                if (source == null) return new ProductSimilarVDto();
+                ids = await _relationIds.GetOrCreateAsync(kind, productId, take, () => RankRelationIdsAsync(kind, source, take));
+            }
+            // اعتبار محصول مبدأ در همان کوئری خواندن کارت‌ها بررسی می‌شود.
+            var products = RelationBase().Where(p => sourceQuery.Any());
+            return await LoadRelationResultAsync(ids, products, kind: kind);
         }
 
-        public async Task<ProductSimilarVDto> BoughtTogetherAsync(long productId, int take)
+        private async Task<List<long>> RankRelationIdsAsync(ProductRelationKind kind, ProductCandidate source, int take)
         {
-            take = Math.Clamp(take <= 0 ? 8 : take, 1, RelationMaxTake);
-            var ids = new List<long>();
-
-            var curatedIds = await _context.ProductRelates.AsNoTracking()
-                .Where(r => r.ProductId == productId).Select(r => r.RelatedProductId).ToListAsync();
-            if (curatedIds.Count > 0)
+            if (kind == ProductRelationKind.Similar)
             {
-                var ok = await RelationBase().Where(p => curatedIds.Contains(p.Id) && p.Id != productId).Select(p => p.Id).ToListAsync();
-                ids.AddRange(curatedIds.Where(ok.Contains));
+                var similarPool = await LoadRelationPoolAsync(source, wide: false);
+                return ProductRelationEngine.Similar(source, similarPool, take);
             }
 
-            if (ids.Count < take)
-            {
-                var (source, pool) = await LoadRelationPoolAsync(productId, wide: true);
-                if (source != null)
-                {
-                    var coPurchase = await LoadCoPurchaseAsync(productId);
-                    var smart = ProductRelationEngine.BoughtTogether(source, pool, coPurchase, take);
-                    foreach (var id in smart)
-                        if (!ids.Contains(id) && ids.Count < take) ids.Add(id);
-                }
-            }
-            return await LoadRelationResultAsync(ids.Take(take).ToList());
+            var ids = await ProductRelationQueries.CuratedIds(_context.ProductRelates.AsNoTracking(), RelationBase(), source.Id, take).ToListAsync();
+            if (ids.Count == take || source.CategoryId == null) return ids;
+
+            var pool = await LoadRelationPoolAsync(source, wide: true);
+            if (pool.Count == 0) return ids;
+            var coPurchase = await LoadCoPurchaseAsync(new List<long> { source.Id });
+            var smart = ProductRelationEngine.BoughtTogether(source, pool, coPurchase, take);
+            return ids.Union(smart).Take(take).ToList();
         }
-
-        private Task<Dictionary<long, int>> LoadCoPurchaseAsync(long productId) => LoadCoPurchaseAsync(new List<long> { productId });
 
         private async Task<Dictionary<long, int>> LoadCoPurchaseAsync(List<long> productIds)
         {
             if (productIds.Count == 0) return new Dictionary<long, int>();
-            var canceled = ProductOrderStateEnum.ProductOrderState_Canceled.ToString();
-            var orderIds = await _context.ProductOrderItems.AsNoTracking()
-                .Where(i => !i.Deleted && productIds.Contains(i.ProductItem.ProductId)
-                    && !i.ProductOrderStore.Deleted && !i.ProductOrderStore.ProductOrder.Deleted
-                    && i.ProductOrderStore.ProductOrder.IsPaid
-                    && i.ProductOrderStore.ProductOrder.ProductOrderState.Label != canceled)
-                .Select(i => i.ProductOrderStore.ProductOrderId).Distinct().Take(3000).ToListAsync();
-            if (orderIds.Count == 0) return new Dictionary<long, int>();
-            var pairs = await _context.ProductOrderItems.AsNoTracking()
-                .Where(i => !i.Deleted && !i.ProductOrderStore.Deleted && orderIds.Contains(i.ProductOrderStore.ProductOrderId) && !productIds.Contains(i.ProductItem.ProductId))
-                .Select(i => new { OrderId = i.ProductOrderStore.ProductOrderId, i.ProductItem.ProductId })
-                .Distinct().ToListAsync();
-            return pairs.GroupBy(x => x.ProductId).ToDictionary(g => g.Key, g => g.Count());
+            return await ProductRelationQueries.CoPurchaseCounts(_context.ProductOrderItems.AsNoTracking(), productIds)
+                .ToDictionaryAsync(row => row.ProductId, row => row.OrderCount);
         }
 
         public async Task<CartSuggestionsVDto> CartSuggestionsAsync(long? userId, string uniqueId, long? storeId, int take)
@@ -478,7 +483,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var picks = ProductRelationEngine.CartSuggestions(cart, pool, coPurchase, take, cartAll);
             if (picks.Count == 0) return empty;
 
-            var loaded = await LoadRelationResultAsync(picks.Select(x => x.ProductId).ToList(), storeId);
+            var loaded = await LoadRelationResultAsync(picks.Select(x => x.ProductId).ToList(), _context.Products.AsNoTracking(), storeId);
             var cartNames = cart.ToDictionary(c => c.Id, c => c.Name);
             var kindByProduct = picks.ToDictionary(x => x.ProductId);
             var result = new CartSuggestionsVDto { List = loaded.List, TotalCount = loaded.TotalCount };

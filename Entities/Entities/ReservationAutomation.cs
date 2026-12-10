@@ -35,6 +35,11 @@ namespace Entities.Entities
         public DateTime? ContactAttemptAt { get; set; }
         public DateTime? NoShowReportedAt { get; set; }
         public DateTime? CustomerCompletedAt { get; set; }
+        public DateTime? AmountConfirmedAt { get; set; }
+        public DateTime? AmountRejectedAt { get; set; }
+        public decimal? ReviewedFinalAmount { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string AmountDisputeReason { get; set; }
         public DateTime? HandoverAt { get; set; }
         public DateTime? DisputedAt { get; set; }
         public DateTime? ResolvedAt { get; set; }

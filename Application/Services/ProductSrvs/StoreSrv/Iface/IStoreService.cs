@@ -12,6 +12,8 @@ namespace Application.Services.StoreSrv.Iface
     {
         StoreSearchDto Search(StoreInputDto baseSearchDto);
         Task<BaseResultDto<StoreVDto>> FindAsyncVDto(long id);
+        Task<BaseResultDto<StoreAdminVDto>> FindAdminAsyncVDto(long id);
+        Task<BaseResultDto> UpdateActiveAsync(long id, bool active);
         Task<BaseResultDto> UpdateSiteVisibilityAsync(long id, bool showToSite);
         Task SetMaxDiscountAsync(long storeId, int maxDiscount);
         void UpdateStoreCommentCount(long storeId);

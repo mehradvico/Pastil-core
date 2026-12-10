@@ -7,7 +7,7 @@ namespace Application.Services.ReserveCompleteSrv
     /// </summary>
     public class ReserveCompleteDto
     {
-        /// <summary>مبلغ نهایی خدمت (≥ ۰ و ≥ مبلغ پرداخت آنلاین)؛ خالی = قیمت رزرو.</summary>
+        /// <summary>مبلغ نهایی خدمت (≥ ۰)؛ خالی = قیمت رزرو. حداقل مبلغ آنلاین تابع نوع رزرو است.</summary>
         public double? FinalAmount { get; set; }
         /// <summary>مبلغ دریافتی در محل (۰ تا FinalAmount − پرداخت آنلاین)؛ خالی = کل باقی‌مانده (یا ۰ اگر NotReceived).</summary>
         public double? ReceivedAtVenue { get; set; }
@@ -17,6 +17,8 @@ namespace Application.Services.ReserveCompleteSrv
         public string Detail { get; set; }
         /// <summary>Optional package edits committed atomically with completion.</summary>
         public ReserveCompletionPackageChanges PackageChanges { get; set; }
+        public ReservePerformedPackageQuantity[] PackageQuantities { get; set; }
+        public bool UseConfirmedInvoices { get; set; }
     }
 
     public sealed record ReserveCompleteResult(string Error, double FinalAmount, double ReceivedAtVenue, bool NotReceived, double DebtAmount, string Detail);
@@ -47,7 +49,8 @@ namespace Application.Services.ReserveCompleteSrv
         /// price = قیمت رزرو، paidOnline = سهم پرداخت آنلاین از قیمت (OnlineAmount؛ تخفیف هم جزو همین سهم است).
         /// بدهی = باقی‌مانده‌ی دریافت‌نشده فقط وقتی NotReceived؛ اگر NotReceived=false و دریافتی کمتر از باقی‌مانده بود، تفاوت را ارائه‌دهنده بخشیده است.
         /// </summary>
-        public static ReserveCompleteResult Evaluate(double price, double paidOnline, ReserveCompleteDto dto, double? acceptedPrice = null)
+        public static ReserveCompleteResult Evaluate(double price, double paidOnline, ReserveCompleteDto dto,
+            double? acceptedPrice = null, bool allowFinalBelowOnlineAmount = false)
         {
             dto ??= new ReserveCompleteDto();
             var detail = string.IsNullOrWhiteSpace(dto.Detail) ? null : dto.Detail.Trim();
@@ -57,7 +60,7 @@ namespace Application.Services.ReserveCompleteSrv
             var final = dto.FinalAmount ?? price;
             if (double.IsNaN(final) || double.IsInfinity(final) || final < 0 || final > 1e15)
                 return Fail(Resource.Notification.ReserveCompleteFinalAmountInvalid);
-            if (final + Tolerance < paidOnline)
+            if (!allowFinalBelowOnlineAmount && final + Tolerance < paidOnline)
                 return Fail(Resource.Notification.ReserveCompleteFinalBelowOnline);
 
             var remainder = Math.Max(0, final - paidOnline);

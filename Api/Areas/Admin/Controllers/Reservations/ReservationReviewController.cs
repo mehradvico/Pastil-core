@@ -20,9 +20,9 @@ namespace Api.Areas.Admin.Controllers
             Ok(await _service.PackageCatalogAsync(kind, id, ct));
         [HttpGet("{kind}/{id:long}/Invoice")]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-        public async Task<IActionResult> Invoice(string kind, long id, CancellationToken ct)
+        public async Task<IActionResult> Invoice(string kind, long id, CancellationToken ct, [FromQuery] long? invoiceId = null)
         {
-            var invoice = await _service.FindInvoiceAsync(kind, id, ct);
+            var invoice = await _service.FindInvoiceAsync(kind, id, ct, invoiceId);
             if (invoice == null) return NotFound();
             if (invoice.ContentType == ReserveInvoiceFileRules.XlsxType)
                 return File(invoice.Content, invoice.ContentType, invoice.FileName);

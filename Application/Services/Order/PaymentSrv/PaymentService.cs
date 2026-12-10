@@ -8,6 +8,7 @@ using Application.Services.Order.MerchantSrv.Iface;
 using Application.Services.Order.PaymentGatewaySrv.Iface;
 using Application.Services.Order.PaymentSrv.Dto;
 using Application.Services.Order.PaymentSrv.Iface;
+using Application.Services.ReservationCancellationSrv;
 using Application.Services.ReservationTransferSrv;
 using Application.Services.Order.ProductOrderSrv.Dto;
 using Application.Services.Order.ProductOrderSrv.Iface;
@@ -209,6 +210,12 @@ namespace Application.Services.Order.PaymentSrv
                 }
 
                 await using var createTransaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+                if (dto.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.PansionReserve))
+                {
+                    var error = await LockPansionPaymentAsync(dto.CallBackId, dto.UserId.Value);
+                    if (error != null)
+                        return new BaseResultDto(false, error);
+                }
                 if (dto.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
                     TransferSettlementService.ParseTarget(dto.CallBackId, out var kind, out var reserveId, out _))
                     await _context.AcquireTransactionLockAsync($"reserve-edit:{kind}:{reserveId}");
@@ -496,10 +503,20 @@ namespace Application.Services.Order.PaymentSrv
             };
 
             var venueKind = VenueKind(payment.CallBackTypeLabel);
-            await using (var manualTransaction = venueKind != null
+            var isPansion = dto.TargetType == PaymentCallbackTypeEnum.PansionReserve;
+            await using (var manualTransaction = venueKind != null || isPansion
                 ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null)
             {
-                if (manualTransaction != null)
+                if (isPansion)
+                {
+                    var error = await LockPansionPaymentAsync(payment.CallBackId, payment.UserId);
+                    if (error != null)
+                        return new BaseResultDto<ManualPaymentVDto>(false, error, null);
+                    var blocked = await PaymentAttemptRules.GuardUserRetryAsync(_context, payment.CallBackTypeLabel, payment.CallBackId, Resource.Notification.PaymentReserveAlreadyPaid);
+                    if (blocked != null)
+                        return new BaseResultDto<ManualPaymentVDto>(false, blocked.Messages, null);
+                }
+                else if (manualTransaction != null)
                 {
                     await _context.AcquireTransactionLockAsync($"reserve-edit:{venueKind}:{payment.CallBackId}");
                     var state = await PaymentAttemptRules.ReleaseForRetryAsync(_context, payment.CallBackTypeLabel, payment.CallBackId);
@@ -695,6 +712,9 @@ namespace Application.Services.Order.PaymentSrv
         {
             var applyWatch = System.Diagnostics.Stopwatch.StartNew();
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            if (payment.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.PansionReserve) &&
+                long.TryParse(payment.CallBackId, out var pansionReserveId))
+                await ReservationCancellationCases.LockAsync(_context, "pansion", pansionReserveId);
             if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
                 TransferSettlementService.ParseTarget(payment.CallBackId, out var kind, out var id, out _))
                 await _context.AcquireTransactionLockAsync($"reserve-edit:{kind}:{id}");
@@ -1719,6 +1739,21 @@ namespace Application.Services.Order.PaymentSrv
             dto.CargoId = target == PaymentCallbackTypeEnum.Cargo ? targetId : null;
         }
 
+        // لغو ممکن است پس از محاسبه مبلغ و پیش از ثبت تلاش پرداخت انجام شده باشد.
+        private async Task<string> LockPansionPaymentAsync(string callbackId, long userId)
+        {
+            if (!long.TryParse(callbackId, out var id))
+                return Resource.Notification.InvalidData;
+            await ReservationCancellationCases.LockAsync(_context, "pansion", id);
+            var stay = await _context.PansionReserves.AsNoTracking()
+                .Where(r => r.Id == id && r.BookerId == userId)
+                .Select(r => new { r.IsCancel, r.IsReserved })
+                .SingleOrDefaultAsync();
+            if (stay == null) return Resource.Notification.NothingFound;
+            if (stay.IsCancel) return Resource.Notification.PaymentTargetCancelled;
+            return stay.IsReserved ? Resource.Notification.PaymentReserveAlreadyPaid : null;
+        }
+
         private async Task<BaseResultDto> GuardRetryAsync(
             bool isCancelled, bool isPaid, string alreadyPaidMessage, PaymentCallbackTypeEnum target, string callBackId)
         {
@@ -2290,18 +2325,20 @@ namespace Application.Services.Order.PaymentSrv
             {
                 var item = await _context.PansionReserves.AsNoTracking()
                     .Where(s => s.Id == referenceId)
-                    .Select(s => new { s.BookerId, s.PaymentPrice, s.IsReserved })
+                    .Select(s => new { s.BookerId, s.PaymentPrice, s.IsReserved, s.IsCancel })
                     .FirstOrDefaultAsync();
                 if (item == null)
                 {
                     return ManualPaymentTargetResult.Fail(Resource.Notification.NothingFound);
                 }
+                if (item.IsCancel)
+                    return ManualPaymentTargetResult.Fail(Resource.Notification.PaymentTargetCancelled);
                 if (item.IsReserved)
                 {
                     return ManualPaymentTargetResult.Fail(Resource.Notification.PaymentReserveAlreadyPaid);
                 }
                 var bundledManual = await BundledSnapshotAsync(PaymentCallbackTypeEnum.PansionReserve, referenceId);
-                return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, dto.ReferenceId);
+                return ManualPaymentTargetResult.Success(item.BookerId, item.PaymentPrice + bundledManual.Payable, referenceId.ToString());
             }
 
             if (dto.TargetType == PaymentCallbackTypeEnum.GroomerReserve)

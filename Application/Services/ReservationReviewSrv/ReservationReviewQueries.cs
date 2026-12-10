@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -36,12 +37,15 @@ namespace Application.Services.ReservationReviewSrv
             return new BaseResultDto<object>(true, await ReserveInvoiceCatalog.LoadAsync(_context, kind, id, ct));
         }
 
-        public async Task<ReserveInvoice> FindInvoiceAsync(string kind, long id, CancellationToken ct)
+        public async Task<ReserveInvoice> FindInvoiceAsync(string kind, long id, CancellationToken ct, long? invoiceId = null)
         {
             if (!ValidKind(kind) || !await ExistsAsync(kind, id, ct))
                 return null;
 
-            return await _context.ReserveInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Kind == kind && i.ReserveId == id, ct);
+            return await _context.ReserveInvoices.AsNoTracking()
+                .Where(i => i.Kind == kind && i.ReserveId == id &&
+                    (invoiceId.HasValue ? i.Id == invoiceId.Value : i.ParentInvoiceId == null))
+                .OrderBy(i => i.IsAdditional).ThenBy(i => i.Id).FirstOrDefaultAsync(ct);
         }
 
         public async Task<BaseResultDto<ReservationReviewVDto>> ReviewAsync(string kind, long id, CancellationToken ct = default)
@@ -192,22 +196,34 @@ namespace Application.Services.ReservationReviewSrv
                 }
             }
             var invoices = await _context.ReserveInvoices.AsNoTracking().Where(i => i.Kind == kind && i.ReserveId == id)
-                .Select(i => new { i.Id, i.FileName, i.ContentType, i.CreatedAt, i.InvoiceCurrency, i.Subtotal, i.TaxAmount,
+                .OrderBy(i => i.IsAdditional).ThenBy(i => i.Id)
+                .Select(i => new { i.Id, i.ParentInvoiceId, i.InvoiceNumber, i.FileName, i.ContentType, i.CreatedAt, i.InvoiceCurrency, i.Subtotal, i.TaxAmount,
                     i.TaxPercent, i.DiscountAmount, i.FinalAmount, i.FinancialsConfirmedAt, i.LineItemsJson }).ToListAsync(ct);
             foreach (var i in invoices)
             {
-                Event("invoice-" + i.Id, "invoice", "فاکتور بارگذاری شد", null, i.CreatedAt);
-                Event("invoice-confirmed-" + i.Id, "invoice-confirmed", "اطلاعات مالی فاکتور تأیید شد", null, i.FinancialsConfirmedAt, (double?)i.FinalAmount);
+                Event("invoice-" + i.Id, "invoice", i.ParentInvoiceId.HasValue ? "صفحهٔ فاکتور بارگذاری شد" : "فاکتور بارگذاری شد",
+                    i.InvoiceNumber, i.CreatedAt);
+                Event("invoice-confirmed-" + i.Id, "invoice-confirmed", "اطلاعات مالی فاکتور تأیید شد",
+                    i.InvoiceNumber, i.FinancialsConfirmedAt, (double?)i.FinalAmount);
             }
+            var filesByParent = invoices.ToLookup(i => i.ParentInvoiceId);
+            var documents = filesByParent[null].Select(i => new ReservationInvoiceDocumentVDto(
+                i.Id, i.FileName, i.ContentType, i.CreatedAt, i.InvoiceNumber, i.InvoiceCurrency, i.Subtotal, i.TaxAmount,
+                i.TaxPercent, i.DiscountAmount, i.FinalAmount, i.FinancialsConfirmedAt,
+                string.IsNullOrWhiteSpace(i.LineItemsJson) ? null : JsonSerializer.Deserialize<JsonElement>(i.LineItemsJson),
+                filesByParent[i.Id].Select(page => new ReservationInvoiceFileVDto(page.Id, page.FileName, page.ContentType, page.CreatedAt)).ToArray()
+            )).ToList();
+            var confirmed = documents.Where(i => i.FinancialsConfirmedAt.HasValue && i.FinalAmount.HasValue).ToArray();
             return new(true, new ReservationReviewVDto
             {
                 Kind = kind, ReserveId = id, ReservationCode = Property(reserve, "ReserveCode") as string,
-                Invoice = invoices.FirstOrDefault() is { } invoice ? new
-                {
-                    invoice.Id, invoice.FileName, invoice.ContentType, invoice.CreatedAt, invoice.InvoiceCurrency, invoice.Subtotal, invoice.TaxAmount,
-                    invoice.TaxPercent, invoice.DiscountAmount, invoice.FinalAmount, invoice.FinancialsConfirmedAt,
-                    LineItems = string.IsNullOrWhiteSpace(invoice.LineItemsJson) ? null : System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(invoice.LineItemsJson) as object
-                } : null,
+                Invoice = documents.FirstOrDefault(),
+                Invoices = documents,
+                InvoiceTotals = confirmed.Length == 0 ? null : new ReservationInvoiceTotalsVDto(
+                    confirmed.All(i => i.Subtotal.HasValue) ? confirmed.Sum(i => i.Subtotal) : null,
+                    confirmed.All(i => i.TaxAmount.HasValue) ? confirmed.Sum(i => i.TaxAmount) : null,
+                    documents.Count == 1 ? confirmed[0].TaxPercent : null,
+                    confirmed.Sum(i => i.FinalAmount.Value)),
                 RefundRequests = requests.Select(r => new RefundRequestVDto(r.Id, r.Amount, r.Status, r.Reason, r.CreatedAt, r.DueAt,
                     r.DecidedAt, r.DecidedByUserId, r.DecisionNote, r.WalletId)).ToList(),
                 Timeline = events.OrderBy(e => e.OccurredAt).ThenBy(e => e.Type == "reschedule" ? "reschedule" : e.Id).ToList()

@@ -15,6 +15,8 @@ namespace Application.Services.ReservationAutomationSrv
     public sealed class ReservationAutomationActionInput
     {
         public string Action { get; set; }
+        public decimal? ExpectedFinalAmount { get; set; }
+        public string Reason { get; set; }
     }
     public sealed class ReservationAutomationSettingsInput
     {
@@ -53,20 +55,38 @@ namespace Application.Services.ReservationAutomationSrv
             };
         }
 
-        public async Task<ReservationAutomationActionResult> ActAsync(string kind, long id, string action, long actorId, CancellationToken ct)
+        public async Task<ReservationAutomationActionResult> ActAsync(string kind, long id, string action, long actorId, CancellationToken ct,
+            decimal? expectedFinalAmount = null, string reason = null)
         {
             if (kind is not ("clinic" or "coach" or "groomer" or "pansion" or "trip") || id <= 0)
                 return Error(404, "رزرو یافت نشد.");
-            if (action is not ("readiness" or "start" or "arrived" or "contact_attempt" or "customer_complete" or "handover" or "dispute" or "no_show" or "customer_present"))
+            var amountReview = action is "confirm_final_amount" or "reject_final_amount";
+            if (!amountReview && action is not ("readiness" or "start" or "arrived" or "contact_attempt" or "customer_complete" or "handover" or "dispute" or "no_show" or "customer_present"))
                 return Error(400, "عملیات نامعتبر است.");
             await using var tx = await _db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             await _db.AcquireTransactionLockAsync($"reservation-automation:{kind}:{id}", cancellationToken: ct);
             var source = await _source.FindAsync(kind, id, ct);
             if (source == null) return Error(404, "رزرو یافت نشد.");
-            var allowed = action is "customer_complete" or "dispute" or "customer_present" ? source.CustomerId == actorId : await IsProviderActorAsync(source, actorId, ct);
+            var customerAction = amountReview || action is "customer_complete" or "dispute" or "customer_present";
+            var allowed = customerAction ? source.CustomerId == actorId : await IsProviderActorAsync(source, actorId, ct);
             if (!allowed) return Error(404, "رزرو یافت نشد.");
             if (source.IsCancelled && action is not ("dispute" or "resolve_dispute")) return Error(409, "رزرو لغو شده است.");
             var fact = await _db.ReservationAutomationFacts.AsTracking().FirstOrDefaultAsync(f => f.Kind == kind && f.ReserveId == id && f.Revision == source.Revision, ct);
+            if (amountReview)
+            {
+                if (kind is not ("clinic" or "groomer")) return Error(400, "تأیید مبلغ برای این نوع رزرو تعریف نشده است.");
+                var amount = ReservationAutomationEligibility.VenueReviewAmount(source);
+                if (!amount.HasValue) return Error(409, "مبلغ نهایی پس از ثبت پایان خدمت قابل بررسی است.");
+                if (expectedFinalAmount != amount.Value)
+                    return Error(409, "مبلغ نمایش‌داده‌شده تغییر کرده است. جزئیات رزرو را دوباره دریافت کنید.");
+                reason = reason?.Trim();
+                if (action == "reject_final_amount" && (string.IsNullOrWhiteSpace(reason) || reason.Length > 1000))
+                    return Error(400, "برای عدم تأیید مبلغ، دلیل را در حداکثر ۱۰۰۰ نویسه وارد کنید.");
+                if (fact?.AmountConfirmedAt != null)
+                    return action == "confirm_final_amount" ? new(200, fact) : Error(409, "مبلغ نهایی قبلاً تأیید شده است.");
+                if (action == "reject_final_amount" && fact?.AmountRejectedAt != null)
+                    return fact.AmountDisputeReason == reason ? new(200, fact) : Error(409, "دلیل عدم تأیید قبلاً ثبت شده است.");
+            }
             var active = source.IsPaid && (source.Decision == 0 || source.Decision == 2) && !source.DoneAt.HasValue;
             if (action is "readiness" or "start" or "arrived" or "contact_attempt" or "no_show" or "customer_present")
             {
@@ -78,7 +98,7 @@ namespace Application.Services.ReservationAutomationSrv
             if (action == "customer_complete" && (!source.IsPaid || !source.DoneAt.HasValue))
                 return Error(409, "ارائه‌دهنده هنوز پایان خدمت را ثبت نکرده است.");
             var openDispute = await _db.ReservationAutomationFacts.AnyAsync(f => f.Kind == kind && f.ReserveId == id && f.DisputedAt != null && f.ResolvedAt == null, ct);
-            if (action == "customer_complete" && openDispute)
+            if ((action == "customer_complete" || amountReview) && openDispute)
                 return Error(409, "ابتدا باید اختلاف باز بررسی و حل شود.");
             if (action == "dispute" && openDispute) return Error(409, "برای این رزرو اختلاف باز ثبت شده است.");
             if (action == "dispute" && !source.IsPaid) return Error(409, "رزرو پرداخت نشده است.");
@@ -99,6 +119,18 @@ namespace Application.Services.ReservationAutomationSrv
                 case "arrived": fact.ProviderArrivedAt ??= now; break;
                 case "contact_attempt": fact.ContactAttemptAt ??= now; break;
                 case "customer_complete": fact.CustomerCompletedAt ??= now; break;
+                case "confirm_final_amount":
+                    fact.AmountConfirmedAt = now;
+                    fact.ReviewedFinalAmount = expectedFinalAmount;
+                    fact.CustomerCompletedAt ??= now;
+                    break;
+                case "reject_final_amount":
+                    fact.AmountRejectedAt = now;
+                    fact.ReviewedFinalAmount = expectedFinalAmount;
+                    fact.AmountDisputeReason = reason;
+                    fact.DisputedAt = now;
+                    fact.ResolvedAt = null;
+                    break;
                 case "handover": fact.HandoverAt ??= now; break;
                 case "dispute": fact.DisputedAt ??= now; break;
                 case "resolve_dispute": fact.ResolvedAt ??= now; break;
@@ -119,11 +151,27 @@ namespace Application.Services.ReservationAutomationSrv
             var isProvider = await IsProviderActorAsync(source, actorId, ct);
             if (!isCustomer && !isProvider) return Error(404, "رزرو یافت نشد.");
             var fact = await ReservationAutomationEligibility.ReadFactAsync(_db, source, ct);
+            var amount = ReservationAutomationEligibility.VenueReviewAmount(source);
+            var openDispute = fact?.DisputedAt != null && fact.ResolvedAt == null;
             return new(200, new
             {
                 isCustomer, isProvider, source.IsPaid, source.IsCancelled, source.Decision, source.DoneAt, source.StartAt, source.EndAt,
                 requiresProviderReadiness = ReservationAutomationEligibility.RequiresProviderReadiness(source),
-                source.Revision, source.NativeStartedAt, source.NativeHandoverAt, source.FinalAmount, fact
+                source.Revision, source.NativeStartedAt, source.NativeHandoverAt, source.FinalAmount, fact,
+                amountReview = amount.HasValue ? new
+                {
+                    finalAmount = amount.Value,
+                    currency = "IRT",
+                    reserveCode = source.ReserveCode,
+                    venueName = source.Name,
+                    status = fact?.AmountConfirmedAt != null ? "confirmed" : fact?.AmountRejectedAt != null ? "rejected" : "pending",
+                    confirmedAt = fact?.AmountConfirmedAt,
+                    rejectedAt = fact?.AmountRejectedAt,
+                    resolvedAt = fact?.ResolvedAt,
+                    reason = isCustomer ? fact?.AmountDisputeReason : null,
+                    canConfirm = isCustomer && !openDispute && fact?.AmountConfirmedAt == null,
+                    canReject = isCustomer && !openDispute && fact?.AmountConfirmedAt == null && fact?.AmountRejectedAt == null
+                } : null
             });
         }
 

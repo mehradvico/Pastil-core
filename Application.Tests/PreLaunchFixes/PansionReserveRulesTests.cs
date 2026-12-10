@@ -1,4 +1,5 @@
 using Application.Services.PansionSrvs.PansionReserveSrv;
+using Application.Common.Enumerable.Code;
 using Entities.Entities.PansionField;
 using System;
 using Xunit;
@@ -7,6 +8,34 @@ namespace Application.Tests.PreLaunchFixes;
 
 public class PansionReserveRulesTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    public void AdminCanCancelOpenStayRegardlessOfPayment(bool paid, bool? expectedPaid)
+    {
+        var stay = new PansionReserve
+        {
+            IsReserved = paid,
+            StatusId = (long)(paid ? PansionReserveStatusEnum.PansionReserveState_Paid : PansionReserveStatusEnum.PansionReserveState_Registered)
+        };
+        Assert.Null(PansionReserveRules.AdminCancellationError(stay, expectedPaid, "درخواست مشتری"));
+    }
+
+    [Fact]
+    public void AdminCancellationRejectsStalePaymentStateMissingReasonAndClosedStays()
+    {
+        var stay = new PansionReserve { IsReserved = true, StatusId = (long)PansionReserveStatusEnum.PansionReserveState_Paid };
+        Assert.NotNull(PansionReserveRules.AdminCancellationError(stay, false, "درخواست مشتری"));
+        Assert.NotNull(PansionReserveRules.AdminCancellationError(stay, true, "  "));
+        stay.DoneDate = DateTime.Now;
+        Assert.NotNull(PansionReserveRules.AdminCancellationError(stay, true, "درخواست مشتری"));
+        stay.DoneDate = null;
+        stay.StatusId = (long)PansionReserveStatusEnum.PansionReserveState_Complete;
+        Assert.NotNull(PansionReserveRules.AdminCancellationError(stay, true, "درخواست مشتری"));
+    }
+
     [Fact]
     public void NightCount_CheckInAndNextDay_IsOneNight()
     {

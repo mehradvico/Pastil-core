@@ -15,7 +15,7 @@ namespace Application.Services.ProductSrvs.ProductSrv.Iface
         Task<BaseResultDto<ProductDto>> FindAsyncDto(long id, long? storeId = null);
         Task<BaseResultDto<ProductVDto>> FindAsyncVDto(long id, bool visit);
         Task<BaseResultDto<ProductDto>> InsertAsyncDto(ProductDto dto);
-        ProductSearchDto Search(ProductInputDto baseSearchDto);
+        ProductSearchDto Search(ProductInputDto baseSearchDto, bool searchItemBarcodes = false);
         Task<List<SearchProductDto>> SearchMinAsync(SearchRequestDto request, CancellationToken cancellationToken = default);
         Task<List<long>> SearchCatalogProductIdsAsync(SearchRequestDto request, CancellationToken cancellationToken = default, long? currentStoreId = null);
         Task<List<CatalogShortlistItemDto>> SearchCatalogShortlistAsync(IReadOnlyCollection<string> searchTerms, int shortlistSize, CancellationToken cancellationToken = default, long? currentStoreId = null);

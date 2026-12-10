@@ -1327,8 +1327,23 @@ namespace Application.Services.UserSrv
 
         private async Task PopulateProviderIdentityAsync(CurrentUserDto user)
         {
-            user.ProviderId = await _context.Providers.AsNoTracking().Where(p => p.UserId == user.UserId && !p.Deleted)
-                .Select(p => (long?)p.Id).FirstOrDefaultAsync();
+            var legacyStoreId = user.StoreId;
+            var provider = await _context.Providers.AsNoTracking()
+                .Where(p => p.UserId == user.UserId && !p.Deleted)
+                .Select(p => new
+                {
+                    p.Id,
+                    StoreId = legacyStoreId > 0
+                        ? legacyStoreId
+                        : p.Stores.Where(s => !s.Deleted)
+                            .OrderBy(s => s.Id)
+                            .Select(s => s.Id)
+                            .FirstOrDefault()
+                })
+                .FirstOrDefaultAsync();
+            user.ProviderId = provider?.Id;
+            user.StoreId = provider?.StoreId ?? legacyStoreId;
+
             user.IsVenueStaff = await _context.Clinics.AsNoTracking().AnyAsync(c => c.OwnerId == user.UserId && !c.Deleted)
                 || await _context.Coaches.AsNoTracking().AnyAsync(c => c.OwnerId == user.UserId && !c.Deleted)
                 || await _context.Groomers.AsNoTracking().AnyAsync(c => c.OwnerId == user.UserId && !c.Deleted)

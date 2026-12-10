@@ -26,7 +26,7 @@ namespace Api.Controllers
         public async Task<IActionResult> Action(string kind, long id, ReservationAutomationActionInput input, CancellationToken ct)
         {
             var actor = _current.CurrentUser.ActorUserId ?? _current.CurrentUser.UserId;
-            var result = await _actions.ActAsync(kind, id, input?.Action, actor, ct);
+            var result = await _actions.ActAsync(kind, id, input?.Action, actor, ct, input?.ExpectedFinalAmount, input?.Reason);
             return StatusCode(result.Status, result.Value);
         }
     }

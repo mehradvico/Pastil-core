@@ -25,6 +25,11 @@ namespace Application.Services.Setting.NoticeSrv
         public const string TripCancelledByUser = "Trip.CancelledByUser";
         public const string TripPetPickedUp = "Trip.PetPickedUp";
         public const string TripArrivedDestination = "Trip.ArrivedDestination";
+        public const string TripDriverAccepted = "Trip.DriverAccepted";
+        public const string TripArrivedOrigin = "Trip.ArrivedOrigin";
+        public const string TripVenueDropOff = "Trip.VenueDropOff";
+        public const string TripVenuePickedUp = "Trip.VenuePickedUp";
+        public const string TripPetDeliveredToCustomer = "Trip.PetDeliveredToCustomer";
         public const string TripDriverCanceled = "Trip.DriverCanceled";
         public const string TripNoDriverFound = "Trip.NoDriverFound";
         public const string PetResanServiceInsufficientWallet = "PetResanService.InsufficientWallet";

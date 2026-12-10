@@ -28,10 +28,10 @@ namespace Api.Areas.Admin.Controllers
         /// 
 
         [HttpGet("{id}")]
-        [ProducesResponseType(typeof(BaseResultDto<StoreDto>), 200)]
+        [ProducesResponseType(typeof(BaseResultDto<StoreAdminVDto>), 200)]
         public async Task<IActionResult> Get(long id)
         {
-            var Store = await StoreService.FindAsyncVDto(id);
+            var Store = await StoreService.FindAdminAsyncVDto(id);
             return Ok(Store);
         }
         /// <summary>
@@ -74,6 +74,15 @@ namespace Api.Areas.Admin.Controllers
             var item = StoreService.UpdateDto(StoreDto);
             return Ok(item);
         }
+
+        /// <summary>فعال یا غیرفعال کردن پذیرش سفارش فروشگاه</summary>
+        [HttpPut("{id:long}/active")]
+        [ProducesResponseType(typeof(BaseResultDto), 200)]
+        public async Task<IActionResult> Put(long id, StoreActiveDto dto)
+        {
+            return Ok(await StoreService.UpdateActiveAsync(id, dto.Active.Value));
+        }
+
         /// <summary>
         /// حذف آیتم
         /// </summary>

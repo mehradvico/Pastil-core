@@ -51,6 +51,7 @@ namespace Application.Services.ReservationAutomationSrv
                     return context.ClinicReserves.AsNoTracking().Select(r => new Row
                     {
                         Kind = "clinic", ReserveId = r.Id, ReserveCode = r.ReserveCode, Service = r.Mode == 39 ? "homevet" : "vet",
+                        FinalAmount = r.DoneDate.HasValue ? r.FinalAmount ?? r.Price : null,
                         CustomerId = r.BookerId, ProviderId = r.Clinic.OwnerId,
                         Name = r.Clinic.Name,
                         CustomerName = (r.Booker.FirstName ?? "") + " " + (r.Booker.LastName ?? ""),
@@ -90,6 +91,7 @@ namespace Application.Services.ReservationAutomationSrv
                     return context.GroomerReserves.AsNoTracking().Select(r => new Row
                     {
                         Kind = "groomer", ReserveId = r.Id, ReserveCode = r.ReserveCode, Service = "grooming",
+                        FinalAmount = r.DoneDate.HasValue ? r.FinalAmount ?? r.Price : null,
                         CustomerId = r.BookerId, ProviderId = r.Groomer.OwnerId,
                         Name = r.Groomer.Name,
                         CustomerName = (r.Booker.FirstName ?? "") + " " + (r.Booker.LastName ?? ""),

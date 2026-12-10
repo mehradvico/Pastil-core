@@ -188,6 +188,12 @@ namespace Application.Services.ReservationAutomationSrv
             var templates = r.Kind == "coach" && key == "customer_complete.initial"
                 ? (Sms: "CoachReserveFinalAmount", Push: "PushCoachReserveFinalAmount")
                 : ReservationAutomationCatalog.Templates[key];
+            if (scenario == "customer_complete" && due < 2 && ReservationAutomationEligibility.VenueReviewAmount(r).HasValue)
+            {
+                var smsConfigured = await _db.MessageTypes.AnyAsync(t => t.Label == "ReserveVenueFinalAmount" &&
+                    _db.SmsSettings.Any(s => s.SmsTypeId == t.Id), ct);
+                templates = (smsConfigured ? "ReserveVenueFinalAmount" : templates.Sms, "PushReserveVenueFinalAmount");
+            }
             var count = 0;
             foreach (var channel in new[] { "sms", "push" })
             {
@@ -212,6 +218,8 @@ namespace Application.Services.ReservationAutomationSrv
             var target = admin ? "/reservation-automation?caseId=" + item.Id : provider
                 ? r.Kind switch { "clinic" => "/clinicProfile/reserves", "coach" => "/coachProfile/reserves", "groomer" => "/groomerProfile/reserves", "pansion" => "/pansionProfile/pansionReserve", "trip" => "/transportation/driver", _ => "/operator" }
                 : r.Kind switch { "clinic" => "/clinic/reserve-center-" + r.ReserveId, "coach" => "/coach/reserve-center-" + r.ReserveId, "groomer" => "/groomer/reserve-" + r.ReserveId, "pansion" => "/pansion/reserve-" + r.ReserveId, "trip" => "/trip/" + r.ReserveId, _ => "/reserve" };
+            if (stage < 2 && item.Scenario == "customer_complete" && ReservationAutomationEligibility.VenueReviewAmount(r).HasValue)
+                target += "?finalAmountReview=1";
             DateTime? proposed = null;
             if (item.Scenario == "customer_time")
             {
@@ -233,7 +241,9 @@ namespace Application.Services.ReservationAutomationSrv
                 var type = await _db.MessageTypes.AsNoTracking().FirstOrDefaultAsync(x => x.Label == label, ct);
                 if (type == null || !await _db.SmsSettings.AnyAsync(x => x.SmsTypeId == type.Id, ct)) return 0;
                 var sms = new Sms { SmsTypeId = type.Id, Receptor = user.Mobile, CreateDate = DateTime.Now, SendDate = DateTime.Now,
-                    Token1 = tokens[0], Token2 = tokens[1], Token3 = tokens[2], Token4 = tokens[3], Token5 = tokens[4], Body = type.Body };
+                    Token1 = tokens[0], Token2 = tokens[1], Token3 = tokens[2], Token4 = tokens[3], Token5 = tokens[4],
+                    Body = label == "ReserveVenueFinalAmount" ? string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "مبلغ نهایی رزرو {0} در {3}، {1} تومان است. لطفاً مبلغ را بررسی کنید. {4}", tokens) : type.Body };
                 _db.Smses.Add(sms);
                 await _db.SaveChangesAsync(ct);
                 delivery.SmsId = sms.Id;
@@ -264,6 +274,9 @@ namespace Application.Services.ReservationAutomationSrv
             {
                 "CoachReserveFinalAmount" or "PushCoachReserveFinalAmount" =>
                     new[] { reserveCode, r.FinalAmount.Value.ToString("#,0.##", System.Globalization.CultureInfo.InvariantCulture), "", "", url },
+                "ReserveVenueFinalAmount" or "PushReserveVenueFinalAmount" =>
+                    new[] { reserveCode, ReservationAutomationEligibility.VenueReviewAmount(r).Value.ToString("#,0.##",
+                        System.Globalization.CultureInfo.InvariantCulture), "", r.Name, url },
                 "ProviderReserveDecisionReminder" => new[] { r.Name, reserveCode, deadline, "", url },
                 "ProviderReserveCompletionReminder" => new[] { r.Name, reserveCode, "", "", url },
                 "UnpaidReserveReminder" => new[] { firstName, "", "", "", url },

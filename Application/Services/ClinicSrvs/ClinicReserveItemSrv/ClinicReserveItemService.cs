@@ -160,29 +160,26 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                 if (cancelling)
                 {
                     var isLast = activeBefore.Count == 1;
-                    var totalWeight = activeBefore.Sum(i => i.OnlineAmount);
-                    var scoped = VenueServiceDiscounts.IsScoped(reserve.Rebate);
-                    var reduction = !reserve.IsReserved ? 0 : scoped && reserve.ServiceRebateQuoted && !isLast
-                        ? item.ProviderShare + item.SiteShare
-                        : ClinicReserveItemRules.RefundShare(reserve.PaymentPrice, item.OnlineAmount, totalWeight, isLast);
-                    var settlement = new Application.Services.ReservationTransferSrv.TransferSettlementService(_context);
-                    refund = !reserve.IsReserved ? 0 : isLast
-                        ? await settlement.CancellationBaseAsync("clinic", reserve.Id, reserve.PaymentPrice, true)
-                        : await settlement.PackageRefundAsync("clinic", reserve.Id, reserve.PaymentPrice, reduction);
-
-                    item.RefundAmount = refund;
-                    item.RefundDate = null;
-
                     reserve.PackagePrice = Math.Max(0, reserve.PackagePrice - item.PackagePrice);
                     reserve.Price = Math.Max(0, reserve.Price - item.PackagePrice);
-                    reserve.OnlineAmount = Math.Max(0, reserve.OnlineAmount - item.OnlineAmount);
-                    reserve.PaymentPrice = Math.Max(0, reserve.PaymentPrice - (reserve.IsReserved ? reduction : item.OnlineAmount));
-                    reserve.RebatePrice = Math.Max(0, reserve.OnlineAmount - reserve.PaymentPrice);
-                    reserve.WalletPrice = Math.Min(reserve.WalletPrice, reserve.PaymentPrice);
-                    if (reserve.IsReserved)
-                        RecalculateCommission(reserve, rows);
-                    else if (scoped)
-                        RepriceScopedRebate(reserve, activeBefore.Where(row => row != item));
+
+                    // A paid reservation keeps the full advance while it still has services.
+                    if (!reserve.IsReserved || isLast)
+                    {
+                        if (reserve.IsReserved)
+                            refund = await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context)
+                                .CancellationBaseAsync("clinic", reserve.Id, reserve.PaymentPrice, true);
+
+                        reserve.OnlineAmount = Math.Max(0, reserve.OnlineAmount - item.OnlineAmount);
+                        reserve.PaymentPrice = reserve.IsReserved ? 0 : Math.Max(0, reserve.PaymentPrice - item.OnlineAmount);
+                        reserve.RebatePrice = Math.Max(0, reserve.OnlineAmount - reserve.PaymentPrice);
+                        reserve.WalletPrice = Math.Min(reserve.WalletPrice, reserve.PaymentPrice);
+                        if (!reserve.IsReserved && VenueServiceDiscounts.IsScoped(reserve.Rebate))
+                            RepriceScopedRebate(reserve, activeBefore.Where(row => row != item));
+                    }
+                    item.RefundAmount = refund;
+                    item.RefundDate = null;
+                    if (reserve.IsReserved) RecalculateCommission(reserve, rows);
 
                     if (isLast)
                     {
@@ -369,8 +366,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
         }
 
         /// <summary>
-        /// بعد از لغو یک بسته، سهم سایت/ارائه‌دهنده از مبلغ باقی‌مانده‌ی پرداخت دوباره بین بسته‌های فعال تقسیم می‌شود
-        /// (وزن = سهم آنلاین، درصد = درصدِ ثبت‌شده‌ی خود بسته)؛ جمع سهم‌ها همیشه دقیقاً برابر PaymentPrice است.
+        /// سهم سایت از ردیف‌های فعال محاسبه می‌شود و ماندهٔ پیش‌پرداخت در تسویهٔ رزرو می‌ماند.
         /// </summary>
         private static void RecalculateCommission(ClinicReserve reserve, List<ClinicReserveItem> rows)
         {
@@ -392,14 +388,14 @@ namespace Application.Services.ClinicSrvs.ClinicReserveItemSrv
                 return;
             }
 
-            reserve.ProviderShare = activeItems.Sum(i => i.ProviderShare);
             reserve.SiteShare = activeItems.Sum(i => i.SiteShare);
-
+            reserve.ProviderShare = reserve.PaymentPrice - reserve.SiteShare;
         }
 
         private async Task NotifyBookerAsync(ClinicReserve reserve, ClinicReserveItem item, bool cancelled, double refund)
         {
-            var type = cancelled ? PushTypeEnum.PushClinicReserveItemCancelled : PushTypeEnum.PushClinicReserveItemApproved;
+            var type = !cancelled ? nameof(PushTypeEnum.PushClinicReserveItemApproved)
+                : refund > 0 ? nameof(PushTypeEnum.PushClinicReserveItemCancelled) : "PushClinicReserveItemRemoved";
             await _pushService.SendPushAsync(type, reserve.BookerId,
                 token1: item.PackageName,
                 token2: ClinicReserveItemRules.PushKey(item.Id, item.Status),

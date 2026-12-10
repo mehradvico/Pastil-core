@@ -14,7 +14,7 @@ namespace Application.Services.TripSrv.TripSrv.Iface
 
         TripSearchDto Search(TripInputDto baseSearchDto);
         Task<BaseResultDto<ManualPayTripDto>> ManualTripPaymentAsync(ManualPayTripDto dto);
-        Task<BaseResultDto<TripVDto>> FindAsyncVDto(long id);
+        Task<BaseResultDto<TripVDto>> FindAsyncVDto(long id, bool includeDriverNote = false);
         Task<BaseResultDto> InsertOrUpdateAsync(TripDto dto);
         Task<BaseResultDto<TripVDto>> GetUserCurrentTrip(long userId);
         Task<BaseResultDto<TripVDto>> GetDriverCurrentTrip(long driverId);
@@ -41,13 +41,16 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         Task AnnouncePaidVenueTripAsync(long tripId);
         Task<BaseResultDto<TripVDto>> AdminCompleteAsync(TripAdminActionDto dto);
         Task<BaseResultDto<TripUserChangeStatusDto>> UpdateTripUserStatusAsync(TripUserChangeStatusDto dto);
+        Task<BaseResultDto<TripReviewDto>> ReviewAsync(long tripId, long userId, TripReviewDto dto);
+        Task<BaseResultDto<long?>> GetPendingReviewTripIdAsync(long userId);
         Task<BaseResultDto> SetRebateCodeAsyncDto(TripSetRebateCodeDto dto);
         Task<BaseResultDto> SetWalletAsyncDto(TripSetWalletDto dto);
         Task<BaseResultDto> ClearRebateCodeAsync(long id);
         Task SyncDriverAcceptAsync();
         Task NotifyAdminForUnassignedTripsAsync();
 
-        Task<BaseResultDto<TripVDto>> AdvanceTripProgressAsync(long tripId, long driverId, TripProgressStageEnum targetStage);
+        Task<BaseResultDto<TripVDto>> AdvanceTripProgressAsync(long tripId, long driverId, TripProgressStageEnum targetStage, TripDriverCompletionDto completion = null);
+        Task<BaseResultDto<TripVDto>> AdvanceVenueHandoffAsync(long tripId, long driverId, TripVenueHandoffAction action, TripDriverCompletionDto completion = null);
         Task<BaseResultDto<TripLiveDto>> GetLiveForUserAsync(long tripId, long userId);
         Task<BaseResultDto<TripLiveDto>> GetLiveForDriverAsync(long tripId, long driverId);
 

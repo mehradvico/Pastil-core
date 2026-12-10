@@ -760,7 +760,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
 
             if (dto?.PackageChanges?.HasChanges == true)
             {
-                if (!dto.FinalAmount.HasValue || _completionPackages == null)
+                if (_completionPackages == null)
                     return Fail(Resource.Notification.InvalidData);
                 var packageError = await _completionPackages.ApplyAsync("clinic", id, dto.PackageChanges, userId ?? 0, !userId.HasValue);
                 if (packageError != null) return Fail(packageError);
@@ -768,9 +768,13 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             var amounts = await _context.ClinicReserves.AsNoTracking().Where(r => r.Id == id)
                 .Select(r => new { r.Price, r.OnlineAmount, r.PaymentPrice, r.SiteShare, r.CommissionPercent }).FirstAsync();
 
+            dto ??= new ReserveCompleteDto();
+            var invoiceError = await ReserveVenueCompletionFinancials.PrepareAsync(_context, "clinic", id, amounts.Price, amounts.OnlineAmount, dto);
+            if (invoiceError != null) return Fail(invoiceError);
+
             if (await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context).HasOutstandingAsync("clinic", id))
                 return Fail(Application.Services.ReservationTransferSrv.TransferSettlementService.CollectBeforeCompletion);
-            var result = ReserveCompleteRules.Evaluate(amounts.Price, amounts.OnlineAmount, dto, reserve.Price);
+            var result = ReserveCompleteRules.Evaluate(amounts.Price, amounts.OnlineAmount, dto, reserve.Price, allowFinalBelowOnlineAmount: true);
             if (result.Error != null)
                 return Fail(result.Error);
             var (providerShare, siteShare, finalCommissionPercent) = await ReserveFinalCommission.CalculateAsync(
@@ -1111,7 +1115,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 PackagePrice = r.PackagePrice,
                 Price = r.Price,
                 OnlineAmount = r.OnlineAmount,
-                PayAtVenue = r.Price - r.OnlineAmount,
+                PayAtVenue = (r.FinalAmount ?? r.Price) > r.OnlineAmount ? (r.FinalAmount ?? r.Price) - r.OnlineAmount : 0,
                 FromWallet = r.FromWallet,
                 WalletPrice = r.WalletPrice,
                 RebateId = r.RebateId,
@@ -1154,6 +1158,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                     ClinicServicePackageId = i.ClinicServicePackageId,
                     PackageName = i.ClinicServicePackage.Name,
                     PackagePrice = i.PackagePrice,
+                    PerformedQuantity = i.PerformedQuantity ?? 1,
                     OnlineAmount = i.OnlineAmount,
                     DurationMinutes = i.DurationMinutes,
                     CommissionPercent = i.CommissionPercent,

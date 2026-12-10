@@ -11,6 +11,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
     {
         public long TripStatusId { get; set; }
         public int ProgressStageId { get; set; }
+        public TripVenueHandoffVDto VenueHandoff { get; set; }
         public bool IsReturnLeg { get; set; }
         public PointDto CounterpartLocation { get; set; }
         public DateTime? CounterpartLocationUpdatedAt { get; set; }

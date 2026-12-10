@@ -54,6 +54,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv.Dto
 
     public class ClinicReserveItemVDto
     {
+        public int PerformedQuantity { get; set; } = 1;
         public long Id { get; set; }
         public long ClinicServiceId { get; set; }
         public string ServiceName { get; set; }

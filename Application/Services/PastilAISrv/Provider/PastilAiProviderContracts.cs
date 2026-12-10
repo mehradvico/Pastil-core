@@ -72,6 +72,8 @@ namespace Application.Services.PastilAISrv.Provider
         public string Answer { get; set; }
         public PastilAiScope Scope { get; set; }
         public bool IsEmergency { get; set; }
+        public bool IsOutsideServiceArea { get; set; }
+        public bool IsProviderRegistration { get; set; }
         public List<long> ProductIds { get; set; } = new();
         public List<long> PackageIds { get; set; } = new();
         public PastilAiProductRequestDraft ProductRequest { get; set; }

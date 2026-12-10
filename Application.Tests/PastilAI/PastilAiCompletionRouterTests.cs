@@ -86,6 +86,40 @@ public class PastilAiCompletionRouterTests
     }
 
     [Fact]
+    public async Task Preserves_outside_service_area_flag_for_recommendations()
+    {
+        var handler = new StubHandler(_ => Json(HttpStatusCode.OK,
+            """{"choices":[{"message":{"content":"{\"answer\":\"فعلاً فقط در استان تهران خدمات داریم.\",\"scope\":\"PastilData\",\"isOutsideServiceArea\":true,\"productIds\":[],\"packageIds\":[],\"productRequest\":null}"}}]}"""));
+        var router = CreateRouter(handler, Provider("First", "https://first.test/v1", 1));
+
+        var result = await router.CompleteAsync(new PastilAiProviderRequest
+        {
+            SystemPrompt = "system",
+            UserMessage = "در شیراز هم پانسیون دارید؟"
+        }, CancellationToken.None);
+
+        Assert.True(result.Response.IsSuccess);
+        Assert.True(result.Response.IsOutsideServiceArea);
+    }
+
+    [Fact]
+    public async Task Preserves_provider_registration_intent_for_the_official_guide()
+    {
+        var handler = new StubHandler(_ => Json(HttpStatusCode.OK,
+            """{"choices":[{"message":{"content":"{\"answer\":\"ثبت کسب‌وکار\",\"scope\":\"PastilData\",\"isProviderRegistration\":true}"}}]}"""));
+        var router = CreateRouter(handler, Provider("First", "https://first.test/v1", 1));
+
+        var result = await router.CompleteAsync(new PastilAiProviderRequest
+        {
+            SystemPrompt = "system",
+            UserMessage = "چجوری میتونم کارم رو تو پاستیل ثبت کنم؟"
+        }, CancellationToken.None);
+
+        Assert.True(result.Response.IsSuccess);
+        Assert.True(result.Response.IsProviderRegistration);
+    }
+
+    [Fact]
     public async Task Parses_structured_product_and_package_ids()
     {
         var handler = new StubHandler(_ => Json(HttpStatusCode.OK,
@@ -99,6 +133,8 @@ public class PastilAiCompletionRouterTests
         }, CancellationToken.None);
 
         Assert.True(result.Response.IsSuccess);
+        Assert.False(result.Response.IsOutsideServiceArea);
+        Assert.False(result.Response.IsProviderRegistration);
         Assert.Equal(new long[] { 12, 13 }, result.Response.ProductIds);
         Assert.Equal(new long[] { 22, 23, 24 }, result.Response.PackageIds);
     }

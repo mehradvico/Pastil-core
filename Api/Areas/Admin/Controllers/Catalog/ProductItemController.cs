@@ -21,6 +21,11 @@ namespace Api.Areas.Admin.Controllers
         {
             this.ProductItemService = ProductItemService;
         }
+
+        /// <summary>جست‌وجوی آیتم‌های فروش بر اساس بارکد یا متن، با فیلتر اختیاری فروشگاه</summary>
+        [HttpGet("Search")]
+        [ProducesResponseType(typeof(ProductItemSearchDto), 200)]
+        public IActionResult Get([FromQuery] ProductItemInputDto dto) => Ok(ProductItemService.SearchDto(dto));
         /// <summary>
         /// اطلاعات آیتم
         /// </summary>

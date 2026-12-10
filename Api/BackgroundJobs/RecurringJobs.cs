@@ -45,7 +45,7 @@ internal static class RecurringJobs
         recurringJobManager.AddOrUpdate<Application.Services.ReserveDebtSrv.IReserveDebtService>(
             "ReserveDebtReminders", x => x.SendDebtRemindersAsync(), "*/15 * * * *");
         recurringJobManager.AddOrUpdate<Application.Services.Order.ProductOrderSrv.Iface.IProductOrderService>(
-            "ProductOrderAutoDelivery", x => x.AutoConfirmDeliveriesAsync(), Cron.Hourly);
+            "ProductOrderAutoDelivery", x => x.AutoConfirmDeliveriesAsync(), "*/5 * * * *");
         var tehranTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
             OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
         recurringJobManager.AddOrUpdate<Api.BackgroundJobs.DailyTelegramFeedJob>(

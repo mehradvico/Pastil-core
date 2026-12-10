@@ -10,6 +10,7 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Iface
     public interface IProductItemService : ICommonSrv<ProductItem, ProductItemDto>
     {
         ProductItemSearchDto SearchDto(ProductItemInputDto dto);
+        Task<BaseResultDto> UpdateBarcodeAsync(long id, long storeId, string barcode);
         void InsertOrUpdate(ProductItemDto productItem);
         void InsertOrUpdate(List<ProductItemDto> productItemListUpdate);
         Task<BaseResultDto> InsertOrUpdateAsync(ProductItemListUpdateDto productItemListUpdate);

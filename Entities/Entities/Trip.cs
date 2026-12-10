@@ -8,6 +8,7 @@ using Entities.Entities.Security;
 using NetTopologySuite.Geometries;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Entities.Entities
@@ -26,7 +27,11 @@ namespace Entities.Entities
         public long? DriverId { get; set; }
         public double Price { get; set; }
         public string UserDetail { get; set; }
+        [MaxLength(1200)]
+        public string DriverNote { get; set; }
         public string UserComment { get; set; }
+        [MaxLength(512)]
+        public string UserFeedbackTagsJson { get; set; }
         public int UserRate { get; set; }
         public string ConnectionId { get; set; }
         public string UserToken { get; set; }
@@ -34,6 +39,7 @@ namespace Entities.Entities
         public DateTime? TripStartDateTime { get; set; }
         public bool IsOnline { get; set; }
         public long DriverStatusId { get; set; }
+        [ConcurrencyCheck]
         public long TripStatusId { get; set; }
         public bool IsPaid { get; set; }
         public DateTime? ManualPayDate { get; set; }
@@ -56,7 +62,12 @@ namespace Entities.Entities
 
         public int ProgressStageId { get; set; }
         public bool IsReturnLeg { get; set; }
+        [ConcurrencyCheck]
         public DateTime? ProgressUpdateDate { get; set; }
+        public DateTimeOffset? VenueWaitingStartedAt { get; set; }
+        public DateTimeOffset? VenueWaitingEndedAt { get; set; }
+        public double? VenueWaitingUnitPrice { get; set; }
+        public double? VenueWaitingPrice { get; set; }
 
         public long? ClinicReserveId { get; set; }
         public long? PansionReserveId { get; set; }

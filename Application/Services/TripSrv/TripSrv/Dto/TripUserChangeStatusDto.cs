@@ -10,5 +10,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
     public class TripUserChangeStatusDto : Id_FieldDto
     {
         public long TripStatusId { get; set; }
+        public int? UserRate { get; set; }
+        public string UserComment { get; set; }
     }
 }

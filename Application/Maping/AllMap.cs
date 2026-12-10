@@ -80,6 +80,7 @@ using Application.Services.Order.DeliveryDistanceSrv.Dto;
 using Application.Services.Order.DeliverySrv.Dto;
 using Application.Services.Order.MerchantSrv.Dto;
 using Application.Services.Order.ProductOrderItemSrv.Dto;
+using Application.Services.Order.ProductOrderSrv;
 using Application.Services.Order.ProductOrderSrv.Dto;
 using Application.Services.Order.PaymentSrv.Dto;
 using Application.Services.Order.ProductOrderStoreSrv.Dto;
@@ -135,6 +136,7 @@ using Application.Services.Setting.MapKeyService.Dto;
 using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.TripSrv.PriceCalculationSrv.Dto;
 using Application.Services.TripSrv.TripOptionSrv.Dto;
+using Application.Services.TripSrv.TripSrv;
 using Application.Services.TripSrv.TripSrv.Dto;
 using Application.Services.TripSrv.TripStopSrv.Dto;
 using Application.Services.WeekDaySrv.WeekDaySrv.Dto;
@@ -584,6 +586,7 @@ namespace Application.Maping
             CreateMap<ProductItemDto, ProductItem>().ForMember(dest => dest.Price, opt => opt.MapFrom(src => src.BasePrice)).ForMember(dest => dest.VarietyItem, opt => opt.Ignore()).ForMember(dest => dest.VarietyItem2, opt => opt.Ignore()).ForMember(dest => dest.Store, opt => opt.Ignore());
             CreateMap<ProductItem, ProductItemDto>().ForMember(dest => dest.BasePrice, opt => opt.MapFrom(src => src.Price));
             CreateMap<ProductItem, ProductItemVDto>().ForMember(dest => dest.VarietyName, opt => opt.MapFrom(src => src.VarietyItem.Name));
+            CreateMap<ProductItem, ManagedProductItemVDto>().ForMember(dest => dest.VarietyName, opt => opt.MapFrom(src => src.VarietyItem.Name));
             CreateMap<ProductItem, ProductItemFullVDto>();
             CreateMap<ProductItem, ProductItemShowVDto>();
             CreateMap<ProductItem, ProductItemForProductVDto>();
@@ -605,11 +608,7 @@ namespace Application.Maping
                       (s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Insert) ||
                        s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Proccess)))) &&
                     (s.ProductOrderState == null || s.ProductOrderState.Label != nameof(Application.Common.Enumerable.ProductOrderStateEnum.ProductOrderState_Canceled))))
-                .ForMember(x => x.AutoConfirmDate, o => o.MapFrom(s =>
-                    s.UserReceived == null && s.IsPaid && !s.Deleted && s.SentDate != null &&
-                    s.ProductOrderStatus != null && s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Send)
-                        ? s.SentDate.Value.AddDays(Application.Services.Order.ProductOrderSrv.ProductOrderDeliveryRules.AutoConfirmAfterDays)
-                        : (System.DateTime?)null));
+                .ForMember(x => x.AutoConfirmDate, o => o.MapFrom(s => ProductOrderDeliveryRules.GetPendingAutoConfirmDate(s)));
             CreateMap<ProductOrderDto, ProductOrder>()
                 .ForMember(x => x.OrderCode, y => y.Ignore())
                 .ForMember(x => x.UserReceived, y => y.Ignore())
@@ -627,11 +626,7 @@ namespace Application.Maping
                       (s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Insert) ||
                        s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Proccess)))) &&
                     (s.ProductOrderState == null || s.ProductOrderState.Label != nameof(Application.Common.Enumerable.ProductOrderStateEnum.ProductOrderState_Canceled))))
-                .ForMember(x => x.AutoConfirmDate, o => o.MapFrom(s =>
-                    s.UserReceived == null && s.IsPaid && !s.Deleted && s.SentDate != null &&
-                    s.ProductOrderStatus != null && s.ProductOrderStatus.Label == nameof(Application.Common.Enumerable.ProductOrderStatusEnum.ProductOrderStatus_Send)
-                        ? s.SentDate.Value.AddDays(Application.Services.Order.ProductOrderSrv.ProductOrderDeliveryRules.AutoConfirmAfterDays)
-                        : (System.DateTime?)null));
+                .ForMember(x => x.AutoConfirmDate, o => o.MapFrom(s => ProductOrderDeliveryRules.GetPendingAutoConfirmDate(s)));
             CreateMap<ProductOrderStore, ProductOrderStoreDto>().ReverseMap();
             CreateMap<ProductOrderStore, ProductOrderStoreVDto>();
             CreateMap<ProductOrderItem, ProductOrderItemDto>().ReverseMap();
@@ -710,6 +705,9 @@ namespace Application.Maping
             CreateMap<StoreDto, Store>().ForMember(x => x.ExpressShippingEnabled, o => { o.PreCondition(src => src.ExpressShippingEnabled.HasValue); o.MapFrom(src => src.ExpressShippingEnabled.Value); }).ForMember(x => x.MaxPreparationMinutes, o => { o.PreCondition(src => src.MaxPreparationMinutes.HasValue); o.MapFrom(src => Math.Clamp(src.MaxPreparationMinutes.Value, 0, 10080)); }).ForMember(x => x.Users, opt => opt.Ignore()).ForMember(x => x.RateAvg, y => y.Ignore()).ForMember(x => x.RateCount, y => y.Ignore()).ForMember(x => x.CommentCount, y => y.Ignore()).ForMember(x => x.MaxDiscountPercent, y => y.Ignore()).ForMember(x => x.Picture, y => y.Ignore()).ForMember(x => x.Icon, y => y.Ignore()).ForMember(x => x.ReferralCode, y => y.Ignore()).ForMember(x => x.ProviderId, y => y.Ignore()).ForMember(x => x.Provider, y => y.Ignore());
             CreateMap<Store, StoreMinVDto>().ForMember(x => x.StoreId, o => o.MapFrom(m => m.Id));
             CreateMap<Store, StoreVDto>();
+            CreateMap<Store, StoreAdminVDto>()
+                .IncludeBase<Store, StoreVDto>()
+                .ForMember(d => d.Owner, o => o.Ignore());
             CreateMap<Store, StoreFinanceVDto>().ForMember(d => d.HasCommission, o => o.MapFrom(s => s.CommissionPercent != 0));
             CreateMap<StoreComment, StoreCommentVDto>().ForMember(x => x.CreateDate, o => o.MapFrom(m => m.CreateDate.ToShortDate())).ForMember(x => x.StoreName, o => o.MapFrom(m => m.Store.Name));
             CreateMap<StoreComment, StoreCommentDto>().ReverseMap();
@@ -728,11 +726,20 @@ namespace Application.Maping
             CreateMap<TicketItem, TicketItemMinVDto>().ForMember(destination => destination.IsMine, option => option.Ignore()).ForMember(destination => destination.IsFromSupport, option => option.Ignore());
 
 
-            CreateMap<Trip, TripDto>().ForMember(x => x.UserPetIds, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPetId).ToList() : new List<long>()));
+            CreateMap<Trip, TripDto>()
+                .ForMember(x => x.UserPetIds, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPetId).ToList() : new List<long>()))
+                .ForMember(x => x.UserFeedbackTags, y => y.MapFrom(s => TripService.ReadFeedbackTags(s.UserFeedbackTagsJson)));
             CreateMap<TripDto, Trip>().ForMember(x => x.ReserveCode, y => y.Ignore())
+                .ForMember(x => x.UserRate, y => y.Ignore())
+                .ForMember(x => x.UserComment, y => y.Ignore())
+                .ForMember(x => x.UserFeedbackTagsJson, y => y.Ignore())
                 .ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.PaymentPrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore()).ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.IsPaid, y => y.Ignore()).ForMember(x => x.ManualPayDate, y => y.Ignore()).ForMember(x => x.DriverStatus, y => y.Ignore()).ForMember(x => x.TripStatus, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.Driver, y => y.Ignore()).ForMember(x => x.FromCity, y => y.Ignore()).ForMember(x => x.TripStop, y => y.Ignore()).ForMember(x => x.TripOptions, y => y.Ignore()).ForMember(x => x.TripPets, y => y.Ignore()).ForMember(x => x.PansionReserve, y => y.Ignore()).ForMember(x => x.CancelReasonCode, y => y.Ignore()).ForMember(x => x.PreviousTrip, y => y.Ignore()).ForMember(x => x.VehicleType, y => y.Ignore());
 
-            CreateMap<Trip, TripVDto>().ForMember(x => x.UserPets, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPet).ToList() : new List<UserPet>()));
+            CreateMap<Trip, TripVDto>()
+                .ForMember(x => x.UserPets, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPet).ToList() : new List<UserPet>()))
+                .ForMember(x => x.DriverNote, y => y.Ignore())
+                .ForMember(x => x.UserFeedbackTags, y => y.MapFrom(s => TripService.ReadFeedbackTags(s.UserFeedbackTagsJson)))
+                .ForMember(x => x.VenueHandoff, y => y.MapFrom(s => TripVenueHandoffVDto.FromTrip(s)));
             CreateMap<Trip, TripShareDto>().ReverseMap();
             CreateMap<ManualPayTripDto, Trip>();
             CreateMap<TripSetRebateCodeDto, Trip>();

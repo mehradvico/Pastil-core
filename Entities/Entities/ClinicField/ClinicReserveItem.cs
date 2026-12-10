@@ -13,6 +13,7 @@ namespace Entities.Entities.ClinicField
         public long ClinicServicePackageId { get; set; }
         /// <summary>قیمت بسته (اسنپ‌شات).</summary>
         public double PackagePrice { get; set; }
+        public int? PerformedQuantity { get; set; }
         /// <summary>سهم این بسته از مبلغ آنلاین (پیش‌پرداخت بسته، یا کل قیمت اگر پیش‌پرداخت ندارد).</summary>
         public double OnlineAmount { get; set; }
         public int DurationMinutes { get; set; }

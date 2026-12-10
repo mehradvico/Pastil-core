@@ -28,6 +28,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public double Price { get; set; }
         public string UserDetail { get; set; }
         public string UserComment { get; set; }
+        public string[] UserFeedbackTags { get; set; }
         public int UserRate { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? TripStartDateTime { get; set; }

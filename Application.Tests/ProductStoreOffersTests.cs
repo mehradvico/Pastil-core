@@ -1,12 +1,14 @@
 using Application.Services.Order.ShippingSrv;
 using Application.Services.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductItemSrv;
+using Application.Services.ProductSrvs.ProductItemSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Tests.Clinic;
 using Entities.Entities;
 using Entities.Entities.ShippingField;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -17,8 +19,10 @@ namespace Application.Tests;
 
 // صفحه‌ی کالا: همه‌ی فروشگاه‌های دارای کالا از ارزان به گران + پیش‌فرضِ فروشگاهی که کاربر از صفحه‌ی آن آمده؛
 // صفحه‌ی فروشگاه: قیمت هر کارت = قیمتِ همان فروشگاه.
-public class ProductStoreOffersTests : IClassFixture<ClinicLocalDbFixture>
+public class ProductStoreOffersTests : IClassFixture<ClinicLocalDbFixture>, IDisposable
 {
+    private readonly MemoryCache _cache = new(new MemoryCacheOptions());
+    public void Dispose() => _cache.Dispose();
     private readonly ClinicLocalDbFixture _fixture;
     public ProductStoreOffersTests(ClinicLocalDbFixture fixture) => _fixture = fixture;
 
@@ -105,7 +109,44 @@ public class ProductStoreOffersTests : IClassFixture<ClinicLocalDbFixture>
             Stub<Application.Services.ProductSrvs.ProductCategorySrv.Iface.IProductCategoryService>(),
             Stub<Application.Services.ProductSrvs.ProductPictureSrv.Iface.IProductPictureService>(),
             Stub<Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService>(),
-            new StoreWorkingHourService(context, Options.Create(new ShippingOptions())));
+            new StoreWorkingHourService(context, Options.Create(new ShippingOptions())),
+            new ProductRelationIdCache(_cache));
+    }
+
+    [Fact]
+    public async Task Seller_barcode_edit_preserves_inventory_and_search_respects_the_selected_store()
+    {
+        if (!_fixture.Available) return;
+        var w = Seed();
+        await using var db = _fixture.NewContext();
+        var offer = await db.ProductItems.AsNoTracking().SingleAsync(i => i.ProductId == w.ProductId && i.StoreId == w.MidStore);
+        var service = ItemService();
+        var code = $"001-A{w.ProductId}";
+        Assert.False((await service.UpdateBarcodeAsync(offer.Id, w.CheapStore, code)).IsSuccess);
+        Assert.False((await service.UpdateBarcodeAsync(offer.Id, w.MidStore, new string('A', 65))).IsSuccess);
+        Assert.True((await service.UpdateBarcodeAsync(offer.Id, w.MidStore, $" ۰٠۱-A{w.ProductId} ")).IsSuccess);
+        var row = await db.ProductItems.AsNoTracking().SingleAsync(i => i.Id == offer.Id);
+        Assert.Equal(code, row.Barcode);
+        Assert.Equal((offer.Price, offer.BasePrice, offer.Quantity, offer.Active), (row.Price, row.BasePrice, row.Quantity, row.Active));
+        Assert.Equal(code, Assert.Single(service.SearchDto(new ProductItemInputDto { StoreId = w.MidStore, Q = code }).List).Barcode);
+        Assert.Equal(offer.Id, Assert.Single(service.SearchDto(new ProductItemInputDto { StoreId = w.MidStore, Barcode = "۰۰۱-" }).List).Id);
+        Assert.Empty(service.SearchDto(new ProductItemInputDto { StoreId = w.CheapStore, Barcode = code }).List);
+        var search = new ProductInputDto { IsAdmin = true, Q = code, StoreId = w.MidStore };
+        Assert.Equal(w.ProductId, Assert.Single(ProductSvc().Search(search, searchItemBarcodes: true).List).Id);
+        search.StoreId = w.CheapStore;
+        Assert.Empty(ProductSvc().Search(search, searchItemBarcodes: true).List);
+
+        var other = await db.ProductItems.AsNoTracking().FirstAsync(i => i.ProductId == w.ProductId && i.StoreId == w.CheapStore);
+        Assert.True((await service.UpdateBarcodeAsync(other.Id, w.CheapStore, code)).IsSuccess);
+        var matches = service.SearchDto(new ProductItemInputDto { ProductId = w.ProductId, Barcode = code, PageSize = 1, PageIndex = 2 });
+        Assert.Equal(2, matches.TotalCount);
+        Assert.Equal(code, Assert.Single(matches.List).Barcode);
+
+        service.InsertOrUpdate(new ProductItemDto { ProductId = w.ProductId, StoreId = w.MidStore,
+            BasePrice = offer.BasePrice, Quantity = 7, Active = true });
+        Assert.Equal(code, (await db.ProductItems.AsNoTracking().SingleAsync(i => i.Id == offer.Id)).Barcode);
+        Assert.True((await service.UpdateBarcodeAsync(offer.Id, w.MidStore, "")).IsSuccess);
+        Assert.Null((await db.ProductItems.AsNoTracking().SingleAsync(i => i.Id == offer.Id)).Barcode);
     }
 
     [Fact]

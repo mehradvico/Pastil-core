@@ -399,6 +399,8 @@ namespace Application.Services.PastilAISrv.Provider
                     Answer = answer.Trim(),
                     Scope = scope,
                     IsEmergency = node?["isEmergency"]?.GetValue<bool?>() ?? false,
+                    IsOutsideServiceArea = node?["isOutsideServiceArea"]?.GetValue<bool?>() ?? false,
+                    IsProviderRegistration = node?["isProviderRegistration"]?.GetValue<bool?>() ?? false,
                     ProductIds = ReadIds(node?["productIds"]),
                     PackageIds = ReadIds(node?["packageIds"]),
                     ProductRequest = ReadProductRequestDraft(node?["productRequest"])

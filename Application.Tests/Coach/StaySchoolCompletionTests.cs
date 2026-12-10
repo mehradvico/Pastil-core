@@ -1,4 +1,13 @@
+using Application.Common.Dto.Result;
+using Application.Common.Enumerable;
+using Application.Common.Interface;
+using Application.Services.Dto;
+using Application.Services.Order.PaymentSrv;
+using Application.Services.PansionSrvs.PansionReserveSrv;
+using Application.Services.PansionSrvs.PansionReserveSrv.Dto;
+using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
 using Application.Services.ReserveCompleteSrv;
+using Application.Services.TripSrv.TripSrv.Iface;
 using Application.Services.FinanceSrvs.SettlementSrv;
 using Entities.Entities;
 using Entities.Entities.PansionField;
@@ -12,6 +21,67 @@ public class StaySchoolCompletionTests : IClassFixture<CoachLocalDbFixture>
 {
     private readonly CoachLocalDbFixture _fixture;
     public StaySchoolCompletionTests(CoachLocalDbFixture fixture) => _fixture = fixture;
+
+    [Fact]
+    public async Task UnpaidPansionDetailAndCancellation_PreserveQuoteWithoutRefundOrLatePayment()
+    {
+        Assert.True(_fixture.Available, "LocalDB required");
+        var seed = _fixture.Seed();
+        using var db = _fixture.NewContext();
+        var venue = new Pansion { Name = "Unpaid stay", ProviderId = seed.ProviderId, CityId = seed.CityId,
+            StateId = seed.StateId, Active = true, Approve = true };
+        var stay = new PansionReserve
+        {
+            Pansion = venue, BookerId = seed.OtherUserId,
+            UserPet = new UserPet { UserId = seed.OtherUserId, PetId = seed.PetId, Name = "stay pet" },
+            Status = new Code { Name = "Registered", Label = "PansionReserveState_Registered", Active = true },
+            Price = 3000000, PaymentPrice = 3000000, FromDate = DateTime.Today.AddDays(1), ToDate = DateTime.Today.AddDays(3)
+        };
+        db.PansionReserves.Add(stay);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var admin = new CurrentUserDto { UserId = seed.OwnerUserId, RoleId = (long)RoleEnum.Admin, RoleEnum = nameof(RoleEnum.Admin) };
+        var current = FakeProxy<ICurrentUserHelper>.Create((_, _) => admin);
+        var club = FakeProxy<IClubPointIntegrationService>.Create();
+        var trip = FakeProxy<ITripService>.Create((method, _) => method.Name == nameof(ITripService.DiscardBundledTripAsync)
+            ? Task.FromResult(new BaseResultDto(true)) : null);
+        var service = new PansionReserveService(db, null!, _fixture.Mapper, null!, null!, null!, null!, null!,
+            current.Instance, null!, null!, club.Instance, Microsoft.Extensions.Logging.Abstractions.NullLogger<PansionReserveService>.Instance, trip.Instance);
+        var detail = await service.FindAsyncVDto(stay.Id);
+        Assert.Equal(venue.Name, detail.Data.Pansion.Name);
+        Assert.False(detail.Data.IsReserved);
+        Assert.Equal(stay.PaymentPrice, detail.Data.PaymentPrice);
+
+        var cancel = new PansionReserveCancelDto { Id = stay.Id, IsCancel = true, IsReserved = false, CancelDetail = "درخواست مشتری" };
+        var payment = new Entities.Entities.Payment
+        {
+            UserId = stay.BookerId, Amount = stay.PaymentPrice, CreateDate = DateTime.Now, IsOnline = true,
+            CallBackTypeLabel = nameof(PaymentCallbackTypeEnum.PansionReserve), CallBackId = stay.Id.ToString(),
+            GatewayStatus = PaymentAttemptRules.VerifyingGatewayStatus
+        };
+        db.Payments.Add(payment);
+        await db.SaveChangesAsync();
+        Assert.False((await service.UpdatePansionReserveCancelDto(cancel)).IsSuccess);
+        Assert.False(await db.PansionReserves.AnyAsync(r => r.Id == stay.Id && r.IsCancel));
+        Assert.Empty(trip.Proxy.Calls);
+        payment.IsSuccess = false;
+        await db.SaveChangesAsync();
+
+        Assert.True((await service.UpdatePansionReserveCancelDto(cancel)).IsSuccess);
+        cancel.CancelDetail = "درخواست تکراری";
+        Assert.True((await service.UpdatePansionReserveCancelDto(cancel)).IsSuccess);
+        Assert.False((await service.PansionReservePaymentCallback(stay.Id)).IsSuccess);
+        var saved = await db.PansionReserves.AsNoTracking().SingleAsync(r => r.Id == stay.Id);
+        Assert.True(saved.IsCancel);
+        Assert.NotNull(saved.CancelDate);
+        Assert.Equal("درخواست مشتری", saved.CancelDetail);
+        Assert.False(saved.IsReserved);
+        Assert.Equal(stay.PaymentPrice, saved.PaymentPrice);
+        Assert.Empty(club.Proxy.Calls);
+        Assert.Equal(nameof(ITripService.DiscardBundledTripAsync), Assert.Single(trip.Proxy.Calls));
+        Assert.False(await db.ReservationRefundRequests.AnyAsync(r => r.Kind == "pansion" && r.ReserveId == stay.Id));
+    }
 
     [Theory]
     [InlineData(false)]

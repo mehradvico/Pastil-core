@@ -5,6 +5,8 @@ namespace Entities.Entities
 {
     public class ProductItem : Id_Field
     {
+        public const int BarcodeMaxLength = 64;
+        public string Barcode { get; set; }
         public System.DateTime UpdateDate { get; set; }
 
         public long BasePrice { get; set; }

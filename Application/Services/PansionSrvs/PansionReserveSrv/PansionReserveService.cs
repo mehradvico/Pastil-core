@@ -77,7 +77,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
         }
         public async Task<BaseResultDto<PansionReserveVDto>> FindAsyncVDto(long id, long? bookerId = null, long? ownerUserId = null)
         {
-            var query = _context.PansionReserves.Include(s => s.Status).Include(s => s.Booker).Include(s => s.UserPet).Include(s => s.Rebate).Where(s => s.Id == id);
+            var query = _context.PansionReserves.Include(s => s.Pansion).Include(s => s.Status).Include(s => s.Booker).Include(s => s.UserPet).Include(s => s.Rebate).Where(s => s.Id == id);
             if (bookerId.HasValue)
                 query = query.Where(s => s.BookerId == bookerId.Value);
             if (ownerUserId.HasValue)
@@ -168,7 +168,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             using var tx = _context.BeginTransactionAsync(IsolationLevel.Serializable).GetAwaiter().GetResult();
             _context.AcquireTransactionLockAsync($"reserve-edit:pansion:{dto.Id}").GetAwaiter().GetResult();
             var locked = _context.PansionReserves.AsNoTracking().Any(r => r.Id == dto.Id
-                && (r.IsReserved || r.Permitted || r.DoneDate != null || r.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete));
+                && (r.IsCancel || r.IsReserved || r.Permitted || r.DoneDate != null || r.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete));
             if (locked) return new BaseResultDto(false, Resource.Notification.ThisReserveIsCompleted);
             var result = base.UpdateDto(dto);
             if (result.IsSuccess) tx.Commit();
@@ -518,6 +518,8 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
                 if (reserve.IsReserved)
                     return new BaseResultDto(true);
+                if (reserve.IsCancel)
+                    return new BaseResultDto(false, Resource.Notification.PaymentTargetCancelled);
 
                 var reserveDay = reserve.FromDate ?? reserve.SchoolCreateDate;
                 if (reserveDay.HasValue && reserveDay.Value.Date < DateTime.Today)
@@ -645,11 +647,11 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             await using var tx = dto.IsCancel && _context.CurrentTransaction == null
                 ? await _context.BeginTransactionAsync(IsolationLevel.Serializable) : null;
             if (dto.IsCancel) await ReservationCancellationCases.LockAsync(_context, "pansion", dto.Id);
-            var model = await _context.PansionReserves.AsTracking().FirstOrDefaultAsync(s => s.Id == dto.Id && s.IsReserved);
+            var model = await _context.PansionReserves.AsTracking().FirstOrDefaultAsync(s => s.Id == dto.Id);
 
             if (model == null)
             {
-                return new BaseResultDto<PansionReserveCancelDto>(false, Resource.Notification.InvalidData, dto);
+                return new BaseResultDto<PansionReserveCancelDto>(false, Resource.Notification.NothingFound, dto);
             }
 
             var isAdmin = _currentUser.CurrentUser.RoleEnum == RoleEnum.Admin.ToString() ||
@@ -670,19 +672,31 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
             if (dto.IsCancel)
             {
-                if (string.IsNullOrWhiteSpace(dto.CancelDetail))
+                if (model.IsCancel)
+                    return new BaseResultDto<PansionReserveCancelDto>(true, mapper.Map<PansionReserveCancelDto>(model));
+
+                var error = PansionReserveRules.AdminCancellationError(model, dto.IsReserved, dto.CancelDetail);
+                if (error != null)
+                    return new BaseResultDto<PansionReserveCancelDto>(false, error, dto);
+
+                if (!model.IsReserved)
                 {
-                    return new BaseResultDto<PansionReserveCancelDto>(false, Resource.Notification.PleaseEnterCancelDetail, dto);
+                    var paymentBlock = await GuardFinancialChangeAsync(model.Id);
+                    if (paymentBlock != null)
+                        return paymentBlock;
+                    var discarded = await _tripService.DiscardBundledTripAsync(PaymentCallbackTypeEnum.PansionReserve, model.Id, model.BookerId);
+                    if (!discarded.IsSuccess)
+                        return discarded;
                 }
                 model.IsCancel = true;
-                model.CancelDetail = dto.CancelDetail;
+                model.CancelDetail = dto.CancelDetail.Trim();
                 model.CancelDate = DateTime.Now;
                 await ReservationCancellationCases.CloseForCancellationAsync(_context, "pansion", model.Id);
             }
             await _context.SaveChangesAsync();
             if (tx != null) await tx.CommitAsync();
 
-            if (dto.IsCancel)
+            if (dto.IsCancel && model.IsReserved)
             {
                 await _clubPointIntegrationService.PansionReserveReversedAsync(model.BookerId, model.Id);
                 await _tripService.CancelLinkedTripForPansionReserveAsync(model.Id);
@@ -771,6 +785,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             var item = await _context.PansionReserves.AsTracking().FirstOrDefaultAsync(s =>
                 s.Id == dto.Id &&
                 s.BookerId == _currentUser.CurrentUser.UserId &&
+                !s.IsCancel &&
                 s.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Registered);
 
             if (item == null)
@@ -807,7 +822,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 {
                     item.WalletPrice = item.PaymentPrice;
                 }
-                _context.PansionReserves.Update(item);
                 await _context.SaveChangesAsync();
                 return new BaseResultDto(isSuccess: true, val: Resource.Notification.Success);
             }
@@ -820,7 +834,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
         public async Task<BaseResultDto> ClearRebateCodeAsync(long id)
         {
             var item = await _context.PansionReserves.AsTracking().FirstOrDefaultAsync(s =>
-                s.Id == id && s.BookerId == _currentUser.CurrentUser.UserId && !s.IsReserved);
+                s.Id == id && s.BookerId == _currentUser.CurrentUser.UserId && !s.IsReserved && !s.IsCancel);
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             var financialLock = await GuardFinancialChangeAsync(item.Id);
@@ -837,15 +851,14 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             {
                 item.WalletPrice = item.PaymentPrice;
             }
-            _context.PansionReserves.Update(item);
             await _context.SaveChangesAsync();
             return new BaseResultDto(isSuccess: true, val: Resource.Notification.Success);
         }
 
         public async Task<BaseResultDto> SetWalletAsyncDto(PansionReserveWalletDto dto)
         {
-            var item = await _context.PansionReserves.Include(s => s.Booker).FirstOrDefaultAsync(s =>
-                s.Id == dto.Id && s.BookerId == _currentUser.CurrentUser.UserId);
+            var item = await _context.PansionReserves.Include(s => s.Booker).AsTracking().FirstOrDefaultAsync(s =>
+                s.Id == dto.Id && s.BookerId == _currentUser.CurrentUser.UserId && !s.IsCancel);
             if (item == null)
             {
                 return new BaseResultDto<PansionReserveWalletDto>(false, Resource.Notification.NothingFound, dto);
@@ -871,7 +884,6 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 item.FromWallet = false;
                 item.WalletPrice = 0;
             }
-            _context.PansionReserves.Update(item);
             await _context.SaveChangesAsync();
             return new BaseResultDto(isSuccess: true, val: Resource.Notification.Success);
         }

@@ -65,6 +65,14 @@ namespace Api.Areas.Seller.Controllers
                     .Distinct()
                     .ToList();
 
+        /// <summary>ثبت یا پاک کردن بارکد یک آیتم در فروشگاه نماینده بدون تغییر قیمت و موجودی</summary>
+        [HttpPut("{id:long}/barcode")]
+        [ProducesResponseType(typeof(BaseResultDto), 200)]
+        public async Task<IActionResult> UpdateBarcode(long id, [FromBody] ProductItemBarcodeDto dto)
+        {
+            return Ok(await _productItemService.UpdateBarcodeAsync(id, _currentUser.CurrentUser.StoreId, dto.Barcode));
+        }
+
         /// <summary>
         /// ویرایش و اضافه تنوع
         /// </summary>

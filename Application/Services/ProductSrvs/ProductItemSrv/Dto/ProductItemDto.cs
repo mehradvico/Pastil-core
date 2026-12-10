@@ -10,6 +10,8 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
         public System.DateTime UpdateDate { get; set; }
 
         public long BasePrice { get; set; }
+        [System.ComponentModel.DataAnnotations.MaxLength(Entities.Entities.ProductItem.BarcodeMaxLength)]
+        public string Barcode { get; set; }
         public long? VarietyItemId { get; set; }
         public long? VarietyItem2Id { get; set; }
         public long ProductId { get; set; }

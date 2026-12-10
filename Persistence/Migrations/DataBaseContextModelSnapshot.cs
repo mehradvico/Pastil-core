@@ -115,6 +115,10 @@ namespace Persistence.Migrations
                     b.Property<DateTime?>("ContactAttemptAt").HasColumnType("datetime2");
                     b.Property<DateTime?>("NoShowReportedAt").HasColumnType("datetime2");
                     b.Property<DateTime?>("CustomerCompletedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("AmountConfirmedAt").HasColumnType("datetime2");
+                    b.Property<DateTime?>("AmountRejectedAt").HasColumnType("datetime2");
+                    b.Property<string>("AmountDisputeReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<decimal?>("ReviewedFinalAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<DateTime?>("HandoverAt").HasColumnType("datetime2");
                     b.Property<DateTime?>("DisputedAt").HasColumnType("datetime2");
                     b.Property<DateTime?>("ResolvedAt").HasColumnType("datetime2");
@@ -1594,6 +1598,8 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ClinicField.ClinicReserveItem", b =>
                 {
+                    b.Property<int?>("PerformedQuantity").HasColumnType("int");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -5444,6 +5450,8 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.GroomerField.GroomerReserveItem", b =>
                 {
+                    b.Property<int?>("PerformedQuantity").HasColumnType("int");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -10179,6 +10187,10 @@ namespace Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("Barcode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<int?>("ConditionStatus")
                         .HasColumnType("int");
 
@@ -10239,6 +10251,9 @@ namespace Persistence.Migrations
                     b.HasIndex("VarietyItem2Id");
 
                     b.HasIndex("VarietyItemId");
+
+                    b.HasIndex("Barcode")
+                        .HasFilter("[Barcode] IS NOT NULL AND [Deleted] = 0");
 
                     b.ToTable("ProductItems");
                     b.ToTable(t => t.UseSqlOutputClause(false));
@@ -11922,6 +11937,12 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.ReserveInvoice", b =>
                 {
+                    b.Property<bool>("IsAdditional").HasColumnType("bit");
+
+                    b.Property<long?>("ParentInvoiceId").HasColumnType("bigint");
+
+                    b.Property<string>("InvoiceNumber").HasMaxLength(100).HasColumnType("nvarchar(100)");
+
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -11992,9 +12013,26 @@ namespace Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Kind", "ReserveId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsAdditional] = 0");
+
+                    b.HasIndex("ParentInvoiceId");
+
+                    b.HasIndex("Kind", "ReserveId", "ParentInvoiceId");
+
+                    b.HasIndex("Kind", "ReserveId", "InvoiceNumber")
+                        .IsUnique()
+                        .HasFilter("[ParentInvoiceId] IS NULL AND [InvoiceNumber] IS NOT NULL");
 
                     b.ToTable("ReserveInvoices");
+                });
+
+            modelBuilder.Entity("Entities.Entities.ReserveInvoice", b =>
+                {
+                    b.HasOne("Entities.Entities.ReserveInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("ParentInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Entities.Entities.ReservePackageAdjustment", b =>
@@ -14452,6 +14490,10 @@ namespace Persistence.Migrations
                     b.Property<long?>("DriverId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("DriverNote")
+                        .HasMaxLength(1200)
+                        .HasColumnType("nvarchar(1200)");
+
                     b.Property<DateTime?>("DriverReminderSentDate")
                         .HasColumnType("datetime2");
 
@@ -14513,6 +14555,7 @@ namespace Persistence.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("ProgressUpdateDate")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime2");
 
                     b.Property<long?>("RebateId")
@@ -14562,6 +14605,7 @@ namespace Persistence.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<long>("TripStatusId")
+                        .IsConcurrencyToken()
                         .HasColumnType("bigint");
 
                     b.Property<long?>("TripStopId")
@@ -14572,6 +14616,10 @@ namespace Persistence.Migrations
 
                     b.Property<string>("UserDetail")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("UserFeedbackTagsJson")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
 
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
@@ -14587,6 +14635,18 @@ namespace Persistence.Migrations
 
                     b.Property<long?>("VehicleTypeId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("VenueWaitingEndedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<double?>("VenueWaitingPrice")
+                        .HasColumnType("float");
+
+                    b.Property<DateTimeOffset?>("VenueWaitingStartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<double?>("VenueWaitingUnitPrice")
+                        .HasColumnType("float");
 
                     b.Property<double>("WalletPrice")
                         .HasColumnType("float");

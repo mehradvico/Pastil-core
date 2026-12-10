@@ -45,7 +45,7 @@ namespace Api.Areas.Admin.Controllers
         public IActionResult Get([FromQuery] ProductInputDto dto)
         {
             dto.IsAdmin = true;
-            var product = productService.Search(dto);
+            var product = productService.Search(dto, searchItemBarcodes: true);
             return Ok(product);
         }
 

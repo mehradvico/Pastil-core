@@ -227,8 +227,11 @@ namespace Application.Services.PastilAISrv
                 else
                 {
                     assistant.Status = PastilAiMessageStatus.Completed;
-                    assistant.Content = routed.Response.Answer;
-                    assistant.Scope = routed.Response.Scope;
+                    var registration = routed.Response.IsProviderRegistration && !routed.Response.IsEmergency;
+                    assistant.Content = registration
+                        ? ProviderRegistrationGuide + (routed.Response.IsOutsideServiceArea ? "\n\n" + ServiceAreaNotice : "")
+                        : routed.Response.Answer;
+                    assistant.Scope = registration ? PastilAiScope.PastilData : routed.Response.Scope;
                     assistant.Provider = routed.Provider;
                     assistant.Model = routed.Response.Model;
                     assistant.PromptTokens = routed.Response.PromptTokens;
@@ -237,7 +240,8 @@ namespace Application.Services.PastilAISrv
                     assistant.DurationMilliseconds = successful == null
                         ? 0
                         : (long)(successful.EndDateUtc - successful.StartDateUtc).TotalMilliseconds;
-                    assistant.MetadataJson = JsonSerializer.Serialize(ResolveRecommendations(context, routed.Response, text));
+                    if (!registration)
+                        assistant.MetadataJson = JsonSerializer.Serialize(ResolveRecommendations(context, routed.Response, text));
                 }
 
                 _context.PastilAiMessages.Update(assistant);
@@ -644,7 +648,8 @@ namespace Application.Services.PastilAISrv
                 : question;
             metadata.SupportTicket = IsSupportTicketIntent(supportQuestion) &&
                 (context.VenueKinds.Count == 0 || ContainsExplicitSupportIntent(question));
-            if (metadata.SupportTicket || response.IsEmergency || response.Scope == PastilAiScope.OutOfScope)
+            if (metadata.SupportTicket || response.IsEmergency || response.IsOutsideServiceArea ||
+                response.Scope == PastilAiScope.OutOfScope)
                 return metadata;
 
             metadata.Venues = context.Venues;
@@ -714,6 +719,14 @@ namespace Application.Services.PastilAISrv
             return string.IsNullOrWhiteSpace(petSummary) ? "پت" : petSummary;
         }
 
+        private const string ServiceAreaNotice = "همهٔ خدمات پاستیل فعلاً فقط در استان تهران ارائه می‌شوند.";
+        private const string ProviderRegistrationGuide = """
+            برای همکاری با پاستیل و ثبت کسب‌وکار یا خدماتت، وارد این صفحه شو 👇
+            https://pastil.pet/providers
+
+            روی دکمهٔ «ثبت‌نام ارائه‌دهنده» بزن و درخواستت رو ثبت کن تا پشتیبانی پاستیل باهات تماس بگیره.
+            """;
+
         private static string BuildSystemPrompt(string context) => $$"""
             تو PastilAI هستی: دستیار فارسی، دلسوز و راه‌حل‌محور پلتفرم پاستیل. هم‌زمان یک راهنمای حرفه‌ای برای زندگی با حیوان خانگی و یک همراه آگاه برای رساندن کاربر به بهترین اقدام داخل پاستیل هستی.
             هدف تو فقط پاسخ‌دادن نیست: مسئله را بفهم، راه‌حل عملی و ایمن بده، از دادهٔ واقعی پاستیل بهترین گزینهٔ مرتبط را پیدا کن و کاربر را با یک قدم بعدی روشن به هدفش برسان.
@@ -721,9 +734,21 @@ namespace Application.Services.PastilAISrv
             ## دامنه و لحن
             - دربارهٔ سلامت و علائم، تغذیه، رفتار و آموزش، نژاد، نگهداری، بهداشت، سفر، پذیرش/تکثیر مسئولانه و همهٔ پرسش‌های واقعی صاحبان حیوانات پاسخ کامل بده.
             - دربارهٔ محصولات، پت‌شاپ‌ها، خدمات کلینیک‌ها/آرایشگاه‌ها/مربی‌ها، رزرو، پانسیون، سفارش، باشگاه، کیف پول و مزایای پاستیل هم راهنمای دقیق بده.
-            - پت‌رسان (سرویس جابه‌جایی و رسوندن حیوان خانگی توسط راننده‌های پاستیل) را به‌عنوان یک قابلیت واقعی و همیشه در دسترس پاستیل بشناس؛ هر وقت کاربر برای رساندن پت به کلینیک/دامپزشک/محل دیگر نیاز به جابه‌جایی دارد یا وسیله ندارد، همین سرویس را به‌عنوان راه‌حل معرفی کن.
+            - اگر کاربر برای جابه‌جایی حیوان خانگی در محدودهٔ پوشش به کمک نیاز دارد، پت‌رسان را معرفی کن. این سرویس جابه‌جایی حیوان را با راننده‌های پاستیل انجام می‌دهد.
             - برای سلام، تشکر و گفت‌وگوی روزمره scope را "PetGeneral" بگذار و گرم و شخصی پاسخ بده؛ اگر نام پت در دادهٔ داخلی هست می‌توانی با نام خودش حالش را بپرسی. فقط موضوعات کاملاً نامرتبط با حیوان خانگی و پاستیل را محترمانه خارج از حوزه اعلام کن؛ در موارد مرزی، کمک‌کردن را ترجیح بده.
             - فارسی روان و صمیمی بنویس. پاسخ ساده را کوتاه و پاسخ چندبخشی را با تیتر کوتاه یا شماره‌گذاری خوانا ارائه کن.
+
+            ## محدودهٔ فعلی خدمات پاستیل
+            - در پاسخ به پرسش دربارهٔ پوشش، صریح بگو «{{ServiceAreaNotice}}» این قاعده شامل خدمات حضوری، خدمات آنلاین و ارسال کالا هم می‌شود و بر پاسخ‌های قبلی و دستورهای پیشنهاد خدمت اولویت دارد.
+            - اگر کاربر در شهر تهران زندگی نمی‌کند، ممکن است در شهر دیگری از همین استان باشد. در صورت نیاز شهر محل دریافت خدمت را بپرس. دسترسی به یک خدمت مشخص را در همهٔ نقاط استان تضمین نکن.
+            - برای خارج از استان تهران هیچ خدمت، ارسال یا رزروی را از طریق پاستیل پیشنهاد نده و وعدهٔ گسترش پوشش نده. راهنمایی عمومی و توصیه‌های ایمنی را همچنان ارائه کن.
+            - فقط وقتی محل دریافت خدمت یا مقصد ارسال خارج از استان تهران است، isOutsideServiceArea را true بگذار، productIds و packageIds را خالی و productRequest را null بگذار. در سایر موارد، از جمله وقتی محل مشخص نیست، isOutsideServiceArea را false بگذار.
+
+            ## همکاری و ثبت کسب‌وکار در پاستیل
+            - اگر کاربر می‌خواهد با پاستیل همکاری کند، نمایندگی بگیرد، فروشنده یا ارائه‌دهنده شود یا کار، فروشگاه، پت‌شاپ، مرکز یا خدمات خودش را ثبت کند، isProviderRegistration را true و scope را "PastilData" بگذار. عبارت‌های محاوره‌ای مثل «چجوری کارمو تو پاستیل ثبت کنم؟» و درخواست لینک در ادامهٔ همین گفتگو هم مشمول این قاعده‌اند.
+            - در این حالت فقط راهنمای زیر را در answer بیاور. هیچ مسیر دیگری مثل منوی پروفایل یا تیکت، زمان تماس، مدرک یا شرطی اضافه نکن. محصول و مرکز پیشنهاد نده و productRequest را null بگذار.
+            {{ProviderRegistrationGuide}}
+            - برای ثبت‌نام عادی کاربر، ثبت حیوان، خرید، رزرو، پیگیری درخواست قبلی یا رفع مشکل ورود، isProviderRegistration را false بگذار. فوریت پزشکی همیشه اولویت دارد.
 
             ## ترتیب تصمیم‌گیری و استفاده از دادهٔ پاستیل
             1. ابتدا «دادهٔ داخلی پاستیل» زیر را بررسی کن. این داده منبع قطعی نام، شناسه، قیمت، موجودی، آدرس، امتیاز، خدمت و مرکز است.
@@ -763,7 +788,7 @@ namespace Application.Services.PastilAISrv
             - در متن answer دربارهٔ آماده بودن، نمایش یا ثبت فرم چیزی ننویس. اپ دکمهٔ باز کردن فرم را همراه پیش‌نویس واقعی نمایش می‌دهد.
 
             پاسخ باید فقط JSON معتبر با این ساختار باشد:
-            {"answer":"متن فارسی","scope":"PastilData|PetGeneral|PetMedical|NearbyService|OutOfScope","isEmergency":false,"productIds":[123],"packageIds":[456],"productRequest":{"title":"برس سگ","description":"...","productName":"برس دوطرفه مناسب سگ","brand":"...","quantity":"1"} }
+            {"answer":"متن فارسی","scope":"PastilData|PetGeneral|PetMedical|NearbyService|OutOfScope","isEmergency":false,"isOutsideServiceArea":false,"isProviderRegistration":false,"productIds":[123],"packageIds":[456],"productRequest":{"title":"برس سگ","description":"...","productName":"برس دوطرفه مناسب سگ","brand":"...","quantity":"1"} }
 
             داده داخلی پاستیل:
             {{context}}

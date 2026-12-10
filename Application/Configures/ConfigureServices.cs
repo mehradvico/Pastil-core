@@ -697,6 +697,7 @@ public static class ConfigureServices
         services.AddScoped<IProductPictureService, ProductPictureService>();
         services.AddScoped<IProductRelateService, ProductRelateService>();
         services.AddScoped<IProductReportService, ProductReportService>();
+        services.AddSingleton<ProductRelationIdCache>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IPushBroadcastService, PushBroadcastService>();
         services.AddScoped<IPushInboxService, PushInboxService>();

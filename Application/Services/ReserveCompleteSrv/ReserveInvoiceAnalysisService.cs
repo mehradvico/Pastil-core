@@ -41,10 +41,9 @@ public sealed class ReserveInvoiceAnalysisService(IDataBaseContext _context, IAi
         {
             if (upload != null || invoiceId is not > 0 || contentSha256?.Length != 64 || !contentSha256.All(Uri.IsHexDigit))
                 return ReserveInvoiceResult.Invalid(new InvoiceDataException("INVOICE_FILE_REFERENCE_INVALID", "برای تحلیل پیوست، شناسه و هش همان فایل را بدون ارسال فایل بفرستید."));
-            var stored = await _context.ReserveInvoices.AsNoTracking().Where(i => i.Kind == kind && i.ReserveId == reserveId)
+            var stored = await _context.ReserveInvoices.AsNoTracking().Where(i => i.Kind == kind && i.ReserveId == reserveId && i.Id == invoiceId.Value)
                 .Select(i => new { i.Id, i.FileName, i.Content }).SingleOrDefaultAsync(cancellationToken);
             if (stored == null) return new(ReserveInvoiceStatus.Missing, new { isSuccess = false, errorCode = "INVOICE_FILE_REQUIRED" });
-            if (stored.Id != invoiceId) return FileChanged();
             bytes = stored.Content;
             fileName = stored.FileName;
         }

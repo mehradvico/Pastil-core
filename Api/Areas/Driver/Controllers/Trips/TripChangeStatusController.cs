@@ -1,4 +1,5 @@
 ﻿using Application.Common.Dto.Result;
+using Application.Common.Enumerable.Code;
 using Application.Common.Interface;
 using Application.Services.TripSrv.TripSrv.Dto;
 using Application.Services.TripSrv.TripSrv.Iface;
@@ -36,6 +37,9 @@ namespace Api.Areas.Driver.Controllers
             var trip = await _assistanceService.FindAsyncDto(dto.Id);
             if (!trip.IsSuccess || trip.Data?.DriverId != _currentUser.CurrentUser.DriverId)
                 return Ok(new BaseResultDto(false, Resource.Notification.AccessDenied));
+
+            if (dto.TripStatusId == (long)TripStatusEnum.TripStatus_Compeleted)
+                return Ok(new BaseResultDto(false, "برای تکمیل سفر، گزارش پایانی را همراه مرحلهٔ رسیدن به مقصد یا تحویل به مشتری ثبت کنید.", 400));
 
             var agency = await _assistanceService.TripChangeStatusAsync(dto);
             return Ok(agency);

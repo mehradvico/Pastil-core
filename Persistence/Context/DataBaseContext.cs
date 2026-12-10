@@ -555,6 +555,8 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.ToTable("ReservationAutomationFacts");
                 entity.Property(x => x.Kind).HasMaxLength(20).IsRequired();
                 entity.Property(x => x.Revision).HasMaxLength(200).IsRequired();
+                entity.Property(x => x.ReviewedFinalAmount).HasPrecision(18, 2);
+                entity.Property(x => x.AmountDisputeReason).HasMaxLength(1000);
                 entity.HasIndex(x => new { x.Kind, x.ReserveId, x.Revision }).IsUnique();
                 entity.HasIndex(x => x.UpdatedAt);
             });
@@ -658,6 +660,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.Entity<ReserveInvoice>(entity =>
             {
                 entity.Property(x => x.InvoiceCurrency).HasMaxLength(3);
+                entity.Property(x => x.InvoiceNumber).HasMaxLength(100);
                 entity.Property(x => x.Subtotal).HasPrecision(18, 2);
                 entity.Property(x => x.TaxAmount).HasPrecision(18, 2);
                 entity.Property(x => x.DiscountAmount).HasPrecision(18, 2);
@@ -667,7 +670,11 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.Property(x => x.FileName).HasMaxLength(255).IsRequired();
                 entity.Property(x => x.ContentType).HasMaxLength(120).IsRequired();
                 entity.Property(x => x.Content).IsRequired();
-                entity.HasIndex(x => new { x.Kind, x.ReserveId }).IsUnique();
+                entity.HasIndex(x => new { x.Kind, x.ReserveId }).IsUnique().HasFilter("[IsAdditional] = 0");
+                entity.HasIndex(x => new { x.Kind, x.ReserveId, x.ParentInvoiceId });
+                entity.HasIndex(x => new { x.Kind, x.ReserveId, x.InvoiceNumber }).IsUnique()
+                    .HasFilter("[ParentInvoiceId] IS NULL AND [InvoiceNumber] IS NOT NULL");
+                entity.HasOne<ReserveInvoice>().WithMany().HasForeignKey(x => x.ParentInvoiceId).OnDelete(DeleteBehavior.Restrict);
             });
             modelBuilder.Entity<ReservePackageAdjustment>(entity =>
             {
@@ -2094,6 +2101,8 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.Entity<MissingProduct>().ToTable(t => t.UseSqlOutputClause(false));
             modelBuilder.Entity<ProductItem>(e =>
             {
+                e.Property(p => p.Barcode).HasMaxLength(ProductItem.BarcodeMaxLength);
+                e.HasIndex(p => p.Barcode).HasFilter("[Barcode] IS NOT NULL AND [Deleted] = 0");
                 e.Property(p => p.ConditionDescription).HasMaxLength(500);
                 e.HasOne(p => p.VarietyItem)
                 .WithMany()

@@ -1,4 +1,9 @@
 using Application.Common.Enumerable;
+using Entities.Entities;
+using Entities.Entities.ShippingField;
+using System;
+using System.Linq;
+using System.Linq.Expressions;
 
 namespace Application.Services.Order.ProductOrderSrv
 {
@@ -37,19 +42,74 @@ namespace Application.Services.Order.ProductOrderSrv
 
         public static string DeliveredStatusLabel => DeliveredLabel;
 
-        public const int AutoConfirmAfterDays = 7;
-        public const int WarnAfterDays = 5;
+        public const int AutoConfirmAfterHours = 8;
+        public const int WarnAfterHours = 6;
+        internal const string WarnKeyPrefix = "orderwarn:";
 
-        public static System.DateTime AutoConfirmDate(System.DateTime sentDate) => sentDate.AddDays(AutoConfirmAfterDays);
+        internal sealed class ConfirmationWindow
+        {
+            public string OrderId { get; init; }
+            public long UserId { get; init; }
+            public string OrderCode { get; init; }
+            public DateTime? SentDate { get; init; }
+            public DateTime? CarrierDeliveredAtUtc { get; init; }
+            public bool CarrierDeliveryPending { get; init; }
 
-        public static bool AutoConfirmDue(System.DateTime? sentDate, bool? userReceived, System.DateTime now) =>
-            userReceived == null && sentDate.HasValue && now >= AutoConfirmDate(sentDate.Value);
+            public DateTime? Deadline
+            {
+                get
+                {
+                    if (CarrierDeliveryPending || !SentDate.HasValue)
+                        return null;
+                    if (CarrierDeliveredAtUtc is DateTime timestamp)
+                    {
+                        var deliveredAt = DateTime.SpecifyKind(timestamp, DateTimeKind.Utc);
+                        if (deliveredAt.ToLocalTime() > SentDate.Value)
+                            return AutoConfirmDate(deliveredAt);
+                    }
+                    return AutoConfirmDate(SentDate.Value);
+                }
+            }
+        }
 
-        public static bool WarnDue(System.DateTime? sentDate, bool? userReceived, System.DateTime now) =>
-            userReceived == null && sentDate.HasValue &&
-            now >= sentDate.Value.AddDays(WarnAfterDays) && now < AutoConfirmDate(sentDate.Value);
+        internal static readonly Expression<Func<ProductOrder, ConfirmationWindow>> SelectConfirmationWindow = order => new ConfirmationWindow
+        {
+            OrderId = order.Id,
+            UserId = order.UserId,
+            OrderCode = order.OrderCode,
+            SentDate = order.SentDate,
+            CarrierDeliveryPending = order.ProductOrderStores.Any(store => !store.Deleted
+                && (store.ShippingProvider == ShippingProviderEnum.Miare || store.ShippingProvider == ShippingProviderEnum.Tipax ||
+                    store.Shipment != null)
+                && (store.Shipment == null || store.Shipment.Status != ShipmentStatusEnum.Delivered || store.Shipment.DeliveredAtUtc == null)),
+            CarrierDeliveredAtUtc = order.ProductOrderStores
+                .Where(store => !store.Deleted && store.Shipment != null)
+                .Max(store => store.Shipment.DeliveredAtUtc)
+        };
 
-        public static string WarnKey(string orderId) => "orderwarn:" + orderId;
+        private static readonly Func<ProductOrder, ConfirmationWindow> ReadConfirmationWindow = SelectConfirmationWindow.Compile();
+
+        public static DateTime? GetPendingAutoConfirmDate(ProductOrder order)
+        {
+            if (order.UserReceived != null || !order.IsPaid || order.Deleted || order.CancelledDate != null ||
+                order.ProductOrderStatus?.Label != SendLabel || order.ProductOrderState?.Label == CanceledLabel ||
+                !order.SentDate.HasValue)
+                return null;
+            return order.ProductOrderStores == null
+                ? AutoConfirmDate(order.SentDate.Value)
+                : ReadConfirmationWindow(order).Deadline;
+        }
+
+        public static DateTime AutoConfirmDate(DateTime startedAt) => startedAt.AddHours(AutoConfirmAfterHours);
+
+        public static bool AutoConfirmDue(DateTime? startedAt, bool? userReceived, DateTime now) =>
+            userReceived == null && startedAt.HasValue && now >= AutoConfirmDate(startedAt.Value);
+
+        public static bool WarnDue(DateTime? startedAt, bool? userReceived, DateTime now) =>
+            userReceived == null && startedAt.HasValue &&
+            now >= startedAt.Value.AddHours(WarnAfterHours) && now < AutoConfirmDate(startedAt.Value);
+
+        public static string WarnKey(string orderId) => WarnKeyPrefix + orderId;
         public static string AutoKey(string orderId) => "orderauto:" + orderId;
         public static string NotReceivedKey(string orderId) => "ordernotrecv:" + orderId;
     }

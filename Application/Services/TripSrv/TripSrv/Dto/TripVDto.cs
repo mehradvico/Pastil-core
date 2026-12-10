@@ -13,6 +13,7 @@ using Entities.Entities;
 using Microsoft.Identity.Client;
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Application.Services.TripSrv.TripSrv.Dto
 {
@@ -32,7 +33,10 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public long PassengerId { get; set; }
         public double Price { get; set; }
         public string UserDetail { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string DriverNote { get; set; }
         public string UserComment { get; set; }
+        public string[] UserFeedbackTags { get; set; }
         public int UserRate { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? TripStartDateTime { get; set; }
@@ -56,6 +60,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }
         public int ProgressStageId { get; set; }
+        public TripVenueHandoffVDto VenueHandoff { get; set; }
         public bool IsReturnLeg { get; set; }
         public DateTime? ProgressUpdateDate { get; set; }
         public long? PansionReserveId { get; set; }

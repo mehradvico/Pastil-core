@@ -77,6 +77,10 @@ public sealed class ProviderOnboardingAdminService(IDataBaseContext _db, IMessag
         if (item.Status != "PendingReview") return new(ProviderOnboardingStatus.Conflict, new { isSuccess = false, message = "درخواست در انتظار بررسی نیست." });
         if (input.Status == "Approved" && item.Kind == "Provider")
         {
+            var user = await _db.Users.AsTracking().FirstOrDefaultAsync(x => x.Id == item.UserId && !x.Deleted);
+            if (user == null)
+                return new(ProviderOnboardingStatus.Conflict, new { isSuccess = false, message = "حساب کاربری متقاضی حذف شده یا وجود ندارد." });
+
             var provider = await _db.Providers.AsTracking().FirstOrDefaultAsync(x => x.UserId == item.UserId && !x.Deleted);
             if (provider == null)
             {
@@ -84,7 +88,6 @@ public sealed class ProviderOnboardingAdminService(IDataBaseContext _db, IMessag
                 _db.Providers.Add(provider);
             }
             else { provider.Active = true; provider.Approved = true; }
-            var user = await _db.Users.AsTracking().FirstAsync(x => x.Id == item.UserId);
             user.IsProvider = true;
             user.FirstName = item.FirstName;
             user.LastName = item.LastName;

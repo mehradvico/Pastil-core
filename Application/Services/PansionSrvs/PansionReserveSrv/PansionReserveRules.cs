@@ -1,3 +1,4 @@
+using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
@@ -11,6 +12,17 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 {
     public static class PansionReserveRules
     {
+        public static string AdminCancellationError(Entities.Entities.PansionField.PansionReserve reserve, bool? expectedReserved, string reason)
+        {
+            if (reserve.DoneDate.HasValue || reserve.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete)
+                return Resource.Notification.ThisReserveIsCompleted;
+            if (expectedReserved.HasValue && reserve.IsReserved != expectedReserved.Value)
+                return reserve.IsReserved ? Resource.Notification.PaymentReserveAlreadyPaid : Resource.Notification.PansionReserveStatusInvalid;
+            if (string.IsNullOrWhiteSpace(reason))
+                return Resource.Notification.PansionReserveCancelReasonRequired;
+            return null;
+        }
+
         public static int NightCount(DateTime fromDate, DateTime toDate) => (toDate.Date - fromDate.Date).Days;
 
         public static int DaycareHourCount(TimeSpan start, TimeSpan end) => (int)Math.Ceiling((end - start).TotalHours);

@@ -53,6 +53,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv.Dto
 
     public class GroomerReserveItemVDto
     {
+        public int PerformedQuantity { get; set; } = 1;
         public long Id { get; set; }
         public long GroomerServiceId { get; set; }
         public string ServiceName { get; set; }

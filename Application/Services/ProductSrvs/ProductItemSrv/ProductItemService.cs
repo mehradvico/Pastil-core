@@ -43,7 +43,8 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
         public ProductItemSearchDto SearchDto(ProductItemInputDto dto)
         {
 
-            var model = _context.ProductItems.Include(s => s.Store).Include(s => s.VarietyItem).Include(s => s.VarietyItem2).AsQueryable();
+            var model = _context.ProductItems.AsNoTracking().Include(s => s.Store).Include(s => s.VarietyItem).Include(s => s.VarietyItem2)
+                .Where(item => !item.Deleted);
             if (dto.ProductId.HasValue)
             {
                 model = model.Where(s => s.ProductId.Equals(dto.ProductId));
@@ -52,7 +53,23 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
             {
                 model = model.Where(s => s.StoreId.Equals(dto.StoreId));
             }
-            model = model.OrderByDescending(s => s.ProductId).ThenByDescending(s => s.Quantity);
+            var prefix = ProductItemBarcode.Normalize(dto.Barcode);
+            if (prefix != null)
+                model = ProductItemBarcode.Matching(model, prefix);
+            if (dto.Active.HasValue) model = model.Where(i => i.Active == dto.Active.Value);
+            var term = dto.Q?.Trim();
+            var barcode = ProductItemBarcode.Normalize(term);
+            if (barcode != null)
+            {
+                model = model.Where(i => (i.Barcode != null && i.Barcode.StartsWith(barcode))
+                    || i.Product.Name.Contains(term) || i.Product.SecondName.Contains(term)
+                    || i.Product.CodeValue.Contains(term) || i.Product.Brand.Name.Contains(term));
+            }
+            var exactBarcode = prefix ?? barcode;
+            var ordered = exactBarcode == null
+                ? model.OrderByDescending(i => i.ProductId)
+                : model.OrderByDescending(i => i.Barcode == exactBarcode).ThenByDescending(i => i.ProductId);
+            model = ordered.ThenByDescending(i => i.Quantity).ThenBy(i => i.Id);
             var result = new ProductItemSearchDto(dto, model, mapper);
             if (dto.StoreId.HasValue)
             {
@@ -63,6 +80,16 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
             return result;
 
         }
+        public async Task<BaseResultDto> UpdateBarcodeAsync(long id, long storeId, string barcode)
+        {
+            var value = ProductItemBarcode.Normalize(barcode);
+            if (id <= 0 || storeId <= 0 || value?.Length > ProductItem.BarcodeMaxLength)
+                return new BaseResultDto(false, Resource.Notification.InvalidData);
+            var updated = await _context.ProductItems.Where(i => i.Id == id && i.StoreId == storeId && !i.Deleted)
+                .ExecuteUpdateAsync(set => set.SetProperty(i => i.Barcode, value));
+            return updated == 1 ? new BaseResultDto(true) : new BaseResultDto(false, "آیتم فروشگاه پیدا نشد.");
+        }
+
         public void InsertOrUpdate(ProductItemDto productItem)
         {
             var item = _context.ProductItems.AsTracking().FirstOrDefault(s => s.ProductId == productItem.ProductId && s.VarietyItemId == productItem.VarietyItemId && s.VarietyItem2Id == productItem.VarietyItem2Id && s.StoreId == productItem.StoreId && s.Deleted == false);
@@ -73,16 +100,18 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 item.Quantity = productItem.Quantity;
                 item.Active = productItem.Active;
                 item.Warranty = productItem.Warranty;
+                // کلاینت‌هایی که فقط قیمت یا موجودی را می‌فرستند نباید بارکد ثبت‌شده را پاک کنند.
+                if (productItem.Barcode != null) item.Barcode = ProductItemBarcode.Normalize(productItem.Barcode);
                 item.ExpiryRange = productItem.ExpiryRange;
                 item.ConditionStatus = productItem.ConditionStatus;
                 item.ConditionDescription = productItem.ConditionStatus is 2 or 3 ? productItem.ConditionDescription?.Trim() : null;
-                _context.ProductItems.Update(item);
             }
             else
             {
                 if (productItem.BasePrice > 0 && productItem.Quantity >= 0)
                 {
                     item = mapper.Map<ProductItem>(productItem);
+                    item.Barcode = ProductItemBarcode.Normalize(productItem.Barcode);
                     item.SystemActive = true;
                     _context.ProductItems.Add(item);
                 }
@@ -103,6 +132,9 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
 
             if (productItemListUpdate.ProductItems.Any(item => item.BasePrice < 0 || item.Quantity < 0))
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
+
+            if (productItemListUpdate.ProductItems.Any(item => ProductItemBarcode.Normalize(item.Barcode)?.Length > ProductItem.BarcodeMaxLength))
+                return new BaseResultDto(false, "بارکد حداکثر ۶۴ نویسه است.");
 
             if (productItemListUpdate.ProductItems.Any(item =>
                 (item.ExpiryRange.HasValue && (item.ExpiryRange < 1 || item.ExpiryRange > 3)) ||

@@ -7,5 +7,7 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Dto
     {
         public long? ProductId { get; set; }
         public long? StoreId { get; set; }
+        public string Barcode { get; set; }
+        public bool? Active { get; set; }
     }
 }

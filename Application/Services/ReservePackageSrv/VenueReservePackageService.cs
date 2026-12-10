@@ -262,10 +262,7 @@ namespace Application.Services.ReservePackageSrv
             if (item == null) return Fail(Resource.Notification.GroomerReservePackageInvalid);
             if (r.Items.Count <= 1) return Fail(Resource.Notification.GroomerReservePackageInvalid);
             if (r.IsReserved && string.IsNullOrWhiteSpace(reason)) return Fail(Resource.Notification.PleaseEnterCancelDetail);
-            var reduction = r.IsReserved ? Math.Max(0, item.ProviderShare + item.SiteShare) : 0;
-            var refund = await new Application.Services.ReservationTransferSrv.TransferSettlementService(_context)
-                .PackageRefundAsync("groomer", id, r.PaymentPrice, reduction);
-            RemoveAmounts(r, item.PackagePrice, item.OnlineAmount, item.ProviderShare, item.SiteShare, reduction);
+            RemoveAmounts(r, item);
             _context.GroomerReserveItems.Remove(item);
             if (r.GroomerServicePackageId == packageId)
             {
@@ -276,8 +273,7 @@ namespace Application.Services.ReservePackageSrv
             if (!r.IsReserved && VenueServiceDiscounts.IsScoped(r.Rebate))
                 RepriceScopedRebate(r, r.Items.Where(row => row != item));
             await AuditAsync("groomer", id, packageId, item.GroomerServicePackage?.Name, "remove", item.PackagePrice,
-                item.OnlineAmount, refund, reason, actor, admin);
-            if (refund > 0 && !await RefundAsync("groomer", id, item.Id, r.BookerId, refund, reason, r.DoDate)) return Fail(Resource.Notification.ProviderReservePackageRefundFailed);
+                item.OnlineAmount, 0, reason, actor, admin);
             await _context.SaveChangesAsync();
             if (tx != null) await tx.CommitAsync();
             return await GetAsync("groomer", id, actor, admin);
@@ -342,18 +338,24 @@ namespace Application.Services.ReservePackageSrv
             r.SiteShare -= site;
         }
 
-        private static void RemoveAmounts(GroomerReserve r, double price, double online, double provider, double site, double refund)
+        private static void RemoveAmounts(GroomerReserve r, GroomerReserveItem item)
         {
+            r.PackagePrice = Math.Max(0, r.PackagePrice - item.PackagePrice);
+            r.Price = Math.Max(0, r.Price - item.PackagePrice);
+            r.SiteShare -= item.SiteShare;
+            if (r.IsReserved)
+            {
+                r.ProviderShare = r.PaymentPrice - r.SiteShare;
+                return;
+            }
+
             var oldOnline = r.OnlineAmount;
-            var unpaidReduction = oldOnline > 0 ? Math.Round(r.PaymentPrice * online / oldOnline, 0) : 0;
-            r.PackagePrice = Math.Max(0, r.PackagePrice - price);
-            r.Price = Math.Max(0, r.Price - price);
-            r.OnlineAmount = Math.Max(0, r.OnlineAmount - online);
-            r.PaymentPrice = Math.Max(0, r.PaymentPrice - (r.IsReserved ? refund : unpaidReduction));
+            var unpaidReduction = oldOnline > 0 ? Math.Round(r.PaymentPrice * item.OnlineAmount / oldOnline, 0) : 0;
+            r.OnlineAmount = Math.Max(0, r.OnlineAmount - item.OnlineAmount);
+            r.PaymentPrice = Math.Max(0, r.PaymentPrice - unpaidReduction);
             r.RebatePrice = Math.Max(0, r.OnlineAmount - r.PaymentPrice);
             r.WalletPrice = Math.Min(r.WalletPrice, r.PaymentPrice);
-            r.ProviderShare -= provider;
-            r.SiteShare -= site;
+            r.ProviderShare -= item.ProviderShare;
         }
 
         private async Task AuditAsync(string kind, long id, long packageId, string name, string action,

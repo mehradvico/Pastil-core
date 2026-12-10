@@ -203,18 +203,21 @@ public class ProductRelationEngineTests
             .Take(4000).ToQueryString();
         Assert.Contains("SELECT TOP", pool);
 
-        var canceled = "ProductOrderState_Canceled";
-        var orders = context.ProductOrderItems.AsNoTracking()
-            .Where(i => !i.Deleted && i.ProductItem.ProductId == 5 && !i.ProductOrderStore.Deleted && !i.ProductOrderStore.ProductOrder.Deleted
-                && i.ProductOrderStore.ProductOrder.IsPaid && i.ProductOrderStore.ProductOrder.ProductOrderState.Label != canceled)
-            .Select(i => i.ProductOrderStore.ProductOrderId).Distinct().Take(3000).ToQueryString();
-        Assert.Contains("DISTINCT", orders);
+        var counts = ProductRelationQueries.CoPurchaseCounts(context.ProductOrderItems, [5]).ToQueryString();
+        Assert.Contains("TOP", counts);
+        Assert.Contains("DISTINCT", counts);
+        Assert.Contains("GROUP BY", counts);
+        Assert.Contains("COUNT(*)", counts);
 
-        var ids = new List<string> { "a", "b" };
-        var pairs = context.ProductOrderItems.AsNoTracking()
-            .Where(i => !i.Deleted && !i.ProductOrderStore.Deleted && ids.Contains(i.ProductOrderStore.ProductOrderId) && i.ProductItem.ProductId != 5)
-            .Select(i => new { OrderId = i.ProductOrderStore.ProductOrderId, i.ProductItem.ProductId }).Distinct().ToQueryString();
-        Assert.Contains("DISTINCT", pairs);
+        var curated = ProductRelationQueries.CuratedIds(context.ProductRelates, ProductRelationQueries.VisibleProducts(context.Products), 5, 8).ToQueryString();
+        Assert.Contains("MIN(", curated);
+        Assert.Contains("ORDER BY", curated);
+
+        var source = ProductRelationQueries.Source(context.Products, 5, ProductRelationKind.Similar);
+        IReadOnlyList<long> cachedIds = Array.AsReadOnly(new long[] { 7, 8 });
+        var cards = ProductRelationQueries.VisibleProducts(context.Products)
+            .Where(p => source.Any()).Where(p => cachedIds.Contains(p.Id)).ToQueryString();
+        Assert.Contains("EXISTS", cards);
     }
     private static List<string> CartNames(List<ProductCandidate> w, IEnumerable<ProductCandidate> cart, bool wide = true, IReadOnlyDictionary<long, int> co = null, int take = 8)
     {
@@ -310,10 +313,9 @@ public class ProductRelationEngineTests
             .Take(4000).ToQueryString();
         Assert.Contains("SELECT TOP", pool);
 
-        var orders = context.ProductOrderItems.AsNoTracking()
-            .Where(i => !i.Deleted && productIds.Contains(i.ProductItem.ProductId) && !i.ProductOrderStore.Deleted)
-            .Select(i => i.ProductOrderStore.ProductOrderId).Distinct().Take(3000).ToQueryString();
-        Assert.Contains("DISTINCT", orders);
+        var counts = ProductRelationQueries.CoPurchaseCounts(context.ProductOrderItems, productIds).ToQueryString();
+        Assert.Contains("GROUP BY", counts);
+        Assert.Contains("COUNT(*)", counts);
     }
     [Fact]
     public void Cart_items_of_other_stores_do_not_nominate_but_block_duplicates()

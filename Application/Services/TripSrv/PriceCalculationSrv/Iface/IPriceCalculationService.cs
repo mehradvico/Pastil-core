@@ -13,6 +13,7 @@ namespace Application.Services.TripSrv.PriceCalculationSrv.Iface
         Task<BaseResultDto<PriceCalculationVDto>> FindAsyncVDto(long id);
         Task<PriceCalculationVDto> GetForNow();
         Task<double> CalculateTripPrice(TripDto tripDto);
+        Task<double> GetWaitingUnitPriceAsync();
 
     }
 }

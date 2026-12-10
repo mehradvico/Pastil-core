@@ -8,6 +8,9 @@ namespace Entities.Entities
     {
         public string Kind { get; set; }
         public long ReserveId { get; set; }
+        public bool IsAdditional { get; set; }
+        public long? ParentInvoiceId { get; set; }
+        public string InvoiceNumber { get; set; }
         public string FileName { get; set; }
         public string ContentType { get; set; }
         public byte[] Content { get; set; }

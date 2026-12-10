@@ -58,6 +58,7 @@ namespace Application.Services.ReserveCompleteSrv
         public bool Confirmed { get; set; }
         public long InvoiceId { get; set; }
         public string ContentSha256 { get; set; }
+        public string InvoiceNumber { get; set; }
         public ReserveInvoiceFinancialDraft Financials { get; set; }
     }
 

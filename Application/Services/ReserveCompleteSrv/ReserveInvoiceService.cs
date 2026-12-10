@@ -17,31 +17,38 @@ namespace Application.Services.ReserveCompleteSrv;
 
 #nullable enable
 
-public sealed class ReserveInvoiceService(IDataBaseContext _context) : IReserveInvoiceService
+public sealed partial class ReserveInvoiceService : IReserveInvoiceService
 {
+    private readonly IDataBaseContext _context;
+
+    public ReserveInvoiceService(IDataBaseContext context) => _context = context;
+
     public async Task<ReserveInvoiceResult> MetadataAsync(string kind, long reserveId, ReserveInvoiceActor actor, CancellationToken cancellationToken)
     {
         var access = await ReserveInvoiceAccess.CheckAsync(_context, kind, reserveId, actor.UserId, actor.IsAdmin, cancellationToken);
         if (!access.Exists) return new(ReserveInvoiceStatus.Missing);
         if (!access.CanRead) return new(ReserveInvoiceStatus.Forbidden);
         var row = await _context.ReserveInvoices.AsNoTracking()
-            .FirstOrDefaultAsync(i => i.Kind == kind && i.ReserveId == reserveId, cancellationToken);
-        return new(ReserveInvoiceStatus.Success, new BaseResultDto<object>(true, row == null ? null : View(row)));
+            .FirstOrDefaultAsync(i => i.Kind == kind && i.ReserveId == reserveId && !i.IsAdditional, cancellationToken);
+        var pages = row == null ? null : await InvoicePagesAsync(kind, reserveId, row.Id, cancellationToken);
+        return new(ReserveInvoiceStatus.Success, new BaseResultDto<object>(true, row == null ? null : View(row, pages)));
     }
 
-    public async Task<ReserveInvoiceResult> ReadAsync(string kind, long reserveId, ReserveInvoiceActor actor, CancellationToken cancellationToken)
+    public async Task<ReserveInvoiceResult> ReadAsync(string kind, long reserveId, ReserveInvoiceActor actor, CancellationToken cancellationToken, long? invoiceId = null)
     {
         var access = await ReserveInvoiceAccess.CheckAsync(_context, kind, reserveId, actor.UserId, actor.IsAdmin, cancellationToken);
         if (!access.Exists) return new(ReserveInvoiceStatus.Missing);
         if (!access.CanRead) return new(ReserveInvoiceStatus.Forbidden);
         var row = await _context.ReserveInvoices.AsNoTracking()
-            .FirstOrDefaultAsync(i => i.Kind == kind && i.ReserveId == reserveId, cancellationToken);
+            .FirstOrDefaultAsync(i => i.Kind == kind && i.ReserveId == reserveId &&
+                (invoiceId.HasValue ? i.Id == invoiceId.Value : !i.IsAdditional), cancellationToken);
         if (row == null) return new(ReserveInvoiceStatus.Missing);
         var downloadName = row.ContentType == ReserveInvoiceFileRules.XlsxType ? row.FileName : null;
         return new(ReserveInvoiceStatus.Success, new ReserveInvoiceDownload(row.Content, row.ContentType, downloadName));
     }
 
-    public async Task<ReserveInvoiceResult> UploadAsync(string kind, long reserveId, ReserveInvoiceActor actor, UploadedFile? image, UploadedFile? file, CancellationToken cancellationToken)
+    public async Task<ReserveInvoiceResult> UploadAsync(string kind, long reserveId, ReserveInvoiceActor actor, UploadedFile? image, UploadedFile? file,
+        CancellationToken cancellationToken, string? corners = null)
     {
         await using var transaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         await _context.AcquireTransactionLockAsync($"reserve-edit:{kind}:{reserveId}", cancellationToken: cancellationToken);
@@ -50,16 +57,25 @@ public sealed class ReserveInvoiceService(IDataBaseContext _context) : IReserveI
         if (!access.CanEdit) return new(ReserveInvoiceStatus.Forbidden);
         if (image != null && file != null) return new(ReserveInvoiceStatus.Invalid, new { isSuccess = false, errorCode = "INVOICE_SINGLE_FILE_REQUIRED" });
         var upload = file ?? image;
-        if (upload == null || upload.Length <= 0 || upload.Length > 8 * 1024 * 1024)
+        if (upload == null || upload.Length is <= 0 or > MaxFileBytes)
             return ReserveInvoiceResult.Invalid(new InvoiceDataException("INVOICE_FILE_SIZE_INVALID", "فایل فاکتور باید حداکثر ۸ مگابایت باشد."));
         using var memory = new MemoryStream();
         await using (var input = upload.OpenReadStream()) await input.CopyToAsync(memory, cancellationToken);
         var bytes = memory.ToArray();
+        var name = Path.GetFileName(upload.FileName ?? "invoice");
         string mime;
-        try { mime = ReserveInvoiceFileRules.Detect(bytes, upload.FileName); }
+        try
+        {
+            mime = ReserveInvoiceFileRules.Detect(bytes, upload.FileName);
+            if (kind is ("clinic" or "groomer") && mime != ReserveInvoiceFileRules.XlsxType)
+                (bytes, mime, name) = RectifyPhoto(bytes, mime, name, corners);
+        }
         catch (InvoiceDataException ex) { return ReserveInvoiceResult.Invalid(ex); }
         var row = await _context.ReserveInvoices.AsTracking().FirstOrDefaultAsync(
-            i => i.Kind == kind && i.ReserveId == reserveId, cancellationToken);
+            i => i.Kind == kind && i.ReserveId == reserveId && !i.IsAdditional, cancellationToken);
+        if (await _context.ReserveInvoices.AnyAsync(i => i.Kind == kind && i.ReserveId == reserveId && i.IsAdditional, cancellationToken))
+            return new(ReserveInvoiceStatus.Changed, new { isSuccess = false, errorCode = "INVOICE_DOCUMENTS_REQUIRED",
+                message = "برای ویرایش این فاکتورها از فهرست اسناد استفاده کنید." });
         if (row == null)
         {
             row = new ReserveInvoice { Kind = kind, ReserveId = reserveId };
@@ -67,15 +83,10 @@ public sealed class ReserveInvoiceService(IDataBaseContext _context) : IReserveI
         }
         row.Content = bytes;
         row.ContentType = mime;
-        var name = Path.GetFileName(upload.FileName ?? "invoice");
         row.FileName = name[..Math.Min(255, name.Length)];
         row.UploadedByUserId = actor.UserId;
         row.CreatedAt = DateTime.UtcNow;
-        row.InvoiceCurrency = null;
-        row.Subtotal = row.TaxAmount = row.TaxPercent = row.DiscountAmount = row.FinalAmount = null;
-        row.LineItemsJson = null;
-        row.FinancialsConfirmedAt = null;
-        row.FinancialsConfirmedByUserId = null;
+        ResetFinancials(row);
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new(ReserveInvoiceStatus.Success, new BaseResultDto<object>(true, View(row)));
@@ -90,9 +101,10 @@ public sealed class ReserveInvoiceService(IDataBaseContext _context) : IReserveI
         if (!access.CanEdit) return new(ReserveInvoiceStatus.Forbidden);
         if (request?.Confirmed != true) return new(ReserveInvoiceStatus.Invalid, new { isSuccess = false, errorCode = "INVOICE_CONFIRMATION_REQUIRED" });
         var row = await _context.ReserveInvoices.AsTracking().FirstOrDefaultAsync(
-            i => i.Kind == kind && i.ReserveId == reserveId, cancellationToken);
+            i => i.Kind == kind && i.ReserveId == reserveId && i.Id == request.InvoiceId && i.ParentInvoiceId == null, cancellationToken);
         if (row == null) return new(ReserveInvoiceStatus.Missing, new { isSuccess = false, errorCode = "INVOICE_FILE_REQUIRED" });
-        if (request.InvoiceId != row.Id || !string.Equals(request.ContentSha256, ReserveInvoiceFileRules.ContentSha256(row.Content), StringComparison.OrdinalIgnoreCase))
+        var pages = await InvoicePagesAsync(kind, reserveId, row.Id, cancellationToken);
+        if (!string.Equals(request.ContentSha256, DocumentHash(row, pages), StringComparison.OrdinalIgnoreCase))
             return new(ReserveInvoiceStatus.Changed, new { isSuccess = false, errorCode = "INVOICE_FILE_CHANGED", message = "فاکتور تغییر کرده است؛ اطلاعات آن را دوباره بررسی کنید." });
         ReserveInvoiceFinancials financials;
         try { financials = ReserveInvoiceFinancialRules.Normalize(request.Financials); }
@@ -104,6 +116,14 @@ public sealed class ReserveInvoiceService(IDataBaseContext _context) : IReserveI
             .Select(p => p.Id).ToHashSet();
         if (financials.Items.Any(i => i.MatchedPackageId.HasValue && !allowed.Contains(i.MatchedPackageId.Value)))
             return new(ReserveInvoiceStatus.Invalid, new { isSuccess = false, errorCode = "INVOICE_PACKAGE_INVALID" });
+        var invoiceNumber = NormalizeInvoiceNumber(request.InvoiceNumber);
+        if (invoiceNumber?.Length > 100)
+            return ReserveInvoiceResult.Invalid(new InvoiceDataException("INVOICE_NUMBER_INVALID", "شمارهٔ فاکتور حداکثر ۱۰۰ نویسه باشد."));
+        if (invoiceNumber != null && await _context.ReserveInvoices.AnyAsync(i => i.Kind == kind && i.ReserveId == reserveId &&
+            i.Id != row.Id && i.ParentInvoiceId == null && i.InvoiceNumber == invoiceNumber, cancellationToken))
+            return new(ReserveInvoiceStatus.Changed, new { isSuccess = false, errorCode = "INVOICE_NUMBER_DUPLICATE",
+                message = "فاکتور با این شماره قبلاً ثبت شده است. عکس‌های دیگر را به همان فاکتور اضافه کنید." });
+        row.InvoiceNumber = invoiceNumber;
         row.InvoiceCurrency = financials.InvoiceCurrency;
         row.Subtotal = financials.Subtotal;
         row.TaxAmount = financials.TaxAmount;
@@ -115,24 +135,55 @@ public sealed class ReserveInvoiceService(IDataBaseContext _context) : IReserveI
         row.FinancialsConfirmedByUserId = actor.UserId;
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(ReserveInvoiceStatus.Success, new BaseResultDto<object>(true, View(row)));
+        return new(ReserveInvoiceStatus.Success, new BaseResultDto<object>(true, View(row, pages)));
     }
 
-    public async Task<ReserveInvoiceResult> DeleteAsync(string kind, long reserveId, ReserveInvoiceActor actor, CancellationToken cancellationToken)
+    public async Task<ReserveInvoiceResult> DeleteAsync(string kind, long reserveId, ReserveInvoiceActor actor, CancellationToken cancellationToken, long? invoiceId = null)
     {
         await using var transaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         await _context.AcquireTransactionLockAsync($"reserve-edit:{kind}:{reserveId}", cancellationToken: cancellationToken);
         var access = await ReserveInvoiceAccess.CheckAsync(_context, kind, reserveId, actor.UserId, actor.IsAdmin, cancellationToken);
         if (!access.Exists) return new(ReserveInvoiceStatus.Missing);
         if (!access.CanEdit) return new(ReserveInvoiceStatus.Forbidden);
-        await _context.ReserveInvoices.Where(i => i.Kind == kind && i.ReserveId == reserveId).ExecuteDeleteAsync(cancellationToken);
+        var rows = _context.ReserveInvoices.Where(i => i.Kind == kind && i.ReserveId == reserveId);
+        var row = await rows.AsTracking().FirstOrDefaultAsync(i => invoiceId.HasValue ? i.Id == invoiceId.Value : !i.IsAdditional, cancellationToken);
+        if (row == null && invoiceId.HasValue) return new(ReserveInvoiceStatus.Missing);
+        if (row != null)
+        {
+            if (!invoiceId.HasValue && await rows.AnyAsync(i => i.IsAdditional, cancellationToken))
+                return new(ReserveInvoiceStatus.Changed, new { isSuccess = false, errorCode = "INVOICE_DOCUMENTS_REQUIRED",
+                    message = "برای حذف فاکتور از فهرست اسناد استفاده کنید." });
+            if (row.ParentInvoiceId.HasValue)
+            {
+                var parent = await rows.AsTracking().SingleAsync(i => i.Id == row.ParentInvoiceId.Value, cancellationToken);
+                ResetFinancials(parent);
+            }
+            else
+            {
+                await rows.Where(i => i.ParentInvoiceId == row.Id).ExecuteDeleteAsync(cancellationToken);
+            }
+            _context.ReserveInvoices.Remove(row);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         return new(ReserveInvoiceStatus.Success, new BaseResultDto(true, Resource.Notification.Success));
     }
 
-    private static object View(ReserveInvoice row) => new
+    private static void ResetFinancials(ReserveInvoice row)
+    {
+        row.InvoiceNumber = null;
+        row.InvoiceCurrency = null;
+        row.Subtotal = row.TaxAmount = row.TaxPercent = row.DiscountAmount = row.FinalAmount = null;
+        row.LineItemsJson = null;
+        row.FinancialsConfirmedAt = null;
+        row.FinancialsConfirmedByUserId = null;
+    }
+
+    private static object View(ReserveInvoice row, IReadOnlyList<ReserveInvoice>? pages = null) => new
     {
         row.Id, row.FileName, row.ContentType, row.CreatedAt, Size = row.Content.Length, ContentSha256 = ReserveInvoiceFileRules.ContentSha256(row.Content),
+        row.InvoiceNumber, DocumentSha256 = DocumentHash(row, pages ?? Array.Empty<ReserveInvoice>()),
+        Pages = (pages ?? Array.Empty<ReserveInvoice>()).Select(FileView).ToArray(),
         Currency = "IRT", AmountsCurrency = "IRT", row.InvoiceCurrency, row.Subtotal, row.TaxAmount, row.TaxPercent,
         row.DiscountAmount, row.FinalAmount,
         Items = string.IsNullOrWhiteSpace(row.LineItemsJson) ? new List<ReserveInvoiceLine>()

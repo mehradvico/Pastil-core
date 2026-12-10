@@ -136,11 +136,7 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
             }
             if (tripDto.StopMinutes.HasValue && tripDto.StopMinutes.Value > 0)
             {
-                var unit = await _context.TripStops.AsNoTracking()
-                    .Where(t => !t.Deleted && t.Active)
-                    .OrderBy(t => t.Id)
-                    .Select(t => (double?)t.Price)
-                    .FirstOrDefaultAsync() ?? 0;
+                var unit = await GetWaitingUnitPriceAsync();
                 price += Math.Ceiling(tripDto.StopMinutes.Value / 5.0) * unit;
             }
             double optionsTotal = 0;
@@ -177,5 +173,11 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
             var total = RequestBasePrice + price;
             return tripDto.RoundTrip ? total + total / 2 : total;
         }
+
+        public async Task<double> GetWaitingUnitPriceAsync() => await _context.TripStops.AsNoTracking()
+            .Where(t => !t.Deleted && t.Active)
+            .OrderBy(t => t.Id)
+            .Select(t => (double?)t.Price)
+            .FirstOrDefaultAsync() ?? 0;
     }
 }

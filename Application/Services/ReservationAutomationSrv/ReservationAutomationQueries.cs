@@ -40,6 +40,9 @@ public sealed class ReservationAutomationQueries(IDataBaseContext _db) : IReserv
             {
                 c.Id, c.Kind, c.ReserveId, c.Revision, c.Scenario, c.AnchorAt, c.LastSeenAt,
                 c.ClosedAt, c.AcknowledgedAt, c.PrimaryAdminId, c.BackupAdminId,
+                AmountReview = c.Scenario == "dispute" ? _db.ReservationAutomationFacts
+                    .Where(f => f.Kind == c.Kind && f.ReserveId == c.ReserveId && f.DisputedAt == c.AnchorAt && f.AmountRejectedAt == c.AnchorAt)
+                    .Select(f => new { FinalAmount = f.ReviewedFinalAmount, Reason = f.AmountDisputeReason }).FirstOrDefault() : null,
                 ReserveCode = references.Where(r => r.Kind == c.Kind && r.Id == c.ReserveId).Select(r => r.Code).FirstOrDefault()
             }).ToListAsync(ct);
     }

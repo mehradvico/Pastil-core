@@ -644,6 +644,9 @@
             </summary>
             
         </member>
+        <member name="M:Api.Areas.Admin.Controllers.ProductItemController.Get(Application.Services.ProductSrvs.ProductItemSrv.Dto.ProductItemInputDto)">
+            <summary>جست‌وجوی آیتم‌های فروش بر اساس بارکد یا متن، با فیلتر اختیاری فروشگاه</summary>
+        </member>
         <member name="M:Api.Areas.Admin.Controllers.ProductItemController.Get(System.Int64)">
             <summary>
             اطلاعات آیتم
@@ -4944,6 +4947,9 @@
             </summary>
             
         </member>
+        <member name="M:Api.Areas.Admin.Controllers.StoreController.Put(System.Int64,Application.Services.ProductSrvs.StoreSrv.Dto.StoreActiveDto)">
+            <summary>فعال یا غیرفعال کردن پذیرش سفارش فروشگاه</summary>
+        </member>
         <member name="M:Api.Areas.Admin.Controllers.StoreController.Delete(System.Int64)">
             <summary>
             حذف آیتم
@@ -5657,12 +5663,13 @@
         <member name="T:Api.Areas.Driver.Controllers.TripArrivedDestinationController">
             <summary>
             اعلام رسیدن راننده به مقصد (پت‌رسان). برای سفر رفت‌وبرگشت، این عمل مسیر برگشت را
-            از نو (با مبدا/مقصد جابه‌جا‌شده) شروع می‌کند به‌جای پایان سفر.
+            با مبدأ و مقصد جابه‌جاشده شروع می‌کند. در سفر رفت‌وبرگشت مرکز، رسیدن اول
+            تحویل به مرکز و شروع انتظار را هم ثبت می‌کند.
             </summary>
         </member>
-        <member name="M:Api.Areas.Driver.Controllers.TripArrivedDestinationController.Put(System.Int64)">
+        <member name="M:Api.Areas.Driver.Controllers.TripArrivedDestinationController.Put(System.Int64,Application.Services.TripSrv.TripSrv.Dto.TripDriverCompletionDto)">
             <summary>
-            «به مقصد رسیدم»
+            «به مقصد رسیدم». ثبت گزارش راننده برای رسیدن به مقصد نهایی الزامی است.
             </summary>
         </member>
         <member name="T:Api.Areas.Driver.Controllers.TripArrivedOriginController">
@@ -5790,6 +5797,21 @@
             <summary>
             سفرهای رزروشده/سرویسِ پذیرفته‌شده‌ی این راننده که هنوز شروع نشده‌اند (پیشِ‌رو)
             </summary>
+        </member>
+        <member name="T:Api.Areas.Driver.Controllers.TripVenueHandoffController">
+            <summary>ثبت تحویل‌های پت در سفر رفت‌وبرگشت متصل به رزرو مرکز.</summary>
+        </member>
+        <member name="M:Api.Areas.Driver.Controllers.TripVenueHandoffController.#ctor(Application.Services.TripSrv.TripSrv.Iface.ITripService,Application.Common.Interface.ICurrentUserHelper)">
+            <summary>ثبت تحویل‌های پت در سفر رفت‌وبرگشت متصل به رزرو مرکز.</summary>
+        </member>
+        <member name="M:Api.Areas.Driver.Controllers.TripVenueHandoffController.DropOff(System.Int64)">
+            <summary>تحویل پت به مرکز و شروع محاسبهٔ انتظار.</summary>
+        </member>
+        <member name="M:Api.Areas.Driver.Controllers.TripVenueHandoffController.PickUp(System.Int64)">
+            <summary>تحویل گرفتن پت از مرکز و قطعی شدن هزینهٔ انتظار.</summary>
+        </member>
+        <member name="M:Api.Areas.Driver.Controllers.TripVenueHandoffController.DeliverToCustomer(System.Int64,Application.Services.TripSrv.TripSrv.Dto.TripDriverCompletionDto)">
+            <summary>تحویل پت به مشتری و تکمیل سفر همراه گزارش راننده.</summary>
         </member>
         <member name="T:Api.Areas.Driver.Controllers.UpdateTripDriverStatusController">
              <summary>
@@ -8017,6 +8039,12 @@
             می‌خواهد که خودشان برای این سفر (که به‌صورت خودکار لغو شده) راننده انتخاب کنند.
             </summary>
         </member>
+        <member name="T:Api.Areas.EndUser.Controllers.TripReviewController">
+            <summary>ثبت امتیاز و بازخورد کاربر برای سفر پت‌رسان تکمیل‌شده.</summary>
+        </member>
+        <member name="M:Api.Areas.EndUser.Controllers.TripReviewController.#ctor(Application.Services.TripSrv.TripSrv.Iface.ITripService,Application.Common.Interface.ICurrentUserHelper)">
+            <summary>ثبت امتیاز و بازخورد کاربر برای سفر پت‌رسان تکمیل‌شده.</summary>
+        </member>
         <member name="T:Api.Areas.EndUser.Controllers.TripScheduledController">
             <summary>
             ساخت سفر پت‌رسانِ تاریخ‌دار (حالت سه — نه لحظه‌ای، نه متصل به رزرو کلینیک)
@@ -9186,6 +9214,9 @@
             <summary>
             همه تنوع ها با شناسه محصول
             </summary>
+        </member>
+        <member name="M:Api.Areas.Seller.Controllers.ProductItemController.UpdateBarcode(System.Int64,Application.Services.ProductSrvs.ProductItemSrv.Dto.ProductItemBarcodeDto)">
+            <summary>ثبت یا پاک کردن بارکد یک آیتم در فروشگاه نماینده بدون تغییر قیمت و موجودی</summary>
         </member>
         <member name="M:Api.Areas.Seller.Controllers.ProductItemController.Post(Application.Services.ProductSrvs.ProductItemSrv.Dto.ProductItemListUpdateDto)">
             <summary>

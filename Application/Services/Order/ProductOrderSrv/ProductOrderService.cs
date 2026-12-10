@@ -259,7 +259,9 @@ namespace Application.Services.Order.ProductOrderSrv
                 .Include(s => s.User).Include(s => s.ProductOrderState).Include(s => s.ProductOrderStatus).Include(s => s.PaymentType)
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.Store)
                 .Include(s => s.ProductOrderStores).ThenInclude(s => s.ProductOrderItems)
-                .Include(s => s.ProductOrderStores).ThenInclude(s => s.Delivery).Where(s => s.Deleted == false).AsQueryable();
+                .Include(s => s.ProductOrderStores).ThenInclude(s => s.Delivery)
+                .Include(s => s.ProductOrderStores).ThenInclude(s => s.Shipment)
+                .Where(s => s.Deleted == false).AsQueryable();
 
             if (paidOnly)
                 query = query.Where(s => s.IsPaid);
@@ -700,7 +702,8 @@ namespace Application.Services.Order.ProductOrderSrv
 
         public async Task<int> AutoConfirmDeliveriesAsync()
         {
-            var now = DateTime.Now;
+            var nowUtc = DateTime.UtcNow;
+            var now = nowUtc.ToLocalTime();
             var sendId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Send.ToString());
             var deliveredId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString());
             var canceledId = await _codeService.GetIdByLabelAsync(ProductOrderStateEnum.ProductOrderState_Canceled.ToString());
@@ -709,41 +712,46 @@ namespace Application.Services.Order.ProductOrderSrv
                 .Where(o => !o.Deleted && o.ProductOrderStatusId == sendId && o.SentDate == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(o => o.SentDate, (DateTime?)now));
 
-            var dueBefore = now.AddDays(-ProductOrderDeliveryRules.AutoConfirmAfterDays);
-            var warnBefore = now.AddDays(-ProductOrderDeliveryRules.WarnAfterDays);
-
-            var toWarn = await _context.ProductOrders.AsNoTracking()
-                .Where(o => !o.Deleted && o.IsPaid && o.UserReceived == null && o.ProductOrderStatusId == sendId && o.ProductOrderStateId != canceledId &&
-                            o.SentDate != null && o.SentDate > dueBefore && o.SentDate <= warnBefore)
-                .OrderBy(o => o.SentDate)
-                .Select(o => new { o.Id, o.UserId, o.OrderCode, SentDate = o.SentDate.Value })
+            var dueBefore = now.AddHours(-ProductOrderDeliveryRules.AutoConfirmAfterHours);
+            var dueBeforeUtc = nowUtc.AddHours(-ProductOrderDeliveryRules.AutoConfirmAfterHours);
+            var warnBefore = now.AddHours(-ProductOrderDeliveryRules.WarnAfterHours);
+            var warnBeforeUtc = nowUtc.AddHours(-ProductOrderDeliveryRules.WarnAfterHours);
+            var awaitingResponse = _context.ProductOrders.Where(order =>
+                !order.Deleted && order.IsPaid && order.UserReceived == null && order.ProductOrderStatusId == sendId &&
+                order.ProductOrderStateId != canceledId && order.CancelledDate == null && order.SentDate != null);
+            var windows = awaitingResponse.Select(ProductOrderDeliveryRules.SelectConfirmationWindow)
+                .Where(window => !window.CarrierDeliveryPending);
+            var warningType = (long)PushTypeEnum.PushProductOrderAutoDeliveryWarning;
+            var toWarn = await windows
+                .Where(window => window.SentDate <= warnBefore &&
+                    (window.CarrierDeliveredAtUtc == null || window.CarrierDeliveredAtUtc <= warnBeforeUtc) &&
+                    (window.SentDate > dueBefore || window.CarrierDeliveredAtUtc > dueBeforeUtc) &&
+                    !_context.PushNotifications.Any(n => n.UserId == window.UserId &&
+                        n.Token2 == ProductOrderDeliveryRules.WarnKeyPrefix + window.OrderId &&
+                        n.PushPattern.PushTypeId == warningType))
+                .OrderBy(window => window.SentDate)
                 .Take(200)
                 .ToListAsync();
             foreach (var order in toWarn)
             {
                 try
                 {
-                    var key = ProductOrderDeliveryRules.WarnKey(order.Id);
-                    var typeId = (long)PushTypeEnum.PushProductOrderAutoDeliveryWarning;
-                    var already = await _context.PushNotifications.AsNoTracking()
-                        .AnyAsync(n => n.UserId == order.UserId && n.Token2 == key && n.PushPattern.PushTypeId == typeId);
-                    if (already)
-                        continue;
+                    var key = ProductOrderDeliveryRules.WarnKey(order.OrderId);
                     var calendar = new System.Globalization.PersianCalendar();
-                    var at = ProductOrderDeliveryRules.AutoConfirmDate(order.SentDate);
+                    var deadline = order.Deadline.Value;
+                    var at = deadline.Kind == DateTimeKind.Utc ? deadline.ToLocalTime() : deadline;
                     var atText = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                        $"{calendar.GetYear(at)}/{calendar.GetMonth(at):D2}/{calendar.GetDayOfMonth(at):D2}");
+                        $"{calendar.GetYear(at)}/{calendar.GetMonth(at):D2}/{calendar.GetDayOfMonth(at):D2} ساعت {at:HH:mm}");
                     await _pushNotificationService.SendPushAsync(PushTypeEnum.PushProductOrderAutoDeliveryWarning, order.UserId,
                         token1: null, token2: key, token3: order.OrderCode, token4: atText);
                 }
                 catch {   }
             }
 
-            var due = await _context.ProductOrders.AsNoTracking()
-                .Where(o => !o.Deleted && o.IsPaid && o.UserReceived == null && o.ProductOrderStatusId == sendId && o.ProductOrderStateId != canceledId &&
-                            o.SentDate != null && o.SentDate <= dueBefore)
-                .OrderBy(o => o.SentDate)
-                .Select(o => new { o.Id, o.UserId, o.OrderCode })
+            var dueWindows = windows.Where(window => window.SentDate <= dueBefore &&
+                (window.CarrierDeliveredAtUtc == null || window.CarrierDeliveredAtUtc <= dueBeforeUtc));
+            var due = await dueWindows.OrderBy(window => window.SentDate)
+                .Select(window => new { window.OrderId, window.UserId, window.OrderCode })
                 .Take(100)
                 .ToListAsync();
 
@@ -752,8 +760,8 @@ namespace Application.Services.Order.ProductOrderSrv
             {
                 try
                 {
-                    var affected = await _context.ProductOrders
-                        .Where(o => o.Id == order.Id && o.UserReceived == null && o.ProductOrderStatusId == sendId)
+                    var affected = await awaitingResponse
+                        .Where(o => o.Id == order.OrderId && dueWindows.Any(window => window.OrderId == o.Id))
                         .ExecuteUpdateAsync(s => s
                             .SetProperty(o => o.UserReceived, (bool?)true)
                             .SetProperty(o => o.UserReceivedDate, (DateTime?)now)
@@ -764,10 +772,10 @@ namespace Application.Services.Order.ProductOrderSrv
                         continue;
                     confirmed++;
 
-                    try { await _clubPointIntegrationService.ProductOrderCompletedAsync(order.UserId, order.Id); } catch { }
+                    try { await _clubPointIntegrationService.ProductOrderCompletedAsync(order.UserId, order.OrderId); } catch { }
                     try
                     {
-                        var key = ProductOrderDeliveryRules.AutoKey(order.Id);
+                        var key = ProductOrderDeliveryRules.AutoKey(order.OrderId);
                         await _pushNotificationService.SendPushAsync(PushTypeEnum.PushProductOrderAutoDelivered, order.UserId,
                             token1: null, token2: key, token3: order.OrderCode);
                     }

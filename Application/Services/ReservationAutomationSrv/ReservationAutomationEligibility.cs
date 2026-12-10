@@ -10,6 +10,15 @@ namespace Application.Services.ReservationAutomationSrv
 {
     public static class ReservationAutomationEligibility
     {
+        internal static decimal? VenueReviewAmount(ReservationAutomationSnapshot reservation)
+        {
+            if (reservation.Kind is not ("clinic" or "groomer") || !reservation.IsPaid || reservation.IsCancelled ||
+                !reservation.DoneAt.HasValue || reservation.FinalAmount is not double amount ||
+                !double.IsFinite(amount) || amount < 0 || amount >= 1e16)
+                return null;
+            return Math.Round((decimal)amount, 2, MidpointRounding.AwayFromZero);
+        }
+
         public static bool RequiresProviderReadiness(ReservationAutomationSnapshot reservation) => reservation.Kind switch
         {
             "clinic" => false,
@@ -61,7 +70,10 @@ namespace Application.Services.ReservationAutomationSrv
                     if (r.Kind == "coach" && await db.CoachReserves.AnyAsync(x => x.Id == r.ReserveId && x.SessionCount > 1 &&
                         db.CoachTrainingSessions.Count(s => s.CoachReserveId == x.Id && !s.Cancelled && s.CompletedAtUtc != null) < x.SessionCount, ct)) return null;
                     return r.EndAt;
-                case "customer_complete": return !r.IsCancelled && f?.CustomerCompletedAt == null && f?.DisputedAt == null ? r.DoneAt : null;
+                case "customer_complete":
+                    if (VenueReviewAmount(r).HasValue)
+                        return f?.AmountConfirmedAt == null && f?.DisputedAt == null ? r.DoneAt : null;
+                    return !r.IsCancelled && f?.CustomerCompletedAt == null && f?.DisputedAt == null ? r.DoneAt : null;
                 case "provider_decline": return r.Decision == 3 ? r.DecisionAt : null;
                 case "customer_no_show": return active && f?.ProviderArrivedAt != null && f.ContactAttemptAt != null ? f.NoShowReportedAt : null;
                 case "cancel_review":
