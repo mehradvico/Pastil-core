@@ -298,6 +298,7 @@ namespace Application.Common.Interface
         public DbSet<SettlementReservation> SettlementReservations { get; set; }
         public DbSet<SettlementStore> SettlementStores { get; set; }
         public DbSet<Sms> Smses { get; set; }
+        public DbSet<SavedSmsCampaign> SavedSmsCampaigns { get; set; }
         public DbSet<SmsNumber> SmsNumbers { get; set; }
         public DbSet<SmsProvider> SmsProviders { get; set; }
         public DbSet<SmsSetting> SmsSettings { get; set; }

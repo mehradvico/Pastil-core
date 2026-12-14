@@ -3,7 +3,9 @@ using Application.Common.Helpers;
 using Application.Common.Interface;
 using Application.Services.ProductSrvs.ProductItemSrv.Dto;
 using Application.Services.ProductSrvs.ProductItemSrv.Iface;
+using Application.Services.ProductSrvs.StoreSrv;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Areas.Seller.Controllers
@@ -78,11 +80,14 @@ namespace Api.Areas.Seller.Controllers
         /// </summary>
         [HttpPost]
         [ProducesResponseType(typeof(BaseResultDto<ProductItemDto>), 200)]
-        public async Task<IActionResult> Post(ProductItemListUpdateDto dto)
+        [ProducesResponseType(typeof(BaseResultDto), StatusCodes.Status403Forbidden)]
+        public async Task<IActionResult> Post(ProductItemListUpdateDto dto, [FromQuery] string sourceType = null)
         {
             dto.StoreId = _currentUser.CurrentUser.StoreId;
-            var ProductItem = await _productItemService.InsertOrUpdateAsync(dto);
-            return Ok(ProductItem);
+            var result = await _productItemService.InsertOrUpdateAsync(dto, VeterinaryImportPolicy.IsVeterinarySource(sourceType));
+            return result.Code == VeterinaryImportPolicy.DisabledCode
+                ? StatusCode(StatusCodes.Status403Forbidden, result)
+                : Ok(result);
         }
     }
 }

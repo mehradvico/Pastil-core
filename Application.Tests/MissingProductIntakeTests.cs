@@ -43,27 +43,29 @@ public class MissingProductIntakeTests(ClinicLocalDbFixture fixture) : IClassFix
         {
             Items =
             [
-                new() { Name = "Vet item", Source = " VETERINARY ", Barcode = " ۰٠۱-A ", Price = 250_000, Quantity = 0 },
+                new() { Name = "Vet item", Source = " VETERINARY ", Status = "submitted", Barcode = " ۰٠۱-A ", Price = 250_000, Quantity = 0 },
                 new() { Name = legacy.Name, Source = "veterinary", Barcode = "0002", Quantity = 7 },
-                new() { Name = "Shelf item", Source = "shelf" }
+                new() { Name = "Clinic code", Source = "veterinary", Barcode = " ۹۰۰۰۱۲۳۴ " },
+                new() { Name = "Shelf item", Source = "shelf", Status = "submitted" }
             ]
         };
 
         var result = await service.CreateBatchAsync(store.Id, request);
         Assert.True(result.IsSuccess);
-        Assert.Equal(2, result.Data.Created);
+        Assert.Equal(3, result.Data.Created);
         Assert.Equal(1, result.Data.AlreadyKnown);
 
         var queueFilter = new MissingProductAdminSearchDto { StoreId = store.Id, Status = "submitted" };
         var queue = await service.SearchAsync(queueFilter);
         Assert.True(queue.IsSuccess);
-        Assert.Equal(2, queue.Data.Total);
+        Assert.Equal(3, queue.Data.Total);
         var created = Assert.Single(queue.Data.Items, x => x.Name == "Vet item");
         Assert.Equal("001-A", created.Barcode);
         Assert.Equal(250_000L, created.Price);
         Assert.Equal(0, created.Quantity);
         Assert.Null(created.PictureUrl);
         Assert.NotNull(created.SubmittedAtUtc);
+        Assert.Null(Assert.Single(queue.Data.Items, x => x.Name == "Clinic code").Barcode);
 
         var resumed = Assert.Single(queue.Data.Items, x => x.Id == legacy.Id);
         Assert.Equal("0002", resumed.Barcode);
@@ -79,7 +81,7 @@ public class MissingProductIntakeTests(ClinicLocalDbFixture fixture) : IClassFix
         request.Items[1].Barcode = "another-code";
         var replay = await service.CreateBatchAsync(store.Id, request);
         Assert.Equal(0, replay.Data.Created);
-        Assert.Equal(3, replay.Data.AlreadyKnown);
+        Assert.Equal(4, replay.Data.AlreadyKnown);
         var replayedQueue = await service.SearchAsync(queueFilter);
         Assert.Equal("0002", Assert.Single(replayedQueue.Data.Items, x => x.Id == legacy.Id).Barcode);
     }

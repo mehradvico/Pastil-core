@@ -2,9 +2,13 @@ using Application.Common.Dto.Field;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.LocationFields.UserCurrentLocationSrv.Dto;
 using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Application.Services.Dto
 {
+    public sealed record UserPetTypeCountDto(string Name, int Count);
+
     public class UserVDto : Id_FieldDto
     {
 
@@ -13,6 +17,7 @@ namespace Application.Services.Dto
         public string FirstName { get; set; }
         public string LastName { get; set; }
         public string FullName { get; set; }
+        public bool Locked { get; set; }
         public string ReferralCode { get; set; }
         public Entities.Entities.Security.RegistrationReferralSource RegistrationReferralSource { get; set; }
         public string UsedReferralCode { get; set; }
@@ -32,5 +37,8 @@ namespace Application.Services.Dto
 
         public PictureVDto Picture { get; set; }
         public UserCurrentLocationVDto UserCurrentLocation { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<UserPetTypeCountDto> PetSummary { get; set; }
     }
 }

@@ -21,7 +21,9 @@ namespace Application.Services.Content.DeliverySrv
 {
     public class DeliveryService : CommonSrv<Delivery, DeliveryDto>, IDeliveryService
     {
-        private static readonly string[] DeliveryTypeLabels = System.Enum.GetNames<DeliveryTypeEnum>();
+        private static readonly string[] DeliveryTypeLabels = System.Enum.GetNames<DeliveryTypeEnum>()
+            .Where(label => label != StoreShippingRules.PostLabel)
+            .ToArray();
         private readonly IDataBaseContext _context;
         private readonly IMapper mapper;
         private readonly IBaseDetailService _baseDetailService;
@@ -33,9 +35,18 @@ namespace Application.Services.Content.DeliverySrv
         }
 
 
-        public DeliverySearchDto Search(DeliveryInputDto searchDto)
+        public DeliverySearchDto Search(DeliveryInputDto searchDto, bool activeDeliveryTypesOnly = false)
         {
-            var query = _context.Deliveries.Include(s => s.DeliveryType).Include(s => s.City).Include(s => s.State).Include(s => s.Store).Where(s => !s.Deleted).AsQueryable();
+            var query = _context.Deliveries.WithoutPostalDelivery()
+                .Include(s => s.DeliveryType)
+                .Include(s => s.City)
+                .Include(s => s.State)
+                .Include(s => s.Store)
+                .Where(s => !s.Deleted);
+            if (activeDeliveryTypesOnly)
+            {
+                query = query.Where(s => s.DeliveryType.Active);
+            }
             if (searchDto.StoreId.HasValue)
             {
                 query = query.Where(s => s.StoreId == searchDto.StoreId.Value);
@@ -74,6 +85,7 @@ namespace Application.Services.Content.DeliverySrv
         public virtual async Task<BaseResultDto<DeliveryVDto>> FindAsyncVDto(long id)
         {
             var item = await _context.Deliveries
+                .WithoutPostalDelivery()
                 .Include(s => s.DeliveryType)
                 .Include(s => s.City)
                     .ThenInclude(s => s.State)
@@ -89,6 +101,7 @@ namespace Application.Services.Content.DeliverySrv
         public async Task<BaseResultDto<DeliveryVDto>> FindForStoreAsync(long id, long storeId)
         {
             var item = await _context.Deliveries
+                .WithoutPostalDelivery()
                 .Include(s => s.DeliveryType)
                 .Include(s => s.City)
                     .ThenInclude(s => s.State)
@@ -98,12 +111,35 @@ namespace Application.Services.Content.DeliverySrv
                 .FirstOrDefaultAsync(s =>
                     s.Id == id &&
                     s.StoreId == storeId &&
+                    s.DeliveryType.Active &&
                     !s.Deleted);
 
             return item == null
                 ? new BaseResultDto<DeliveryVDto>(false, Resource.Notification.DeliveryNotFoundOrNotBelongToStore, null)
                 : new BaseResultDto<DeliveryVDto>(true, mapper.Map<DeliveryVDto>(item));
         }
+
+        public override async Task<BaseResultDto<DeliveryDto>> InsertAsyncDto(DeliveryDto dto)
+        {
+            if (await PostalDeliveryType(dto.DeliveryTypeId).AnyAsync())
+                return new BaseResultDto<DeliveryDto>(false, Resource.Notification.DeliveryTypeInvalid, dto);
+
+            return await base.InsertAsyncDto(dto);
+        }
+
+        public override BaseResultDto UpdateDto(DeliveryDto dto)
+        {
+            if (PostalDeliveryType(dto.DeliveryTypeId).Any() ||
+                _context.Deliveries.Any(item => item.Id == dto.Id && item.DeliveryType.Label == StoreShippingRules.PostLabel))
+            {
+                return new BaseResultDto(false, Resource.Notification.DeliveryTypeInvalid);
+            }
+
+            return base.UpdateDto(dto);
+        }
+
+        private IQueryable<Code> PostalDeliveryType(long typeId) =>
+            _context.Codes.Where(code => code.Id == typeId && code.Label == StoreShippingRules.PostLabel);
 
         public async Task<BaseResultDto<DeliveryDto>> InsertForStoreAsync(DeliveryDto dto, long storeId)
         {
@@ -120,8 +156,9 @@ namespace Application.Services.Content.DeliverySrv
         public async Task<BaseResultDto> UpdateForStoreAsync(DeliveryDto dto, long storeId)
         {
             var item = await _context.Deliveries
+                .WithoutPostalDelivery()
                 .AsTracking()
-                .FirstOrDefaultAsync(s => s.Id == dto.Id && s.StoreId == storeId && !s.Deleted);
+                .FirstOrDefaultAsync(s => s.Id == dto.Id && s.StoreId == storeId && s.DeliveryType.Active && !s.Deleted);
 
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.DeliveryNotFoundOrNotBelongToStore);

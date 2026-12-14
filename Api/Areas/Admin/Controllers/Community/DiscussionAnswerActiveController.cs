@@ -27,9 +27,9 @@ namespace Api.Areas.Admin.Controllers
         /// </summary>  
         [HttpPut]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
-        public IActionResult Put([FromBody] DiscussionAnswerActiveDto dto)
+        public async Task<IActionResult> Put([FromBody] DiscussionAnswerActiveDto dto)
         {
-            var result = _discussionAnswerService.DiscussionAnswerActivation(dto);
+            var result = await _discussionAnswerService.DiscussionAnswerActivationAsync(dto);
             return Ok(result);
         }
     }

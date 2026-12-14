@@ -30,6 +30,9 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public long? PictureId { get; set; }
         public bool Suggested { get; set; }
         public bool IsInfectious { get; set; }
+
+        /// <summary>پذیرش اقامت شبانه برای حیوان بیمار غیرعفونی. حذف فیلد در ویرایش، مقدار فعلی را حفظ می‌کند.</summary>
+        public bool? IsNonInfectiousCare { get; set; }
         public double PansionPrice { get; set; }
         public double SchoolPrice { get; set; }
         public string Regulations { get; set; }

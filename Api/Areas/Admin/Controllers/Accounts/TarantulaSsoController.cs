@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Areas.Admin.Controllers;
 
+/// <summary>ورود یکپارچه به تارانتولا</summary>
 [ApiController]
 [Area("Admin")]
 [Route("api/Admin/tarantula-sso")]
@@ -15,6 +16,8 @@ namespace Api.Areas.Admin.Controllers;
 public sealed class TarantulaSsoController(TarantulaSsoTickets tickets,IConfiguration configuration):ControllerBase
 {
     public sealed record IssueRequest(string State,string Challenge);
+
+    /// <summary>صدور مجوز ورود به تارانتولا</summary>
     [HttpPost("issue")]
     [EnableRateLimiting("TarantulaSso")]
     [RequestSizeLimit(2048)]

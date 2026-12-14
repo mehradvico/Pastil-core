@@ -6,7 +6,6 @@ using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,9 +21,6 @@ namespace Application.Services.MarketingSrv.Workflows
         Task<BaseResultDto<List<StayEventVDto>>> MyStayFeedAsync(long actor, CancellationToken ct = default);
         Task<BaseResultDto<OrderDeliveryResolution>> ResolveDeliveryAsync(string orderId, DeliveryResolutionInput input, long actor, CancellationToken ct = default);
         Task<BaseResultDto<OrderDeliveryResolution>> DeliveryResolutionAsync(string orderId, long actor, CancellationToken ct = default);
-        Task<BaseResultDto<NotificationCampaign>> CreateCampaignAsync(CampaignInput input, long actor, CancellationToken ct = default);
-        Task<BaseResultDto> SetCampaignActiveAsync(long id, bool active, long actor, CancellationToken ct = default);
-        Task<BaseResultDto<List<NotificationCampaign>>> CampaignsAsync(long actor, CancellationToken ct = default);
     }
 
     public class NotificationWorkflowService : INotificationWorkflowService
@@ -184,70 +180,6 @@ namespace Application.Services.MarketingSrv.Workflows
             var current = await _db.ProductOrders.Where(o => o.Id == orderId && !o.Deleted).Select(o => new { o.UserReceived, o.UserReceivedDate }).FirstOrDefaultAsync(ct);
             if (current == null) return Fail<OrderDeliveryResolution>(Resource.Notification.NothingFound);
             return new(true, await _db.OrderDeliveryResolutions.AsNoTracking().Where(r => r.ProductOrderId == orderId && (current.UserReceived != false || r.ReportedAt == current.UserReceivedDate)).OrderByDescending(r => r.ResolvedAtUtc).FirstOrDefaultAsync(ct));
-        }
-
-        public async Task<BaseResultDto<NotificationCampaign>> CreateCampaignAsync(CampaignInput input, long actor, CancellationToken ct = default)
-        {
-            if (!await AdminAsync(actor, ct)) return Fail<NotificationCampaign>(Resource.Notification.AccessDenied);
-            var error = CampaignValidation(input);
-            if (error != null) return Fail<NotificationCampaign>(error);
-            if (input.PetTypeId.HasValue && !await _db.Pets.AnyAsync(p => p.Id == input.PetTypeId && p.Active, ct)) return Fail<NotificationCampaign>("نوع پت معتبر نیست.");
-            var key = CampaignKey(input);
-            await using var tx = await _db.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-            await _db.AcquireTransactionLockAsync("notification-campaign:" + key, cancellationToken: ct);
-            if (await _db.NotificationCampaigns.AnyAsync(c => c.DeduplicationKey == key, ct)) return Fail<NotificationCampaign>("برای این فصل یا تعطیلات و مخاطب، کمپین ثبت شده است.");
-            var row = new NotificationCampaign { Kind = input.Kind, DeduplicationKey = key, Title = input.Title.Trim(), Body = input.Body.Trim(),
-                StartsAtUtc = input.StartsAt.UtcDateTime, EndsAtUtc = input.EndsAt.UtcDateTime, HolidayFrom = input.HolidayFrom?.Date,
-                HolidayTo = input.HolidayTo?.Date, PetTypeId = input.PetTypeId, CreatedByAdminId = actor, CreatedAtUtc = DateTime.UtcNow };
-            _db.NotificationCampaigns.Add(row); await _db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
-            return new(true, row);
-        }
-
-        public async Task<BaseResultDto> SetCampaignActiveAsync(long id, bool active, long actor, CancellationToken ct = default)
-        {
-            if (!await AdminAsync(actor, ct)) return new(false, Resource.Notification.AccessDenied);
-            var row = await _db.NotificationCampaigns.AsTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
-            if (row == null || active && row.EndsAtUtc <= DateTime.UtcNow) return new(false, "کمپین وجود ندارد یا منقضی شده است.");
-            row.Active = active;
-            if (active) { row.ApprovedAtUtc = DateTime.UtcNow; row.ApprovedByAdminId = actor; }
-            await _db.SaveChangesAsync(ct); return new(true);
-        }
-
-        public async Task<BaseResultDto<List<NotificationCampaign>>> CampaignsAsync(long actor, CancellationToken ct = default)
-        {
-            if (!await AdminAsync(actor, ct)) return Fail<List<NotificationCampaign>>(Resource.Notification.AccessDenied);
-            return new(true, await _db.NotificationCampaigns.AsNoTracking().OrderByDescending(c => c.Id).Take(200).ToListAsync(ct));
-        }
-
-        public static string CampaignValidation(CampaignInput input)
-        {
-            if (input == null || !Enum.IsDefined(input.Kind) || string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 60 ||
-                string.IsNullOrWhiteSpace(input.Body) || input.Body.Length > 240 || !Application.Common.Helpers.PersianPushTextHelper.ContainsPersian(input.Title) ||
-                !Application.Common.Helpers.PersianPushTextHelper.ContainsPersian(input.Body) || input.EndsAt <= input.StartsAt || input.EndsAt - input.StartsAt > TimeSpan.FromDays(60))
-                return "متن فارسی، عنوان و بازه معتبر کمپین الزامی است.";
-            if (input.Body.Replace("{pet}", "").Contains('{') || input.Body.Replace("{pet}", "").Contains('}')) return "تنها جایگزین مجاز متن، {pet} برای نام پت است.";
-            if (input.Kind == NotificationCampaignKind.BoardingHoliday && (!input.HolidayFrom.HasValue || !input.HolidayTo.HasValue || input.HolidayTo.Value.Date < input.HolidayFrom.Value.Date ||
-                input.HolidayTo.Value.Date > input.HolidayFrom.Value.Date.AddDays(60) || input.EndsAt.ToOffset(TimeSpan.FromMinutes(210)).Date > input.HolidayFrom.Value.Date))
-                return "بازه تعطیلات و پایان کمپین قبل از شروع سفر را مشخص کنید.";
-            if (input.Kind == NotificationCampaignKind.SeasonalHealth && (!input.PetTypeId.HasValue || input.EndsAt - input.StartsAt > TimeSpan.FromDays(31)))
-                return "کمپین سلامت باید نوع پت مشخص و حداکثر ۳۱ روز زمان داشته باشد.";
-            if (input.Kind == NotificationCampaignKind.SeasonalHealth)
-            {
-                var pc = new PersianCalendar();
-                var start = input.StartsAt.ToOffset(TimeSpan.FromMinutes(210)).Date;
-                var end = input.EndsAt.AddTicks(-1).ToOffset(TimeSpan.FromMinutes(210)).Date;
-                if (pc.GetYear(start) != pc.GetYear(end) || (pc.GetMonth(start) - 1) / 3 != (pc.GetMonth(end) - 1) / 3)
-                    return "بازه کمپین سلامت باید داخل یک فصل باشد.";
-            }
-            return null;
-        }
-
-        public static string CampaignKey(CampaignInput input)
-        {
-            if (input.Kind == NotificationCampaignKind.BoardingHoliday) return $"holiday:{input.HolidayFrom:yyyyMMdd}:{input.HolidayTo:yyyyMMdd}:{input.PetTypeId ?? 0}";
-            var date = input.StartsAt.ToOffset(TimeSpan.FromMinutes(210)).Date;
-            var pc = new PersianCalendar();
-            return $"health:{pc.GetYear(date)}:{(pc.GetMonth(date) - 1) / 3 + 1}:{input.PetTypeId}";
         }
 
         private async Task<bool> TrainingSlotFreeAsync(long reserveId, long? sessionId, int number, DateTime start, CancellationToken ct)

@@ -21,5 +21,8 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public bool? ShowToSite { get; set; }
         public long? PetId { get; set; }
         public bool? IsInfectious { get; set; }
+
+        /// <summary>فیلتر پذیرش بیمار غیرعفونی. برای پانسیون عادی، این فیلد و IsInfectious هر دو false هستند.</summary>
+        public bool? IsNonInfectiousCare { get; set; }
     }
 }

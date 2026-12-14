@@ -29,6 +29,8 @@ namespace Application.Services.ProductSrvs.StoreSrv.Dto
         public int? MaxPreparationMinutes { get; set; }
         /// <summary>فعال‌سازی ارسال اکسپرس؛ null = بدون تغییر (کلاینت‌های قدیمی مقدار را خاموش نمی‌کنند).</summary>
         public bool? ExpressShippingEnabled { get; set; }
+        /// <summary>مجوز خواندنی ورود کالا از دامپزشکیار برای فروشگاه.</summary>
+        public bool VeterinaryImportEnabled { get; set; }
         public double RateAvg { get; set; }
         public int RateCount { get; set; }
         public bool Active { get; set; }

@@ -71,6 +71,8 @@ namespace Application.Services.Setting.NoticeSrv
                     return VenueDetail(metadata, configuredNavigationUrl);
                 case "ProductImageSuggestion":
                     return "/admin/productimagesuggestion";
+                case "DiscussionQuestion":
+                    return Detail("/admin/discussionquestion/view-", reference, configuredNavigationUrl);
                 case "PetResanService":
                     return Detail("/admin/user/profile-", PositiveId(actorUserId), configuredNavigationUrl);
             }

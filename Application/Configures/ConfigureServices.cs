@@ -725,6 +725,7 @@ public static class ConfigureServices
         services.AddScoped<ISettlementService, SettlementService>();
         services.AddScoped<ISettlementStoreService, SettlementStoreService>();
         services.AddScoped<SmsService>();
+        services.AddScoped<SmsCampaignService>();
         services.AddScoped<ISmsService>(sp => sp.GetRequiredService<SmsService>());
         services.AddScoped<Application.Services.Setting.SmsSrv.IAdminRegistrationSmsDispatcher, SmsService>();
         services.AddScoped<IStateService, StateService>();

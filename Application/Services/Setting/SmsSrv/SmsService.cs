@@ -6,6 +6,7 @@ using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Application.Common.Interface;
 using RestSharp;
 using System;
@@ -27,7 +28,11 @@ namespace Application.Services.Setting.SmsSrv
             _postCommit = postCommit;
         }
 
-        public Task SendSmsGroupAsync(int pageSize = 100) => SendGroupAsync(pageSize, false);
+        public async Task SendSmsGroupAsync(int pageSize = 100)
+        {
+            await SendGroupAsync(pageSize, false);
+            await SendCampaignGroupAsync(pageSize);
+        }
 
         public Task SendAdminRegistrationGroupAsync(int pageSize = 100) => SendGroupAsync(pageSize, true);
 
@@ -38,6 +43,7 @@ namespace Application.Services.Setting.SmsSrv
             var labels = AdminRegistrationSms.Labels;
             var items = await _context.Smses
                 .Where(s => labels.Contains(s.SmsType.Label) == adminOnly)
+                .Where(s => s.SmsType.Label != SmsCampaignService.Label)
                 .Where(s => s.IsSend == false && s.Status == null && (s.SendDate == null || (s.SendDate.HasValue && s.SendDate.Value < justNow)))
                 .OrderBy(s => s.Id).Take(pageSize).AsTracking().ToListAsync();
             foreach (var group in items.GroupBy(s => s.SmsTypeId))
@@ -61,6 +67,48 @@ namespace Application.Services.Setting.SmsSrv
                 }
             }
         }
+
+        private async Task SendCampaignGroupAsync(int pageSize)
+        {
+            var now = DateTime.Now;
+            var allowAutomatic = Application.Services.MarketingSrv.MarketingQuietHours.IsSmsAllowed(
+                Application.Services.MarketingSrv.MarketingQuietHours.TehranNow());
+            var messages = await _context.Smses.AsTracking()
+                .Where(sms => sms.SmsType.Label == SmsCampaignService.Label && !sms.IsSend && sms.Status == null && sms.SendDate <= now)
+                .Where(sms => allowAutomatic || sms.Token1 == null || !sms.Token1.StartsWith(SmsCampaignService.AutomaticBatchPrefix))
+                .OrderBy(sms => sms.SendDate).ThenBy(sms => sms.Id).Take(pageSize).ToListAsync();
+
+            foreach (var group in messages.GroupBy(sms => new { sms.Token3, sms.Sender }))
+            {
+                var sender = long.TryParse(group.Key.Token3, out var senderId)
+                    ? await SmsCampaignService.DirectSenders(_context)
+                        .SingleOrDefaultAsync(line => line.Id == senderId && line.Number == group.Key.Sender)
+                    : null;
+
+                foreach (var sms in group)
+                {
+                    var claimedAt = DateTime.Now;
+                    var claimed = await _context.Smses.Where(row => row.Id == sms.Id && !row.IsSend && row.Status == null)
+                        .ExecuteUpdateAsync(set => set.SetProperty(row => row.IsSend, true)
+                            .SetProperty(row => row.SentDate, (DateTime?)claimedAt));
+                    if (claimed != 1) continue;
+
+                    sms.IsSend = true;
+                    sms.SentDate = claimedAt;
+                    if (sender != null)
+                    {
+                        await SendSingleKavenegarAsync(sender, sms, isCampaign: true);
+                    }
+                    else
+                    {
+                        sms.Status = false;
+                        sms.StatusText = Resource.Notification.SettingsAreNotComplete;
+                        await _context.SaveChangesAsync();
+                    }
+                }
+            }
+        }
+
         public async Task SendSmsAsync(MessageTypeEnum smsType, string receptor, string body = null, string token1 = null, string token2 = null, string token3 = null, string token4 = null, string token5 = null, DateTime? sendDate = null)
         {
             var label = smsType.ToString();
@@ -165,39 +213,53 @@ namespace Application.Services.Setting.SmsSrv
             return true;
         }
 
-        private async Task SendSingleKavenegarAsync(SmsNumber smsNumber, Sms sms)
+        private async Task SendSingleKavenegarAsync(SmsNumber smsNumber, Sms sms, bool isCampaign = false)
         {
             try
             {
-                var client = new RestClient(smsNumber.SmsProvider.ServiceUrl + smsNumber.ApiKey + "/sms/send.json");
-                var request = new RestRequest("", Method.Get);
-                request.AddQueryParameter("receptor", sms.Receptor);
-                request.AddQueryParameter("message", sms.Body);
-                request.AddQueryParameter("sender", smsNumber.Number);
-                request.AddQueryParameter("localid", sms.Id.ToString());
-                var response = await client.ExecuteAsync(request);
-                dynamic result = JsonConvert.DeserializeObject(response.Content);
-                sms.StatusText = response.Content;
-                int status = result.@return.status;
-                if (status == 200)
+                using var client = new RestClient(smsNumber.SmsProvider.ServiceUrl + smsNumber.ApiKey + "/sms/send.json");
+                var request = new RestRequest("", isCampaign ? Method.Post : Method.Get);
+                if (isCampaign)
                 {
-                    sms.Status = true;
+                    request.AddParameter("receptor", sms.Receptor);
+                    request.AddParameter("message", sms.Body);
+                    request.AddParameter("sender", smsNumber.Number);
+                    request.AddParameter("localid", sms.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
                 else
-                    sms.Status = false;
-
+                {
+                    request.AddQueryParameter("receptor", sms.Receptor);
+                    request.AddQueryParameter("message", sms.Body);
+                    request.AddQueryParameter("sender", smsNumber.Number);
+                    request.AddQueryParameter("localid", sms.Id.ToString());
+                }
+                var response = await client.ExecuteAsync(request);
+                var result = JObject.Parse(response.Content);
+                var status = (int?)result["return"]?["status"];
+                if (isCampaign)
+                {
+                    var entry = (result["entries"] as JArray)?.FirstOrDefault();
+                    var messageId = (long?)entry?["messageid"];
+                    sms.Status = status == 200 && messageId > 0;
+                    sms.StatusText = sms.Status == true ? $"KAVENEGAR_ACCEPTED:{messageId}"
+                        : status is > 0 and < 500 and not 200 ? $"KAVENEGAR_REJECTED:{status}" : SmsCampaignService.UnknownResult;
+                    sms.Cost = (double?)entry?["cost"];
+                }
+                else
+                {
+                    sms.StatusText = response.Content;
+                    sms.Status = status == 200;
+                }
                 sms.SentDate = DateTime.Now;
                 sms.Sender = smsNumber.Number;
-                _context.Smses.Update(sms);
-                await _context.SaveChangesAsync();
             }
             catch (Exception e)
             {
                 sms.Status = false;
-                sms.StatusText = e.Message;
-                _context.Smses.Update(sms);
-                await _context.SaveChangesAsync();
+                sms.StatusText = isCampaign ? SmsCampaignService.UnknownResult : e.Message;
             }
+            _context.Smses.Update(sms);
+            await _context.SaveChangesAsync();
         }
 
         private async Task SendSingleKavenegarLookupAsync(SmsNumber smsNumber, MessageType messageType, Sms sms)

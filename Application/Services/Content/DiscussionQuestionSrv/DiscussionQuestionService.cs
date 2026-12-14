@@ -181,7 +181,7 @@ namespace Application.Services.Content.DiscussionQuestionSrv
         {
             try
             {
-                var question = _context.DiscussionQuestions.FirstOrDefault(s => s.Id == dto.Id && !s.Deleted);
+                var question = _context.DiscussionQuestions.AsTracking().FirstOrDefault(s => s.Id == dto.Id && !s.Deleted);
 
                 if (question == null)
                 {

@@ -83,6 +83,12 @@ namespace Api.Areas.Admin.Controllers
             return Ok(await StoreService.UpdateActiveAsync(id, dto.Active.Value));
         }
 
+        /// <summary>تنظیم فروش، ارسال، نمایش و دسترسی دامپزشکیار برای پت‌شاپ</summary>
+        [HttpPut("{id:long}/sales-settings")]
+        [ProducesResponseType(typeof(BaseResultDto<StoreSalesSettingsVDto>), 200)]
+        public async Task<IActionResult> Put(long id, StoreSalesSettingsDto dto) =>
+            Ok(await StoreService.UpdateSalesSettingsAsync(id, dto));
+
         /// <summary>
         /// حذف آیتم
         /// </summary>

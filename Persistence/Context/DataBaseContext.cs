@@ -464,6 +464,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<SettlementReservation> SettlementReservations { get; set; }
         public DbSet<SettlementStore> SettlementStores { get; set; }
         public DbSet<Sms> Smses { get; set; }
+        public DbSet<SavedSmsCampaign> SavedSmsCampaigns { get; set; }
         public DbSet<SmsNumber> SmsNumbers { get; set; }
         public DbSet<SmsProvider> SmsProviders { get; set; }
         public DbSet<SmsSetting> SmsSettings { get; set; }
@@ -685,6 +686,13 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 entity.HasIndex(x => new { x.Kind, x.ReserveId, x.CreatedAt });
             });
             NotificationWorkflowModel.Configure(modelBuilder);
+            modelBuilder.Entity<SavedSmsCampaign>(entity =>
+            {
+                entity.Property(campaign => campaign.Id).ValueGeneratedNever();
+                entity.Property(campaign => campaign.Title).IsRequired().HasMaxLength(120);
+                entity.Property(campaign => campaign.Body).IsRequired().HasMaxLength(1800);
+                entity.HasIndex(campaign => campaign.SendDate);
+            });
             modelBuilder.Entity<ClubOrderPointSnapshot>(entity =>
             {
                 entity.Property(s => s.Id).HasMaxLength(220);
@@ -718,7 +726,11 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
 
 
-            modelBuilder.Entity<Pansion>().ToTable(t => t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL"));
+            modelBuilder.Entity<Pansion>().ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL");
+                t.HasCheckConstraint("CK_Pansions_NonInfectiousCareMode", "[IsNonInfectiousCare] = 0 OR ([IsInfectious] = 0 AND ([IsDaycare] IS NULL OR [IsDaycare] = 0))");
+            });
             modelBuilder.Entity<School>().ToTable(t => t.HasCheckConstraint("CK_Schools_Owner", "[ProviderId] IS NOT NULL"));
 
             modelBuilder.Entity<StoryItem>(entity =>
@@ -982,6 +994,9 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
             modelBuilder.Entity<Store>(entity =>
             {
+                entity.Property(item => item.VeterinaryImportEnabled)
+                    .HasDefaultValue(false)
+                    .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
                 entity.Property(item => item.ReferralCode)
                     .IsRequired()
                     .HasMaxLength(10);
@@ -1890,6 +1905,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             });
             modelBuilder.Entity<Category>(e =>
             {
+                e.Property(item => item.BannerRoute).HasMaxLength(160);
                 e.HasOne(s => s.Parent)
             .WithMany(m => m.Children)
             .HasForeignKey(e => e.ParentId);

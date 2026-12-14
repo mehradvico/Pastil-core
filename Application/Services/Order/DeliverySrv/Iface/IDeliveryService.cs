@@ -9,7 +9,7 @@ namespace Application.Services.Order.DeliverySrv.iface
 {
     public interface IDeliveryService : ICommonSrv<Delivery, DeliveryDto>
     {
-        DeliverySearchDto Search(DeliveryInputDto baseSearchDto);
+        DeliverySearchDto Search(DeliveryInputDto baseSearchDto, bool activeDeliveryTypesOnly = false);
         Task<BaseResultDto<DeliveryVDto>> FindAsyncVDto(long id);
         Task<BaseResultDto<DeliveryVDto>> FindForStoreAsync(long id, long storeId);
         Task<BaseResultDto<DeliveryDto>> InsertForStoreAsync(DeliveryDto dto, long storeId);

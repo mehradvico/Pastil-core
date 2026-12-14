@@ -3,6 +3,8 @@ using Application.Common.Interface;
 using Application.Services.ProductSrvs.AiProductMatchSrv;
 using Application.Services.ProductSrvs.AiProductMatchSrv.Dto;
 using Application.Services.ProductSrvs.AiProductMatchSrv.Iface;
+using Application.Services.ProductSrvs.StoreSrv;
+using Application.Services.StoreSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -32,6 +34,7 @@ namespace Api.Areas.Seller.Controllers
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<AiProductMatchController> _logger;
         private readonly AiProductMatchExecutionGate _executionGate;
+        private readonly IStoreService _stores;
 
         public AiProductMatchController(
             IAiProductMatchService aiProductMatchService,
@@ -39,7 +42,8 @@ namespace Api.Areas.Seller.Controllers
             IAiProductMatchJobStore jobStore,
             IServiceScopeFactory scopeFactory,
             ILogger<AiProductMatchController> logger,
-            AiProductMatchExecutionGate executionGate)
+            AiProductMatchExecutionGate executionGate,
+            IStoreService stores)
         {
             _aiProductMatchService = aiProductMatchService;
             _currentUser = currentUser;
@@ -47,6 +51,7 @@ namespace Api.Areas.Seller.Controllers
             _scopeFactory = scopeFactory;
             _logger = logger;
             _executionGate = executionGate;
+            _stores = stores;
         }
 
         /// <summary>
@@ -68,12 +73,17 @@ namespace Api.Areas.Seller.Controllers
         [RequestSizeLimit(128 * 1024 * 1024)]
         [RequestFormLimits(MultipartBodyLengthLimit = 128 * 1024 * 1024)]
         [ProducesResponseType(typeof(BaseResultDto<AiProductMatchAnalyzeResultDto>), 200)]
+        [ProducesResponseType(typeof(BaseResultDto<AiProductMatchAnalyzeResultDto>), StatusCodes.Status403Forbidden)]
         [ProducesResponseType(typeof(BaseResultDto<AiProductMatchAnalyzeResultDto>), StatusCodes.Status429TooManyRequests)]
         public async Task<IActionResult> Analyze([FromForm] AiProductMatchAnalyzeInputDto dto)
         {
             var currentUser = _currentUser.CurrentUser;
             if (currentUser is null || currentUser.StoreId <= 0)
                 return Forbid();
+
+            if (VeterinaryImportPolicy.IsVeterinarySource(dto.SourceType) &&
+                !await _stores.IsVeterinaryImportEnabledAsync(currentUser.StoreId, HttpContext.RequestAborted))
+                return VeterinaryAccessDenied<AiProductMatchAnalyzeResultDto>();
 
             using var executionLease = _executionGate.TryAcquire();
             if (executionLease == null)
@@ -82,7 +92,7 @@ namespace Api.Areas.Seller.Controllers
 
             var storeId = currentUser.StoreId;
             var result = await _aiProductMatchService.AnalyzeAsync(storeId, dto, HttpContext.RequestAborted);
-            return Ok(result);
+            return result.Code == VeterinaryImportPolicy.DisabledCode ? VeterinaryAccessDenied<AiProductMatchAnalyzeResultDto>() : Ok(result);
         }
 
         /// <summary>
@@ -96,12 +106,18 @@ namespace Api.Areas.Seller.Controllers
         [RequestSizeLimit(128 * 1024 * 1024)]
         [RequestFormLimits(MultipartBodyLengthLimit = 128 * 1024 * 1024)]
         [ProducesResponseType(typeof(BaseResultDto<AiProductMatchJobStartedDto>), 200)]
+        [ProducesResponseType(typeof(BaseResultDto<AiProductMatchJobStartedDto>), StatusCodes.Status403Forbidden)]
         [ProducesResponseType(typeof(BaseResultDto<AiProductMatchJobStartedDto>), StatusCodes.Status429TooManyRequests)]
         public async Task<IActionResult> StartAnalyze([FromForm] AiProductMatchAnalyzeInputDto dto, [FromServices] Microsoft.Extensions.Options.IOptions<AiProductMatchOptions> options)
         {
             var currentUser = _currentUser.CurrentUser;
             if (currentUser is null || currentUser.StoreId <= 0)
                 return Forbid();
+
+            var isVeterinaryImport = VeterinaryImportPolicy.IsVeterinarySource(dto.SourceType);
+            if (isVeterinaryImport &&
+                !await _stores.IsVeterinaryImportEnabledAsync(currentUser.StoreId, HttpContext.RequestAborted))
+                return VeterinaryAccessDenied<AiProductMatchJobStartedDto>();
 
             var executionLease = _executionGate.TryAcquire();
             if (executionLease == null)
@@ -116,12 +132,12 @@ namespace Api.Areas.Seller.Controllers
 
                 var sourceType = dto.SourceType?.Trim().ToLowerInvariant();
                 var bufferedImages = bufferedDto.Images ?? new List<IFormFile>();
-                var isTableCapture = (sourceType == "veterinary" || sourceType == "sepidar") && bufferedImages.Count > 0;
+                var isTableCapture = (isVeterinaryImport || sourceType == "sepidar") && bufferedImages.Count > 0;
                 var totalBatches = isTableCapture
                     ? Math.Max(1, (int)Math.Ceiling(bufferedImages.Count / (double)Math.Max(1, options.Value.TableImagesPerVisionCall)))
                     : Math.Max(1, bufferedImages.Count);
 
-                var job = _jobStore.Create(totalBatches);
+                var job = _jobStore.Create(totalBatches, storeId, isVeterinaryImport);
 
                 _ = Task.Run(async () =>
                 {
@@ -167,11 +183,21 @@ namespace Api.Areas.Seller.Controllers
         /// </summary>
         [HttpGet("analyze/status/{jobId}")]
         [ProducesResponseType(typeof(BaseResultDto<AiProductMatchJobStatusDto>), 200)]
-        public IActionResult AnalyzeStatus(string jobId)
+        [ProducesResponseType(typeof(BaseResultDto<AiProductMatchJobStatusDto>), StatusCodes.Status403Forbidden)]
+        public async Task<IActionResult> AnalyzeStatus(string jobId)
         {
+            var currentUser = _currentUser.CurrentUser;
+            if (currentUser is null || currentUser.StoreId <= 0)
+                return Forbid();
+
             var job = _jobStore.Get(jobId);
-            if (job == null)
+            if (job == null || job.StoreId != currentUser.StoreId)
                 return Ok(new BaseResultDto<AiProductMatchJobStatusDto>(false, Resource.Notification.AiProductMatchInvalidInput, null, 1));
+
+            if (job.IsVeterinaryImport &&
+                (job.ErrorCode == VeterinaryImportPolicy.DisabledCode ||
+                 !await _stores.IsVeterinaryImportEnabledAsync(currentUser.StoreId, HttpContext.RequestAborted)))
+                return VeterinaryAccessDenied<AiProductMatchJobStatusDto>();
 
             return Ok(new BaseResultDto<AiProductMatchJobStatusDto>(true, new AiProductMatchJobStatusDto
             {
@@ -181,6 +207,10 @@ namespace Api.Areas.Seller.Controllers
                 Result = job.Status == "completed" ? job.Result : null
             }));
         }
+
+        private IActionResult VeterinaryAccessDenied<T>() =>
+            StatusCode(StatusCodes.Status403Forbidden, new BaseResultDto<T>(
+                false, VeterinaryImportPolicy.DisabledMessage, default, VeterinaryImportPolicy.DisabledCode));
 
         private static async Task<AiProductMatchAnalyzeInputDto> BufferImagesAsync(AiProductMatchAnalyzeInputDto dto)
         {

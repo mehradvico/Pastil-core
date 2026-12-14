@@ -20,6 +20,7 @@ namespace Application.Services.Accounting.TicketSrv.Dto
         public DateTime UpdateDate { get; set; }
         public DateTime? CloseDate { get; set; }
         public bool CanReply { get; set; }
+        public bool CanClaim { get; set; }
         public int UnreadCount { get; set; }
         public UserVDto User { get; set; }
         public UserVDto Admin { get; set; }

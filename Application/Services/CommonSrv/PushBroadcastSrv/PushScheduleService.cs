@@ -92,7 +92,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
         /// آخرین لحظه‌ای که طبق الگوی تکرار، تا این‌لحظه (now) باید ارسال می‌شده - با
         /// حفظ ساعتِ anchor و (برحسب نوع) روز هفته/روز ماه/روز و ماه سال از anchor.
         /// </summary>
-        private static DateTime? GetMostRecentOccurrence(PushRecurrenceEnum type, DateTime anchor, DateTime now)
+        internal static DateTime? GetMostRecentOccurrence(PushRecurrenceEnum type, DateTime anchor, DateTime now)
         {
             var time = anchor.TimeOfDay;
 

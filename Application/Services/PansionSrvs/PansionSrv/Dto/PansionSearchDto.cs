@@ -16,6 +16,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public PansionSearchDto(PansionInputDto dto, IQueryable<Pansion> list, IMapper mapper) : base(dto, list, mapper)
         {
             this.IsDaycare = dto.IsDaycare;
+            this.IsNonInfectiousCare = dto.IsNonInfectiousCare;
             this.Approve = dto.Approve;
             this.ProviderId = dto.ProviderId;
             this.NeighborhoodIds = dto.NeighborhoodIds;
@@ -26,6 +27,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
             this.ShowToSite = dto.ShowToSite;
         }
         public bool? IsDaycare { get; set; }
+        public bool? IsNonInfectiousCare { get; set; }
         public long? ProviderId { get; set; }
         public bool? Approve { get; set; }
         public List<long> NeighborhoodIds { get; set; }

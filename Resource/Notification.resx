@@ -475,7 +475,7 @@
     <value>School Course Capacity Full</value>
   </data>
   <data name="PansionRequiresInfectiousForSickPet" xml:space="preserve">
-    <value>This pet has a registered illness and can only be booked into an infectious pansion</value>
+    <value>Choose a boarding center that can accept a pet with this type of illness.</value>
   </data>
   <data name="InfectiousPansionOnlyAcceptsSickPets" xml:space="preserve">
     <value>This pansion is infectious-only and only accepts pets with a registered illness</value>
@@ -1728,6 +1728,15 @@
   </data>
   <data name="PansionInfectiousOvernightOnly" xml:space="preserve">
     <value>An infectious center can only offer overnight boarding, not daycare.</value>
+  </data>
+  <data name="PansionNonInfectiousCareModeInvalid" xml:space="preserve">
+    <value>Non-infectious care requires a non-infectious center that offers overnight boarding.</value>
+  </data>
+  <data name="PansionRequiresDeclaredNonInfectiousDisease" xml:space="preserve">
+    <value>This center accepts pets with a recorded condition declared non-infectious by the booker.</value>
+  </data>
+  <data name="PansionNonInfectiousDiseaseRequiresMatchingCare" xml:space="preserve">
+    <value>Choose a center that offers non-infectious care for this pet.</value>
   </data>
   <data name="PansionReserveDatePassed" xml:space="preserve">
     <value>The date of this reservation has passed; please choose a new date.</value>

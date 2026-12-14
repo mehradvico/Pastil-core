@@ -279,7 +279,7 @@ namespace Resource {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to This pet has a registered illness and can only be booked into an infectious pansion.
+        ///   Looks up a localized string similar to Choose a boarding center that can accept a pet with this type of illness.
         /// </summary>
         public static string PansionRequiresInfectiousForSickPet {
             get {
@@ -4912,6 +4912,15 @@ namespace Resource {
                 return ResourceManager.GetString("PansionInfectiousOvernightOnly", resourceCulture);
             }
         }
+
+        public static string PansionNonInfectiousCareModeInvalid =>
+            ResourceManager.GetString("PansionNonInfectiousCareModeInvalid", resourceCulture);
+
+        public static string PansionRequiresDeclaredNonInfectiousDisease =>
+            ResourceManager.GetString("PansionRequiresDeclaredNonInfectiousDisease", resourceCulture);
+
+        public static string PansionNonInfectiousDiseaseRequiresMatchingCare =>
+            ResourceManager.GetString("PansionNonInfectiousDiseaseRequiresMatchingCare", resourceCulture);
 
         /// <summary>
         ///   Looks up a localized string similar to The date of this reservation has passed; please choose a new date..

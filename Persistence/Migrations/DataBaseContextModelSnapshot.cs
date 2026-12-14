@@ -1034,6 +1034,10 @@ namespace Persistence.Migrations
                     b.Property<bool>("Active")
                         .HasColumnType("bit");
 
+                    b.Property<string>("BannerRoute")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<bool>("Deleted")
                         .HasColumnType("bit");
 
@@ -6841,6 +6845,9 @@ namespace Persistence.Migrations
                     b.Property<bool>("IsInfectious")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsNonInfectiousCare")
+                        .HasColumnType("bit");
+
                     b.Property<Point>("Location")
                         .HasColumnType("geography");
 
@@ -6890,7 +6897,11 @@ namespace Persistence.Migrations
 
                     b.HasIndex("StateId");
 
-                    b.ToTable("Pansions", t => t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL"));
+                    b.ToTable("Pansions", t =>
+                        {
+                            t.HasCheckConstraint("CK_Pansions_NonInfectiousCareMode", "[IsNonInfectiousCare] = 0 OR ([IsInfectious] = 0 AND ([IsDaycare] IS NULL OR [IsDaycare] = 0))");
+                            t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL");
+                        });
                     b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
@@ -7061,6 +7072,9 @@ namespace Persistence.Migrations
                         .HasColumnType("float");
 
                     b.Property<bool>("Permitted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool?>("PetDiseaseIsInfectious")
                         .HasColumnType("bit");
 
                     b.Property<double>("Price")
@@ -13817,6 +13831,49 @@ namespace Persistence.Migrations
                     b.ToTable("StoreWorkingHours");
                 });
 
+            modelBuilder.Entity("Entities.Entities.SavedSmsCampaign", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1800)
+                        .HasColumnType("nvarchar(1800)");
+
+                    b.Property<DateTime?>("LastScheduledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("PetTypeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RecurrenceType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ScheduleCursor")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SendDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SendDate");
+
+                    b.ToTable("SavedSmsCampaigns");
+                });
+
             modelBuilder.Entity("Entities.Entities.Sms", b =>
                 {
                     b.Property<long>("Id")
@@ -14187,6 +14244,12 @@ namespace Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("TypeId");
+
+                    b.Property<bool>("VeterinaryImportEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
 
                     b.ToTable("Stores");
                     b.ToTable(t => t.UseSqlOutputClause(false));

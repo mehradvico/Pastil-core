@@ -13,7 +13,7 @@ namespace Application.Services.ProductSrvs.ProductItemSrv.Iface
         Task<BaseResultDto> UpdateBarcodeAsync(long id, long storeId, string barcode);
         void InsertOrUpdate(ProductItemDto productItem);
         void InsertOrUpdate(List<ProductItemDto> productItemListUpdate);
-        Task<BaseResultDto> InsertOrUpdateAsync(ProductItemListUpdateDto productItemListUpdate);
+        Task<BaseResultDto> InsertOrUpdateAsync(ProductItemListUpdateDto productItemListUpdate, bool veterinaryImport = false);
         Task<BaseResultDto<ProductItemVDto>> IsSalable(long productItemId, int count);
         Task<BaseResultDto> GetInsertOrUpdateListAsync(ProductItemListRequestDto productItemListrequest);
         Task<BaseResultDto> GetVarietyAsync(long productId);

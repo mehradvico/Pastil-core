@@ -12,6 +12,7 @@ using Application.Services.ProductSrvs.ProductItemSrv.Dto;
 using Application.Services.ProductSrvs.ProductItemSrv.Iface;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Iface;
+using Application.Services.ProductSrvs.StoreSrv;
 using Entities.Entities;
 using Entities.Entities.CommonField;
 using Microsoft.AspNetCore.Http;
@@ -38,7 +39,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
         private const long MaxImageBytes = 8 * 1024 * 1024;
         private const int SimilarProductCount = 5;
         private const int MaxPicturesPerRequest = 5;
-        private const string VeterinarySource = "veterinary";
 
         private const string MsgNotFound = "درخواست یافت نشد.";
         private const string MsgInvalid = "اطلاعات ارسال‌شده معتبر نیست.";
@@ -82,6 +82,10 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             if (storeId <= 0 || dto?.Items == null || dto.Items.Count == 0 || dto.Items.Count > MaxBatchItems)
                 return Fail<MissingProductBatchResultDto>(MsgInvalid);
 
+            if (dto.Items.Any(item => VeterinaryImportPolicy.IsVeterinarySource(Trim(item?.Source, 30))) &&
+                !await VeterinaryImportPolicy.IsEnabledAsync(_context, storeId))
+                return Fail<MissingProductBatchResultDto>(VeterinaryImportPolicy.DisabledMessage, VeterinaryImportPolicy.DisabledCode);
+
             var now = DateTime.UtcNow;
             var candidates = new Dictionary<string, MissingProduct>();
             var alreadyKnown = 0;
@@ -102,12 +106,12 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                     continue;
                 }
 
-                var barcode = ProductItemBarcode.Normalize(item.Barcode);
+                var barcode = ProductItemBarcode.NormalizeForCatalogImport(item.Barcode);
                 if (barcode?.Length > ProductItem.BarcodeMaxLength || item.Price is < 0 || item.Quantity is < 0)
                     return Fail<MissingProductBatchResultDto>(MsgInvalid);
 
                 var source = Trim(item.Source, 30) ?? "shelf";
-                var autoSubmit = IsVeterinarySource(source);
+                var autoSubmit = VeterinaryImportPolicy.IsVeterinarySource(source);
                 candidates[key] = new MissingProduct
                 {
                     StoreId = storeId,
@@ -118,7 +122,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                     Barcode = barcode,
                     Price = item.Price,
                     Quantity = item.Quantity,
-                    Source = autoSubmit ? VeterinarySource : source,
+                    Source = autoSubmit ? VeterinaryImportPolicy.Source : source,
                     Status = autoSubmit ? MissingProductStatus.Submitted : MissingProductStatus.Draft,
                     SubmittedDate = autoSubmit ? now : null,
                     CreateDate = now,
@@ -184,12 +188,13 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
 
             await _context.MissingProducts
                 .Where(x => x.StoreId == request.StoreId && x.NormalizedName == request.NormalizedName
-                    && x.Status == MissingProductStatus.Draft && x.Source != null && x.Source.Trim().ToLower() == VeterinarySource)
+                    && x.Status == MissingProductStatus.Draft && x.Source != null && x.Source.Trim().ToLower() == VeterinaryImportPolicy.Source)
                 .ExecuteUpdateAsync(set => set
                     .SetProperty(x => x.Status, MissingProductStatus.Submitted)
                     .SetProperty(x => x.SubmittedDate, request.SubmittedDate)
                     .SetProperty(x => x.UpdateDate, request.UpdateDate)
-                    .SetProperty(x => x.Barcode, x => request.Barcode ?? x.Barcode)
+                    .SetProperty(x => x.Barcode, x => request.Barcode ??
+                        (x.Barcode != null && x.Barcode.StartsWith(ProductItemBarcode.ClinicCodePrefix) ? null : x.Barcode))
                     .SetProperty(x => x.Price, x => request.Price ?? x.Price)
                     .SetProperty(x => x.Quantity, x => request.Quantity ?? x.Quantity));
         }
@@ -223,13 +228,14 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 return Fail<MissingProductDto>(MsgNotEditable);
 
             var name = dto.Name?.Trim();
+            var barcode = ProductItemBarcode.NormalizeForCatalogImport(dto.Barcode ?? entity.Barcode);
             if (string.IsNullOrWhiteSpace(name))
                 return Fail<MissingProductDto>(MsgNameRequired);
             if (name.Length > MaxNameLength
                 || (dto.Brand?.Trim().Length ?? 0) > MaxShortTextLength
                 || (dto.PackageSize?.Trim().Length ?? 0) > MaxShortTextLength
                 || (dto.Description?.Trim().Length ?? 0) > MaxDescriptionLength
-                || dto.Price < 0 || dto.Quantity < 0)
+                || barcode?.Length > ProductItem.BarcodeMaxLength || dto.Price < 0 || dto.Quantity < 0)
                 return Fail<MissingProductDto>(MsgInvalid);
 
             var key = SearchNormalizeHelper.NormalizeNoSpace(name);
@@ -245,6 +251,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             entity.Brand = Trim(dto.Brand, MaxShortTextLength);
             entity.PackageSize = Trim(dto.PackageSize, MaxShortTextLength);
             entity.Description = Trim(dto.Description, MaxDescriptionLength);
+            entity.Barcode = barcode;
             entity.Price = dto.Price;
             entity.Quantity = dto.Quantity;
             MarkEdited(entity);
@@ -335,7 +342,11 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
 
             if (string.IsNullOrWhiteSpace(entity.Name))
                 return Fail<MissingProductDto>(MsgNameRequired);
-            if (entity.PictureId == null && !IsVeterinarySource(entity.Source))
+            var isVeterinary = VeterinaryImportPolicy.IsVeterinarySource(entity.Source);
+            if (isVeterinary && !await VeterinaryImportPolicy.IsEnabledAsync(_context, storeId))
+                return Fail<MissingProductDto>(VeterinaryImportPolicy.DisabledMessage, VeterinaryImportPolicy.DisabledCode);
+
+            if (entity.PictureId == null && !isVeterinary)
                 return Fail<MissingProductDto>(MsgPictureRequired);
 
             var now = DateTime.UtcNow;
@@ -457,7 +468,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 return Fail<MissingProductApproveResultDto>(MsgNotSubmitted);
 
             var officialName = string.IsNullOrWhiteSpace(dto.Name) ? entity.Name : dto.Name.Trim();
-            var barcode = ProductItemBarcode.Normalize(dto.Barcode ?? entity.Barcode);
+            var barcode = ProductItemBarcode.NormalizeForCatalogImport(dto.Barcode ?? entity.Barcode);
             if (officialName.Length > MaxNameLength || barcode?.Length > ProductItem.BarcodeMaxLength)
                 return Fail<MissingProductApproveResultDto>(MsgInvalid);
 
@@ -523,7 +534,8 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 _logger.LogError(ex, "MissingProduct {Id}: copying pictures to product {ProductId} failed.", entity.Id, productId);
             }
 
-            var productItemId = await TryCreateStoreItemAsync(entity.Id, entity.StoreId, productId, dto.Price ?? entity.Price, dto.Quantity ?? entity.Quantity);
+            var productItemId = await TryCreateStoreItemAsync(entity.Id, entity.StoreId, productId,
+                dto.Price ?? entity.Price, dto.Quantity ?? entity.Quantity, barcode);
 
             await NotifyStoreAsync(entity.StoreId, PushTypeEnum.PushMissingProductApproved, officialName, productId.ToString());
 
@@ -592,20 +604,34 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             if (claimed == 0)
                 return Fail<MissingProductApproveResultDto>(MsgNotSubmitted);
 
-            long? productItemId = await _context.ProductItems
+            var barcode = ProductItemBarcode.NormalizeForCatalogImport(entity.Barcode);
+            var existingItems = await _context.ProductItems
                 .Where(x => x.ProductId == product.Id && x.StoreId == entity.StoreId && !x.Deleted)
-                .Select(x => (long?)x.Id)
-                .FirstOrDefaultAsync();
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.Barcode })
+                .ToListAsync();
+            var existingItem = existingItems.FirstOrDefault(x => barcode != null &&
+                string.Equals(x.Barcode, barcode, StringComparison.OrdinalIgnoreCase)) ?? existingItems.FirstOrDefault();
+            long? productItemId = existingItem?.Id;
             var created = false;
             if (productItemId.HasValue)
             {
+                // A request identifies the product. A store with multiple offers may have different barcodes per variant.
+                if (existingItems.Count == 1 && existingItem.Barcode == null && barcode != null)
+                {
+                    await _context.ProductItems
+                        .Where(x => x.Id == existingItem.Id && !x.Deleted && x.Barcode == null)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.Barcode, barcode));
+                }
+
                 await _context.MissingProducts
                     .Where(x => x.Id == entity.Id)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.ProductItemId, productItemId));
             }
             else
             {
-                productItemId = await TryCreateStoreItemAsync(entity.Id, entity.StoreId, product.Id, dto.Price ?? entity.Price, dto.Quantity ?? entity.Quantity);
+                productItemId = await TryCreateStoreItemAsync(entity.Id, entity.StoreId, product.Id,
+                    dto.Price ?? entity.Price, dto.Quantity ?? entity.Quantity, barcode);
                 created = productItemId.HasValue;
             }
 
@@ -619,7 +645,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             });
         }
 
-        private async Task<long?> TryCreateStoreItemAsync(long missingProductId, long storeId, long productId, long? price, int? quantity)
+        private async Task<long?> TryCreateStoreItemAsync(long missingProductId, long storeId, long productId, long? price, int? quantity, string barcode)
         {
             if (price is not > 0)
                 return null;
@@ -632,7 +658,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                     ProductId = productId,
                     ProductItems = new List<ProductItemDto>
                     {
-                        new() { BasePrice = price.Value, Quantity = quantity ?? 0, Active = true, Warranty = "" }
+                        new() { BasePrice = price.Value, Quantity = quantity ?? 0, Active = true, Warranty = "", Barcode = barcode }
                     }
                 });
 
@@ -762,9 +788,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
 
         private static bool IsDuplicateKey(DbUpdateException exception)
             => exception.InnerException is SqlException { Number: 2601 or 2627 };
-
-        private static bool IsVeterinarySource(string source)
-            => string.Equals(source?.Trim(), VeterinarySource, StringComparison.OrdinalIgnoreCase);
 
         private static string Trim(string value, int maxLength)
         {

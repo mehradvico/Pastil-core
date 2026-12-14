@@ -35,6 +35,7 @@ namespace Entities.Entities.PansionField
         public System.DateTime? DeleteDate { get; set; }
         public long? DeletedByUserId { get; set; }
         public bool IsInfectious { get; set; }
+        public bool IsNonInfectiousCare { get; set; }
         public double PansionPrice { get; set; }
         public double SchoolPrice { get; set; }
         public string Regulations { get; set; }

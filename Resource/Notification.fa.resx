@@ -475,7 +475,7 @@
     <value>ظرفیت این دوره تکمیل شده است</value>
   </data>
   <data name="PansionRequiresInfectiousForSickPet" xml:space="preserve">
-    <value>این پت بیماری خاص ثبت‌شده دارد و فقط باید در پانسیون‌های عفونی رزرو شود</value>
+    <value>برای این حیوان، مرکزی را انتخاب کنید که متناسب با نوع بیماری‌اش پذیرش دارد.</value>
   </data>
   <data name="InfectiousPansionOnlyAcceptsSickPets" xml:space="preserve">
     <value>این پانسیون عفونی است و فقط پت‌های دارای بیماری خاص را می‌پذیرد</value>
@@ -1728,6 +1728,15 @@
   </data>
   <data name="PansionInfectiousOvernightOnly" xml:space="preserve">
     <value>مرکز عفونی فقط می‌تواند پانسیون شبانه باشد و مهد ندارد.</value>
+  </data>
+  <data name="PansionNonInfectiousCareModeInvalid" xml:space="preserve">
+    <value>پذیرش حیوان بیمار غیرعفونی ویژهٔ مراکز غیرعفونی است که اقامت شبانه دارند.</value>
+  </data>
+  <data name="PansionRequiresDeclaredNonInfectiousDisease" xml:space="preserve">
+    <value>برای رزرو این پانسیون، بیماری حیوان باید در پروفایل ثبت شده باشد و رزروکننده آن را غیرعفونی اعلام کند.</value>
+  </data>
+  <data name="PansionNonInfectiousDiseaseRequiresMatchingCare" xml:space="preserve">
+    <value>برای این حیوان، پانسیون با پذیرش بیمار غیرعفونی را انتخاب کنید.</value>
   </data>
   <data name="PansionReserveDatePassed" xml:space="preserve">
     <value>تاریخ این رزرو گذشته است؛ لطفاً تاریخ جدیدی انتخاب کنید.</value>

@@ -149,6 +149,15 @@
             اضافه و ویرایش دسترسی های نقش
             </summary>  
         </member>
+        <member name="T:Api.Areas.Admin.Controllers.TarantulaSsoController">
+            <summary>ورود یکپارچه به تارانتولا</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.TarantulaSsoController.#ctor(Api.Services.TarantulaSso.TarantulaSsoTickets,Microsoft.Extensions.Configuration.IConfiguration)">
+            <summary>ورود یکپارچه به تارانتولا</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.TarantulaSsoController.Issue(Api.Areas.Admin.Controllers.TarantulaSsoController.IssueRequest)">
+            <summary>صدور مجوز ورود به تارانتولا</summary>
+        </member>
         <member name="T:Api.Areas.Admin.Controllers.UserController">
              <summary>
              کاربران
@@ -163,11 +172,17 @@
             <returns>
             </returns>
         </member>
+        <member name="M:Api.Areas.Admin.Controllers.UserController.Get(System.Int64,System.Threading.CancellationToken)">
+            <summary>زمان باقی‌ماندهٔ آخرین سیگنال حضور کاربر در اپ، بر حسب میلی‌ثانیه</summary>
+        </member>
         <member name="M:Api.Areas.Admin.Controllers.UserController.Get(Application.Services.Dto.UserInputDto)">
             <summary>
              جستجو
             </summary>
             <returns></returns>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.UserController.ExportMobiles(System.Threading.CancellationToken)">
+            <summary>دریافت اکسل شماره‌های همراه کاربران</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.UserController.Get">
             <summary>
@@ -192,7 +207,7 @@
             <summary>فهرست نقش‌های فرم ساخت کاربر با همان مجوز User/Post، بدون نیاز به User/Get یا Role/Get</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.UserController.ResetOtpTryCount(System.Int64)">
-            <summary>صفر کردن شمارندهٔ درخواست کد پیامکی با مجوز ویرایش کاربر</summary>
+            <summary>بازنشانی شمارنده و محدودیت ساعتی ارسال کد پیامکی با مجوز ویرایش کاربر</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.UserController.Delete(System.Int64)">
             <summary>
@@ -2662,27 +2677,55 @@
              </summary>
             
         </member>
+        <member name="T:Api.Areas.Admin.Controllers.SmsCampaignController">
+            <summary>کمپین پیامک</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.SmsCampaignController.#ctor(Application.Services.Setting.SmsSrv.SmsCampaignService,Application.Common.Interface.ICurrentUserHelper)">
+            <summary>کمپین پیامک</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.SmsCampaignController.Get(System.Threading.CancellationToken,System.Nullable{System.Int64},System.Boolean)">
+            <summary>تنظیمات خط و شمارش مخاطبان کمپین</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.SmsCampaignController.Get(System.Guid,System.Threading.CancellationToken)">
+            <summary>وضعیت ارسال کمپین</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.SmsCampaignController.Get(System.Nullable{System.Guid},System.Threading.CancellationToken)">
+            <summary>فهرست کمپین‌های پیامکی یا اطلاعات یک کمپین برای ویرایش</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.SmsCampaignController.Put(System.Guid,Application.Services.Setting.SmsSrv.SaveSmsCampaignInput,System.Threading.CancellationToken)">
+            <summary>ذخیرهٔ متن، مخاطب و زمان‌بندی کمپین پیامک</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.SmsCampaignController.Delete(System.Guid,System.Int32,System.Threading.CancellationToken)">
+            <summary>حذف کمپین و توقف ارسال خودکار آن</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.SmsCampaignController.Post(Application.Services.Setting.SmsSrv.SmsCampaignInput,System.Threading.CancellationToken)">
+            <summary>ثبت ارسال کمپین پیامک در صف کاوه‌نگار</summary>
+        </member>
         <member name="T:Api.Areas.Admin.Controllers.ServerMonitoringController">
-            <summary>
+            <summary>پایش سرور و کانتینرها</summary>
+            <remarks>
             Read-only, live host and Docker statistics for the operations monitor.
             The endpoint is restricted to administrator JWTs; it never exposes the
             private agent token used to read the host.
-            </summary>
+            </remarks>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ServerMonitoringController.Get(System.Threading.CancellationToken)">
-            <summary>
+            <summary>مشاهده وضعیت سرور</summary>
+            <remarks>
             Gets a current server snapshot. Intended for a low-frequency (for
             example, every three seconds) authenticated monitoring poll.
-            </summary>
+            </remarks>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ServerMonitoringController.GetContainers(System.Threading.CancellationToken)">
-            <summary>All containers (running or stopped) and whether control is enabled on the agent.</summary>
+            <summary>مشاهده فهرست کانتینرها</summary>
+            <remarks>All containers (running or stopped) and whether control is enabled on the agent.</remarks>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ServerMonitoringController.ControlContainer(System.String,System.String,Api.Areas.Admin.Controllers.ServerMonitoringController.ContainerControlRequest,System.Threading.CancellationToken)">
-            <summary>
+            <summary>مدیریت وضعیت کانتینرها</summary>
+            <remarks>
             Starts, stops or restarts one container. The body must echo the container name in
             <c>confirm</c> (guards against a mis-targeted or replayed call). Every attempt is audited.
-            </summary>
+            </remarks>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ServerMonitoringController.ContainerNameRegex">
             <remarks>
@@ -4719,7 +4762,7 @@
         </member>
         <member name="T:Api.Areas.Admin.Controllers.DeliveryController">
              <summary>
-             حمل و نقل
+             نحوه ارسال
              </summary>
             
         </member>
@@ -4949,6 +4992,9 @@
         </member>
         <member name="M:Api.Areas.Admin.Controllers.StoreController.Put(System.Int64,Application.Services.ProductSrvs.StoreSrv.Dto.StoreActiveDto)">
             <summary>فعال یا غیرفعال کردن پذیرش سفارش فروشگاه</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.StoreController.Put(System.Int64,Application.Services.ProductSrvs.StoreSrv.Dto.StoreSalesSettingsDto)">
+            <summary>تنظیم فروش، ارسال، نمایش و دسترسی دامپزشکیار برای پت‌شاپ</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.StoreController.Delete(System.Int64)">
             <summary>
@@ -9218,7 +9264,7 @@
         <member name="M:Api.Areas.Seller.Controllers.ProductItemController.UpdateBarcode(System.Int64,Application.Services.ProductSrvs.ProductItemSrv.Dto.ProductItemBarcodeDto)">
             <summary>ثبت یا پاک کردن بارکد یک آیتم در فروشگاه نماینده بدون تغییر قیمت و موجودی</summary>
         </member>
-        <member name="M:Api.Areas.Seller.Controllers.ProductItemController.Post(Application.Services.ProductSrvs.ProductItemSrv.Dto.ProductItemListUpdateDto)">
+        <member name="M:Api.Areas.Seller.Controllers.ProductItemController.Post(Application.Services.ProductSrvs.ProductItemSrv.Dto.ProductItemListUpdateDto,System.String)">
             <summary>
             ویرایش و اضافه تنوع
             </summary>

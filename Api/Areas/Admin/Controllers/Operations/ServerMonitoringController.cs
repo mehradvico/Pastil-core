@@ -9,11 +9,12 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Areas.Admin.Controllers;
 
-/// <summary>
+/// <summary>پایش سرور و کانتینرها</summary>
+/// <remarks>
 /// Read-only, live host and Docker statistics for the operations monitor.
 /// The endpoint is restricted to administrator JWTs; it never exposes the
 /// private agent token used to read the host.
-/// </summary>
+/// </remarks>
 [Area("Admin")]
 [Route("api/[area]/server-monitoring")]
 [ApiController]
@@ -36,10 +37,11 @@ public sealed partial class ServerMonitoringController : ControllerBase
         _audit = audit;
     }
 
-    /// <summary>
+    /// <summary>مشاهده وضعیت سرور</summary>
+    /// <remarks>
     /// Gets a current server snapshot. Intended for a low-frequency (for
     /// example, every three seconds) authenticated monitoring poll.
-    /// </summary>
+    /// </remarks>
     [HttpGet]
     [EnableRateLimiting("ServerMonitoring")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -61,7 +63,8 @@ public sealed partial class ServerMonitoringController : ControllerBase
         return Ok(result.Snapshot!.Value);
     }
 
-    /// <summary>All containers (running or stopped) and whether control is enabled on the agent.</summary>
+    /// <summary>مشاهده فهرست کانتینرها</summary>
+    /// <remarks>All containers (running or stopped) and whether control is enabled on the agent.</remarks>
     [HttpGet("containers")]
     [EnableRateLimiting("ServerMonitoring")]
     public async Task<IActionResult> GetContainers(CancellationToken cancellationToken)
@@ -80,10 +83,11 @@ public sealed partial class ServerMonitoringController : ControllerBase
 
     public sealed record ContainerControlRequest(string? Confirm);
 
-    /// <summary>
+    /// <summary>مدیریت وضعیت کانتینرها</summary>
+    /// <remarks>
     /// Starts, stops or restarts one container. The body must echo the container name in
     /// <c>confirm</c> (guards against a mis-targeted or replayed call). Every attempt is audited.
-    /// </summary>
+    /// </remarks>
     [HttpPost("containers/{name}/{action}")]
     [EnableRateLimiting("ServerControl")]
     public async Task<IActionResult> ControlContainer(

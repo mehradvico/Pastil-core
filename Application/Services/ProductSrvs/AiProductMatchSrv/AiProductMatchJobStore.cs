@@ -7,6 +7,8 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
     public class AiProductMatchJobState
     {
         public string JobId { get; set; }
+        public long StoreId { get; init; }
+        public bool IsVeterinaryImport { get; init; }
         public string Status { get; set; }
         public int TotalBatches { get; set; }
         public int CompletedBatches { get; set; }
@@ -18,7 +20,7 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
 
     public interface IAiProductMatchJobStore
     {
-        AiProductMatchJobState Create(int totalBatches);
+        AiProductMatchJobState Create(int totalBatches, long storeId = 0, bool isVeterinaryImport = false);
         void ReportProgress(string jobId, int completedBatches);
         void Complete(string jobId, AiProductMatchAnalyzeResultDto result);
         void Fail(string jobId, string errorMessage, int errorCode);
@@ -30,12 +32,14 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
         private static readonly TimeSpan JobTtl = TimeSpan.FromMinutes(15);
         private readonly ConcurrentDictionary<string, AiProductMatchJobState> _jobs = new();
 
-        public AiProductMatchJobState Create(int totalBatches)
+        public AiProductMatchJobState Create(int totalBatches, long storeId = 0, bool isVeterinaryImport = false)
         {
             Prune();
             var job = new AiProductMatchJobState
             {
                 JobId = Guid.NewGuid().ToString("N"),
+                StoreId = storeId,
+                IsVeterinaryImport = isVeterinaryImport,
                 Status = "processing",
                 TotalBatches = totalBatches,
                 CreatedAtUtc = DateTime.UtcNow
@@ -55,9 +59,9 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             if (!_jobs.TryGetValue(jobId, out var job))
                 return;
 
-            job.Status = "completed";
             job.Result = result;
             job.CompletedBatches = job.TotalBatches;
+            job.Status = "completed";
         }
 
         public void Fail(string jobId, string errorMessage, int errorCode)
@@ -65,9 +69,9 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             if (!_jobs.TryGetValue(jobId, out var job))
                 return;
 
-            job.Status = "failed";
             job.ErrorMessage = errorMessage;
             job.ErrorCode = errorCode;
+            job.Status = "failed";
         }
 
         public AiProductMatchJobState Get(string jobId)

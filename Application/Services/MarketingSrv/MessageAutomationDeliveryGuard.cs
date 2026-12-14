@@ -18,6 +18,7 @@ namespace Application.Services.MarketingSrv
             var index = notification.Token5.LastIndexOf(marker, StringComparison.Ordinal);
             if (index < 0) return true;
             var key = Uri.UnescapeDataString(notification.Token5[(index + marker.Length)..]);
+            if (key.StartsWith("campaign:", StringComparison.Ordinal)) return false;
             if (key.StartsWith("capacity-week:") && notification.AttemptCount > 0)
             {
                 var details = key.Split(':');
@@ -25,7 +26,7 @@ namespace Application.Services.MarketingSrv
                     !DateTime.TryParseExact(details[3], "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var from) ||
                     await capacity.HasAvailabilityAsync(details[1], venueId, from) != false) return false;
             }
-            if (key.StartsWith("coach-progress:") || key.StartsWith("coach-course-completed:") || key.StartsWith("stay-event:") || key.StartsWith("stay-digest:") || key.StartsWith("stay-report-request:") || key.StartsWith("delivery-resolution:") || key.StartsWith("campaign:") || key.StartsWith("capacity-week:"))
+            if (key.StartsWith("coach-progress:") || key.StartsWith("coach-course-completed:") || key.StartsWith("stay-event:") || key.StartsWith("stay-digest:") || key.StartsWith("stay-report-request:") || key.StartsWith("delivery-resolution:") || key.StartsWith("capacity-week:"))
                 return await Workflows.SixScenarioEligibility.IsCurrentAsync(context, key, notification.UserId);
             var parts = key.Split(':');
             if (parts.Length < 2) return true;

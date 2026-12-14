@@ -115,7 +115,8 @@ namespace Application.Services.Setting.NoticeSrv
 
         private async Task DispatchAsync(Notice notice)
         {
-            if (!notice.NoticeType.SendPush)
+            if (!notice.NoticeType.SendPush &&
+                notice.NoticeType.Label is not (NoticeTypeLabels.DiscussionQuestionSubmitted or NoticeTypeLabels.DiscussionAnswerSubmitted))
                 return;
             var dto = _mapper.Map<NoticeVDto>(notice);
             if (_postCommit?.IsActive == true && _context.CurrentTransaction != null)

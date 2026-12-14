@@ -48,5 +48,7 @@ namespace Application.Services.Setting.NoticeSrv
         public const string ConsultationPackageUpdated = "ConsultationPackage.Updated";
         public const string ConsultationChatResponseOverdue = "Consultation.ChatResponseOverdue";
         public const string ProductImageSuggestionSubmitted = "ProductImageSuggestion.Submitted";
+        public const string DiscussionQuestionSubmitted = "DiscussionQuestion.Submitted";
+        public const string DiscussionAnswerSubmitted = "DiscussionAnswer.Submitted";
     }
 }

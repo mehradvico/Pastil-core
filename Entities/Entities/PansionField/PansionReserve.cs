@@ -14,6 +14,7 @@ namespace Entities.Entities.PansionField
         public long PansionId { get; set; }
         public long BookerId { get; set; }
         public long UserPetId { get; set; }
+        public bool? PetDiseaseIsInfectious { get; set; }
 
         public double Price { get; set; }
         public bool FromWallet { get; set; }

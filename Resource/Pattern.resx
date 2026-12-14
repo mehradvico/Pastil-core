@@ -169,7 +169,7 @@
     <value>You have a new reservation from {0}.</value>
   </data>
   <data name="PushRegisterPansionUser" xml:space="preserve">
-    <value>Dear {0}, You have Reserved {1} Pension.</value>
+    <value>{0}, your payment for {1} was received. Your booking is awaiting confirmation from the provider.</value>
   </data>
   <data name="PushRegisterReserveUser" xml:space="preserve">
     <value>Dear {0}, {1} services at {2} have been reserved for your pet.</value>

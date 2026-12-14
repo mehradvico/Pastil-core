@@ -67,22 +67,6 @@ namespace Application.Services.MarketingSrv
                 Add("PushAutomationAFT7Variant2", r.UserId, "delivery-resolution:" + r.Id, "/reserve/order-" + Uri.EscapeDataString(r.OrderId), priority: 5,
                     valid: () => SixScenarioCurrentAsync(_context, "delivery-resolution:" + r.Id, r.UserId), tokens: new[] { r.OrderCode, r.Result });
 
-            var campaigns = await _context.NotificationCampaigns.AsNoTracking().Where(c => c.Active && c.ApprovedAtUtc != null && c.StartsAtUtc <= utc && c.EndsAtUtc > utc).OrderBy(c => c.Id).ToListAsync(ct);
-            foreach (var campaign in campaigns)
-            {
-                if (campaign.Kind == NotificationCampaignKind.BoardingHoliday && campaign.HolidayFrom <= tehran.Date) continue;
-                var pets = await _context.UserPets.AsNoTracking().Where(p => p.Active && !p.Deleted && (campaign.PetTypeId == null || p.PetId == campaign.PetTypeId))
-                    .Select(p => new { p.Id, p.UserId, p.Name }).ToListAsync(ct);
-                foreach (var pet in pets.GroupBy(p => p.UserId).Select(g => g.OrderBy(p => p.Id).First()))
-                {
-                    var key = "campaign:" + campaign.Id;
-                    if (!await SixScenarioCurrentAsync(_context, key, pet.UserId)) continue;
-                    var text = campaign.Title + ": " + campaign.Body.Replace("{pet}", pet.Name);
-                    Add(campaign.Kind == NotificationCampaignKind.BoardingHoliday ? "PushAutomationRES9" : "PushAutomationCAR3", pet.UserId, key,
-                        campaign.Kind == NotificationCampaignKind.BoardingHoliday ? "/pansion" : "/pet", marketing: true, priority: 60,
-                        valid: () => SixScenarioCurrentAsync(_context, key, pet.UserId), tokens: new[] { text });
-                }
-            }
             await CollectNextWeekCapacityAsync(tehran, ct);
         }
 

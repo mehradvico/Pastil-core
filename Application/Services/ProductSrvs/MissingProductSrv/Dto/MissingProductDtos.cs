@@ -10,6 +10,8 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Dto
         public string Brand { get; set; }
         public string PackageSize { get; set; }
         public string Source { get; set; }
+        /// <summary>Client-requested state. The server determines the initial state from Source.</summary>
+        public string Status { get; set; }
         public string Barcode { get; set; }
         public long? Price { get; set; }
         public int? Quantity { get; set; }
@@ -33,6 +35,8 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Dto
         public string Brand { get; set; }
         public string PackageSize { get; set; }
         public string Description { get; set; }
+        /// <summary>Omit to keep the stored barcode. Send an empty string to clear it.</summary>
+        public string Barcode { get; set; }
         public long? Price { get; set; }
         public int? Quantity { get; set; }
     }

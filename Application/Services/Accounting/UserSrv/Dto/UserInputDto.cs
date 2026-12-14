@@ -8,5 +8,6 @@ namespace Application.Services.Dto
     {
         public long? RoleId { get; set; }
         public RoleEnum? RoleEnum { get; set; }
+        public bool IncludePetSummary { get; set; }
     }
 }

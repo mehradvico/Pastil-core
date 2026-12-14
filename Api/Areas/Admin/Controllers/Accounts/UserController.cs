@@ -8,6 +8,7 @@ using Application.Services.Dto;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
+using System.Threading;
 
 namespace Api.Areas.Admin.Controllers
 {
@@ -51,6 +52,16 @@ namespace Api.Areas.Admin.Controllers
             var item = await userService.FindAsyncDto(id);
             return Ok(item);
         }
+
+        /// <summary>زمان باقی‌ماندهٔ آخرین سیگنال حضور کاربر در اپ، بر حسب میلی‌ثانیه</summary>
+        [HttpGet("{id:long}/app-presence")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Get(long id, CancellationToken cancellationToken)
+        {
+            var onlineForMs = await userService.GetAppPresenceRemainingMsAsync(id, cancellationToken);
+            return Ok(new { onlineForMs });
+        }
+
         /// <summary>
         ///  جستجو
         /// </summary>
@@ -62,6 +73,15 @@ namespace Api.Areas.Admin.Controllers
         {
             var list = userService.Search(search);
             return Ok(list);
+        }
+
+        /// <summary>دریافت اکسل شماره‌های همراه کاربران</summary>
+        [HttpGet("export-mobiles")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> ExportMobiles(CancellationToken cancellationToken)
+        {
+            var content = await userService.ExportMobilesAsync(cancellationToken);
+            return File(content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "pastil-user-mobiles.xlsx");
         }
 
         /// <summary>
@@ -129,7 +149,7 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseSearchDto<RoleDto>), 200)]
         public IActionResult Post() => Get();
 
-        /// <summary>صفر کردن شمارندهٔ درخواست کد پیامکی با مجوز ویرایش کاربر</summary>
+        /// <summary>بازنشانی شمارنده و محدودیت ساعتی ارسال کد پیامکی با مجوز ویرایش کاربر</summary>
         [HttpPut("{id:long}/reset-otp-try-count")]
         [ActionName(nameof(Put))]
         [ProducesResponseType(typeof(BaseResultDto), 200)]

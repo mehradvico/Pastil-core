@@ -7,6 +7,7 @@ using Application.Services.ProductSrvs.ProductItemSrv.Iface;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Iface;
 using Application.Services.ProductSrvs.ProductStockAlertSrv.Iface;
+using Application.Services.ProductSrvs.StoreSrv;
 using Application.Services.ProductSrvs.VarietyItemSrv.Dto;
 using Application.Services.ProductSrvs.VarietySrv.Dto;
 using AutoMapper;
@@ -125,10 +126,19 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 InsertOrUpdate(item);
             }
         }
-        public async Task<BaseResultDto> InsertOrUpdateAsync(ProductItemListUpdateDto productItemListUpdate)
+        public async Task<BaseResultDto> InsertOrUpdateAsync(ProductItemListUpdateDto productItemListUpdate, bool veterinaryImport = false)
         {
             if (productItemListUpdate == null || productItemListUpdate.ProductId <= 0 || productItemListUpdate.StoreId <= 0 || productItemListUpdate.ProductItems == null || !productItemListUpdate.ProductItems.Any())
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
+
+            if (veterinaryImport)
+            {
+                if (!await VeterinaryImportPolicy.IsEnabledAsync(_context, productItemListUpdate.StoreId))
+                    return new BaseResultDto(false, VeterinaryImportPolicy.DisabledMessage, VeterinaryImportPolicy.DisabledCode);
+
+                foreach (var item in productItemListUpdate.ProductItems)
+                    item.Barcode = ProductItemBarcode.NormalizeForCatalogImport(item.Barcode);
+            }
 
             if (productItemListUpdate.ProductItems.Any(item => item.BasePrice < 0 || item.Quantity < 0))
                 return new BaseResultDto(false, Resource.Notification.InvalidData);

@@ -93,7 +93,12 @@ namespace Application.Services.PermissionSrv
 
             PermissionMenuDto ToDto(MenuNode node, bool withChildren) => new PermissionMenuDto
             {
-                Name = node.Name,
+                // Existing permission rows can retain the old title until the next sync.
+                Name = withChildren &&
+                    string.Equals(node.Area, "Admin", System.StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(node.Controller, "Delivery", System.StringComparison.OrdinalIgnoreCase)
+                    ? "نحوه ارسال"
+                    : node.Name,
                 Label = node.Label,
                 Area = node.Area,
                 Controller = node.Controller,

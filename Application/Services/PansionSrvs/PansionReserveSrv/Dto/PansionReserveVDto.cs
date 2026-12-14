@@ -24,6 +24,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public long PansionId { get; set; }
         public long BookerId { get; set; }
         public long UserPetId { get; set; }
+        public bool? PetDiseaseIsInfectious { get; set; }
 
         public double? FinalAmount { get; set; }
         public double ReceivedAtVenue { get; set; }

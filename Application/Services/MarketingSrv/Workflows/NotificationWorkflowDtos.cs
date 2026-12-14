@@ -21,18 +21,6 @@ namespace Application.Services.MarketingSrv.Workflows
         public DateTime ReportedAt { get; set; }
         public string Result { get; set; }
     }
-    public class CampaignInput
-    {
-        public NotificationCampaignKind Kind { get; set; }
-        public string Title { get; set; }
-        public string Body { get; set; }
-        public DateTimeOffset StartsAt { get; set; }
-        public DateTimeOffset EndsAt { get; set; }
-        public DateTime? HolidayFrom { get; set; }
-        public DateTime? HolidayTo { get; set; }
-        public long? PetTypeId { get; set; }
-    }
-    public class CampaignActivationInput { public bool? Active { get; set; } }
     public class StayEventVDto
     {
         public long Id { get; set; }

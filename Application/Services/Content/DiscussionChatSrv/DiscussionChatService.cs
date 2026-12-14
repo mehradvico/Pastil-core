@@ -3,8 +3,12 @@ using Application.Services.Content.DiscussionAnswerSrv.Dto;
 using Application.Services.Content.DiscussionChatSrv.Dto;
 using Application.Services.Content.DiscussionChatSrv.Iface;
 using Application.Services.Content.DiscussionQuestionSrv.Dto;
+using Application.Services.Setting.NoticeSrv;
+using Application.Services.Setting.NoticeSrv.Dto;
+using Application.Services.Setting.NoticeSrv.Iface;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
@@ -25,8 +29,15 @@ namespace Application.Services.Content.DiscussionChatSrv
         public const int RejectedVisibleDays = 7;
 
         private readonly IDataBaseContext _context;
+        private readonly INoticeEventService _notices;
+        private readonly ILogger<DiscussionChatService> _logger;
 
-        public DiscussionChatService(IDataBaseContext context) => _context = context;
+        public DiscussionChatService(IDataBaseContext context, INoticeEventService notices, ILogger<DiscussionChatService> logger)
+        {
+            _context = context;
+            _notices = notices;
+            _logger = logger;
+        }
 
         public async Task<BaseResultDto<DiscussionQuestionDto>> SubmitQuestionAsync(long userId, DiscussionQuestionDto dto)
         {
@@ -35,8 +46,11 @@ namespace Application.Services.Content.DiscussionChatSrv
             var content = Clean(dto.Content);
             if (content == null)
                 return new BaseResultDto<DiscussionQuestionDto>(false, Resource.Notification.DiscussionContentInvalid, dto);
-            var productOk = await _context.Products.AsNoTracking().AnyAsync(p => p.Id == dto.ProductId && !p.Deleted && p.Active);
-            if (!productOk)
+            var product = await _context.Products.AsNoTracking()
+                .Where(p => p.Id == dto.ProductId && !p.Deleted && p.Active)
+                .Select(p => new { p.Name })
+                .FirstOrDefaultAsync();
+            if (product == null)
                 return new BaseResultDto<DiscussionQuestionDto>(false, Resource.Notification.DiscussionProductInvalid, dto);
             if (await HasPendingAsync(userId))
                 return new BaseResultDto<DiscussionQuestionDto>(false, Resource.Notification.DiscussionPendingExists, dto);
@@ -53,6 +67,7 @@ namespace Application.Services.Content.DiscussionChatSrv
             };
             await _context.DiscussionQuestions.AddAsync(item);
             await _context.SaveChangesAsync();
+            await NotifyAdminAsync(NoticeTypeLabels.DiscussionQuestionSubmitted, item.Id, item.Id, userId, product.Name);
             return new BaseResultDto<DiscussionQuestionDto>(true, new DiscussionQuestionDto
             {
                 Id = item.Id, Content = item.Content, ProductId = item.ProductId, UserId = item.UserId, CreateDate = item.CreateDate,
@@ -70,7 +85,7 @@ namespace Application.Services.Content.DiscussionChatSrv
 
             var question = await _context.DiscussionQuestions.AsNoTracking()
                 .Where(q => q.Id == dto.DiscussionQuestionId && !q.Deleted && q.Active && q.AdminConfirm == true)
-                .Select(q => new { q.Id, q.ProductId }).FirstOrDefaultAsync();
+                .Select(q => new { q.Id, q.ProductId, ProductName = q.Product.Name }).FirstOrDefaultAsync();
             if (question == null)
                 return new BaseResultDto<DiscussionAnswerDto>(false, Resource.Notification.DiscussionQuestionNotAvailable, dto);
 
@@ -98,11 +113,37 @@ namespace Application.Services.Content.DiscussionChatSrv
             };
             await _context.DiscussionAnswers.AddAsync(item);
             await _context.SaveChangesAsync();
+            await NotifyAdminAsync(NoticeTypeLabels.DiscussionAnswerSubmitted, item.Id, question.Id, userId, question.ProductName);
             return new BaseResultDto<DiscussionAnswerDto>(true, new DiscussionAnswerDto
             {
                 Id = item.Id, Content = item.Content, DiscussionQuestionId = item.DiscussionQuestionId, UserId = item.UserId,
                 Active = item.Active, ReplyToAnswerId = item.ReplyToAnswerId,
             });
+        }
+
+        private async Task NotifyAdminAsync(string label, long itemId, long questionId, long authorId, string productName)
+        {
+            try
+            {
+                var result = await _notices.CreateAsync(new NoticeCreateDto
+                {
+                    Label = label,
+                    ActorUserId = authorId,
+                    ReferenceType = "DiscussionQuestion",
+                    ReferenceId = questionId,
+                    DeduplicationKey = $"{label}:{itemId}",
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["productName"] = string.IsNullOrWhiteSpace(productName) ? "محصول" : productName.Trim()
+                    }
+                });
+                if (!result.IsSuccess)
+                    _logger.LogWarning("Discussion notice {Label} was not created for item {ItemId}.", label, itemId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Discussion notice {Label} failed for item {ItemId}.", label, itemId);
+            }
         }
 
         public async Task<BaseResultDto> EditAsync(long userId, DiscussionChatEditDto dto)

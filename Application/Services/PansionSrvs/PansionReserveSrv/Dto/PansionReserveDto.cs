@@ -15,6 +15,9 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
         public long BookerId { get; set; }
         public long UserPetId { get; set; }
 
+        /// <summary>عفونی بودن بیماری ثبت‌شده به اظهار رزروکننده. مقدار خالی یعنی اظهار نشده است.</summary>
+        public bool? PetDiseaseIsInfectious { get; set; }
+
         public double Price { get; set; }
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }

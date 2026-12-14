@@ -224,7 +224,7 @@ namespace Application.Maping
 
 
             CreateMap<Category, CategoryDto>();
-            CreateMap<CategoryDto, Category>().ForMember(x => x.Picture, y => y.Ignore()).ForMember(x => x.Icon, y => y.Ignore());
+            CreateMap<CategoryDto, Category>().ForMember(x => x.Picture, y => y.Ignore()).ForMember(x => x.Icon, y => y.Ignore()).ForMember(x => x.BannerRoute, y => y.Ignore());
             CreateMap<Category, CategoryVDto>();
             CreateMap<Category, CategoryParentVDto>();
             CreateMap<Category, CategoryChildrenVDto>();
@@ -396,7 +396,6 @@ namespace Application.Maping
                 .ForMember(x => x.ProviderName, o => o.MapFrom(m => m.Provider != null && m.Provider.User != null ? (m.Provider.User.FirstName + " " + m.Provider.User.LastName).Trim() : null));
             CreateMap<Pansion, PansionActiveDto>().ReverseMap();
             CreateMap<Pansion, PansionApproveDto>().ReverseMap();
-            CreateMap<Pansion, PansionDto>().ReverseMap();
             CreateMap<Pansion, PansionMinVDto>();
             CreateMap<Pansion, PansionFinanceVDto>().ForMember(d => d.HasCommission, o => o.MapFrom(s => s.CommissionPercent > 0 || (s.DailyCommissionPercent > 0 && s.HourlyCommissionPercent > 0)));
             CreateMap<PansionComment, PansionCommentDto>().ReverseMap();
@@ -701,12 +700,29 @@ namespace Application.Maping
             CreateMap<StaticPage, StaticPageVDto>();
 
 
-            CreateMap<Store, StoreDto>();
-            CreateMap<StoreDto, Store>().ForMember(x => x.ExpressShippingEnabled, o => { o.PreCondition(src => src.ExpressShippingEnabled.HasValue); o.MapFrom(src => src.ExpressShippingEnabled.Value); }).ForMember(x => x.MaxPreparationMinutes, o => { o.PreCondition(src => src.MaxPreparationMinutes.HasValue); o.MapFrom(src => Math.Clamp(src.MaxPreparationMinutes.Value, 0, 10080)); }).ForMember(x => x.Users, opt => opt.Ignore()).ForMember(x => x.RateAvg, y => y.Ignore()).ForMember(x => x.RateCount, y => y.Ignore()).ForMember(x => x.CommentCount, y => y.Ignore()).ForMember(x => x.MaxDiscountPercent, y => y.Ignore()).ForMember(x => x.Picture, y => y.Ignore()).ForMember(x => x.Icon, y => y.Ignore()).ForMember(x => x.ReferralCode, y => y.Ignore()).ForMember(x => x.ProviderId, y => y.Ignore()).ForMember(x => x.Provider, y => y.Ignore());
+            CreateMap<Store, StoreDto>()
+                .ForMember(d => d.VeterinaryImportEnabled, o => o.MapFrom(s =>
+                    !s.Deleted && s.TypeId == (long)StoreTypeEnum.StoreType_PetShop && s.VeterinaryImportEnabled));
+            CreateMap<StoreDto, Store>()
+                .ForMember(x => x.VeterinaryImportEnabled, o => o.Ignore())
+                .ForMember(x => x.ExpressShippingEnabled, o => { o.PreCondition(src => src.ExpressShippingEnabled.HasValue); o.MapFrom(src => src.ExpressShippingEnabled.Value); })
+                .ForMember(x => x.MaxPreparationMinutes, o => { o.PreCondition(src => src.MaxPreparationMinutes.HasValue); o.MapFrom(src => Math.Clamp(src.MaxPreparationMinutes.Value, 0, 10080)); })
+                .ForMember(x => x.Users, opt => opt.Ignore())
+                .ForMember(x => x.RateAvg, y => y.Ignore())
+                .ForMember(x => x.RateCount, y => y.Ignore())
+                .ForMember(x => x.CommentCount, y => y.Ignore())
+                .ForMember(x => x.MaxDiscountPercent, y => y.Ignore())
+                .ForMember(x => x.Picture, y => y.Ignore())
+                .ForMember(x => x.Icon, y => y.Ignore())
+                .ForMember(x => x.ReferralCode, y => y.Ignore())
+                .ForMember(x => x.ProviderId, y => y.Ignore())
+                .ForMember(x => x.Provider, y => y.Ignore());
             CreateMap<Store, StoreMinVDto>().ForMember(x => x.StoreId, o => o.MapFrom(m => m.Id));
             CreateMap<Store, StoreVDto>();
             CreateMap<Store, StoreAdminVDto>()
                 .IncludeBase<Store, StoreVDto>()
+                .ForMember(d => d.VeterinaryImportEnabled, o => o.MapFrom(s =>
+                    !s.Deleted && s.TypeId == (long)StoreTypeEnum.StoreType_PetShop && s.VeterinaryImportEnabled))
                 .ForMember(d => d.Owner, o => o.Ignore());
             CreateMap<Store, StoreFinanceVDto>().ForMember(d => d.HasCommission, o => o.MapFrom(s => s.CommissionPercent != 0));
             CreateMap<StoreComment, StoreCommentVDto>().ForMember(x => x.CreateDate, o => o.MapFrom(m => m.CreateDate.ToShortDate())).ForMember(x => x.StoreName, o => o.MapFrom(m => m.Store.Name));
@@ -775,7 +791,10 @@ namespace Application.Maping
                 .ForMember(x => x.ReferredByUserId, opt => opt.Ignore())
                 .ForMember(x => x.ReferredByClinicId, opt => opt.Ignore())
                 .ForMember(x => x.ReferredByStoreId, opt => opt.Ignore());
-            CreateMap<User, UserVDto>().ForMember(x => x.FullName, o => o.MapFrom(m => string.Format("{0} {1}", m.FirstName, m.LastName))).ForMember(x => x.RoleName, o => o.MapFrom(m => string.Format("{0}", m.Role.Name)));
+            CreateMap<User, UserVDto>()
+                .ForMember(x => x.FullName, o => o.MapFrom(m => string.Format("{0} {1}", m.FirstName, m.LastName)))
+                .ForMember(x => x.RoleName, o => o.MapFrom(m => string.Format("{0}", m.Role.Name)))
+                .ForMember(x => x.PetSummary, o => o.Ignore());
             CreateMap<User, UserMinVDto>().ForMember(x => x.FullName, o => o.MapFrom(m => string.Format("{0} {1}", m.FirstName, m.LastName)));
             CreateMap<User, CurrentUserDto>()
 

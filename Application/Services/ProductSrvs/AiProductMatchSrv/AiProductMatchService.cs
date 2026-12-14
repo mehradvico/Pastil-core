@@ -1,8 +1,10 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Services.ProductSrvs.AiProductMatchSrv.Dto;
 using Application.Services.ProductSrvs.AiProductMatchSrv.Iface;
+using Application.Services.ProductSrvs.ProductItemSrv;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Iface;
+using Application.Services.ProductSrvs.StoreSrv;
 using Application.Common.Helpers;
 using Entities.Entities;
 using Microsoft.AspNetCore.Http;
@@ -28,6 +30,7 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
         private const double MinimumSuggestedMatchConfidence = 0.60;
 
         private sealed record BufferedImage(byte[] Bytes, string ContentType, string FileName, string Name);
+        private sealed record BarcodeMatch(AiProductMatchCandidateProduct Product, long? ProductItemId);
         private const double AmbiguityMarginThreshold = 0.08;
 
         private static readonly JsonSerializerOptions RowsJsonOptions = new()
@@ -70,7 +73,7 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             CancellationToken cancellationToken,
             Action<int, int> onBatchProgress = null)
         {
-            if (!_options.Enabled || !_geminiClient.IsAvailable(out _))
+            if (!_options.Enabled)
                 return Fail(Resource.Notification.AiProductMatchServiceUnavailable, 6);
 
             var sourceType = dto.SourceType?.Trim().ToLowerInvariant();
@@ -78,10 +81,18 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             if (string.IsNullOrWhiteSpace(sourceType) || !validSourceTypes.Contains(sourceType))
                 return Fail(Resource.Notification.AiProductMatchInvalidSourceType, 1);
 
+            if (VeterinaryImportPolicy.IsVeterinarySource(sourceType) &&
+                !await VeterinaryImportPolicy.IsEnabledAsync(_context, storeId, cancellationToken))
+                return Fail(VeterinaryImportPolicy.DisabledMessage, VeterinaryImportPolicy.DisabledCode);
+
             var isTableCaptureSource = sourceType == "veterinary" || sourceType == "sepidar";
 
             var hasImages = dto.Images != null && dto.Images.Count > 0;
             var hasRowsJson = !string.IsNullOrWhiteSpace(dto.RowsJson);
+            var geminiAvailable = _geminiClient.IsAvailable(out _);
+            if (!geminiAvailable && (sourceType != "veterinary" || hasImages || !hasRowsJson))
+                return Fail(Resource.Notification.AiProductMatchServiceUnavailable, 6);
+
             if (!hasImages && !hasRowsJson)
                 return Fail(Resource.Notification.AiProductMatchInvalidInput, 1);
 
@@ -233,25 +244,41 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
 
             extractionMs = stageWatch.ElapsedMilliseconds;
 
+            var barcodeMatches = new Dictionary<string, BarcodeMatch>();
+            if (sourceType == "veterinary")
+            {
+                try
+                {
+                    barcodeMatches = await FindBarcodeMatchesAsync(workingRows, storeId, overallToken);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(ex, "AiProductMatch barcode lookup failed for store {StoreId}.", storeId);
+                }
+            }
+            if (!geminiAvailable && barcodeMatches.Count == 0)
+                return Fail(Resource.Notification.AiProductMatchServiceUnavailable, 6);
+
+            var unresolvedRows = workingRows.Where(row => !barcodeMatches.ContainsKey(row.RowId)).ToList();
             Dictionary<string, List<AiProductMatchCandidateProduct>> candidatesByRow;
             HashSet<string> searchFailedRowIds;
             try
             {
-                (candidatesByRow, searchFailedRowIds) = await FindCandidatesForAllRowsAsync(workingRows, storeId, overallToken);
+                (candidatesByRow, searchFailedRowIds) = await FindCandidatesForAllRowsAsync(unresolvedRows, storeId, overallToken);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 _logger.LogError(ex, "AiProductMatch candidate stage failed for store {StoreId}.", storeId);
-                candidatesByRow = workingRows.ToDictionary(row => row.RowId, _ => new List<AiProductMatchCandidateProduct>());
-                searchFailedRowIds = workingRows.Select(row => row.RowId).ToHashSet();
+                candidatesByRow = unresolvedRows.ToDictionary(row => row.RowId, _ => new List<AiProductMatchCandidateProduct>());
+                searchFailedRowIds = unresolvedRows.Select(row => row.RowId).ToHashSet();
             }
 
             searchMs = stageWatch.ElapsedMilliseconds - extractionMs;
 
             var ranked = new List<AiProductMatchRankedRowResult>();
             var failedMatchRowIds = new HashSet<string>();
-            var rowsWithCandidates = workingRows.Where(row => candidatesByRow[row.RowId].Count > 0).ToList();
-            if (rowsWithCandidates.Count > 0)
+            var rowsWithCandidates = unresolvedRows.Where(row => candidatesByRow[row.RowId].Count > 0).ToList();
+            if (geminiAvailable && rowsWithCandidates.Count > 0)
             {
                 var batches = rowsWithCandidates.Chunk(Math.Max(1, _options.MatchRowsPerCall)).ToList();
                 var batchResults = await Task.WhenAll(batches.Select(async batch =>
@@ -288,7 +315,6 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             var locallyRankedRowIds = new HashSet<string>();
             foreach (var row in workingRows)
             {
-                var candidates = candidatesByRow[row.RowId];
                 var item = new AiProductMatchResultItemDto
                 {
                     RowId = row.RowId,
@@ -306,6 +332,25 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
                 if (!string.IsNullOrWhiteSpace(row.ExtractionIssue))
                     item.Issues.Add(row.ExtractionIssue);
 
+                if (barcodeMatches.TryGetValue(row.RowId, out var barcodeMatch))
+                {
+                    var match = barcodeMatch.Product;
+                    item.ProductId = match.ProductId;
+                    item.ProductName = match.Name;
+                    item.ProductItemId = barcodeMatch.ProductItemId;
+                    item.Confidence = 1.0;
+                    item.Matches.Add(new AiProductMatchCandidateDto
+                    {
+                        ProductId = match.ProductId,
+                        Name = match.Name,
+                        Confidence = 1.0,
+                        ProductItems = match.Packages
+                    });
+                    items.Add(item);
+                    continue;
+                }
+
+                var candidates = candidatesByRow[row.RowId];
                 var suggestedPackagesByProductId = new Dictionary<long, AiProductMatchPackageDto>();
 
                 var rowRanked = ranked.FirstOrDefault(r => r.RowId == row.RowId);
@@ -400,8 +445,8 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             }
 
             _logger.LogInformation(
-                "AiProductMatch store {StoreId} timing: extraction={ExtractionMs}ms search={SearchMs}ms match={MatchMs}ms budget={BudgetSec}s rows={Rows} searchFailed={SearchFailed} matchBatchesFailed={MatchFailed}",
-                storeId, extractionMs, searchMs, matchMs, _options.TotalBudgetSeconds, workingRows.Count, searchFailedRowIds.Count, failedMatchRowIds.Count);
+                "AiProductMatch store {StoreId} timing: extraction={ExtractionMs}ms search={SearchMs}ms match={MatchMs}ms budget={BudgetSec}s rows={Rows} barcodeMatched={BarcodeMatched} searchFailed={SearchFailed} matchBatchesFailed={MatchFailed}",
+                storeId, extractionMs, searchMs, matchMs, _options.TotalBudgetSeconds, workingRows.Count, barcodeMatches.Count, searchFailedRowIds.Count, failedMatchRowIds.Count);
 
             foreach (var item in items)
             {
@@ -519,6 +564,62 @@ namespace Application.Services.ProductSrvs.AiProductMatchSrv
             {
                 return AiProductMatchGeminiCallResult.Failure("budget_exhausted");
             }
+        }
+
+        private async Task<Dictionary<string, BarcodeMatch>> FindBarcodeMatchesAsync(
+            List<AiProductMatchWorkingRow> rows, long storeId, CancellationToken cancellationToken)
+        {
+            var codesByRow = rows
+                .Select(row => new { row.RowId, Code = ProductItemBarcode.NormalizeForCatalogImport(row.ExternalCode) })
+                .Where(row => row.Code is { Length: >= 4 and <= ProductItem.BarcodeMaxLength })
+                .ToList();
+            var matches = new Dictionary<string, BarcodeMatch>();
+            if (codesByRow.Count == 0)
+                return matches;
+
+            var codes = codesByRow.Select(row => row.Code).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var catalogCodes = await _context.Products.AsNoTracking()
+                .Where(product => !product.Deleted && codes.Contains(product.CodeValue))
+                .Select(product => new { Code = product.CodeValue, ProductId = product.Id })
+                .ToListAsync(cancellationToken);
+            var offerCodes = await _context.ProductItems.AsNoTracking()
+                .Where(item => !item.Deleted && !item.Product.Deleted && codes.Contains(item.Barcode))
+                .Select(item => new { Code = item.Barcode, item.ProductId })
+                .Distinct().ToListAsync(cancellationToken);
+
+            var productIdByCode = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var group in catalogCodes.Concat(offerCodes).GroupBy(item => item.Code, StringComparer.OrdinalIgnoreCase))
+            {
+                var ids = group.Select(item => item.ProductId).Distinct().Take(2).ToList();
+                if (ids.Count == 1)
+                    productIdByCode[group.Key] = ids[0];
+            }
+
+            var productIds = productIdByCode.Values.Distinct().ToList();
+            var (products, items) = await LoadCandidateProductsAsync(productIds, cancellationToken);
+            var candidates = BuildCandidates(productIds, products, items, storeId).ToDictionary(candidate => candidate.ProductId);
+
+            foreach (var row in codesByRow)
+            {
+                if (!productIdByCode.TryGetValue(row.Code, out var productId) || !candidates.TryGetValue(productId, out var candidate))
+                    continue;
+
+                items.TryGetValue(productId, out var productItems);
+                var variants = (productItems ?? new List<ProductItem>())
+                    .Where(item => string.Equals(item.Barcode, row.Code, StringComparison.OrdinalIgnoreCase))
+                    .Select(item => (item.VarietyItemId, item.VarietyItem2Id)).Distinct().Take(2).ToList();
+                var package = variants.Count switch
+                {
+                    1 => candidate.Packages.FirstOrDefault(candidatePackage =>
+                        (candidatePackage.VarietyItemId, candidatePackage.VarietyItem2Id) == variants[0]),
+                    0 when candidate.Packages.Count == 1 => candidate.Packages[0],
+                    _ => null
+                };
+
+                matches[row.RowId] = new BarcodeMatch(candidate, package?.ProductItemId);
+            }
+
+            return matches;
         }
 
         private async Task<(Dictionary<string, List<AiProductMatchCandidateProduct>> CandidatesByRow, HashSet<string> SearchFailedRowIds)> FindCandidatesForAllRowsAsync(

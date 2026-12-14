@@ -80,6 +80,12 @@ namespace Application.Services.CategorySrv
                 return base.UpdateDto(dto);
             }
         }
+
+        protected override void OnBeforeUpdateSave(Category item)
+        {
+            _context.Entry(item).Property(nameof(Category.BannerRoute)).IsModified = false;
+        }
+
         public CategorySearchDto Search(CategoryInputDto baseInputDto)
         {
             var model = _baseQuery.Include(s => s.Picture).Include(s => s.Icon).Include(s => s.Children.Where(s => s.Active && s.Deleted == false)).AsQueryable();

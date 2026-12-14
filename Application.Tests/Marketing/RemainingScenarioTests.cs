@@ -5,10 +5,12 @@ using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
 using Application.Services.GroomerSrvs.GroomerReserveSrv.Iface;
 using Application.Services.MarketingSrv;
 using Application.Services.MarketingSrv.Workflows;
+using Application.Services.Setting.SmsSrv;
 using Application.Services.Accounting.UserPetSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Common.Enumerable.Code;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
 using Application.Tests.Coach;
 using Entities.Entities;
 using Entities.Entities.ClinicField;
@@ -118,44 +120,65 @@ public class RemainingScenarioTests : IClassFixture<CoachLocalDbFixture>
     }
 
     [Fact]
-    public async Task Campaign_NeedsExplicitApproval_TargetsPetType_AndDeduplicatesSeason()
+    public async Task QueuedLegacyPushCampaign_IsSuppressed()
     {
-        var seed = Seed(); using var db = _db.NewContext();
-        var admin = new User { FirstName = "ادمین کمپین", Mobile = "091" + Random.Shared.NextInt64(10000000, 99999999), RoleId = 2 };
-        db.Users.Add(admin); db.UserPets.Add(new UserPet { UserId = seed.OtherUserId, PetId = seed.PetId, Name = "پت", Active = true, Birthday = DateTime.Now.AddYears(-1) }); await db.SaveChangesAsync();
-        var service = new NotificationWorkflowService(db);
-        var input = new CampaignInput { Kind = NotificationCampaignKind.SeasonalHealth, PetTypeId = seed.PetId, Title = "مراقبت فصل", Body = "برنامه مراقبت {pet} را با دامپزشک مرور کن.", StartsAt = DateTimeOffset.UtcNow.AddMinutes(-1), EndsAt = DateTimeOffset.UtcNow.AddHours(1) };
-        Assert.False((await service.CreateCampaignAsync(input, seed.OtherUserId)).IsSuccess);
-        var created = await service.CreateCampaignAsync(input, admin.Id);
-        Assert.True(created.IsSuccess);
-        Assert.False(created.Data.Active);
-        Assert.False(await SixScenarioEligibility.IsCurrentAsync(db, "campaign:" + created.Data.Id, seed.OtherUserId));
-        Assert.False((await service.SetCampaignActiveAsync(created.Data.Id, true, seed.OtherUserId)).IsSuccess);
-        Assert.True((await service.SetCampaignActiveAsync(created.Data.Id, true, admin.Id)).IsSuccess);
-        Assert.True(await SixScenarioEligibility.IsCurrentAsync(db, "campaign:" + created.Data.Id, seed.OtherUserId));
-        Assert.False(await SixScenarioEligibility.IsCurrentAsync(db, "campaign:" + created.Data.Id, seed.LikerUserId));
-        Assert.False((await service.CreateCampaignAsync(input, admin.Id)).IsSuccess);
-        await service.SetCampaignActiveAsync(created.Data.Id, false, admin.Id);
-        Assert.False(await SixScenarioEligibility.IsCurrentAsync(db, "campaign:" + created.Data.Id, seed.OtherUserId));
+        using var db = _db.NewContext();
+        var oldPush = new PushNotification { Token5 = "notification_event=campaign%3A42" };
+        Assert.False(await MessageAutomationDeliveryGuard.IsCurrentAsync(db, oldPush));
     }
 
     [Fact]
-    public async Task HolidayCampaign_RequiresBoardingIntent_StopsAtBooking()
+    public async Task SmsCampaign_IncludesPetOwnersAndPetlessAccounts_AndDoesNotQueueRetriesTwice()
     {
-        var seed = Seed(); using var db = _db.NewContext();
-        var admin = new User { RoleId = 2, FirstName = "ادمین", Mobile = "091" + Random.Shared.NextInt64(10000000, 99999999) };
-        db.Users.Add(admin); db.UserPets.Add(new UserPet { UserId = seed.OtherUserId, PetId = seed.PetId, Active = true, Name = "پت", Birthday = DateTime.Now.AddYears(-1) }); await db.SaveChangesAsync();
-        var today = MarketingQuietHours.TehranNow().Date;
-        var service = new NotificationWorkflowService(db);
-        var camp = await service.CreateCampaignAsync(new CampaignInput { Kind = NotificationCampaignKind.BoardingHoliday, Title = "تعطیلات تست", Body = "اقامت {pet} را پیش از سفر بررسی کن.",
-            StartsAt = DateTimeOffset.UtcNow.AddMinutes(-1), EndsAt = DateTimeOffset.UtcNow.AddDays(10), HolidayFrom = today.AddDays(20), HolidayTo = today.AddDays(24) }, admin.Id);
-        Assert.True(camp.IsSuccess); await service.SetCampaignActiveAsync(camp.Data.Id, true, admin.Id);
-        var key = "campaign:" + camp.Data.Id;
-        Assert.False(await SixScenarioEligibility.IsCurrentAsync(db, key, seed.OtherUserId));
-        db.UserActivityEvents.Add(new UserActivityEvent { UserId = seed.OtherUserId, Type = "screen", Screen = "/pansion/pansion-1", CreateDate = DateTime.UtcNow }); await db.SaveChangesAsync();
-        Assert.True(await SixScenarioEligibility.IsCurrentAsync(db, key, seed.OtherUserId));
-        db.PansionReserves.Add(new PansionReserve { BookerId = seed.OtherUserId, FromDate = today.AddDays(20), ToDate = today.AddDays(24), CreateDate = DateTime.Now }); await db.SaveChangesAsync();
-        Assert.False(await SixScenarioEligibility.IsCurrentAsync(db, key, seed.OtherUserId));
+        var seed = Seed();
+        using var db = _db.NewContext();
+        var prefix = Random.Shared.Next(10000, 99999).ToString();
+        var admin = new User { RoleId = 2, Mobile = "091" + prefix + "000" };
+        var dogOwner = new User { RoleId = 1, Mobile = "091" + prefix + "001" };
+        var bothOwner = new User { RoleId = 1, Mobile = "091" + prefix + "002" };
+        var catOwner = new User { RoleId = 1, Mobile = "091" + prefix + "003" };
+        var petless = new User { RoleId = 1, Mobile = "091" + prefix + "004" };
+        var locked = new User { RoleId = 1, Mobile = "091" + prefix + "005", Locked = true };
+        var duplicatePhone = new User { RoleId = 1, Mobile = "+98" + dogOwner.Mobile[1..] };
+        var cat = new Pet { Name = "گربه", Active = true, Label = "testcat" + Guid.NewGuid().ToString("N") };
+        var line = new SmsNumber
+        {
+            Number = "10004001",
+            ApiKey = "fixture",
+            SmsProvider = new SmsProvider { Label = "Kavenegar", ServiceUrl = "https://api.kavenegar.com/v1/" },
+        };
+        db.Users.AddRange(admin, dogOwner, bothOwner, catOwner, petless, locked, duplicatePhone);
+        db.Pets.Add(cat);
+        db.SmsNumbers.Add(line);
+        if (!await db.MessageTypes.AnyAsync(type => type.Label == "AdminSmsCampaign"))
+            db.MessageTypes.Add(new MessageType { Label = "AdminSmsCampaign" });
+        await db.SaveChangesAsync();
+        db.UserPets.AddRange(
+            new UserPet { UserId = dogOwner.Id, PetId = seed.PetId, Active = true },
+            new UserPet { UserId = bothOwner.Id, PetId = seed.PetId, Active = true },
+            new UserPet { UserId = bothOwner.Id, PetId = cat.Id, Active = true },
+            new UserPet { UserId = catOwner.Id, PetId = cat.Id, Active = true });
+        await db.SaveChangesAsync();
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string> { ["SmsCampaign:SenderNumberId"] = line.Id.ToString() })
+            .Build();
+        var service = new SmsCampaignService(db, config);
+        var input = new SmsCampaignInput(Guid.NewGuid(), seed.PetId, "اطلاع‌رسانی آزمایشی", DateTimeOffset.UtcNow.AddDays(1), line.Number);
+        Assert.False((await service.QueueAsync(dogOwner.Id, input, default)).IsSuccess);
+        var result = await service.QueueAsync(admin.Id, input, default);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(result.Data, (await service.QueueAsync(admin.Id, input, default)).Data);
+
+        var batch = admin.Id + ":" + input.RequestId.ToString("N");
+        var recipients = await db.Smses.Where(sms => sms.Token1 == batch).Select(sms => sms.Receptor).ToListAsync();
+        Assert.Single(recipients, mobile => mobile == dogOwner.Mobile);
+        Assert.Contains(bothOwner.Mobile, recipients);
+        Assert.Contains(petless.Mobile, recipients);
+        Assert.DoesNotContain(catOwner.Mobile, recipients);
+        Assert.DoesNotContain(locked.Mobile, recipients);
+        Assert.DoesNotContain(admin.Mobile, recipients);
+        Assert.Equal(recipients.Count, recipients.Distinct().Count());
     }
 
     [Fact]

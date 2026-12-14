@@ -10,7 +10,7 @@ namespace Application.Services.Content.DiscussionAnswerSrv.Iface
     {
         DiscussionAnswerSearchDto Search(DiscussionAnswerInputDto baseSearchDto);
         Task<BaseResultDto<DiscussionAnswerVDto>> FindAsyncVDto(long id);
-        BaseResultDto DiscussionAnswerActivation(DiscussionAnswerActiveDto dto);
+        Task<BaseResultDto> DiscussionAnswerActivationAsync(DiscussionAnswerActiveDto dto);
 
     }
 }

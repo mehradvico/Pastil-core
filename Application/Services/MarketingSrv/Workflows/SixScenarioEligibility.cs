@@ -67,19 +67,6 @@ namespace Application.Services.MarketingSrv.Workflows
                 return await (from result in db.OrderDeliveryResolutions join order in db.ProductOrders on result.ProductOrderId equals order.Id
                               where result.Id == id && order.UserId == user && order.IsPaid && !order.Deleted && order.UserReceivedDate == result.ReportedAt
                               select result.Id).AnyAsync();
-            if (parts[0] == "campaign")
-            {
-                var utc = now.UtcDateTime;
-                var campaign = await db.NotificationCampaigns.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id && c.Active && c.ApprovedAtUtc != null && c.StartsAtUtc <= utc && c.EndsAtUtc > utc);
-                if (campaign == null || !await db.UserPets.AnyAsync(p => p.UserId == user && p.Active && !p.Deleted && (campaign.PetTypeId == null || p.PetId == campaign.PetTypeId))) return false;
-                if (campaign.Kind == NotificationCampaignKind.SeasonalHealth) return true;
-                if (campaign.HolidayFrom == null || campaign.HolidayTo == null || campaign.HolidayFrom <= today) return false;
-                var until = campaign.HolidayTo.Value.AddDays(1);
-                if (await db.PansionReserves.AnyAsync(r => r.BookerId == user && !r.IsCancel && r.FromDate < until && r.ToDate > campaign.HolidayFrom)) return false;
-                var visitedSince = utc.AddDays(-90);
-                return await db.PansionReserves.AnyAsync(r => r.BookerId == user && r.IsReserved && !r.IsCancel) ||
-                    await db.UserActivityEvents.AnyAsync(e => e.UserId == user && e.Type == "screen" && e.Screen.StartsWith("/pansion/") && e.CreateDate >= visitedSince);
-            }
             return false;
         }
     }

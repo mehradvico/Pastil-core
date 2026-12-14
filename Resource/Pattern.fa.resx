@@ -169,7 +169,7 @@
     <value>شما یک رزرو جدید از طرف {0} دارید</value>
   </data>
   <data name="PushRegisterPansionUser" xml:space="preserve">
-    <value>{0} عزیز، پانسیون {1} برای شما رزرو شد</value>
+    <value>{0} عزیز، پرداخت شما برای {1} ثبت شد. رزرو در انتظار تأیید مرکز است.</value>
   </data>
   <data name="PushRegisterReserveUser" xml:space="preserve">
     <value>{0} عزیز، خدمات {1} در {2} برای پت شما رزرو گردید</value>

@@ -6,18 +6,25 @@ using System.Linq;
 namespace Application.Services.Order.DeliverySrv
 {
     /// <summary>
-    /// روش‌های ارسالی که قیمت و پس‌کرایه‌بودنشان را خودِ فروشگاه تعیین می‌کند (پست، تیپاکس، ماهکس، الوپیک)
+    /// روش‌های ارسالی که قیمت و پس‌کرایه‌بودنشان را خودِ فروشگاه تعیین می‌کند (تیپاکس، ماهکس، الوپیک)
     /// هر روش با محدوده‌ای که فروشگاه تعیین کرده نمایش داده می‌شود. الوپیک فقط مقصد تهران را پوشش می‌دهد.
     /// </summary>
     public static class StoreShippingRules
     {
-        public const string PostLabel = "DeliveryType_Post";
+        public const string PostLabel = nameof(DeliveryTypeEnum.DeliveryType_Post);
         public const string TipaxLabel = "DeliveryType_Tipax";
         public const string MahexLabel = "DeliveryType_Mahex";
         public const string AloPeykLabel = "DeliveryType_AloPeyk";
 
         public static bool IsStorePriced(string label) =>
-            label == PostLabel || label == TipaxLabel || label == MahexLabel || label == AloPeykLabel;
+            label == TipaxLabel || label == MahexLabel || label == AloPeykLabel;
+
+        internal static IQueryable<Delivery> WithoutPostalDelivery(this IQueryable<Delivery> deliveries) =>
+            deliveries.Where(item => item.DeliveryType.Label != PostLabel);
+
+        internal static IQueryable<Delivery> ActiveForStore(this IQueryable<Delivery> deliveries, long? storeId) =>
+            deliveries.WithoutPostalDelivery().Where(item =>
+                item.StoreId == storeId && item.DeliveryType.Active && item.Active && !item.Deleted);
 
         public static bool IsTehran(string name)
         {
@@ -41,7 +48,7 @@ namespace Application.Services.Order.DeliverySrv
             if (cartStore == null)
                 return deliveries.Where(item => false);
 
-            var active = deliveries.Where(item => item.StoreId == cartStore.StoreId && item.Active && !item.Deleted);
+            var active = deliveries.ActiveForStore(cartStore.StoreId);
             if (!PastilCourierCovers(cartStore.Store, address))
                 active = active.Where(item => item.ShippingProvider != ShippingProviderEnum.Miare &&
                     item.DeliveryType.Label != nameof(DeliveryTypeEnum.DeliveryType_Miare));

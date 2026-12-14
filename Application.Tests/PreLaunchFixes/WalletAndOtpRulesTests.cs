@@ -1,5 +1,6 @@
 using Application.Services.Accounting.OtpVerifySrv;
 using Application.Services.ProductSrvs.WalletSrv;
+using Microsoft.Extensions.Caching.Memory;
 using System;
 using Xunit;
 
@@ -55,5 +56,25 @@ public class OtpSendRulesTests
     {
         var sends = new[] { Now.AddMinutes(-70), Now.AddMinutes(-65), Now.AddMinutes(-40), Now.AddMinutes(-30), Now.AddMinutes(-20), Now.AddMinutes(-10) };
         Assert.True(OtpSendRules.Evaluate(sends, Now).Allowed);
+    }
+
+    [Fact]
+    public void ResetSendHistory_ClearsOnlyTheSelectedRecipientsHourlyLimit()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 10 });
+        const string selected = "09120000001";
+        const string other = "09120000002";
+
+        for (var index = 5; index >= 1; index--)
+        {
+            var sentAt = Now.AddMinutes(-10 * index);
+            Assert.True(OtpSendRules.TryRegisterSend(cache, selected, sentAt).Allowed);
+            Assert.True(OtpSendRules.TryRegisterSend(cache, other, sentAt).Allowed);
+        }
+
+        OtpSendRules.ResetSendHistory(cache, " " + selected + " ");
+
+        Assert.True(OtpSendRules.TryRegisterSend(cache, selected, Now).Allowed);
+        Assert.Equal(OtpSendRules.BlockReason.HourlyLimit, OtpSendRules.TryRegisterSend(cache, other, Now).Reason);
     }
 }

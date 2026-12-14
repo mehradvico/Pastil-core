@@ -63,7 +63,7 @@ namespace Api.Areas.Seller.Controllers
                 return BadRequest(new BaseResultDto(false, "فروشگاه فعالی برای کاربر جاری یافت نشد."));
 
             dto.StoreId = storeId;
-            var searchDto = DeliveryService.Search(dto);
+            var searchDto = DeliveryService.Search(dto, activeDeliveryTypesOnly: true);
             return Ok(searchDto);
         }
 

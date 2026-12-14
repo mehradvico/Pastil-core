@@ -1,4 +1,5 @@
 ﻿using Application.Common.Service;
+using Application.Common.Enumerable;
 using Application.Services.CategorySrv.Dto;
 using Application.Services.CodeSrv.Dto;
 using Application.Services.Setting.CodeSrv.Dto;
@@ -57,6 +58,8 @@ namespace Application.Services.Setting.CodeSrv
             if (baseSearchDto.Available.HasValue)
             {
                 model = model.Where(s => s.Active == baseSearchDto.Available);
+                if (baseSearchDto.Available.Value)
+                    model = model.Where(s => s.Label != nameof(DeliveryTypeEnum.DeliveryType_Post));
             }
             model = model.OrderBy(o => o.Priority);
             return new CodeSearchDto(baseSearchDto, model, mapper);

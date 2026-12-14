@@ -5,9 +5,11 @@ using Application.Common.Helpers;
 using Application.Common.Interface;
 using Application.Services.Accounting.TicketItemSrv.Dto;
 using Application.Services.Accounting.TicketMessageSrv.Iface;
+using Application.Services.Accounting.TicketSrv;
 using Application.Services.Accounting.TicketSrv.Dto;
 using Application.Services.Accounting.TicketSrv.Iface;
 using Application.Services.Dto;
+using Application.Services.Setting.CodeSrv.Dto;
 using Application.Services.Setting.CodeSrv.Iface;
 using Application.Services.Setting.MessageSenderSrv.Iface;
 using Application.Services.Setting.NoticeSrv;
@@ -60,7 +62,20 @@ namespace Application.Services.TicketSrv
         private bool IsSuperAdmin => _currentUser?.IsSuperAdmin == true;
 
         private bool CanAccessTicket(Ticket ticket) =>
-            ticket != null && Application.Services.Accounting.TicketSrv.TicketAccessRules.CanAdminAccess(IsSuperAdmin, ticket.AdminId, _currentUser?.UserId);
+            ticket != null && TicketAccessRules.CanAdminAccess(IsSuperAdmin, ticket.AdminId, _currentUser?.UserId);
+
+        private async Task<bool> CanClaimQueueAsync(CancellationToken cancellationToken)
+        {
+            if (_currentUser == null || _currentUser.UserId < 1) return false;
+            if (IsSuperAdmin) return true;
+
+            var grants = await _context.Permissions.AsNoTracking()
+                .Where(permission => !permission.Deleted && permission.Area == "Admin" &&
+                    (permission.Controller == "Ticket" || permission.Controller == "TicketAdmin" || permission.Controller == "TicketMessage") &&
+                    permission.Roles.Any(role => role.Id == _currentUser.RoleId))
+                .ToListAsync(cancellationToken);
+            return TicketAccessRules.CanClaimQueue(grants);
+        }
 
         public async Task<TicketSearchDto> SearchAdminAsync(TicketInputDto dto, CancellationToken cancellationToken = default)
         {
@@ -73,6 +88,21 @@ namespace Application.Services.TicketSrv
         public async Task<TicketSearchDto> SearchCurrentAdminAsync(TicketInputDto dto, CancellationToken cancellationToken = default)
         {
             dto ??= new TicketInputDto();
+            if (dto.IsAssigned == false)
+            {
+                dto.AdminId = null;
+                dto.AllAdminId = false;
+                dto.ExcludeCurrentAdmin = false;
+                dto.Status = TicketStatusEnum.TicketStatus_Waiting;
+                if (!await CanClaimQueueAsync(cancellationToken)) return new TicketSearchDto(dto);
+                if (!IsSuperAdmin)
+                {
+                    dto.UserId = null;
+                    dto.ProductId = null;
+                }
+                return await SearchAsync(dto, true, false, cancellationToken);
+            }
+
             dto.AdminId = _currentUser.UserId;
             dto.AllAdminId = false;
             return await SearchAsync(dto, true, true, cancellationToken);
@@ -102,6 +132,7 @@ namespace Application.Services.TicketSrv
 
             if (!CanAccessTicket(ticket))
             {
+                if (!ticket.AdminId.HasValue) return await PreviewQueueTicketAsync(ticket, cancellationToken);
                 return new BaseResultDto<TicketVDto>(false, Resource.Notification.ThisTicketBlongsToAnotherAdmin, null);
             }
 
@@ -110,16 +141,42 @@ namespace Application.Services.TicketSrv
         }
         public async Task<BaseResultDto<TicketVDto>> FindCurrentAdminAsync(long id, CancellationToken cancellationToken = default)
         {
-            var ticket = await TicketQuery().FirstOrDefaultAsync(s => s.Id == id && s.AdminId == _currentUser.UserId, cancellationToken);
+            var ticket = await TicketQuery().FirstOrDefaultAsync(s => s.Id == id &&
+                (s.AdminId == _currentUser.UserId || !s.AdminId.HasValue), cancellationToken);
 
             if (ticket == null)
             {
-                return new BaseResultDto<TicketVDto>(false, Resource.Notification.ThisTicketBlongsToAnotherAdmin, null);
+                return new BaseResultDto<TicketVDto>(false, Resource.Notification.NothingFound, null);
             }
+
+            if (!ticket.AdminId.HasValue) return await PreviewQueueTicketAsync(ticket, cancellationToken);
 
             var result = await MapTicketAsync(ticket, true, cancellationToken);
             return new BaseResultDto<TicketVDto>(true, result);
         }
+
+        private async Task<BaseResultDto<TicketVDto>> PreviewQueueTicketAsync(Ticket ticket, CancellationToken cancellationToken)
+        {
+            if (ticket.StatusId != (long)TicketStatusEnum.TicketStatus_Waiting || !await CanClaimQueueAsync(cancellationToken))
+                return new BaseResultDto<TicketVDto>(false, Resource.Notification.NothingFound, null);
+
+            return new BaseResultDto<TicketVDto>(true, MapQueuePreview(ticket));
+        }
+
+        private TicketVDto MapQueuePreview(Ticket ticket) => new TicketVDto
+        {
+            Id = ticket.Id,
+            Name = ticket.Name,
+            StatusId = ticket.StatusId,
+            ImportanceId = ticket.ImportanceId,
+            TicketCategoryId = ticket.TicketCategoryId,
+            CreateDate = ticket.CreateDate,
+            UpdateDate = ticket.UpdateDate,
+            Status = mapper.Map<CodeVDto>(ticket.Status),
+            Importance = mapper.Map<CodeVDto>(ticket.Importance),
+            TicketCategory = mapper.Map<CodeVDto>(ticket.TicketCategory),
+            CanClaim = true
+        };
         public async Task<BaseResultDto<TicketVDto>> InsertUserAsyncDto(CreateTicketDto dto, CancellationToken cancellationToken = default)
         {
             if (dto == null)
@@ -414,17 +471,20 @@ namespace Application.Services.TicketSrv
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
             }
 
-            if (!IsSuperAdmin)
+            if (!await CanClaimQueueAsync(cancellationToken))
             {
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
             }
 
+            var currentAdminId = _currentUser.UserId;
+            var allowNonWaiting = IsSuperAdmin;
+            var waitingStatusId = (long)TicketStatusEnum.TicketStatus_Waiting;
             var updateDate = DateTime.Now;
             var affectedRows = await _context.Tickets
-                .Where(s => s.Id == ticketId && !s.AdminId.HasValue)
+                .Where(s => s.Id == ticketId && !s.AdminId.HasValue && (allowNonWaiting || s.StatusId == waitingStatusId))
                 .ExecuteUpdateAsync(
                     setters => setters
-                        .SetProperty(s => s.AdminId, _currentUser.UserId)
+                        .SetProperty(s => s.AdminId, currentAdminId)
                         .SetProperty(s => s.UpdateDate, updateDate),
                     cancellationToken);
 
@@ -438,12 +498,14 @@ namespace Application.Services.TicketSrv
                 .Select(s => s.AdminId)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            if (assignedAdminId == _currentUser.UserId)
+            if (assignedAdminId == currentAdminId)
             {
                 return new BaseResultDto(true);
             }
 
-            return new BaseResultDto(false, Resource.Notification.TicketPickedByAnotherAdmin);
+            return new BaseResultDto(false, assignedAdminId.HasValue
+                ? Resource.Notification.TicketPickedByAnotherAdmin
+                : Resource.Notification.NothingFound);
         }
 
         public async Task<BaseResultDto> DeleteAsync(long id, CancellationToken cancellationToken = default)
@@ -492,7 +554,10 @@ namespace Application.Services.TicketSrv
         {
             var pageIndex = dto.PageIndex < 1 ? 1 : dto.PageIndex;
             var pageSize = dto.PageSize < 1 ? 20 : dto.PageSize > 100 ? 100 : dto.PageSize;
-            var query = TicketQuery();
+            var queuePreview = isAdmin && !IsSuperAdmin && !currentAdminOnly && dto.IsAssigned == false;
+            var query = queuePreview
+                ? _context.Tickets.AsNoTracking().Include(s => s.Status).Include(s => s.Importance).Include(s => s.TicketCategory)
+                : TicketQuery();
 
             if (dto.UserId.HasValue)
             {
@@ -551,7 +616,9 @@ namespace Application.Services.TicketSrv
             if (!string.IsNullOrWhiteSpace(dto.Q))
             {
                 var q = dto.Q.Trim();
-                query = query.Where(s => s.Name.Contains(q) || s.User.FirstName.Contains(q) || s.User.LastName.Contains(q) || s.Id.ToString() == q);
+                query = queuePreview
+                    ? query.Where(s => s.Name.Contains(q) || s.Id.ToString() == q)
+                    : query.Where(s => s.Name.Contains(q) || s.User.FirstName.Contains(q) || s.User.LastName.Contains(q) || s.Id.ToString() == q);
             }
 
             if (dto.HasUnreadMessages.HasValue)
@@ -587,6 +654,12 @@ namespace Application.Services.TicketSrv
 
             if (ticketIds.Count == 0)
             {
+                return result;
+            }
+
+            if (queuePreview)
+            {
+                result.List.AddRange(tickets.Select(MapQueuePreview));
                 return result;
             }
 

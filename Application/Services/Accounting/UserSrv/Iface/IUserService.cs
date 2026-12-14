@@ -5,6 +5,7 @@ using Application.Services.Accounting.UserSrv.Dto;
 using Application.Services.Dto;
 using Entities.Entities.Security;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Application.Services.Accounting.UserSrv.Iface
@@ -16,6 +17,8 @@ namespace Application.Services.Accounting.UserSrv.Iface
         BaseResultDto UpdateSelfDto(UserDto dto);
         Task<BaseResultDto> ResetOtpTryCountAsync(long userId, CurrentUserDto actor);
         public UserSearchDto Search(UserInputDto searchDto);
+        Task<int> GetAppPresenceRemainingMsAsync(long userId, CancellationToken cancellationToken);
+        Task<byte[]> ExportMobilesAsync(CancellationToken cancellationToken);
         Task<BaseResultDto> CheckUser(string token, long userId, string area, string controller, string action, long? tokenRoleId = null);
         /// <summary>
         /// مثل CheckUser، ولی هویت «ادمین اصلی» (SuperAdminIdentity) را هم از همان رکورد کاربرِ خوانده‌شده برمی‌گرداند

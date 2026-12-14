@@ -1,6 +1,7 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.Helpers;
 using Application.Common.Service;
+using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Content.DiscussionAnswerSrv.Dto;
 using Application.Services.Content.DiscussionAnswerSrv.Iface;
 using Application.Services.Content.DiscussionQuestionSrv.Dto;
@@ -10,6 +11,8 @@ using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
 using System;
+using System.Data;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -20,11 +23,15 @@ namespace Application.Services.Content.DiscussionAnswerSrv
         private readonly IDataBaseContext _context;
         private readonly IMapper mapper;
         private readonly IDiscussionQuestionService _topicService;
-        public DiscussionAnswerService(IDataBaseContext _context, IMapper mapper, IDiscussionQuestionService topicService) : base(_context, mapper)
+        private readonly IPushNotificationService _pushNotifications;
+        private const string AnsweredPushLabel = "PushDiscussionQuestionAnswered";
+
+        public DiscussionAnswerService(IDataBaseContext _context, IMapper mapper, IDiscussionQuestionService topicService, IPushNotificationService pushNotifications) : base(_context, mapper)
         {
             this._context = _context;
             this.mapper = mapper;
             this._topicService = topicService;
+            this._pushNotifications = pushNotifications;
         }
         public async Task<BaseResultDto<DiscussionAnswerVDto>> FindAsyncVDto(long id)
         {
@@ -96,32 +103,74 @@ namespace Application.Services.Content.DiscussionAnswerSrv
             }
         }
 
-        public BaseResultDto DiscussionAnswerActivation(DiscussionAnswerActiveDto dto)
+        public async Task<BaseResultDto> DiscussionAnswerActivationAsync(DiscussionAnswerActiveDto dto)
         {
             try
             {
-                var item = _context.DiscussionAnswers.FirstOrDefault(s => s.Id == dto.Id && !s.Deleted);
+                var questionId = await _context.DiscussionAnswers.AsNoTracking()
+                    .Where(answer => answer.Id == dto.Id && !answer.Deleted)
+                    .Select(answer => (long?)answer.DiscussionQuestionId)
+                    .FirstOrDefaultAsync();
+                if (!questionId.HasValue)
+                    return new BaseResultDto(isSuccess: false, val: Resource.Notification.NothingFound);
+
+                await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+                await _context.AcquireTransactionLockAsync($"discussion-moderation:{questionId.Value}");
+                var item = await _context.DiscussionAnswers.AsTracking()
+                    .Include(answer => answer.DiscussionQuestion).ThenInclude(question => question.Product)
+                    .FirstOrDefaultAsync(answer => answer.Id == dto.Id && !answer.Deleted);
 
                 if (item == null)
                 {
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.NothingFound);
                 }
 
+                var becameVisible = dto.Active && (!item.Active || item.AdminConfirm != true);
                 item.Active = dto.Active;
                 item.AdminConfirm = dto.Active;
-                _context.SaveChanges();
+                await _context.SaveChangesAsync();
 
                 var updateCountResult = _topicService.UpdateAnswerCountDto(new DiscussionQuestionDto
                 {
                     Id = item.DiscussionQuestionId
                 });
 
+                if (!updateCountResult.IsSuccess)
+                    return updateCountResult;
+
+                if (becameVisible)
+                    await QueueAnswerNotificationAsync(item);
+
+                await transaction.CommitAsync();
                 return new BaseResultDto(isSuccess: true);
             }
             catch (Exception ex)
             {
                 return new BaseResultDto(isSuccess: false, val: Application.Common.Helpers.ExceptionResultHelper.ToClientMessage(ex));
             }
+        }
+
+        private async Task QueueAnswerNotificationAsync(DiscussionAnswer answer)
+        {
+            var question = answer.DiscussionQuestion;
+            var product = question?.Product;
+            if (question is not { Active: true, AdminConfirm: true, Deleted: false } ||
+                question.UserId == answer.UserId ||
+                product is not { Active: true, Deleted: false })
+                return;
+
+            var answerId = answer.Id.ToString(CultureInfo.InvariantCulture);
+            var alreadyQueued = await _context.PushNotifications.AsNoTracking().AnyAsync(push =>
+                push.UserId == question.UserId && push.Token1 == answerId &&
+                push.PushPattern.PushType.Label == AnsweredPushLabel);
+            if (alreadyQueued)
+                return;
+
+            await _pushNotifications.SendPushAsync(AnsweredPushLabel, question.UserId,
+                token1: answerId,
+                token2: string.IsNullOrWhiteSpace(product.Name) ? "محصول" : product.Name.Trim(),
+                token3: product.Id.ToString(CultureInfo.InvariantCulture),
+                sendDate: DateTime.Now);
         }
     }
 }

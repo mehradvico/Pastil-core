@@ -28,6 +28,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Application.Services.ProductSrvs.StoreSrv
@@ -442,6 +443,42 @@ namespace Application.Services.ProductSrvs.StoreSrv
 
             await RefreshStoreProductPricesAsync(id);
             return new BaseResultDto(true);
+        }
+
+        public Task<bool> IsVeterinaryImportEnabledAsync(long id, CancellationToken cancellationToken = default) =>
+            VeterinaryImportPolicy.IsEnabledAsync(_context, id, cancellationToken);
+
+        public async Task<BaseResultDto<StoreSalesSettingsVDto>> UpdateSalesSettingsAsync(long id, StoreSalesSettingsDto dto)
+        {
+            if (dto == null || (dto.Active == null && dto.ExpressShippingEnabled == null &&
+                dto.ShowToSite == null && dto.VeterinaryImportEnabled == null))
+                return new BaseResultDto<StoreSalesSettingsVDto>(false, Resource.Notification.InvalidData, null);
+
+            var store = VeterinaryImportPolicy.PetShops(_context).Where(s => s.Id == id);
+            var enablingSales = dto.Active == true;
+            var affected = await store.Where(s => !enablingSales || s.Approved)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(s => s.Active, s => dto.Active ?? s.Active)
+                    .SetProperty(s => s.ExpressShippingEnabled, s => dto.ExpressShippingEnabled ?? s.ExpressShippingEnabled)
+                    .SetProperty(s => s.ShowToSite, s => dto.ShowToSite ?? s.ShowToSite)
+                    .SetProperty(s => s.VeterinaryImportEnabled, s => dto.VeterinaryImportEnabled ?? s.VeterinaryImportEnabled));
+
+            if (affected == 0)
+            {
+                var message = enablingSales && await store.AnyAsync()
+                    ? "برای فعال‌کردن فروش آنلاین، ابتدا فروشگاه را تأیید کنید."
+                    : "پت‌شاپ پیدا نشد.";
+                return new BaseResultDto<StoreSalesSettingsVDto>(false, message, null);
+            }
+
+            if (dto.Active.HasValue)
+                await RefreshStoreProductPricesAsync(id);
+
+            var settings = await store.Select(s => new StoreSalesSettingsVDto(
+                s.Active, s.ExpressShippingEnabled, s.ShowToSite, s.VeterinaryImportEnabled)).FirstOrDefaultAsync();
+            return settings == null
+                ? new BaseResultDto<StoreSalesSettingsVDto>(false, Resource.Notification.NothingFound, null)
+                : new BaseResultDto<StoreSalesSettingsVDto>(true, settings);
         }
 
         private async Task RefreshStoreProductPricesAsync(long storeId)

@@ -1,5 +1,10 @@
 using Application.Services.Order.ShippingSrv;
 using Application.Services.ProductSrv.Dto;
+using Application.Services.ProductSrvs.AiProductMatchSrv;
+using Application.Services.ProductSrvs.AiProductMatchSrv.Dto;
+using Application.Services.ProductSrvs.AiProductMatchSrv.Iface;
+using Application.Services.ProductSrvs.MissingProductSrv;
+using Application.Services.ProductSrvs.MissingProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductItemSrv;
 using Application.Services.ProductSrvs.ProductItemSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv;
@@ -13,6 +18,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using System.Reflection;
+using System.Text.Json;
 using Xunit;
 
 namespace Application.Tests;
@@ -69,6 +75,83 @@ public class ProductStoreOffersTests : IClassFixture<ClinicLocalDbFixture>, IDis
     }
 
     [Fact]
+    public async Task Veterinary_barcode_from_another_store_matches_the_current_store_offer_without_gemini()
+    {
+        if (!_fixture.Available) return;
+        var world = Seed();
+        await using var db = _fixture.NewContext();
+        var barcode = $"1234-{Guid.NewGuid():N}";
+        await db.ProductItems.Where(item => item.ProductId == world.ProductId && item.StoreId == world.PriceyStore)
+            .ExecuteUpdateAsync(set => set.SetProperty(item => item.Barcode, barcode));
+        var currentOffer = await db.ProductItems.SingleAsync(item => item.ProductId == world.ProductId && item.StoreId == world.MidStore);
+        var gemini = new UnavailableGemini();
+        var service = new AiProductMatchService(db, null!, gemini,
+            Options.Create(new AiProductMatchOptions { Enabled = true }), NullLogger<AiProductMatchService>.Instance);
+
+        var result = await service.AnalyzeAsync(world.MidStore, new AiProductMatchAnalyzeInputDto
+        {
+            SourceType = "veterinary",
+            RowsJson = JsonSerializer.Serialize(new[] { new { Name = "Supplier label", ExternalCode = barcode } })
+        }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var match = Assert.Single(result.Data.Items);
+        Assert.Equal(world.ProductId, match.ProductId);
+        Assert.Equal(currentOffer.Id, match.ProductItemId);
+        Assert.Equal(1.0, match.Confidence);
+        Assert.False(gemini.Called);
+    }
+
+    private sealed class UnavailableGemini : IAiProductMatchGeminiClient
+    {
+        public bool Called { get; private set; }
+
+        public bool IsAvailable(out string providerName)
+        {
+            providerName = string.Empty;
+            return false;
+        }
+
+        public Task<AiProductMatchGeminiCallResult> GenerateJsonAsync(string systemInstruction, string userText,
+            IReadOnlyList<(string MimeType, byte[] Bytes)> images, CancellationToken cancellationToken)
+        {
+            Called = true;
+            return Task.FromResult(AiProductMatchGeminiCallResult.Failure("unavailable"));
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("existing-barcode")]
+    public async Task Linking_a_veterinary_request_only_fills_an_empty_store_barcode(string? existingBarcode)
+    {
+        if (!_fixture.Available) return;
+        var world = Seed();
+        await using var db = _fixture.NewContext();
+        var offer = await db.ProductItems.SingleAsync(item => item.ProductId == world.ProductId && item.StoreId == world.MidStore);
+        offer.Barcode = existingBarcode;
+        var request = new MissingProduct
+        {
+            Name = "Veterinary item", NormalizedName = "veterinaryitem", StoreId = world.MidStore,
+            Source = "veterinary", Status = MissingProductStatus.Submitted, Barcode = "3182550702614",
+            Price = 10, Quantity = 2, CreateDate = DateTime.UtcNow, UpdateDate = DateTime.UtcNow
+        };
+        db.MissingProducts.Add(request);
+        await db.SaveChangesAsync();
+        var service = new MissingProductService(db, null!, null!, null!, null!, NullLogger<MissingProductService>.Instance);
+
+        var result = await service.LinkAsync(0, new MissingProductLinkDto { Id = request.Id, ProductId = world.ProductId });
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Data.StoreItemCreated);
+        Assert.Equal(offer.Id, result.Data.ProductItemId);
+        var linkedOffer = await db.ProductItems.AsNoTracking().SingleAsync(item => item.Id == offer.Id);
+        Assert.Equal(existingBarcode ?? request.Barcode, linkedOffer.Barcode);
+        Assert.Equal(offer.BasePrice, linkedOffer.BasePrice);
+        Assert.Equal(offer.Quantity, linkedOffer.Quantity);
+    }
+
+    [Fact]
     public async Task Product_detail_lists_every_selling_store_cheapest_first_and_prefers_the_store_user_came_from()
     {
         if (!_fixture.Available) return;
@@ -99,18 +182,35 @@ public class ProductStoreOffersTests : IClassFixture<ClinicLocalDbFixture>, IDis
         Assert.False((await ItemService().GetForProductVDto(long.MaxValue)).IsSuccess);
     }
 
-    private ProductService ProductSvc()
+    private ProductService ProductSvc(string priceConnection = "Server=.;Database=none")
     {
         var context = _fixture.NewContext();
         return new(context,
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string> { ["connection"] = "Server=.;Database=none" }).Build(),
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string> { ["connection"] = priceConnection }).Build(),
             _fixture.Mapper,
             Stub<Application.Services.CategorySrv.Iface.ICategoryService>(),
             Stub<Application.Services.ProductSrvs.ProductCategorySrv.Iface.IProductCategoryService>(),
             Stub<Application.Services.ProductSrvs.ProductPictureSrv.Iface.IProductPictureService>(),
             Stub<Application.Services.CommonSrv.SearchSrv.Iface.ISearchVocabularyService>(),
             new StoreWorkingHourService(context, Options.Create(new ShippingOptions())),
-            new ProductRelationIdCache(_cache));
+            new ProductRelationIdCache(_cache), NullLogger<ProductService>.Instance);
+    }
+
+    [Fact]
+    public async Task Catalog_edit_returns_success_when_the_post_commit_price_recalculation_fails()
+    {
+        if (!_fixture.Available) return;
+        var world = Seed();
+        var service = ProductSvc("InvalidPriceRefreshConnectionOption=true");
+        var product = (await service.FindAsyncDto(world.ProductId)).Data;
+        var name = product.Name + " edited";
+        product.Name = name;
+
+        var result = await service.UpdateDtoAsync(product);
+
+        Assert.True(result.IsSuccess);
+        await using var db = _fixture.NewContext();
+        Assert.Equal(name, await db.Products.Where(row => row.Id == world.ProductId).Select(row => row.Name).SingleAsync());
     }
 
     [Fact]

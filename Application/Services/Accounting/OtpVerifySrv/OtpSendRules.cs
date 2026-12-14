@@ -38,7 +38,7 @@ namespace Application.Services.Accounting.OtpVerifySrv
             if (cache == null || string.IsNullOrWhiteSpace(recipient))
                 return new Decision(BlockReason.None, TimeSpan.Zero);
 
-            var key = "otp-send:" + recipient.Trim().ToLowerInvariant();
+            var key = GetCacheKey(recipient);
             lock (Gate)
             {
                 var sends = cache.TryGetValue(key, out List<DateTime> stored) && stored != null
@@ -57,5 +57,18 @@ namespace Application.Services.Accounting.OtpVerifySrv
                 return decision;
             }
         }
+
+        public static void ResetSendHistory(IMemoryCache cache, string recipient)
+        {
+            if (cache == null || string.IsNullOrWhiteSpace(recipient))
+                return;
+
+            lock (Gate)
+            {
+                cache.Remove(GetCacheKey(recipient));
+            }
+        }
+
+        private static string GetCacheKey(string recipient) => "otp-send:" + recipient.Trim().ToLowerInvariant();
     }
 }

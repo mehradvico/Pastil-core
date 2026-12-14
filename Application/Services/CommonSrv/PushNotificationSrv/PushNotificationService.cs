@@ -6,6 +6,7 @@ using Application.Common.Helpers;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.CommonSrv.PushSubscriptionSrv.Dto;
 using Entities.Entities;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging;
@@ -302,6 +303,17 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 notif.Title = title;
                 notif.Body = body;
                 notif.Url = FormatTokens(pattern.Url, notif.Token1, notif.Token2, notif.Token3, notif.Token4, notif.Token5);
+                if (logicalType == PushTypeEnum.PushTripRequestAvailable &&
+                    (notif.Token2 is "instant" or "scheduled") &&
+                    long.TryParse(notif.Token1, out var offerTripId) && offerTripId > 0)
+                {
+                    var offerUrl = string.IsNullOrWhiteSpace(notif.Url) ? "/driverProfile/suggestedTrips" : notif.Url;
+                    notif.Url = QueryHelpers.AddQueryString(offerUrl, new Dictionary<string, string>
+                    {
+                        ["tripId"] = notif.Token1,
+                        ["offerKind"] = notif.Token2
+                    });
+                }
                 var isAdmin = await _context.Users.AsNoTracking()
                     .AnyAsync(user => user.Id == notif.UserId && user.RoleId == (long)RoleEnum.Admin);
                 notif.Icon = isAdmin

@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Application.Tests;
 
-// پست/تیپاکس/ماهکس/الوپیک: قیمت و پس‌کرایه با فروشگاه؛ الوپیک فقط تهران؛ روش‌های فعال هر فروشگاه مستقل‌اند
+// تیپاکس، ماهکس و الوپیک: قیمت و پس‌کرایه با فروشگاه؛ الوپیک فقط تهران؛ پست از گزینه‌های فعال حذف شده است.
 public class StorePricedShippingTests : IClassFixture<ClinicLocalDbFixture>
 {
     private readonly ClinicLocalDbFixture _fixture;
@@ -111,21 +111,24 @@ public class StorePricedShippingTests : IClassFixture<ClinicLocalDbFixture>
     {
         Delivery Method(long id, string label) => new()
         {
-            Id = id, StoreId = 1, Active = true, DeliveryType = new Code { Label = label }
+            Id = id, StoreId = 1, Active = true, DeliveryType = new Code { Label = label, Active = true }
         };
         var courier = Method(1, "DeliveryType_Miare");
         var pickup = Method(2, "DeliveryType_InStore");
         var tipax = Method(3, StoreShippingRules.TipaxLabel);
         var alo = Method(4, StoreShippingRules.AloPeykLabel);
-        var localPost = Method(5, StoreShippingRules.PostLabel);
-        localPost.CityId = 10;
+        var localMahex = Method(5, StoreShippingRules.MahexLabel);
+        localMahex.CityId = 10;
         var otherStore = Method(6, StoreShippingRules.TipaxLabel);
         otherStore.StoreId = 2;
         var inactive = Method(7, "DeliveryType_Courier");
         inactive.Active = false;
         var deleted = Method(8, StoreShippingRules.MahexLabel);
         deleted.Deleted = true;
-        var deliveries = new[] { courier, pickup, tipax, alo, localPost, otherStore, inactive, deleted }.AsQueryable();
+        var retiredPost = Method(9, StoreShippingRules.PostLabel);
+        var pausedMethod = Method(10, StoreShippingRules.MahexLabel);
+        pausedMethod.DeliveryType.Active = false;
+        var deliveries = new[] { courier, pickup, tipax, alo, localMahex, otherStore, inactive, deleted, retiredPost, pausedMethod }.AsQueryable();
         var cartStore = new CartStore { StoreId = 1, Store = new Store { CityId = 10, Location = new Point(51.4, 35.7) } };
         var tehran = new Address { CityId = 10, City = new City { Name = "تهران" }, Location = new Point(51.41, 35.71) };
         var karaj = new Address { CityId = 11, City = new City { Name = "کرج" }, Location = new Point(50.97, 35.84) };

@@ -132,8 +132,7 @@ namespace Application.Services.ReservationAutomationSrv
                         ApprovalDeadline = r.OwnerApprovalDeadline,
                         DecisionAt = r.OwnerDecisionDate, DoneAt = r.DoneDate, CancelledAt = r.CancelDate,
                         Decision = r.OwnerDecision,
-                        IsPaid = r.IsReserved || r.StatusId == 47 || r.StatusId == 48 ||
-                            (r.PaymentPrice <= 0 && r.WalletPrice <= 0),
+                        IsPaid = r.IsReserved,
                         IsCancelled = r.IsCancel
                     });
                 case "trip":

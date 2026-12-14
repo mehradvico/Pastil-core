@@ -39,6 +39,7 @@ namespace Entities.Entities
         public int MaxPreparationMinutes { get; set; } = 120;
         /// <summary>فروشگاه «ارسال اکسپرس» (همان‌روز، ۲ تا ۳ ساعت کاری با پیک میاره + Boost) را فعال کرده است.</summary>
         public bool ExpressShippingEnabled { get; set; }
+        public bool VeterinaryImportEnabled { get; private set; }
         public Picture Picture { get; set; }
         public Picture Icon { get; set; }
         public Code Type { get; set; }

@@ -66,6 +66,7 @@ namespace Application.Services.ServiceCatalogSrvs.ExpertiseSrv
 
             query = dto.SortBy switch
             {
+                SortEnum.New => query.OrderByDescending(x => x.Id),
                 SortEnum.Old => query.OrderBy(x => x.Id),
                 SortEnum.Name => query.OrderBy(x => x.Name),
                 SortEnum.MorePriority => query.OrderByDescending(x => x.Priority).ThenByDescending(x => x.Id),

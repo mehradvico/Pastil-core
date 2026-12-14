@@ -1,10 +1,13 @@
 using Entities.Entities;
+using System;
 using System.Linq;
 
 namespace Application.Services.ProductSrvs.ProductItemSrv
 {
     public static class ProductItemBarcode
     {
+        internal const string ClinicCodePrefix = "9000";
+
         public static string Normalize(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
@@ -14,6 +17,12 @@ namespace Application.Services.ProductSrvs.ProductItemSrv
                 >= '٠' and <= '٩' => (char)('0' + c - '٠'),
                 _ => c
             }).ToArray());
+        }
+
+        internal static string NormalizeForCatalogImport(string text)
+        {
+            var barcode = Normalize(text);
+            return barcode?.StartsWith(ClinicCodePrefix, StringComparison.Ordinal) == true ? null : barcode;
         }
 
         public static IQueryable<ProductItem> Matching(IQueryable<ProductItem> items, string prefix, long? storeId = null)

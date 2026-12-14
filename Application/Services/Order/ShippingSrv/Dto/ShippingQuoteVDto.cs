@@ -18,7 +18,7 @@ namespace Application.Services.Order.ShippingSrv.Dto
         public string Currency { get; set; }
         public DateTime ExpiresAtUtc { get; set; }
 
-        /// <summary>true یعنی کاربر باید روز و بازه‌ی تحویل را هم انتخاب کند (میاره)؛ false (مثلاً پست) بدون زمان‌بندی است.</summary>
+        /// <summary>true یعنی کاربر باید روز و بازهٔ تحویل را هم انتخاب کند (میاره)؛ false (مثلاً تیپاکس) بدون زمان‌بندی است.</summary>
         public bool RequiresSlot { get; set; }
 
         /// <summary>گزینه‌ی «ارسال اکسپرس»: بدون روز/بازه، پیک همان لحظه؛ QuotedPrice شامل اضافه‌ی اکسپرس است.</summary>

@@ -80,7 +80,8 @@ namespace Application.Services.ReserveCompleteSrv
         public async Task<BaseResultDto<object>> GetAsync(string kind, long id, long? actor)
         {
             var scope = await ScopeAsync(kind, id);
-            if (!scope.Exists) return Fail(Resource.Notification.NothingFound);
+            if (!scope.Exists || (kind == "pansion" && actor.HasValue && !scope.Paid))
+                return Fail(Resource.Notification.NothingFound);
             if (actor.HasValue && !await OwnsVenueAsync(kind, scope.VenueId, actor.Value)) return Fail(Resource.Notification.AccessDenied);
             var items = await _context.ReserveExtraPackageItems.AsNoTracking().Where(x => x.Kind == kind && x.ReserveId == id)
                 .OrderBy(x => x.Id).Select(x => new { x.Id, x.PackageId, PackageName = x.Name, x.Price, x.Removed, x.RemovalReason, x.ChangedAt }).ToListAsync();

@@ -4,6 +4,7 @@ using Entities.Entities.PastilAIField;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace Application.Services.PastilAISrv.Dto
 {
@@ -94,6 +95,9 @@ namespace Application.Services.PastilAISrv.Dto
         public DateTime UpdateDateUtc { get; set; }
         public int MessageCount { get; set; }
         public string LastMessage { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string FirstUserMessage { get; set; }
     }
 
     public class PastilAiConversationSearchDto : BaseSearchDto<PastilAiConversationListItemDto>

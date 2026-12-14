@@ -1,5 +1,6 @@
 using Application.Common.Dto.Field;
 using Application.Services.Filing.PictureSrv.Dto;
+using System.Text.Json.Serialization;
 
 namespace Application.Services.CategorySrv.Dto
 {
@@ -10,6 +11,8 @@ namespace Application.Services.CategorySrv.Dto
 
         public long? ParentId { get; set; }
         public string Label { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string BannerRoute { get; set; }
         public string Slug { get; set; }
         public int Priority { get; set; }
         public long? PictureId { get; set; }

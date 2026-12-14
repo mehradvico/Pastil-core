@@ -30,7 +30,7 @@ namespace Application.Services.Content.BannerSrv
         public async Task<BaseResultDto<BannerVDto>> FindAsyncVDto(long id)
         {
 
-            var item = await _baseQuery.Include(s => s.Picture2).Include(s => s.Picture).FirstOrDefaultAsync(s => s.Id == id);
+            var item = await _baseQuery.Include(s => s.Picture2).Include(s => s.Picture).Include(s => s.Category).FirstOrDefaultAsync(s => s.Id == id);
             if (item != null)
             {
                 var result = mapper.Map<BannerVDto>(item);
@@ -64,9 +64,12 @@ namespace Application.Services.Content.BannerSrv
             {
                 query = query.Where(s => s.ShowToSite == searchDto.ShowToSite.Value);
             }
-            if (!string.IsNullOrEmpty(searchDto.Q))
+            if (!string.IsNullOrWhiteSpace(searchDto.Q))
             {
-                query = query.Where(s => s.Name.Contains(searchDto.Q));
+                var term = searchDto.Q.Trim();
+                query = query.Where(s => s.Name.Contains(term) || (s.Label != null && s.Label.Contains(term))
+                    || (s.Category != null && (s.Category.Name.Contains(term) || s.Category.Label.Contains(term)
+                        || (s.Category.BannerRoute != null && s.Category.BannerRoute.Contains(term)))));
             }
             if (searchDto.SortBy != Common.Enumerable.SortEnum.Default)
             {
@@ -103,12 +106,12 @@ namespace Application.Services.Content.BannerSrv
                         }
                     case Common.Enumerable.SortEnum.MorePriority:
                         {
-                            query = query.OrderByDescending(s => s.Priority);
+                            query = query.OrderByDescending(s => s.Priority).ThenBy(s => s.Id);
                             break;
                         }
                     case Common.Enumerable.SortEnum.LessPriority:
                         {
-                            query = query.OrderBy(s => s.Priority);
+                            query = query.OrderBy(s => s.Priority).ThenBy(s => s.Id);
                             break;
                         }
 

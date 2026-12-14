@@ -358,7 +358,7 @@ namespace Application.Services.PastilAISrv
             var pageIndex = Math.Max(1, dto.PageIndex);
             var pageSize = Math.Clamp(dto.PageSize, 1, 100);
             var totalCount = await query.CountAsync(cancellationToken);
-            var list = await ProjectConversationList(query.OrderByDescending(x => x.UpdateDateUtc))
+            var list = await ProjectConversationList(query.OrderByDescending(x => x.UpdateDateUtc), includeFirstUserMessage: true)
                 .Skip((pageIndex - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync(cancellationToken);
@@ -1131,7 +1131,8 @@ namespace Application.Services.PastilAISrv
             }
         }
 
-        private static IQueryable<PastilAiConversationListItemDto> ProjectConversationList(IQueryable<PastilAiConversation> query) =>
+        private static IQueryable<PastilAiConversationListItemDto> ProjectConversationList(
+            IQueryable<PastilAiConversation> query, bool includeFirstUserMessage = false) =>
             query.Select(x => new PastilAiConversationListItemDto
             {
                 Id = x.Id,
@@ -1142,7 +1143,11 @@ namespace Application.Services.PastilAISrv
                 CreateDateUtc = x.CreateDateUtc,
                 UpdateDateUtc = x.UpdateDateUtc,
                 MessageCount = x.Messages.Count,
-                LastMessage = x.Messages.OrderByDescending(m => m.Id).Select(m => m.Content).FirstOrDefault()
+                LastMessage = x.Messages.OrderByDescending(m => m.Id).Select(m => m.Content).FirstOrDefault(),
+                FirstUserMessage = includeFirstUserMessage
+                    ? x.Messages.Where(m => m.Role == PastilAiMessageRole.User)
+                        .OrderBy(m => m.Id).Select(m => m.Content).FirstOrDefault()
+                    : null
             });
 
         private static PastilAiConversationDto MapConversation(PastilAiConversation x, bool includeAttempts) => new()

@@ -1,4 +1,4 @@
-﻿using AngleSharp.Dom;
+using AngleSharp.Dom;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Helpers;
@@ -19,6 +19,7 @@ using Entities.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 using Application.Common.Interface;
 using RestSharp;
@@ -39,6 +40,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
         private readonly IProductPictureService _productPictureService;
         private readonly IStoreWorkingHourService _workingHourService;
         private readonly ProductRelationIdCache _relationIds;
+        private readonly ILogger<ProductService> _logger;
         private const int MaxBatchSearchTerms = 40;
 
         private readonly string connectionString;
@@ -47,7 +49,8 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
         public ProductService(IDataBaseContext _context, IConfiguration config, IMapper mapper, ICategoryService categoryService,
             IProductCategoryService productCategoryService, IProductPictureService productPictureService,
-            ISearchVocabularyService searchVocabulary, IStoreWorkingHourService workingHourService, ProductRelationIdCache relationIds)
+            ISearchVocabularyService searchVocabulary, IStoreWorkingHourService workingHourService, ProductRelationIdCache relationIds,
+            ILogger<ProductService> logger)
         {
             this._searchVocabulary = searchVocabulary;
             this._context = _context;
@@ -57,6 +60,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             this._productPictureService = productPictureService;
             _workingHourService = workingHourService;
             _relationIds = relationIds;
+            _logger = logger;
             this.connectionString = config.GetValue<string>(
             "connection");
         }
@@ -126,10 +130,11 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 query = query.Where(s => s.Status.Label != ProductStatusEnum.ProductStatus_Available.ToString());
             }
 
-            if (searchDto.Available == true && !searchDto.IsAdmin && searchDto.HasPicture.HasValue)
+            if (searchDto.HasPicture is bool hasPicture &&
+                (searchDto.IsAdmin ? !AdminStoreProductCatalog.Enabled(searchDto) : searchDto.Available == true))
             {
-                query = query.Where(product => product.PictureId.HasValue == searchDto.HasPicture.Value);
-                if (searchDto.InStock == true && searchDto.HasPicture == true)
+                query = query.Where(product => product.PictureId.HasValue == hasPicture);
+                if (!searchDto.IsAdmin && searchDto.InStock == true && hasPicture)
                 {
                     query = query.Where(product => product.ProductItems.Any(item =>
                         item.Active && item.SystemActive && !item.Deleted && item.Quantity > 0 && item.Price > 0 &&
@@ -602,141 +607,120 @@ namespace Application.Services.ProductSrvs.ProductSrv
         }
         public async Task<BaseResultDto<ProductDto>> InsertAsyncDto(ProductDto dto)
         {
-            using var transaction = await _context.BeginTransactionAsync();
+            ProductDto saved;
             try
             {
-                var modelCheker = ModelHelper<ProductDto>.ModelErrors(dto);
-                if (!modelCheker.IsSuccess)
+                await using var transaction = await _context.BeginTransactionAsync();
+                var validation = ModelHelper<ProductDto>.ModelErrors(dto);
+                if (!validation.IsSuccess)
+                    return validation;
+
+                if (dto.Variety2Id.HasValue && !dto.VarietyId.HasValue)
+                    return new BaseResultDto<ProductDto>(false, Resource.Notification.PleaseSpecifyFirstVariationValue, dto);
+                if (dto.VarietyId.HasValue && dto.VarietyId == dto.Variety2Id)
+                    return new BaseResultDto<ProductDto>(false, Resource.Notification.VarietiesShouldBeDifferent, dto);
+
+                var item = mapper.Map<Product>(dto);
+                item.VarietyId = dto.VarietyId;
+                item.Variety2Id = dto.Variety2Id;
+                item.CreateDate = DateTime.Now;
+                item.UpdateDate = DateTime.Now;
+                await _context.Products.AddAsync(item);
+                await _context.SaveChangesAsync();
+
+                dto.CategoryIds ??= new List<long>();
+                if (dto.CategoryId.HasValue)
                 {
-                    return modelCheker;
+                    var parents = await _categoryService.GetAllParents(dto.CategoryId.Value);
+                    foreach (var parent in parents)
+                        dto.CategoryIds.Add(parent.Id);
                 }
-                else
+                if (dto.CategoryIds.Count > 0)
                 {
-                    if (dto.Variety2Id != null && dto.VarietyId == null)
-                    {
-                        return new BaseResultDto<ProductDto>(false, Resource.Notification.PleaseSpecifyFirstVariationValue, dto);
-                    }
-                    if (dto.VarietyId.HasValue && (dto.VarietyId == dto.Variety2Id))
-                    {
-                        return new BaseResultDto<ProductDto>(false, Resource.Notification.VarietiesShouldBeDifferent, dto);
-                    }
-                    var item = mapper.Map<Product>(dto);
-                    item.VarietyId = dto.VarietyId;
-                    item.Variety2Id = dto.Variety2Id;
-                    item.CreateDate = DateTime.Now;
-                    item.UpdateDate = DateTime.Now;
-                    await _context.Products.AddAsync(item);
-                    await _context.SaveChangesAsync();
-
-                    if (dto.CategoryIds == null)
-                    {
-                        dto.CategoryIds = new List<long>();
-                    }
-                    if (dto.CategoryId.HasValue)
-                    {
-                        var categoryParents = await _categoryService.GetAllParents(dto.CategoryId.Value);
-                        foreach (var categoryParent in categoryParents)
-                        {
-                            dto.CategoryIds.Add(categoryParent.Id);
-                        }
-                    }
-                    if (dto.CategoryIds.Any())
-                    {
-                        dto.CategoryIds = dto.CategoryIds.Distinct().ToList();
-                        await _productCategoryService.InsertOrUpdateAsync(item, dto.CategoryIds);
-                    }
-
-                    await _context.SaveChangesAsync();
-                    await transaction.CommitAsync();
-                    await UpdateProductPriceAsync(ProductUpdateTypeEnum.Product, item.Id.ToString());
-
-                    return new BaseResultDto<ProductDto>(true, mapper.Map<ProductDto>(item));
-                }
-
-            }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-
-                return new BaseResultDto<ProductDto>(isSuccess: false, val: Application.Common.Helpers.ExceptionResultHelper.ToClientMessage(ex), data: dto);
-            }
-        }
-        public async Task<BaseResultDto> UpdateDtoAsync(ProductDto dto, long? storeId = null)
-        {
-            using var transaction = await _context.BeginTransactionAsync();
-
-            try
-            {
-                var modelCheker = ModelHelper<ProductDto>.ModelErrors(dto);
-                if (!modelCheker.IsSuccess)
-                {
-                    return modelCheker;
-                }
-                else
-                {
-                    var item = await _context.Products.Include(s => s.Categories).Include(s => s.ProductPictures).AsTracking().FirstOrDefaultAsync(s => s.Id == dto.Id);
-                    if (storeId != null)
-                    {
-                        if (item.StoreId != storeId || item.StatusId != (long)ProductStatusEnum.ProductStatus_Draft)
-                        {
-                            return new BaseResultDto<ProductDto>(false, val: Resource.Notification.AccessDenied, null);
-
-                        }
-                    }
-                    var sellerEdit = storeId != null;
-                    var keepStoreId = item.StoreId;
-                    var keepStatusId = item.StatusId;
-                    var keepSellCount = item.SellCount;
-                    var keepVisitCount = item.VisitCount;
-                    var keepRateAvg = item.RateAvg;
-                    var keepRateCount = item.RateCount;
-                    var keepAdminDescription = item.AdminDescription;
-                    mapper.Map(dto, item);
-                    if (sellerEdit)
-                    {
-                        item.StoreId = keepStoreId;
-                        item.StatusId = keepStatusId;
-                        item.SellCount = keepSellCount;
-                        item.VisitCount = keepVisitCount;
-                        item.RateAvg = keepRateAvg;
-                        item.RateCount = keepRateCount;
-                        item.AdminDescription = keepAdminDescription;
-                    }
-                    item.UpdateDate = DateTime.Now;
-                    _context.Products.Update(item);
-                    await _context.SaveChangesAsync();
-                    if (dto.CategoryIds == null)
-                    {
-                        dto.CategoryIds = new List<long>();
-                    }
-                    if (dto.CategoryId.HasValue)
-                    {
-                        var categoryParents = await _categoryService.GetAllParents(dto.CategoryId.Value);
-                        foreach (var categoryParent in categoryParents)
-                        {
-                            dto.CategoryIds.Add(categoryParent.Id);
-                        }
-                    }
                     dto.CategoryIds = dto.CategoryIds.Distinct().ToList();
                     await _productCategoryService.InsertOrUpdateAsync(item, dto.CategoryIds);
-
-
-
-                    _productPictureService.InsertOrUpdate(item, dto.ProductPictures);
-
-                    await _context.SaveChangesAsync();
-                    await _context.CommitTransactionAsync();
-                    await UpdateProductPriceAsync(ProductUpdateTypeEnum.Product, dto.Id.ToString());
-
-                    return new BaseResultDto<ProductDto>(true, mapper.Map<ProductDto>(item));
                 }
+
+                await _context.SaveChangesAsync();
+                saved = mapper.Map<ProductDto>(item);
+                await transaction.CommitAsync();
             }
             catch (Exception ex)
             {
-                await _context.RollbackTransactionAsync();
-                return new BaseResultDto(isSuccess: false, val: Application.Common.Helpers.ExceptionResultHelper.ToClientMessage(ex));
+                return new BaseResultDto<ProductDto>(isSuccess: false, val: ex.ToClientMessage(), data: dto);
             }
+
+            await RefreshPriceAfterCatalogSaveAsync(saved.Id);
+            return new BaseResultDto<ProductDto>(true, saved);
         }
+
+        public async Task<BaseResultDto> UpdateDtoAsync(ProductDto dto, long? storeId = null)
+        {
+            ProductDto saved;
+            try
+            {
+                await using var transaction = await _context.BeginTransactionAsync();
+                var validation = ModelHelper<ProductDto>.ModelErrors(dto);
+                if (!validation.IsSuccess)
+                    return validation;
+
+                var item = await _context.Products.Include(s => s.Categories).Include(s => s.ProductPictures)
+                    .AsTracking().FirstOrDefaultAsync(s => s.Id == dto.Id);
+                if (item == null)
+                    return new BaseResultDto(false, Resource.Notification.InvalidData);
+
+                var sellerEdit = storeId.HasValue;
+                if (sellerEdit && (item.StoreId != storeId || item.StatusId != (long)ProductStatusEnum.ProductStatus_Draft))
+                    return new BaseResultDto<ProductDto>(false, val: Resource.Notification.AccessDenied, null);
+
+                var keepStoreId = item.StoreId;
+                var keepStatusId = item.StatusId;
+                var keepSellCount = item.SellCount;
+                var keepVisitCount = item.VisitCount;
+                var keepRateAvg = item.RateAvg;
+                var keepRateCount = item.RateCount;
+                var keepAdminDescription = item.AdminDescription;
+                mapper.Map(dto, item);
+                if (sellerEdit)
+                {
+                    item.StoreId = keepStoreId;
+                    item.StatusId = keepStatusId;
+                    item.SellCount = keepSellCount;
+                    item.VisitCount = keepVisitCount;
+                    item.RateAvg = keepRateAvg;
+                    item.RateCount = keepRateCount;
+                    item.AdminDescription = keepAdminDescription;
+                }
+
+                item.UpdateDate = DateTime.Now;
+                _context.Products.Update(item);
+                await _context.SaveChangesAsync();
+
+                dto.CategoryIds ??= new List<long>();
+                if (dto.CategoryId.HasValue)
+                {
+                    var parents = await _categoryService.GetAllParents(dto.CategoryId.Value);
+                    foreach (var parent in parents)
+                        dto.CategoryIds.Add(parent.Id);
+                }
+                dto.CategoryIds = dto.CategoryIds.Distinct().ToList();
+                await _productCategoryService.InsertOrUpdateAsync(item, dto.CategoryIds);
+
+                _productPictureService.InsertOrUpdate(item, dto.ProductPictures);
+
+                await _context.SaveChangesAsync();
+                saved = mapper.Map<ProductDto>(item);
+                await transaction.CommitAsync();
+            }
+            catch (Exception ex)
+            {
+                return new BaseResultDto(isSuccess: false, val: ex.ToClientMessage());
+            }
+
+            await RefreshPriceAfterCatalogSaveAsync(saved.Id);
+            return new BaseResultDto<ProductDto>(true, saved);
+        }
+
         public BaseResultDto DeleteDto(long id)
         {
             try
@@ -827,8 +811,20 @@ namespace Application.Services.ProductSrvs.ProductSrv
         }
         public async Task UpdateProductPriceAsync(ProductUpdateTypeEnum productUpdateType, string Id)
         {
-            var connection = new SqlConnection(connectionString);
+            using var connection = new SqlConnection(connectionString);
             await connection.ExecuteAsync("UpdateProductItemDiscount", new { FilterType = productUpdateType.ToString(), FilterIds = Id }, commandType: System.Data.CommandType.StoredProcedure);
+        }
+
+        private async Task RefreshPriceAfterCatalogSaveAsync(long productId)
+        {
+            try
+            {
+                await UpdateProductPriceAsync(ProductUpdateTypeEnum.Product, productId.ToString());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Product {ProductId} was saved but recalculating its prices and discounts failed.", productId);
+            }
         }
         public async Task<List<SearchProductDto>> SearchMinAsync(SearchRequestDto request, CancellationToken cancellationToken = default)
         {

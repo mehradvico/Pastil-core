@@ -78,8 +78,9 @@ namespace Application.Services.Order.ShippingSrv
                 .ToListAsync(cancellationToken);
             if (deliveries.Count == 0)
             {
-                var storeHasActiveMethods = await _context.Deliveries.AnyAsync(
-                    item => item.StoreId == storeId && item.Active && !item.Deleted, cancellationToken);
+                var storeHasActiveMethods = await _context.Deliveries
+                    .ActiveForStore(storeId)
+                    .AnyAsync(cancellationToken);
                 return Failed(storeHasActiveMethods
                     ? Resource.Notification.ShippingQuoteCurrentlyUnavailable
                     : Resource.Notification.ShippingNoActiveDeliveryMethodForStore);

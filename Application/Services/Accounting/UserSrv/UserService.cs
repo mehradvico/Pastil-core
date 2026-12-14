@@ -9,6 +9,8 @@ using Application.Common.Security;
 using Application.Common.Security.Iface;
 using Application.Services.Accounting.OtpVerifySrv.Dto;
 using Application.Services.Accounting.OtpVerifySrv.Iface;
+using Application.Services.Accounting.TicketSrv;
+using Application.Services.Accounting.UserSrv;
 using Application.Services.Accounting.UserSrv.Dto;
 using Application.Services.Accounting.UserSrv.Iface;
 using Application.Services.Accounting.UserTokenSrv;
@@ -31,6 +33,7 @@ using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Application.Services.UserSrv
@@ -311,10 +314,14 @@ namespace Application.Services.UserSrv
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
             var otpMobile = mobile.ToEnglishDigits();
-            await _context.OtpVerifies
+            var updated = await _context.OtpVerifies
                 .Where(otp => otp.Mobile == otpMobile && target.Any(user => user.Mobile == mobile))
                 .ExecuteUpdateAsync(set => set.SetProperty(otp => otp.TryCount, 0));
 
+            if (updated == 0 && !await target.AnyAsync(user => user.Mobile == mobile))
+                return new BaseResultDto(false, Resource.Notification.UserNotFound);
+
+            otpVerifyService.ResetSendHistory(otpMobile);
             _audit.Success("ResetOtpTryCount", actor.UserId, detail: $"targetUserId={userId}");
             return new BaseResultDto(true);
         }
@@ -417,8 +424,52 @@ namespace Application.Services.UserSrv
                 }
             }
 
-            return new UserSearchDto(searchDto, query, mapper);
+            var result = new UserSearchDto(searchDto, query, mapper);
+            if (!searchDto.IncludePetSummary || result.List.Count == 0)
+                return result;
+
+            var userIds = result.List.Select(user => user.Id).ToArray();
+            var petCounts = _context.UserPets.AsNoTracking()
+                .Where(pet => userIds.Contains(pet.UserId) && pet.Active && !pet.Deleted)
+                .GroupBy(pet => new { pet.UserId, PetName = pet.Pet.Name })
+                .Select(pets => new { pets.Key.UserId, Name = pets.Key.PetName, Count = pets.Count() })
+                .OrderBy(pets => pets.Name)
+                .ToList()
+                .ToLookup(pets => pets.UserId, pets => new UserPetTypeCountDto(pets.Name, pets.Count));
+
+            foreach (var user in result.List)
+                user.PetSummary = petCounts[user.Id].ToArray();
+
+            return result;
         }
+
+        public async Task<int> GetAppPresenceRemainingMsAsync(long userId, CancellationToken cancellationToken)
+        {
+            const int presenceTimeoutSeconds = 45;
+            var now = DateTime.UtcNow;
+            var cutoff = now.AddSeconds(-presenceTimeoutSeconds);
+            var lastHeartbeat = await _context.UserActivityEvents.AsNoTracking()
+                .Where(item => item.UserId == userId && item.CreateDate > cutoff && item.CreateDate <= now &&
+                    item.Type == "heartbeat" && (item.Platform == "pwa" || item.Platform == "android" || item.Platform == "ios"))
+                .OrderByDescending(item => item.CreateDate)
+                .Select(item => (DateTime?)item.CreateDate)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return lastHeartbeat.HasValue
+                ? Math.Max(0, (int)(lastHeartbeat.Value.AddSeconds(presenceTimeoutSeconds) - DateTime.UtcNow).TotalMilliseconds)
+                : 0;
+        }
+
+        public async Task<byte[]> ExportMobilesAsync(CancellationToken cancellationToken)
+        {
+            var mobiles = await _context.Users
+                .Where(user => !user.Deleted && user.Mobile != null && user.Mobile != "")
+                .Select(user => user.Mobile)
+                .ToListAsync(cancellationToken);
+
+            return UserMobileExcel.Create(mobiles, cancellationToken);
+        }
+
         public async Task<BaseResultDto> CheckUser(string token, long userId, string area, string controller, string action, long? tokenRoleId = null)
             => (await CheckUserWithIdentityAsync(token, userId, area, controller, action, tokenRoleId)).Result;
 
@@ -452,7 +503,9 @@ namespace Application.Services.UserSrv
                  userToken.User.Role?.Permissions?.Any(s => !s.Deleted &&
                      string.Equals(s.Area, area, StringComparison.OrdinalIgnoreCase) &&
                      string.Equals(s.Controller, controller, StringComparison.OrdinalIgnoreCase) &&
-                     string.Equals(s.Action, action, StringComparison.OrdinalIgnoreCase)) != true))
+                     string.Equals(s.Action, action, StringComparison.OrdinalIgnoreCase)) != true) &&
+                !(TicketAccessRules.IsQueueClaimAction(controller, action) &&
+                  TicketAccessRules.CanClaimQueue(userToken.User.Role?.Permissions)))
                 return (new SessionError(SessionError.Permission, Resource.Notification.YouHaveNotPermission), false);
 
             return (new BaseResultDto(isSuccess: true), false);

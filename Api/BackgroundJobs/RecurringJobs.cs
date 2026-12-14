@@ -153,6 +153,11 @@ internal static class RecurringJobs
             service => service.DispatchDueAsync(CancellationToken.None),
             "*/5 * * * *",
             new RecurringJobOptions { TimeZone = tehranTimeZone });
+        recurringJobManager.AddOrUpdate<Application.Services.Setting.SmsSrv.SmsCampaignService>(
+            "SmsCampaignScheduleDispatch",
+            service => service.DispatchDueAsync(CancellationToken.None),
+            "* * * * *",
+            new RecurringJobOptions { TimeZone = tehranTimeZone });
         recurringJobManager.AddOrUpdate<Application.Services.SchoolSrvs.SchoolReserveSrv.Iface.ISchoolReserveService>(
             "SchoolClassStartingPush",
             service => service.SendClassStartingPushesAsync(CancellationToken.None),

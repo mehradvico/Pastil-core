@@ -427,6 +427,8 @@ namespace Application.Services.TripSrv.TripSrv
                 t.DriverId == driverId
                 && (!excludeTripId.HasValue || t.Id != excludeTripId.Value)
                 && t.TripStatusId == accepted
+                // Older records can still be Accepted after the final leg reaches its destination.
+                && t.ProgressStageId != (int)TripProgressStageEnum.ArrivedDestination
                 && t.TripStartDateTime.HasValue
                 && t.TripStartDateTime <= busyThreshold);
         }
@@ -492,6 +494,7 @@ namespace Application.Services.TripSrv.TripSrv
                 .Where(s => !s.RoundTrip || !s.IsReturnLeg || !s.ScheduledDepartureAt.HasValue || s.ScheduledDepartureAt <= now
                     || (s.VenueWaitingStartedAt.HasValue && !s.VenueWaitingEndedAt.HasValue))
                 .Where(s => s.DriverId == driverId && s.IsOnline && (s.TripStatusId == (long)TripStatusEnum.TripStatus_Requested || s.TripStatusId == (long)TripStatusEnum.TripStatus_Accepted) && s.DriverStatusId != (long)DriverRequestStatusEnum.DriverRequestStatus_Rejected)
+                .Where(s => s.ProgressStageId != (int)TripProgressStageEnum.ArrivedDestination)
                 .OrderBy(s => s.TripStartDateTime.HasValue && s.TripStartDateTime > now)
                 .ThenBy(s => s.TripStartDateTime)
                 .ThenBy(s => s.Id)
@@ -735,7 +738,8 @@ namespace Application.Services.TripSrv.TripSrv
 
             try
             {
-                await _pushNotificationService.SendPushAsync(PushTypeEnum.PushTripRequestAvailable, driver.OwnerId);
+                await SendDriverTripOfferPushAsync(driver.OwnerId, trip.Id,
+                    TripDriverTimeoutRules.IsInstant(trip.ScheduledDepartureAt, trip.PetResanServiceScheduleId));
             }
             catch (Exception ex)
             {
@@ -1446,20 +1450,23 @@ namespace Application.Services.TripSrv.TripSrv
                     .Select(e => e.DriverId)
                     .ToListAsync();
 
-                var vehicleTypeId = await _context.Trips
+                var trip = await _context.Trips
                     .Where(t => t.Id == tripId)
-                    .Select(t => t.VehicleTypeId)
+                    .Select(t => new { t.VehicleTypeId, t.ScheduledDepartureAt, t.PetResanServiceScheduleId })
                     .FirstOrDefaultAsync();
+                if (trip == null)
+                    return;
 
                 var activeDriverOwnerIds = await _context.Drivers
                     .Where(d => d.Deleted == false && d.Active && d.Approved && !excludedDriverIds.Contains(d.Id)
-                        && (vehicleTypeId == null || d.VehicleTypeId == vehicleTypeId))
+                        && (trip.VehicleTypeId == null || d.VehicleTypeId == trip.VehicleTypeId))
                     .Select(d => d.OwnerId)
                     .ToListAsync();
 
+                var isInstant = TripDriverTimeoutRules.IsInstant(trip.ScheduledDepartureAt, trip.PetResanServiceScheduleId);
                 foreach (var ownerId in activeDriverOwnerIds)
                 {
-                    await _pushNotificationService.SendPushAsync(PushTypeEnum.PushTripRequestAvailable, ownerId);
+                    await SendDriverTripOfferPushAsync(ownerId, tripId, isInstant);
                 }
             }
             catch (Exception ex)
@@ -1467,6 +1474,11 @@ namespace Application.Services.TripSrv.TripSrv
                 _logger.LogError(ex, "Broadcasting trip {TripId} availability to drivers failed.", tripId);
             }
         }
+
+        private Task SendDriverTripOfferPushAsync(long ownerId, long tripId, bool isInstant) =>
+            _pushNotificationService.SendPushAsync(PushTypeEnum.PushTripRequestAvailable, ownerId,
+                token1: tripId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                token2: isInstant ? "instant" : "scheduled");
 
         /// <summary>
         /// همه‌ی سفرهای لحظه‌ایِ بدون‌راننده — برای مرور و پذیرفتن توسط هر راننده‌ای (اولین پذیرنده برنده است).
@@ -1520,6 +1532,7 @@ namespace Application.Services.TripSrv.TripSrv
             var trips = await _context.Trips
                 .Where(t => t.DriverId == driverId
                     && t.TripStatusId == accepted
+                    && t.ProgressStageId != (int)TripProgressStageEnum.ArrivedDestination
                     && t.TripStartDateTime.HasValue
                     && t.TripStartDateTime > now)
                 .Include(s => s.TripStop)

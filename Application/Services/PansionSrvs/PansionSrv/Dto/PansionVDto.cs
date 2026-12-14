@@ -43,6 +43,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public bool Deleted { get; set; }
         public System.DateTime? DeleteDate { get; set; }
         public bool IsInfectious { get; set; }
+        public bool IsNonInfectiousCare { get; set; }
         public double PansionPrice { get; set; }
         public double SchoolPrice { get; set; }
         public string Regulations { get; set; }

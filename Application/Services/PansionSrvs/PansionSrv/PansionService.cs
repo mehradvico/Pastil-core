@@ -137,6 +137,10 @@ namespace Application.Services.PansionSrvs.PansionSrv
             {
                 model = model.Where(s => s.IsInfectious == baseSearchDto.IsInfectious.Value);
             }
+            if (baseSearchDto.IsNonInfectiousCare.HasValue)
+            {
+                model = model.Where(s => s.IsNonInfectiousCare == baseSearchDto.IsNonInfectiousCare.Value);
+            }
             if (baseSearchDto.Approve.HasValue)
             {
                 model = model.Where(s => s.Approve == baseSearchDto.Approve.Value);
@@ -277,10 +281,13 @@ namespace Application.Services.PansionSrvs.PansionSrv
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
             var current = _context.Pansions.AsNoTracking()
                 .Where(s => s.Id == dto.Id)
-                .Select(s => new { s.ProviderId })
+                .Select(s => new { s.ProviderId, s.IsNonInfectiousCare })
                 .FirstOrDefault();
             if (current == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
+            dto.IsNonInfectiousCare ??= current.IsNonInfectiousCare;
+            if (HasInvalidCareMode(dto))
+                return new BaseResultDto(false, Resource.Notification.PansionNonInfectiousCareModeInvalid);
             var owner = ValidateOwnerAsync(dto.ProviderId, requireRole: dto.ProviderId != current.ProviderId)
                 .GetAwaiter().GetResult();
             if (owner.Error != null)
@@ -307,6 +314,8 @@ namespace Application.Services.PansionSrvs.PansionSrv
             }
             if (dto.IsDaycare == null && dto.IsInfectious)
                 errors.Add(Tuple.Create(Resource.Notification.PansionInfectiousOvernightOnly, nameof(dto.IsDaycare)));
+            if (HasInvalidCareMode(dto))
+                errors.Add(Tuple.Create(Resource.Notification.PansionNonInfectiousCareModeInvalid, nameof(dto.IsNonInfectiousCare)));
             if (dto.StateId <= 0 || !await _context.States.AnyAsync(s => s.Id == dto.StateId))
                 errors.Add(Tuple.Create(Resource.Notification.PansionSelectedStateInvalid, nameof(dto.StateId)));
             if (dto.CityId <= 0 || !await _context.Cities.AnyAsync(s => s.Id == dto.CityId && s.StateId == dto.StateId))
@@ -339,6 +348,10 @@ namespace Application.Services.PansionSrvs.PansionSrv
             }
             return new BaseResultDto(true);
         }
+
+        private static bool HasInvalidCareMode(PansionDto dto) =>
+            dto.IsNonInfectiousCare == true && (dto.IsInfectious || dto.IsDaycare == true);
+
         public BaseResultDto UpdatePansionActiveDto(PansionActiveDto dto, long? ownerUserId = null)
         {
             var item = _context.Pansions.FirstOrDefault(s => s.Id == dto.Id && !s.Deleted);
@@ -363,15 +376,16 @@ namespace Application.Services.PansionSrvs.PansionSrv
             if (!await owned.AnyAsync(id => id == dto.Id))
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
-            var checker = await ValidateRequestAsync(dto);
-            if (!checker.IsSuccess)
-                return checker;
-
             var item = await _context.Pansions
                 .AsTracking()
                 .FirstOrDefaultAsync(s => s.Id == dto.Id && !s.Deleted);
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
+
+            dto.IsNonInfectiousCare ??= item.IsNonInfectiousCare;
+            var checker = await ValidateRequestAsync(dto);
+            if (!checker.IsSuccess)
+                return checker;
 
             dto.ProviderId = item.ProviderId;
             dto.Active = false;

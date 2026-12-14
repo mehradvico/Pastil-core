@@ -36,6 +36,9 @@ namespace Application.Services.Accounting.OtpVerifySrv
             this._cache = cache;
 
         }
+
+        public void ResetSendHistory(string mobile) => OtpSendRules.ResetSendHistory(_cache, mobile);
+
         public async Task<BaseResultDto<OtpVerifyVDto>> InsertAsyncDto(OtpVerifyVDto dto)
         {
             try

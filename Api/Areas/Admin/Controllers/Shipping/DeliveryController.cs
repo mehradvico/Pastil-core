@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Api.Areas.Admin.Controllers
 {
     /// <summary>
-    /// حمل و نقل
+    /// نحوه ارسال
     /// </summary>
     ///
     [Area("Admin")]
