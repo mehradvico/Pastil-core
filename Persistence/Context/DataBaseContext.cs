@@ -731,7 +731,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.Entity<Pansion>().ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL");
-                t.HasCheckConstraint("CK_Pansions_BoardingServices", "([IsDaycare] = 1 AND [OffersNormalBoarding] = 0 AND [IsNonInfectiousCare] = 0) OR ([IsDaycare] = 0 AND ([OffersNormalBoarding] = 1 OR [IsInfectious] = 1 OR [IsNonInfectiousCare] = 1))");
+                t.HasCheckConstraint("CK_Pansions_Services", "([IsDaycare] IS NOT NULL AND [IsDaycare] = 1 AND [OffersNormalBoarding] = 0 AND [IsInfectious] = 0 AND [IsNonInfectiousCare] = 0) OR (([IsDaycare] IS NULL OR [IsDaycare] = 0) AND ([OffersNormalBoarding] = 1 OR [IsInfectious] = 1 OR [IsNonInfectiousCare] = 1))");
             });
             modelBuilder.Entity<Pansion>().HasIndex(p => p.SplitFromPansionId)
                 .IsUnique().HasFilter("[SplitFromPansionId] IS NOT NULL");

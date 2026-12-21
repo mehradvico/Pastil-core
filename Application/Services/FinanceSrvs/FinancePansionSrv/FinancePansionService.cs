@@ -52,7 +52,9 @@ namespace Application.Services.FinanceSrvs.FinancePansionSrv
                         ProviderId = p.ProviderId,
                         DailyCommissionPercent = p.DailyCommissionPercent,
                         HourlyCommissionPercent = p.HourlyCommissionPercent,
-                        HasCommission = p.CommissionPercent > 0 || (p.IsDaycare ? p.HourlyCommissionPercent : p.DailyCommissionPercent) > 0
+                        HasCommission = p.CommissionPercent > 0 ||
+                            (p.IsDaycare != false && p.HourlyCommissionPercent > 0) ||
+                            (p.IsDaycare != true && p.DailyCommissionPercent > 0)
                     })
                     .ToListAsync();
                 if (pansions.Count == 0)

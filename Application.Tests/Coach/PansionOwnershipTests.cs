@@ -111,23 +111,27 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
     }
 
     [Fact]
-    public async Task BoardingCareSelections_ShareOneProfile_AndDaycareUsesItsOwnId()
+    public async Task AllFourServices_ShareOneProfile()
     {
         if (!_fixture.Available) return;
         var seed = _fixture.Seed();
         await GrantPansionRoleAsync(seed.ProviderId);
         var request = NewRequest(seed, seed.ProviderId);
         request.OffersNormalBoarding = request.IsInfectious = request.IsNonInfectiousCare = true;
+        request.OffersDaycare = true;
+        request.SchoolPrice = 20000;
+        request.InfectiousPrice = 200000;
+        request.TherapeuticPrice = 300000;
         var created = await NewPansionService().InsertAsyncDto(request);
         Assert.True(created.IsSuccess);
         var boardingId = created.Data.Id;
         foreach (var filter in new[] {
-            new PansionInputDto { OffersNormalBoarding = true },
-            new PansionInputDto { IsInfectious = true },
-            new PansionInputDto { IsNonInfectiousCare = true } })
+            new PansionInputDto { IsDaycare = false, OffersNormalBoarding = true },
+            new PansionInputDto { IsDaycare = false, IsInfectious = true },
+            new PansionInputDto { IsDaycare = false, IsNonInfectiousCare = true },
+            new PansionInputDto { IsDaycare = true } })
         {
             filter.OwnerUserId = seed.OwnerUserId;
-            filter.IsDaycare = false;
             filter.PageIndex = 1;
             filter.PageSize = 10;
             Assert.Contains(boardingId, NewPansionService().Search(filter).List.Select(p => p.Id));
@@ -138,18 +142,19 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
         edit.IsInfectious = edit.IsNonInfectiousCare = false;
         Assert.True((await NewPansionService().ResubmitAsyncDto(edit, seed.OwnerUserId)).IsSuccess);
         var profile = (await NewPansionService().FindAsyncVDto(boardingId)).Data;
-        Assert.True(profile.OffersNormalBoarding && profile.IsInfectious && profile.IsNonInfectiousCare);
+        Assert.True(profile.OffersNormalBoarding && profile.IsInfectious && profile.IsNonInfectiousCare && profile.OffersDaycare);
+        Assert.Null(profile.IsDaycare);
+        Assert.Equal(20000d, profile.SchoolPrice);
+        Assert.Equal(200000d, profile.InfectiousPrice);
+        Assert.Equal(300000d, profile.TherapeuticPrice);
 
-        edit.OffersNormalBoarding = edit.IsInfectious = edit.IsNonInfectiousCare = false;
+        edit.UpdateServices = true;
+        edit.OffersDaycare = edit.OffersNormalBoarding = edit.IsInfectious = edit.IsNonInfectiousCare = false;
         Assert.False((await NewPansionService().ResubmitAsyncDto(edit, seed.OwnerUserId)).IsSuccess);
-        edit.IsDaycare = true;
+        edit.OffersDaycare = true;
         edit.SchoolPrice = 20000;
-        Assert.False((await NewPansionService().ResubmitAsyncDto(edit, seed.OwnerUserId)).IsSuccess);
-        edit.Id = 0;
-        var daycare = await NewPansionService().InsertAsyncDto(edit);
-        Assert.True(daycare.IsSuccess);
-        Assert.NotEqual(boardingId, daycare.Data.Id);
-        Assert.Equal(0d, daycare.Data.PansionPrice);
+        Assert.True((await NewPansionService().ResubmitAsyncDto(edit, seed.OwnerUserId)).IsSuccess);
+        Assert.True((await NewPansionService().FindAsyncVDto(boardingId)).Data.IsDaycare == true);
     }
 
     [Fact]

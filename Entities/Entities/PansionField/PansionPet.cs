@@ -14,6 +14,8 @@ namespace Entities.Entities.PansionField
         [System.ComponentModel.DataAnnotations.MaxLength(16)]
         public string PetSize { get; set; }
         public double? PansionPrice { get; set; }
+        public double? InfectiousPrice { get; set; }
+        public double? TherapeuticPrice { get; set; }
         public double? SchoolPrice { get; set; }
         public bool Deleted { get; set; }
 

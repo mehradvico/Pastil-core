@@ -405,16 +405,21 @@ namespace Application.Maping
                 .ForMember(x => x.PushNotifications, y => y.Ignore());
 
 
-            CreateMap<Pansion, PansionDto>();
+            CreateMap<Pansion, PansionDto>()
+                .ForMember(x => x.UpdateServices, o => o.Ignore())
+                .ForMember(x => x.OffersDaycare, o => o.MapFrom(p => p.IsDaycare != false));
             CreateMap<PansionDto, Pansion>().ForMember(x => x.CommentCount, y => y.Ignore()).ForMember(x => x.RateAvg, y => y.Ignore()).ForMember(x => x.RateCount, y => y.Ignore())
-                .ForMember(x => x.SplitFromPansionId, y => y.Ignore());
+                .ForMember(x => x.SplitFromPansionId, y => y.Ignore())
+                .ForMember(x => x.DaycareInfectiousOnly, y => y.Ignore());
             CreateMap<Pansion, PansionVDto>()
                 .ForMember(x => x.ProviderName, o => o.MapFrom(m => m.Provider != null && m.Provider.User != null ? (m.Provider.User.FirstName + " " + m.Provider.User.LastName).Trim() : null));
             CreateMap<Pansion, PansionActiveDto>().ReverseMap();
             CreateMap<Pansion, PansionApproveDto>().ReverseMap();
             CreateMap<Pansion, PansionMinVDto>();
             CreateMap<Pansion, PansionFinanceVDto>().ForMember(d => d.HasCommission, o => o.MapFrom(s =>
-                s.CommissionPercent > 0 || (s.IsDaycare ? s.HourlyCommissionPercent : s.DailyCommissionPercent) > 0));
+                s.CommissionPercent > 0 ||
+                (s.IsDaycare != false && s.HourlyCommissionPercent > 0) ||
+                (s.IsDaycare != true && s.DailyCommissionPercent > 0)));
             CreateMap<PansionComment, PansionCommentDto>().ReverseMap();
             CreateMap<PansionComment, PansionCommentVDto>().ForMember(x => x.CreateDate, o => o.MapFrom(m => m.CreateDate.ToShortDate())).ForMember(x => x.PansionName, o => o.MapFrom(m => m.Pansion.Name));
             CreateMap<PansionPictureDto, PansionPicture>().ForMember(x => x.Id, opt => opt.Ignore()).ForMember(x => x.Picture, opt => opt.Ignore());
@@ -428,6 +433,7 @@ namespace Application.Maping
             CreateMap<PansionReserve, PansionReserveCancelDto>().ReverseMap();
             CreateMap<PansionReserveDto, PansionReserve>()
                 .ForMember(x => x.ReserveCode, y => y.Ignore())
+                .ForMember(x => x.ServiceKind, y => y.Ignore())
                 .ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore())
                 .ForMember(x => x.Booker, y => y.Ignore()).ForMember(x => x.StatusId, y => y.Ignore());
             CreateMap<PansionReserveRebateCodeDto, PansionReserve>();

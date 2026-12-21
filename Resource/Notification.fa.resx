@@ -627,6 +627,24 @@
   <data name="PansionNormalCareUnavailable" xml:space="preserve">
     <value>این پانسیون پذیرش عادی برای پت سالم ندارد.</value>
   </data>
+  <data name="PansionServiceRequired" xml:space="preserve">
+    <value>حداقل یک خدمت برای این پروفایل انتخاب کنید.</value>
+  </data>
+  <data name="PansionInfectiousPriceRequired" xml:space="preserve">
+    <value>تعرفهٔ هر شب پانسیون عفونی باید بیشتر از صفر باشد.</value>
+  </data>
+  <data name="PansionTherapeuticPriceRequired" xml:space="preserve">
+    <value>تعرفهٔ هر شب پانسیون درمانی باید بیشتر از صفر باشد.</value>
+  </data>
+  <data name="PansionScheduleRequired" xml:space="preserve">
+    <value>فقط تاریخ ورود و خروج پانسیون یا تاریخ و ساعت شروع و پایان مهد را وارد کنید.</value>
+  </data>
+  <data name="PansionRequestedServiceMismatch" xml:space="preserve">
+    <value>خدمت انتخاب‌شده با زمان رزرو یا وضعیت پت مطابقت ندارد.</value>
+  </data>
+  <data name="PansionExplicitDaycareRequired" xml:space="preserve">
+    <value>مشخص کنید که این پروفایل مهد پت دارد یا خیر.</value>
+  </data>
   <data name="PansionCannotReserveSchoolInPast" xml:space="preserve">
     <value>امکان رزرو مهد در زمان گذشته وجود ندارد.</value>
   </data>

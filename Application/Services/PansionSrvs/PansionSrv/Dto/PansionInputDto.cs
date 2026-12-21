@@ -11,6 +11,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
     public class PansionInputDto : BaseInputDto, IPansionSearchFields
     {
         public bool? IsDaycare { get; set; }
+        public bool? OffersDaycare { get; set; }
         public long? ProviderId { get; set; }
         public long? OwnerUserId { get; set; }
         public bool? Approve { get; set; }

@@ -17,6 +17,8 @@ namespace Application.Services.PansionSrvs.PansionPetSrv.Dto
         public long PetId { get; set; }
         public string PetSize { get; set; }
         public double? PansionPrice { get; set; }
+        public double? InfectiousPrice { get; set; }
+        public double? TherapeuticPrice { get; set; }
         public double? SchoolPrice { get; set; }
 
         public PetVDto Pet { get; set; }

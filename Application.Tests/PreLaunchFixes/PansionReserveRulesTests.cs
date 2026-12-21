@@ -23,7 +23,37 @@ public class PansionReserveRulesTests
         string? disease, bool? declaredInfectious, bool accepted)
     {
         var profile = new Pansion { OffersNormalBoarding = normal, IsInfectious = infectious, IsNonInfectiousCare = therapeutic };
-        Assert.Equal(accepted, PansionReserveRules.AdmissionError(profile, disease, declaredInfectious) == null);
+        Assert.Equal(accepted, PansionReserveRules.ChooseService(profile, false, disease, declaredInfectious, out _) == null);
+    }
+
+    [Theory]
+    [InlineData(true, null, null, PansionServiceKind.Daycare, 80)]
+    [InlineData(false, null, null, PansionServiceKind.Normal, 150)]
+    [InlineData(false, "condition", true, PansionServiceKind.Infectious, 240)]
+    [InlineData(false, "condition", false, PansionServiceKind.Therapeutic, 350)]
+    public void CombinedProfile_UsesOnlyTheRateForTheBookedService(bool hourly, string? disease, bool? declared,
+        PansionServiceKind expected, int price)
+    {
+        var profile = new Pansion
+        {
+            IsDaycare = null, IsInfectious = true, IsNonInfectiousCare = true, OffersNormalBoarding = true,
+            SchoolPrice = 80, PansionPrice = 100, InfectiousPrice = 240, TherapeuticPrice = 350
+        };
+        var rate = new PansionPet { PansionPrice = 150 };
+        Assert.Null(PansionReserveRules.ChooseService(profile, hourly, disease, declared, out var service));
+        Assert.Equal(expected, service);
+        var start = new DateTime(2026, 12, 21);
+        var reservation = new PansionReserve
+        {
+            ServiceKind = service,
+            FromDate = hourly ? null : start,
+            ToDate = hourly ? null : start.AddDays(1),
+            SchoolCreateDate = hourly ? start : null,
+            StartTime = hourly ? "09:00" : null,
+            EndTime = hourly ? "10:00" : null
+        };
+        Assert.Equal(PansionReserveRules.RepriceResult.Changed, PansionReserveRules.Reprice(reservation, profile, rate));
+        Assert.Equal((double)price, reservation.Price);
     }
 
     [Theory]
@@ -181,9 +211,9 @@ public class PansionReserveRulesTests
         var pansion = new Pansion { PansionPrice = 1000, SchoolPrice = 100 };
         var rate = new PansionPet { PansionPrice = 700 };
 
-        Assert.Equal(700, PansionReserveRules.NightPrice(pansion, rate));
-        Assert.Equal(100, PansionReserveRules.HourPrice(pansion, rate));
-        Assert.Equal(1000, PansionReserveRules.NightPrice(pansion, null));
+        Assert.Equal(700, PansionReserveRules.UnitPrice(pansion, rate, PansionServiceKind.Normal));
+        Assert.Equal(100, PansionReserveRules.UnitPrice(pansion, rate, PansionServiceKind.Daycare));
+        Assert.Equal(1000, PansionReserveRules.UnitPrice(pansion, null, PansionServiceKind.Normal));
     }
 
     [Fact]

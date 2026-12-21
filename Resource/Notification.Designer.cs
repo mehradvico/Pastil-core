@@ -4952,6 +4952,24 @@ namespace Resource {
         public static string PansionNormalCareUnavailable =>
             ResourceManager.GetString("PansionNormalCareUnavailable", resourceCulture);
 
+        public static string PansionServiceRequired =>
+            ResourceManager.GetString("PansionServiceRequired", resourceCulture);
+
+        public static string PansionInfectiousPriceRequired =>
+            ResourceManager.GetString("PansionInfectiousPriceRequired", resourceCulture);
+
+        public static string PansionTherapeuticPriceRequired =>
+            ResourceManager.GetString("PansionTherapeuticPriceRequired", resourceCulture);
+
+        public static string PansionScheduleRequired =>
+            ResourceManager.GetString("PansionScheduleRequired", resourceCulture);
+
+        public static string PansionRequestedServiceMismatch =>
+            ResourceManager.GetString("PansionRequestedServiceMismatch", resourceCulture);
+
+        public static string PansionExplicitDaycareRequired =>
+            ResourceManager.GetString("PansionExplicitDaycareRequired", resourceCulture);
+
         public static string PansionNonInfectiousCareModeInvalid =>
             ResourceManager.GetString("PansionNonInfectiousCareModeInvalid", resourceCulture);
 

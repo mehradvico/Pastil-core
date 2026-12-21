@@ -220,14 +220,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 foreach (var branch in pansions)
                 {
                     var names = new List<string>();
-                    if (branch.IsDaycare)
-                        names.Add("مهد پت");
-                    else
-                    {
-                        if (branch.OffersNormalBoarding) names.Add("پانسیون عادی");
-                        if (branch.IsInfectious) names.Add("پانسیون عفونی");
-                        if (branch.IsNonInfectiousCare) names.Add("پانسیون درمانی");
-                    }
+                    if (branch.IsDaycare != false) names.Add("مهد پت");
+                    if (branch.OffersNormalBoarding) names.Add("پانسیون عادی");
+                    if (branch.IsInfectious) names.Add("پانسیون عفونی");
+                    if (branch.IsNonInfectiousCare) names.Add("پانسیون درمانی");
                     services[((int)AgencyKindEnum.Pansion, branch.Id)] = names.ToArray();
                 }
             }

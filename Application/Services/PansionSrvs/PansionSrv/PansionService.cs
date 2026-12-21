@@ -127,10 +127,12 @@ namespace Application.Services.PansionSrvs.PansionSrv
             {
                 model = model.Where(s => s.ShowToSite == baseSearchDto.ShowToSite.Value);
             }
-            if (baseSearchDto.IsDaycare.HasValue)
-            {
-                model = model.Where(s => s.IsDaycare == baseSearchDto.IsDaycare.Value);
-            }
+            if (baseSearchDto.IsDaycare == true)
+                model = model.Where(s => s.IsDaycare != false);
+            if (baseSearchDto.IsDaycare == false)
+                model = model.Where(s => s.IsDaycare != true);
+            if (baseSearchDto.OffersDaycare.HasValue)
+                model = model.Where(s => (s.IsDaycare != false) == baseSearchDto.OffersDaycare.Value);
             if (baseSearchDto.ProviderId.HasValue)
             {
                 model = model.Where(s => s.ProviderId == baseSearchDto.ProviderId.Value);
@@ -183,6 +185,16 @@ namespace Application.Services.PansionSrvs.PansionSrv
                 model = model.Where(s => !s.PansionPets.Any(p => !p.Deleted)
                     || s.PansionPets.Any(p => !p.Deleted && p.PetId == baseSearchDto.PetId.Value));
             }
+            System.Linq.Expressions.Expression<Func<Pansion, double>> sortPrice = p =>
+                baseSearchDto.IsDaycare == true || (baseSearchDto.OffersDaycare == true &&
+                    baseSearchDto.IsDaycare != false && baseSearchDto.OffersNormalBoarding != true &&
+                    baseSearchDto.IsInfectious != true && baseSearchDto.IsNonInfectiousCare != true)
+                    ? p.SchoolPrice
+                    : baseSearchDto.IsInfectious == true ? p.InfectiousPrice
+                    : baseSearchDto.IsNonInfectiousCare == true ? p.TherapeuticPrice
+                    : p.OffersNormalBoarding ? p.PansionPrice
+                    : p.IsInfectious ? p.InfectiousPrice
+                    : p.IsNonInfectiousCare ? p.TherapeuticPrice : p.SchoolPrice;
             switch (baseSearchDto.SortBy)
             {
                 case Common.Enumerable.SortEnum.New:
@@ -207,20 +219,12 @@ namespace Application.Services.PansionSrvs.PansionSrv
                     }
                 case Common.Enumerable.SortEnum.Expensive:
                     {
-                        model = model.OrderByDescending(s =>
-                            s.IsDaycare == true
-                                ? s.SchoolPrice
-                                : s.PansionPrice
-                        ).ThenByDescending(s => s.Id);
+                        model = model.OrderByDescending(sortPrice).ThenByDescending(s => s.Id);
                         break;
                     }
                 case Common.Enumerable.SortEnum.Inexpensive:
                     {
-                        model = model.OrderBy(s =>
-                            s.IsDaycare == true
-                                ? s.SchoolPrice
-                                : s.PansionPrice
-                        ).ThenByDescending(s => s.Id);
+                        model = model.OrderBy(sortPrice).ThenByDescending(s => s.Id);
                         break;
                     }
                 default:
@@ -296,6 +300,7 @@ namespace Application.Services.PansionSrvs.PansionSrv
             entry.Property(nameof(Pansion.DailyCommissionPercent)).IsModified = false;
             entry.Property(nameof(Pansion.HourlyCommissionPercent)).IsModified = false;
             entry.Property(nameof(Pansion.SplitFromPansionId)).IsModified = false;
+            entry.Property(nameof(Pansion.DaycareInfectiousOnly)).IsModified = false;
             entry.Property(nameof(Pansion.CommentCount)).IsModified = false;
             entry.Property(nameof(Pansion.RateAvg)).IsModified = false;
             entry.Property(nameof(Pansion.RateCount)).IsModified = false;

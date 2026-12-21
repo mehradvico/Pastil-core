@@ -13,8 +13,12 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
         public System.DateTime UpdateDate { get; set; }
 
-        /// <summary>نوع پروفایل هنگام ثبت الزامی است. مهد ساعتی با شناسه‌ای جدا از پانسیون ثبت می‌شود.</summary>
+        /// <summary>نمای قدیمی خدمات: true برای فقط مهد، false برای فقط شبانه، null برای هر دو.</summary>
         public bool? IsDaycare { get; set; }
+        /// <summary>فعال بودن خدمت مهد روی همین پروفایل. کلاینت جدید مقدار این پرچم را صریح می‌فرستد.</summary>
+        public bool? OffersDaycare { get; set; }
+        /// <summary>در ویرایش پروفایل، true اجازهٔ به‌روزرسانی انتخاب‌ها و تعرفه‌های چهار خدمت را می‌دهد.</summary>
+        public bool UpdateServices { get; set; }
         public long? ProviderId { get; set; }
         public bool Active { get; set; }
         public bool ShowToSite { get; set; }
@@ -30,12 +34,14 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public int RateCount { get; set; }
         public long? PictureId { get; set; }
         public bool Suggested { get; set; }
-        /// <summary>پذیرش شبانهٔ پت سالم. فرم چندانتخابی هر سه گزینهٔ پذیرش را صریح می‌فرستد.</summary>
+        /// <summary>پذیرش شبانهٔ پت سالم.</summary>
         public bool? OffersNormalBoarding { get; set; }
         public bool? IsInfectious { get; set; }
         /// <summary>پانسیون درمانی برای پت بیمار غیرعفونی.</summary>
         public bool? IsNonInfectiousCare { get; set; }
         public double PansionPrice { get; set; }
+        public double? InfectiousPrice { get; set; }
+        public double? TherapeuticPrice { get; set; }
         public double SchoolPrice { get; set; }
         public string Regulations { get; set; }
         public string OpenHour { get; set; }

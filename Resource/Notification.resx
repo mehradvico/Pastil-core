@@ -627,6 +627,24 @@
   <data name="PansionNormalCareUnavailable" xml:space="preserve">
     <value>This boarding center does not offer normal care for healthy pets.</value>
   </data>
+  <data name="PansionServiceRequired" xml:space="preserve">
+    <value>Select at least one service for this profile.</value>
+  </data>
+  <data name="PansionInfectiousPriceRequired" xml:space="preserve">
+    <value>The infectious boarding rate per night must be greater than zero.</value>
+  </data>
+  <data name="PansionTherapeuticPriceRequired" xml:space="preserve">
+    <value>The therapeutic boarding rate per night must be greater than zero.</value>
+  </data>
+  <data name="PansionScheduleRequired" xml:space="preserve">
+    <value>Provide either the overnight dates or the daycare date and times.</value>
+  </data>
+  <data name="PansionRequestedServiceMismatch" xml:space="preserve">
+    <value>The selected service does not match the booking times or the pet's recorded condition.</value>
+  </data>
+  <data name="PansionExplicitDaycareRequired" xml:space="preserve">
+    <value>Specify whether this profile offers daycare.</value>
+  </data>
   <data name="PansionCannotReserveSchoolInPast" xml:space="preserve">
     <value>Pansion Cannot Reserve School In Past</value>
   </data>

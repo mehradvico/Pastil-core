@@ -112,6 +112,8 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
             }
             item.PetSize = dto.PetSize;
             item.PansionPrice = dto.PansionPrice;
+            item.InfectiousPrice = dto.InfectiousPrice;
+            item.TherapeuticPrice = dto.TherapeuticPrice;
             item.SchoolPrice = dto.SchoolPrice;
             await _context.SaveChangesAsync();
             return new BaseResultDto(true);
@@ -119,16 +121,12 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
 
         private async Task<string> ValidateRateAsync(PansionPetDto dto, PansionPet current = null)
         {
-            var isDaycare = await _context.Pansions.AsNoTracking()
+            var profile = await _context.Pansions.AsNoTracking()
                 .Where(p => p.Id == dto.PansionId && !p.Deleted)
-                .Select(p => (bool?)p.IsDaycare).FirstOrDefaultAsync();
-            if (!isDaycare.HasValue)
+                .Select(p => new { p.IsDaycare, p.OffersNormalBoarding, p.IsInfectious, p.IsNonInfectiousCare })
+                .FirstOrDefaultAsync();
+            if (profile == null)
                 return Resource.Notification.NothingFound;
-            // Keep the original rate for pre-split reservations when editing the current service.
-            if (isDaycare.Value)
-                dto.PansionPrice = current?.PansionPrice;
-            else
-                dto.SchoolPrice = current?.SchoolPrice;
             if (string.IsNullOrWhiteSpace(dto.PetSize))
             {
                 dto.PetSize = null;
@@ -141,12 +139,16 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
                     return Resource.Notification.PansionPetSizeInvalid;
                 }
             }
-            if (dto.PansionPrice < 0 || dto.SchoolPrice < 0)
-            {
+            double?[] prices = { dto.PansionPrice, dto.InfectiousPrice, dto.TherapeuticPrice, dto.SchoolPrice };
+            if (prices.Any(price => price.HasValue && (!double.IsFinite(price.Value) || price.Value < 0)))
                 return Resource.Notification.PansionPetPriceInvalid;
-            }
-            dto.PansionPrice = dto.PansionPrice > 0 ? dto.PansionPrice : null;
-            dto.SchoolPrice = dto.SchoolPrice > 0 ? dto.SchoolPrice : null;
+
+            dto.PansionPrice = profile.OffersNormalBoarding ? Positive(dto.PansionPrice) : current?.PansionPrice;
+            dto.InfectiousPrice = profile.IsInfectious
+                ? Positive(dto.InfectiousPrice ?? current?.InfectiousPrice) : current?.InfectiousPrice;
+            dto.TherapeuticPrice = profile.IsNonInfectiousCare
+                ? Positive(dto.TherapeuticPrice ?? current?.TherapeuticPrice) : current?.TherapeuticPrice;
+            dto.SchoolPrice = profile.IsDaycare != false ? Positive(dto.SchoolPrice) : current?.SchoolPrice;
 
             var otherSizes = await _context.PansionPets.Where(x =>
                     x.PansionId == dto.PansionId && x.PetId == dto.PetId && x.Id != dto.Id && !x.Deleted)
@@ -156,5 +158,7 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
                 : VenuePetSizes.One(stored) == dto.PetSize);
             return existed ? Resource.Notification.DuplicateValue : null;
         }
+
+        private static double? Positive(double? price) => price > 0 ? price : null;
     }
 }

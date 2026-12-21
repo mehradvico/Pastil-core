@@ -13,14 +13,27 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 {
     public static class PansionReserveRules
     {
-        public static string AdmissionError(Pansion pansion, string specificDisease, bool? declaredInfectious)
+        public static string ChooseService(Pansion pansion, bool daycare, string specificDisease,
+            bool? declaredInfectious, out PansionServiceKind service)
         {
-            if (string.IsNullOrWhiteSpace(specificDisease))
+            var sick = !string.IsNullOrWhiteSpace(specificDisease);
+            if (daycare)
+            {
+                service = PansionServiceKind.Daycare;
+                if (pansion.IsDaycare == false) return Resource.Notification.PansionModeNotOffered;
+                if (!pansion.DaycareInfectiousOnly)
+                    return !sick && declaredInfectious != true ? null : Resource.Notification.PansionRequiresInfectiousForSickPet;
+                if (!sick) return Resource.Notification.InfectiousPansionOnlyAcceptsSickPets;
+                return declaredInfectious != false ? null : Resource.Notification.PansionNonInfectiousDiseaseRequiresMatchingCare;
+            }
+
+            service = PansionServiceKind.Normal;
+            if (pansion.IsDaycare == true) return Resource.Notification.PansionModeNotOffered;
+            if (!sick)
             {
                 if (declaredInfectious == true)
                     return Resource.Notification.PansionRequiresInfectiousForSickPet;
-                var acceptsHealthyPets = pansion.IsDaycare ? !pansion.IsInfectious : pansion.OffersNormalBoarding;
-                if (acceptsHealthyPets)
+                if (pansion.OffersNormalBoarding)
                     return null;
                 if (pansion.IsInfectious && pansion.IsNonInfectiousCare)
                     return Resource.Notification.PansionNormalCareUnavailable;
@@ -30,7 +43,11 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
 
             if (declaredInfectious == false)
+            {
+                service = PansionServiceKind.Therapeutic;
                 return pansion.IsNonInfectiousCare ? null : Resource.Notification.PansionNonInfectiousDiseaseRequiresMatchingCare;
+            }
+            service = PansionServiceKind.Infectious;
             if (declaredInfectious == true)
                 return pansion.IsInfectious ? null : Resource.Notification.PansionRequiresInfectiousForSickPet;
 
@@ -101,11 +118,17 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             return rate == null ? PetRateMatch.SizeNotAccepted : PetRateMatch.Accepted;
         }
 
-        public static double NightPrice(Entities.Entities.PansionField.Pansion pansion, Entities.Entities.PansionField.PansionPet rate) =>
-            rate?.PansionPrice > 0 ? rate.PansionPrice.Value : pansion.PansionPrice;
-
-        public static double HourPrice(Entities.Entities.PansionField.Pansion pansion, Entities.Entities.PansionField.PansionPet rate) =>
-            rate?.SchoolPrice > 0 ? rate.SchoolPrice.Value : pansion.SchoolPrice;
+        public static double UnitPrice(Pansion pansion, PansionPet rate, PansionServiceKind service)
+        {
+            var (overridePrice, basePrice) = service switch
+            {
+                PansionServiceKind.Daycare => (rate?.SchoolPrice, pansion.SchoolPrice),
+                PansionServiceKind.Infectious => (rate?.InfectiousPrice, pansion.InfectiousPrice),
+                PansionServiceKind.Therapeutic => (rate?.TherapeuticPrice, pansion.TherapeuticPrice),
+                _ => (rate?.PansionPrice, pansion.PansionPrice)
+            };
+            return overridePrice > 0 ? overridePrice.Value : basePrice;
+        }
 
         public static async Task<Entities.Entities.PansionField.PansionPet> FindRateAsync(IDataBaseContext context, long pansionId, long userPetId)
         {
@@ -136,20 +159,25 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 dayCount = NightCount(reserve.FromDate.Value, reserve.ToDate.Value);
                 if (dayCount <= 0)
                     return RepriceResult.Invalid;
-                basePrice = NightPrice(pansion, rate) * dayCount;
+                if (reserve.ServiceKind == PansionServiceKind.Daycare)
+                    return RepriceResult.Invalid;
+                // Older overnight reservations were priced with the single nightly rate.
+                basePrice = UnitPrice(pansion, rate, reserve.ServiceKind ?? PansionServiceKind.Normal) * dayCount;
             }
             else if (TimeSpan.TryParseExact(reserve.StartTime, "hh\\:mm", CultureInfo.InvariantCulture, out var start) &&
                      TimeSpan.TryParseExact(reserve.EndTime, "hh\\:mm", CultureInfo.InvariantCulture, out var end) && end > start)
             {
                 hourCount = DaycareHourCount(start, end);
-                basePrice = HourPrice(pansion, rate) * hourCount;
+                if (reserve.ServiceKind.HasValue && reserve.ServiceKind != PansionServiceKind.Daycare)
+                    return RepriceResult.Invalid;
+                basePrice = UnitPrice(pansion, rate, PansionServiceKind.Daycare) * hourCount;
             }
             else
             {
                 return RepriceResult.Invalid;
             }
 
-            if (basePrice <= 0)
+            if (!double.IsFinite(basePrice) || basePrice <= 0)
                 return RepriceResult.Invalid;
             if (Math.Abs(basePrice - reserve.Price) < 0.01 && reserve.DayCount == dayCount && reserve.HourCount == hourCount)
                 return RepriceResult.Unchanged;

@@ -1,5 +1,6 @@
 ﻿using Application.Common.Dto.Field;
 using Entities.Entities.CommonField;
+using Entities.Entities.PansionField;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,6 +18,8 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv.Dto
 
         /// <summary>عفونی بودن بیماری ثبت‌شده به اظهار رزروکننده. مقدار خالی یعنی اظهار نشده است.</summary>
         public bool? PetDiseaseIsInfectious { get; set; }
+        /// <summary>خدمت انتخابی در درخواست، اختیاری و قابل تطبیق با زمان و شرایط پت. پاسخ، خدمت تأییدشدهٔ سرور را دارد.</summary>
+        public PansionServiceKind? ServiceKind { get; set; }
 
         public double Price { get; set; }
         public bool FromWallet { get; set; }

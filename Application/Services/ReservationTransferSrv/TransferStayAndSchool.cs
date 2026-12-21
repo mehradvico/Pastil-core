@@ -19,7 +19,8 @@ public sealed partial class ReservationTransferService
         var r = (PansionReserve)source.Row;
         var p = await _db.Pansions.AsNoTracking().SingleAsync(x => x.Id == venueId, ct);
         var daycare = r.SchoolCreateDate.HasValue;
-        if (p.IsDaycare != daycare) throw new TransferException(Resource.Notification.PansionModeNotOffered);
+        if (!p.Active || !p.Approve || p.Deleted)
+            throw new TransferException(Resource.Notification.PansionModeNotOffered);
         var start = requestedStart ?? source.Start;
         var end = requestedEnd ?? (start + (source.End - source.Start));
         if (!start.HasValue || !end.HasValue) throw new TransferException("بازهٔ اقامت را مشخص کنید.");
@@ -29,7 +30,8 @@ public sealed partial class ReservationTransferService
         var pet = r.UserPet;
         if (pet == null || pet.Deleted || pet.UserId != r.BookerId)
             throw new TransferException(Resource.Notification.InvalidData);
-        var admissionError = PansionReserveRules.AdmissionError(p, pet.SpecificDisease, r.PetDiseaseIsInfectious);
+        var admissionError = PansionReserveRules.ChooseService(p, daycare, pet.SpecificDisease,
+            r.PetDiseaseIsInfectious, out var service);
         if (admissionError != null) throw new TransferException(admissionError);
         var rates = await _db.PansionPets.AsNoTracking().Where(x => x.PansionId == venueId && !x.Deleted).ToListAsync(ct);
         if (PansionReserveRules.MatchPetRate(rates, pet.PetId, pet.Size, out var rate) != PansionReserveRules.PetRateMatch.Accepted)
@@ -44,13 +46,14 @@ public sealed partial class ReservationTransferService
         if (overlaps) throw new TransferException(Resource.Notification.HaveBeenReserved);
         var nights = daycare ? 0 : PansionReserveRules.NightCount(start.Value, end.Value);
         var hours = daycare ? PansionReserveRules.DaycareHourCount(start.Value.TimeOfDay, end.Value.TimeOfDay) : 0;
-        var price = daycare ? PansionReserveRules.HourPrice(p, rate) * hours : PansionReserveRules.NightPrice(p, rate) * nights;
-        if (price <= 0) throw new TransferException(Resource.Notification.PansionModeNotOffered);
+        var price = PansionReserveRules.UnitPrice(p, rate, service) * (daycare ? hours : nights);
+        if (!double.IsFinite(price) || price <= 0) throw new TransferException(Resource.Notification.PansionModeNotOffered);
         var percent = VenueCommission.Resolve(daycare ? p.HourlyCommissionPercent : p.DailyCommissionPercent, p.CommissionPercent);
 
         Task Apply(TransferDiscount rebate)
         {
             r.PansionId = venueId;
+            r.ServiceKind = service;
             r.SchoolCreateDate = daycare ? day : null;
             r.FromDate = daycare ? null : start;
             r.ToDate = daycare ? null : end;

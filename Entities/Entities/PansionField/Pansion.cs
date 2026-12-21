@@ -15,7 +15,7 @@ namespace Entities.Entities.PansionField
     {
         public System.DateTime UpdateDate { get; set; }
 
-        public bool IsDaycare { get; set; }
+        public bool? IsDaycare { get; set; } = false;
         // A migrated daycare shares hourly booking history with its original boarding profile.
         public long? SplitFromPansionId { get; set; }
         public long? ProviderId { get; set; }
@@ -39,7 +39,10 @@ namespace Entities.Entities.PansionField
         public bool OffersNormalBoarding { get; set; } = true;
         public bool IsInfectious { get; set; }
         public bool IsNonInfectiousCare { get; set; }
+        public bool DaycareInfectiousOnly { get; set; }
         public double PansionPrice { get; set; }
+        public double InfectiousPrice { get; set; }
+        public double TherapeuticPrice { get; set; }
         public double SchoolPrice { get; set; }
         public string Regulations { get; set; }
         public string OpenHour { get; set; }

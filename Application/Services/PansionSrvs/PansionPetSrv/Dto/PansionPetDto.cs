@@ -15,6 +15,8 @@ namespace Application.Services.PansionSrvs.PansionPetSrv.Dto
         public string PetSize { get; set; }
         /// <summary>تعرفه‌ی هر شب برای این پت/سایز؛ خالی یا صفر = تعرفه‌ی پایه‌ی مرکز.</summary>
         public double? PansionPrice { get; set; }
+        public double? InfectiousPrice { get; set; }
+        public double? TherapeuticPrice { get; set; }
         /// <summary>تعرفه‌ی هر ساعت مهد برای این پت/سایز؛ خالی یا صفر = تعرفه‌ی پایه‌ی مرکز.</summary>
         public double? SchoolPrice { get; set; }
     }

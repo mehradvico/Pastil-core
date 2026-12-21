@@ -6853,6 +6853,9 @@ namespace Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
+                    b.Property<bool>("DaycareInfectiousOnly")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("DeleteDate")
                         .HasColumnType("datetime2");
 
@@ -6869,7 +6872,10 @@ namespace Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
-                    b.Property<bool>("IsDaycare")
+                    b.Property<double>("InfectiousPrice")
+                        .HasColumnType("float");
+
+                    b.Property<bool?>("IsDaycare")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsInfectious")
@@ -6920,6 +6926,9 @@ namespace Persistence.Migrations
                     b.Property<long>("StateId")
                         .HasColumnType("bigint");
 
+                    b.Property<double>("TherapeuticPrice")
+                        .HasColumnType("float");
+
                     b.Property<bool>("Suggested")
                         .HasColumnType("bit");
 
@@ -6939,7 +6948,7 @@ namespace Persistence.Migrations
 
                     b.ToTable("Pansions", t =>
                         {
-                            t.HasCheckConstraint("CK_Pansions_BoardingServices", "([IsDaycare] = 1 AND [OffersNormalBoarding] = 0 AND [IsNonInfectiousCare] = 0) OR ([IsDaycare] = 0 AND ([OffersNormalBoarding] = 1 OR [IsInfectious] = 1 OR [IsNonInfectiousCare] = 1))");
+                            t.HasCheckConstraint("CK_Pansions_Services", "([IsDaycare] IS NOT NULL AND [IsDaycare] = 1 AND [OffersNormalBoarding] = 0 AND [IsInfectious] = 0 AND [IsNonInfectiousCare] = 0) OR (([IsDaycare] IS NULL OR [IsDaycare] = 0) AND ([OffersNormalBoarding] = 1 OR [IsInfectious] = 1 OR [IsNonInfectiousCare] = 1))");
                             t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL");
                         });
                     b.ToTable(t => t.UseSqlOutputClause(false));
@@ -6959,6 +6968,9 @@ namespace Persistence.Migrations
                     b.Property<long>("PansionId")
                         .HasColumnType("bigint");
 
+                    b.Property<double?>("InfectiousPrice")
+                        .HasColumnType("float");
+
                     b.Property<double?>("PansionPrice")
                         .HasColumnType("float");
 
@@ -6970,6 +6982,9 @@ namespace Persistence.Migrations
                         .HasColumnType("nvarchar(16)");
 
                     b.Property<double?>("SchoolPrice")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("TherapeuticPrice")
                         .HasColumnType("float");
 
                     b.HasKey("Id");
@@ -7135,6 +7150,9 @@ namespace Persistence.Migrations
 
                     b.Property<DateTime?>("SchoolCreateDate")
                         .HasColumnType("datetime2");
+
+                    b.Property<int?>("ServiceKind")
+                        .HasColumnType("int");
 
                     b.Property<double>("SiteShare")
                         .HasColumnType("float");

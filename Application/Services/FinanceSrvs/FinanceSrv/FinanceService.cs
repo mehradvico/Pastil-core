@@ -137,7 +137,9 @@ namespace Application.Services.FinanceSrvs.FinanceSrv
                     .GroupBy(r => r.PansionId).Select(g => new { g.Key, Count = g.Count() }).ToDictionary(x => x.Key, x => x.Count);
                 venues.AddRange(_context.Pansions.Where(p => !p.Deleted && (q == null || p.Name.Contains(q)))
                     .Select(p => new FinanceVenueVDto { Kind = "pansion", Id = p.Id, Name = p.Name, PictureUrl = p.Picture != null ? p.Picture.Url : null, Active = p.Active, CommissionPercent = p.CommissionPercent, DailyCommissionPercent = p.DailyCommissionPercent, HourlyCommissionPercent = p.HourlyCommissionPercent,
-                        HasCommission = p.CommissionPercent > 0 || (p.IsDaycare ? p.HourlyCommissionPercent : p.DailyCommissionPercent) > 0 })
+                        HasCommission = p.CommissionPercent > 0 ||
+                            (p.IsDaycare != false && p.HourlyCommissionPercent > 0) ||
+                            (p.IsDaycare != true && p.DailyCommissionPercent > 0) })
                     .ToList()
                     .Select(v => { v.ReserveCount = counts.TryGetValue(v.Id, out var n) ? n : 0; return v; }));
             }
