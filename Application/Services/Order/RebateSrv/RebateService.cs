@@ -41,6 +41,7 @@ namespace Application.Services.Order.RebateSrv
         }
         public BaseSearchDto<RebateListVDto> SearchByTarget(RebateInputDto input)
         {
+            var today = DiscountCalendar.Now.Date;
             var query = _context.Rebate.Where(s => !s.Deleted);
             if (input.TargetType.HasValue)
                 query = query.Where(s => s.TargetType == input.TargetType);
@@ -67,7 +68,7 @@ namespace Application.Services.Order.RebateSrv
                     MinCartPrice = s.MinCartPrice,
                     StartDatetime = s.StartDatetime,
                     EndDatetime = s.EndDatetime,
-                    Active = s.Active,
+                    Active = s.Active && (!s.IsAutomatic || s.EndDatetime >= today),
                     UseCount = s.UseCount,
                     UsedCount = s.UsedCount,
                     MaxUsePerUser = s.MaxUsePerUser,
@@ -242,9 +243,18 @@ namespace Application.Services.Order.RebateSrv
             var item = await _context.Rebate.AsTracking().FirstOrDefaultAsync(s => s.Id == id && !s.Deleted);
             if (item == null || !BelongsToStore(item, storeId))
                 return new BaseResultDto(false, Resource.Notification.ResourceNotFind);
+            if (active && item.IsAutomatic && item.EndDatetime < DiscountCalendar.Now.Date)
+                return new BaseResultDto(false, Resource.Notification.TheDateNotCorrect);
             item.Active = active;
             await _context.SaveChangesAsync();
             return new BaseResultDto(true);
+        }
+
+        public async Task DeactivateExpiredAutomaticAsync()
+        {
+            var today = DiscountCalendar.Now.Date;
+            await _context.Rebate.Where(rebate => rebate.IsAutomatic && rebate.Active && !rebate.Deleted && rebate.EndDatetime < today)
+                .ExecuteUpdateAsync(update => update.SetProperty(rebate => rebate.Active, false));
         }
 
         public async Task<BaseResultDto> DeleteForStoreAsync(long id, long? storeId)
@@ -268,8 +278,9 @@ namespace Application.Services.Order.RebateSrv
             {
                 if (dto.IsAutomatic)
                 {
-                    if (!VenueServiceDiscounts.IsVenue(dto.TargetType) || !VenueServiceDiscounts.SupportsAutomaticScope(dto.ScopeType) ||
-                        dto.UserId.HasValue || dto.ProductId.HasValue || dto.ClubRewardId.HasValue)
+                    if (!VenueServiceDiscounts.SupportsAutomaticScope(dto.ScopeType) || dto.ScopeId is not > 0)
+                        return new BaseResultDto<RebateDto>(false, "برای تخفیف خودکار، یک خدمت یا پکیج مشخص انتخاب کنید.", nameof(dto.ScopeId), dto);
+                    if (!VenueServiceDiscounts.IsVenue(dto.TargetType) || dto.UserId.HasValue || dto.ProductId.HasValue || dto.ClubRewardId.HasValue)
                         return new BaseResultDto<RebateDto>(false, Resource.Notification.InvalidData, dto);
                     dto.CodeValue = $"auto-{Guid.NewGuid():N}";
                     dto.UseCount = dto.MaxUsePerUser = int.MaxValue;
@@ -281,7 +292,7 @@ namespace Application.Services.Order.RebateSrv
                 }
                 else
                 {
-                    DateTime justNow = DateTime.Now.Date;
+                    var justNow = dto.IsAutomatic ? DiscountCalendar.Now.Date : DateTime.Today;
                     if (string.IsNullOrEmpty(dto.Name))
                     {
                         return new BaseResultDto<RebateDto>(isSuccess: false, val1: Resource.Notification.PleaseEnterTheName, val2: nameof(dto.Name), data: dto);
@@ -354,14 +365,16 @@ namespace Application.Services.Order.RebateSrv
                     var item = mapper.Map<Rebate>(dto);
                     await _context.Rebate.AddAsync(item);
 
-                    _context.SaveChanges();
+                    await _context.SaveChangesAsync();
                     return new BaseResultDto<RebateDto>(true, mapper.Map<RebateDto>(item));
                 }
 
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return new BaseResultDto<RebateDto>(isSuccess: false, val: Resource.Notification.Unsuccess, data: dto);
+                new InvalidOperationException($"Could not create a rebate for {dto.TargetType} {dto.TargetId} (automatic: {dto.IsAutomatic}).", ex)
+                    .ToClientMessage();
+                return new BaseResultDto<RebateDto>(false, "ذخیرهٔ تخفیف انجام نشد. دوباره تلاش کنید.", dto);
             }
 
         }
@@ -521,7 +534,7 @@ namespace Application.Services.Order.RebateSrv
                 rebate: rebate,
                 typeLabel: RebateTypeLabels.Trip,
                 justNow: justNow,
-                userId: trip.UserPet.UserId,
+                userId: trip.UserId,
                 rebateUserId: rebate?.UserId,
                 basePrice: basePrice
             );
@@ -747,7 +760,10 @@ namespace Application.Services.Order.RebateSrv
         public void IncreaseUseCount(Trip trip)
         {
             if (trip.Rebate != null)
-                UpdateUsageStatistics(trip.Rebate, trip.UserPet.UserId);
+            {
+                UpdateUsageStatistics(trip.Rebate, trip.UserId);
+                CompleteClubCoupon(trip.Rebate.Id, trip.RebatePrice, null, trip.Id);
+            }
         }
 
 

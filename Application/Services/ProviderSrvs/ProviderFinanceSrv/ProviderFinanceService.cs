@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Application.Services.FinanceSrvs.FinancePansionSrv.Dto;
 using Application.Services.FinanceSrvs.FinancePansionSrv.Iface;
 using Application.Services.FinanceSrvs.FinanceStoreSrv.Dto;
@@ -75,6 +76,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
 
             public void Add(Totals other)
             {
+                if (other == null) return;
                 Count += other.Count;
                 UnsettledCount += other.UnsettledCount;
                 ServiceAmount += other.ServiceAmount;
@@ -191,6 +193,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 foreach (var g in coachMap.Where(g => g.ProviderId == p.Id))
                     if (coachTotals.TryGetValue(g.Id, out var gt))
                         coachPool.Add(gt);
+                clinicPool.Add(consultationTotals.GetValueOrDefault((p.Id, SettlementKindEnum.Clinic)));
+                coachPool.Add(consultationTotals.GetValueOrDefault((p.Id, SettlementKindEnum.Coach)));
                 providerSchoolTotals.TryGetValue(p.Id, out var schoolPool);
                 schoolPool ??= new Totals();
                 stats.TryGetValue((p.Id, SettlementKindEnum.School), out var schs);
@@ -198,7 +202,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 pansionPool ??= new Totals();
                 ApplyCashBalances(cashBalances.Where(c => c.ProviderId == p.Id), groomerPool, clinicPool, coachPool, schoolPool, pansionPool);
                 stats.TryGetValue((p.Id, SettlementKindEnum.Pansion), out var pns);
-                consultationTotals.TryGetValue(p.Id, out var consultationPool);
+                consultationTotals.TryGetValue((p.Id, SettlementKindEnum.Consultation), out var consultationPool);
                 consultationPool ??= new Totals();
 
                 rows.Add(new ProviderFinanceRowVDto
@@ -419,7 +423,9 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             stats.TryGetValue((providerId, SettlementKindEnum.Pansion), out var pns);
             stats.TryGetValue((providerId, SettlementKindEnum.Consultation), out var cns);
             var consultationTotals = await ProviderConsultationTotalsAsync(new[] { providerId });
-            var consultationPool = consultationTotals.GetValueOrDefault(providerId) ?? new Totals();
+            clinicPool.Add(consultationTotals.GetValueOrDefault((providerId, SettlementKindEnum.Clinic)));
+            coachPool.Add(consultationTotals.GetValueOrDefault((providerId, SettlementKindEnum.Coach)));
+            var consultationPool = consultationTotals.GetValueOrDefault((providerId, SettlementKindEnum.Consultation)) ?? new Totals();
             var cashBalances = await CashBalancesAsync(new[] { providerId });
             ApplyCashBalances(cashBalances, groomerPool, clinicPool, coachPool, schoolPool, pansionPool);
             foreach (var cash in cashBalances)
@@ -518,6 +524,10 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             if (!await _context.Providers.AsNoTracking().AnyAsync(p => p.Id == providerId && !p.Deleted))
                 return new BaseResultDto<ProviderTransactionSearchVDto>(false, Resource.Notification.ProviderNotFound, null);
 
+            // The existing provider-only consultation endpoint still reads the original direct purchases.
+            if (input.Kind == SettlementKindEnum.Consultation)
+                return TransactionPage(await PendingProviderConsultationItemsAsync(providerId, input.Permitted), input);
+
             var items = new List<ProviderPendingItemVDto>();
             foreach (var kind in SettlementSources.ActivityKinds)
             {
@@ -602,18 +612,29 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
             return new BaseResultDto<ProviderTransactionSearchVDto>(true, result);
         }
 
-        private Task<List<ProviderPendingItemVDto>> PendingProviderConsultationItemsAsync(long providerId, bool? permitted)
-            => SettlementSources.ProviderConsultationPurchases(_context, new[] { providerId }).AsNoTracking()
-                .Where(p => !permitted.HasValue || (p.Permitted || _context.SettlementReservations.Any(link => link.ConsultationPurchaseId == p.Id)) == permitted.Value)
-                .Select(p => new ProviderPendingItemVDto {
-                    Id = p.Id.ToString(), Type = "Consultation", VenueId = providerId,
-                    VenueName = (p.Provider.User.FirstName + " " + p.Provider.User.LastName).Trim(),
-                    Code = p.PurchaseCode, BookerFullName = (p.User.FirstName + " " + p.User.LastName).Trim(),
-                    CompletedAt = (p.OnlineSession != null ? p.OnlineSession.EndDate : null) ?? p.ExpireDate ?? p.StartDate ?? p.CreateDate, Permitted = p.Permitted || _context.SettlementReservations.Any(link => link.ConsultationPurchaseId == p.Id),
-                    PaymentPrice = p.PaymentPrice, ServiceAmount = p.ProviderShare + p.SiteShare,
-                    FinalProviderShare = p.ProviderShare, ProviderShare = p.ProviderShare, SiteShare = p.SiteShare,
-                    CommissionPercent = p.CommissionPercent, StatusLabel = "تکمیل‌شده"
+        private Task<List<ProviderPendingItemVDto>> PendingProviderConsultationItemsAsync(long providerId, bool? permitted, SettlementKindEnum? kind = null)
+        {
+            var source = SettlementSources.ProviderConsultationPurchases(_context, new[] { providerId }).AsNoTracking();
+            var rows = ConsultationReservationQuery.Classify(source)
+                .Where(row => !kind.HasValue || row.Kind == kind.Value)
+                .Select(row => new
+                {
+                    row.Purchase, row.Kind, row.VenueName,
+                    Permitted = row.Purchase.Permitted || _context.SettlementReservations.Any(link => link.ConsultationPurchaseId == row.Purchase.Id),
+                });
+            return rows.Where(row => !permitted.HasValue || row.Permitted == permitted.Value)
+                .Select(row => new ProviderPendingItemVDto
+                {
+                    Id = row.Purchase.Id.ToString(), Type = "Consultation", Kind = row.Kind,
+                    VenueName = row.VenueName, Code = row.Purchase.PurchaseCode,
+                    BookerFullName = (row.Purchase.User.FirstName + " " + row.Purchase.User.LastName).Trim(),
+                    CompletedAt = row.Purchase.OnlineSession.EndDate ?? row.Purchase.ExpireDate ?? row.Purchase.StartDate ?? row.Purchase.CreateDate,
+                    Permitted = row.Permitted, PaymentPrice = row.Purchase.PaymentPrice,
+                    ServiceAmount = row.Purchase.ProviderShare + row.Purchase.SiteShare, FinalProviderShare = row.Purchase.ProviderShare,
+                    ProviderShare = row.Purchase.ProviderShare, SiteShare = row.Purchase.SiteShare,
+                    CommissionPercent = row.Purchase.CommissionPercent, StatusLabel = "تکمیل‌شده",
                 }).ToListAsync();
+        }
 
         private sealed record CashBalance(long ProviderId, long VenueId, string Kind, bool Settled, int Count, double Amount);
 
@@ -651,7 +672,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         {
             var items = await (kind switch
             {
-                SettlementKindEnum.Consultation => PendingProviderConsultationItemsAsync(providerId, permitted),
+                SettlementKindEnum.Consultation => PendingProviderConsultationItemsAsync(providerId, permitted, kind),
                 SettlementKindEnum.Store => PendingStoreItemsAsync(_context.Stores.Where(s => s.ProviderId == providerId), permitted),
                 SettlementKindEnum.Groomer => PendingGroomerItemsAsync(providerId, permitted),
                 SettlementKindEnum.Clinic => PendingClinicItemsAsync(providerId, permitted),
@@ -660,6 +681,8 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 SettlementKindEnum.Pansion => PendingPansionItemsAsync(SettlementSources.ProviderPansionReserves(_context, providerId), permitted),
                 _ => Task.FromResult(new List<ProviderPendingItemVDto>()),
             });
+            if (kind is SettlementKindEnum.Clinic or SettlementKindEnum.Coach)
+                items.AddRange(await PendingProviderConsultationItemsAsync(providerId, permitted, kind));
             items.AddRange(await CashItemsAsync(kind, providerId, null, permitted));
             return items;
         }
@@ -701,9 +724,10 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
                 NotReceivedCount = items.Count(i => i.NotReceived),
                 Items = items,
                 Cards = GetCards(provider.UserId),
-                Breakdown = items.GroupBy(i => i.Type).Select(g => new ProviderPendingBreakdownVDto
+                Breakdown = items.GroupBy(i => i.Kind).Select(g => new ProviderPendingBreakdownVDto
                 {
-                    Type = g.Key,
+                    Kind = g.Key,
+                    Type = g.Key == SettlementKindEnum.Store ? "Order" : g.Key.ToString(),
                     Count = g.Count(),
                     PaymentPrice = g.Sum(i => i.PaymentPrice),
                     SiteShare = g.Sum(i => i.SiteShare),
@@ -1012,14 +1036,14 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         }
 
         /// <summary>مجموع رزرو پانسیون‌های ارائه‌دهنده (Pansion.ProviderId) به‌ازای هر ارائه‌دهنده؛ استخر «پانسیون».</summary>
-        private async Task<Dictionary<long, Totals>> ProviderConsultationTotalsAsync(IReadOnlyCollection<long> providerIds)
+        private async Task<Dictionary<(long ProviderId, SettlementKindEnum Kind), Totals>> ProviderConsultationTotalsAsync(IReadOnlyCollection<long> providerIds)
         {
-            var result = new Dictionary<long, Totals>();
+            var result = new Dictionary<(long, SettlementKindEnum), Totals>();
             if (providerIds.Count == 0)
                 return result;
             foreach (var row in await ProviderFinanceQueries.ProviderConsultationGroups(_context, providerIds).ToListAsync())
             {
-                result[row.Key] = new Totals
+                result[(row.Key, row.ActivityKind)] = new Totals
                 {
                     Count = row.Count,
                     UnsettledCount = row.UnsettledCount,

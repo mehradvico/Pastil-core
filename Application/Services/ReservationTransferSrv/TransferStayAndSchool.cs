@@ -27,8 +27,10 @@ public sealed partial class ReservationTransferService
         if (end <= start || start <= DateTime.Now || (daycare && start.Value.Date != end.Value.Date))
             throw new TransferException("بازهٔ اقامت معتبر نیست. زمان پایان باید بعد از شروع باشد و مهد ساعتی باید در یک روز ثبت شود.");
         var pet = r.UserPet;
-        if (pet == null || pet.Deleted || pet.UserId != r.BookerId || !string.IsNullOrWhiteSpace(pet.SpecificDisease) != p.IsInfectious)
-            throw new TransferException("نوع پذیرش پانسیون با وضعیت سلامت حیوان سازگار نیست.");
+        if (pet == null || pet.Deleted || pet.UserId != r.BookerId)
+            throw new TransferException(Resource.Notification.InvalidData);
+        var admissionError = PansionReserveRules.AdmissionError(p, pet.SpecificDisease, r.PetDiseaseIsInfectious);
+        if (admissionError != null) throw new TransferException(admissionError);
         var rates = await _db.PansionPets.AsNoTracking().Where(x => x.PansionId == venueId && !x.Deleted).ToListAsync(ct);
         if (PansionReserveRules.MatchPetRate(rates, pet.PetId, pet.Size, out var rate) != PansionReserveRules.PetRateMatch.Accepted)
             throw new TransferException(Resource.Notification.PansionPetTypeNotAccepted);

@@ -28,7 +28,8 @@ namespace Application.Services.FinanceSrvs.FinanceDriverSrv
             var pageIndex = Math.Max(1, dto.PageIndex);
             var pageSize = Math.Clamp(dto.PageSize, 1, 200);
 
-            var drivers = _context.Drivers.AsNoTracking().Where(d => !d.Deleted);
+            var drivers = _context.Drivers.AsNoTracking()
+                .Where(d => !d.Deleted || _context.Trips.Any(t => t.DriverId == d.Id));
 
             if (dto.Available.HasValue)
                 drivers = drivers.Where(d => d.Active == dto.Available.Value);
@@ -66,7 +67,7 @@ namespace Application.Services.FinanceSrvs.FinanceDriverSrv
         public async Task<BaseResultDto<FinanceDriverDetailVDto>> DetailAsync(long driverId)
         {
             var driver = await _context.Drivers.AsNoTracking()
-                .Where(d => d.Id == driverId && !d.Deleted)
+                .Where(d => d.Id == driverId && (!d.Deleted || _context.Trips.Any(t => t.DriverId == d.Id)))
                 .Select(d => new FinanceDriverDetailVDto
                 {
                     Id = d.Id,

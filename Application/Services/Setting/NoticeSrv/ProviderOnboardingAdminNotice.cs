@@ -21,8 +21,8 @@ namespace Application.Services.Setting.NoticeSrv
     /// </summary>
     public sealed class ProviderOnboardingAdminNotice
     {
-        private const string ProviderLabel = "ProviderOnboarding.ProviderSubmitted";
-        private const string AgencyLabel = "ProviderOnboarding.AgencySubmitted";
+        private const string ProviderLabel = NoticeTypeLabels.ProviderOnboardingSubmitted;
+        private const string AgencyLabel = NoticeTypeLabels.AgencyOnboardingSubmitted;
         private const string SubmissionPrefix = "ProviderOnboarding.Submitted:";
         private readonly IDataBaseContext _context;
         private readonly INoticeEventService _notices;

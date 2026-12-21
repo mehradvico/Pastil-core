@@ -27,10 +27,10 @@ public class ReservationScheduleValidatorTests
     }
 
     [Fact]
-    public void IsPansionModeValid_CenterWithBothModes_AcceptsExactlyOneMode()
+    public void IsPansionModeValid_UnspecifiedProfileType_RejectsBothModes()
     {
-        Assert.True(ReservationScheduleValidator.IsPansionModeValid(null, true, false));
-        Assert.True(ReservationScheduleValidator.IsPansionModeValid(null, false, true));
+        Assert.False(ReservationScheduleValidator.IsPansionModeValid(null, true, false));
+        Assert.False(ReservationScheduleValidator.IsPansionModeValid(null, false, true));
         Assert.False(ReservationScheduleValidator.IsPansionModeValid(null, true, true));
         Assert.False(ReservationScheduleValidator.IsPansionModeValid(null, false, false));
     }

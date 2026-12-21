@@ -473,7 +473,7 @@
             </summary>
             <remarks>صف «درخواست افزودن به کاتالوگ» — بررسی محصولاتی که فروشنده‌ها در کاتالوگ پیدا نکرده‌اند</remarks>
         </member>
-        <member name="M:Api.Areas.Admin.Controllers.MissingProductController.Search(Application.Services.ProductSrvs.MissingProductSrv.Dto.MissingProductAdminSearchDto)">
+        <member name="M:Api.Areas.Admin.Controllers.MissingProductController.Search(Application.Services.ProductSrvs.MissingProductSrv.Dto.MissingProductAdminSearchDto,System.Threading.CancellationToken)">
             <summary>فهرست درخواست‌ها. status خالی = همه به‌جز پیش‌نویس‌ها؛ status=submitted قدیمی‌ترین اول</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.MissingProductController.Get(System.Int64)">
@@ -484,6 +484,9 @@
             تأیید: محصول واقعی در کاتالوگ ساخته می‌شود و اگر فروشنده قیمت داده بود، ProductItem همان فروشگاه هم ساخته می‌شود
             </summary>
         </member>
+        <member name="M:Api.Areas.Admin.Controllers.MissingProductController.Approve(Application.Services.ProductSrvs.MissingProductSrv.Dto.MissingProductBulkApproveDto,System.Threading.CancellationToken)">
+            <summary>تأیید چند درخواست و ایجاد محصول در دسته‌بندی تعیین‌شده برای هر مورد</summary>
+        </member>
         <member name="M:Api.Areas.Admin.Controllers.MissingProductController.Link(Application.Services.ProductSrvs.MissingProductSrv.Dto.MissingProductLinkDto)">
             <summary>
             وصل به محصول موجود: محصول تکراری ساخته نمی‌شود؛ درخواست با همان ProductId تأیید می‌شود و در صورت قیمت، آیتم فروشگاه هم ساخته می‌شود
@@ -491,6 +494,9 @@
         </member>
         <member name="M:Api.Areas.Admin.Controllers.MissingProductController.Reject(Application.Services.ProductSrvs.MissingProductSrv.Dto.MissingProductRejectDto)">
             <summary>رد با دلیل متنی (فروشنده می‌تواند اصلاح و دوباره بفرستد)</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.MissingProductController.Reject(Application.Services.ProductSrvs.MissingProductSrv.Dto.MissingProductBulkRejectDto,System.Threading.CancellationToken)">
+            <summary>رد چند درخواست با یک دلیل مشترک</summary>
         </member>
         <member name="T:Api.Areas.Admin.Controllers.ProductChangeVarietyController">
              <summary>
@@ -1150,7 +1156,7 @@
         </member>
         <member name="T:Api.Areas.Admin.Controllers.UserMemoryController">
             <summary>
-            مشاهده خاطرات کاربران توسط مدیر دارای دسترسی
+            خاطرات کاربران
             </summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.UserMemoryController.Get(System.Int64,System.Threading.CancellationToken)">
@@ -1158,7 +1164,7 @@
             مشاهده جزئیات خاطره
             </summary>
         </member>
-        <member name="M:Api.Areas.Admin.Controllers.UserMemoryController.Get(Application.Services.MemorySrvs.MemorySrv.Dto.MemoryInputDto,System.Threading.CancellationToken)">
+        <member name="M:Api.Areas.Admin.Controllers.UserMemoryController.Get(Application.Services.MemorySrvs.MemorySrv.Dto.MemoryInputDto,System.Threading.CancellationToken,System.String)">
             <summary>
             جستجوی خاطرات کاربران
             </summary>
@@ -1190,7 +1196,7 @@
             </summary>
             <remarks>خواندن + لغو/تکمیل دستی؛ دسترسی با RolePermission ناحیه‌ی Admin</remarks>
         </member>
-        <member name="M:Api.Areas.Admin.Controllers.ConsultationPurchaseController.Get(Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto.ConsultationPurchaseAdminInputDto)">
+        <member name="M:Api.Areas.Admin.Controllers.ConsultationPurchaseController.Get(Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto.ConsultationPurchaseAdminInputDto,System.Threading.CancellationToken)">
             <summary>جستجوی خریدها (کلینیک، کاربر، وضعیت، روش، بازه‌ی تاریخ، متن)</summary>
         </member>
         <member name="M:Api.Areas.Admin.Controllers.ConsultationPurchaseController.Summary(Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto.ConsultationPurchaseAdminInputDto)">
@@ -1441,6 +1447,27 @@
              جستجو
             </summary>
             <returns></returns> 
+        </member>
+        <member name="T:Api.Areas.Admin.Controllers.MainMenuController">
+            <summary>صفحه اصلی</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.MainMenuController.#ctor(Application.Services.Content.MainMenuSrv.Iface.IMainMenuService)">
+            <summary>صفحه اصلی</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.MainMenuController.Get(Application.Common.Dto.Input.BaseInputDto)">
+            <summary>فهرست کارت‌های صفحه اصلی</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.MainMenuController.Get(System.Int64)">
+            <summary>جزئیات کارت صفحه اصلی</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.MainMenuController.Post(Application.Services.Content.MainMenuSrv.Dto.MainMenuDto)">
+            <summary>افزودن کارت صفحه اصلی</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.MainMenuController.Put(Application.Services.Content.MainMenuSrv.Dto.MainMenuDto)">
+            <summary>ویرایش کارت صفحه اصلی</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.MainMenuController.Delete(System.Int64)">
+            <summary>حذف کارت صفحه اصلی</summary>
         </member>
         <member name="T:Api.Areas.Admin.Controllers.PostCommentController">
              <summary>
@@ -3841,7 +3868,7 @@
         </member>
         <member name="T:Api.Areas.Admin.Controllers.UserPetController">
              <summary>
-             پت های کاربر
+             پت‌های کاربران
              </summary>
             
         </member>
@@ -3853,7 +3880,7 @@
             <returns>
             </returns>
         </member>
-        <member name="M:Api.Areas.Admin.Controllers.UserPetController.Get(Application.Services.Accounting.UserPetSrv.Dto.UserPetInputDto)">
+        <member name="M:Api.Areas.Admin.Controllers.UserPetController.Get(Application.Services.Accounting.UserPetSrv.Dto.UserPetInputDto,System.String)">
             <summary>
              جستجو
             </summary>
@@ -5248,6 +5275,11 @@
             </summary>
             <returns>
             </returns>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.DriverController.Delete(System.Int64)">
+            <summary>
+            حذف راننده از فهرست مدیریت با حفظ سوابق سفر و حسابداری
+            </summary>
         </member>
         <member name="T:Api.Areas.Admin.Controllers.DriverUpdateStatusController">
             <summary>
@@ -6975,6 +7007,11 @@
             اطلاعات گفت و گوی کاربر
             </summary>
         </member>
+        <member name="M:Api.Areas.EndUser.Controllers.PastilAIController.DeleteConversation(System.Int64,System.Threading.CancellationToken)">
+            <summary>
+            حذف گفت‌وگو از تاریخچهٔ حساب کاربر
+            </summary>
+        </member>
         <member name="T:Api.Areas.EndUser.Controllers.ClubRewardController">
             <summary>
             مدیریت کلاب
@@ -6996,6 +7033,18 @@
             <summary>
             جستجو
             </summary>
+        </member>
+        <member name="M:Api.Areas.EndUser.Controllers.ClubYaldaController.Referrals(System.Int32,System.Int32,System.Threading.CancellationToken)">
+            <summary>وضعیت دعوت‌های یلدایی کاربر جاری و تعداد دعوت موفق تا هندوانهٔ بعدی</summary>
+        </member>
+        <member name="M:Api.Areas.EndUser.Controllers.ClubYaldaController.Open(Api.Areas.EndUser.Controllers.ClubYaldaController.RequestDto,System.Threading.CancellationToken)">
+            <summary>نمایش یا ادامهٔ فرصت مصرف‌نشدهٔ شب یلدا برای حساب جاری</summary>
+        </member>
+        <member name="M:Api.Areas.EndUser.Controllers.ClubYaldaController.Dismiss(Api.Areas.EndUser.Controllers.ClubYaldaController.RequestDto,System.Threading.CancellationToken)">
+            <summary>بستن مودال در بازدید جاری بدون مصرف فرصت</summary>
+        </member>
+        <member name="M:Api.Areas.EndUser.Controllers.ClubYaldaController.Draw(Api.Areas.EndUser.Controllers.ClubYaldaController.RequestDto,System.Threading.CancellationToken)">
+            <summary>انتخاب قاچ و اعمال همان‌زمان جایزه در کلاب کاربر</summary>
         </member>
         <member name="T:Api.Areas.EndUser.Controllers.PastilClubPointController">
             <summary>
@@ -7904,9 +7953,15 @@
              </summary>
             
         </member>
+        <member name="M:Api.Areas.EndUser.Controllers.PriceCalculationController.CheckCoverage(Application.Services.TripSrv.PriceCalculationSrv.Dto.TripCoverageRequestDto)">
+            <summary>
+            بررسی محدودهٔ پت‌رسان هنگام انتخاب مبدأ، مقصد یا مقصد دوم، بدون محاسبهٔ قیمت.
+            ارسال یک نقطه کافی است. کد ۴۶۰۱ نشان‌دهندهٔ نقطهٔ خارج از شهر تهران است.
+            </summary>
+        </member>
         <member name="M:Api.Areas.EndUser.Controllers.PriceCalculationController.Post(Application.Services.TripSrv.TripSrv.Dto.TripDto)">
             <summary>
-             محاسبه قیمت سفر
+            محاسبه قیمت سفر. کد ۴۶۰۱ یعنی یکی از نقاط خارج از شهر تهران است و ۴۶۰۲ یعنی مرز شهر در دسترس نیست.
             </summary>
             <returns></returns>
         </member>
@@ -7946,6 +8001,15 @@
             انتخاب این آدرس به‌عنوان آدرس منتخب کاربر (بقیه‌ی آدرس‌های ذخیره‌شده‌ی همون کاربر خودکار از حالت منتخب خارج می‌شن)
             </summary>
         </member>
+        <member name="M:Api.Areas.EndUser.Controllers.TripCheckoutController.Quote(Application.Services.TripSrv.TripSrv.Dto.TripCheckoutRequest)">
+            <summary>برآورد مبلغ ثبت یا افزودن خدمات به سفر مستقل پت‌رسان</summary>
+        </member>
+        <member name="M:Api.Areas.EndUser.Controllers.TripCheckoutController.Start(Application.Services.TripSrv.TripSrv.Dto.TripCheckoutStartRequest)">
+            <summary>شروع پرداخت سفر یا خدمات تکمیلی پت‌رسان</summary>
+        </member>
+        <member name="M:Api.Areas.EndUser.Controllers.TripCheckoutController.Get(System.Guid)">
+            <summary>پیگیری نتیجهٔ پرداخت و دریافت شناسهٔ سفر پس از اعمال پرداخت</summary>
+        </member>
         <member name="T:Api.Areas.EndUser.Controllers.TripClinicReservationController">
             <summary>
             ساخت سفر پت‌رسانِ متصل به یک رزرو کلینیک (بردن پت تا کلینیک؛ فقط رزرو «حضوری در کلینیک»)
@@ -7971,6 +8035,9 @@
             مدیریت  سفر ها
             </summary>
             
+        </member>
+        <member name="M:Api.Areas.EndUser.Controllers.TripController.BookingHours">
+            <summary>وضعیت ثبت سفر فوری و بازهٔ حرکت برنامه‌ریزی‌شدهٔ پت‌رسان به وقت تهران.</summary>
         </member>
         <member name="M:Api.Areas.EndUser.Controllers.TripController.Get(Application.Services.TripSrv.TripSrv.Dto.TripInputDto)">
             <summary>
@@ -7999,9 +8066,9 @@
             <returns>
             </returns>
         </member>
-        <member name="M:Api.Areas.EndUser.Controllers.TripCurrentController.Post(Application.Services.TripSrv.TripSrv.Dto.TripDto)">
+        <member name="M:Api.Areas.EndUser.Controllers.TripCurrentController.Post">
             <summary>
-            نمایش اطلاعات کاربر (متن از منابع: nameof(Resources.UserDetails))
+            ثبت مستقیم سفر از مسیر پرداخت پت‌رسان انجام می‌شود.
             </summary>
             <returns>
             </returns>
@@ -8093,12 +8160,12 @@
         </member>
         <member name="T:Api.Areas.EndUser.Controllers.TripScheduledController">
             <summary>
-            ساخت سفر پت‌رسانِ تاریخ‌دار (حالت سه — نه لحظه‌ای، نه متصل به رزرو کلینیک)
+            مسیر قبلی ثبت سفر تاریخ‌دار پت‌رسان
             </summary>
         </member>
-        <member name="M:Api.Areas.EndUser.Controllers.TripScheduledController.Post(Application.Services.TripSrv.TripSrv.Dto.TripScheduledCreateDto)">
+        <member name="M:Api.Areas.EndUser.Controllers.TripScheduledController.Post">
             <summary>
-            آیتم جدید
+            ثبت سفر تاریخ‌دار با پرداخت اولیه انجام می‌شود.
             </summary>
         </member>
         <member name="T:Api.Areas.EndUser.Controllers.TripSetRebateController">
@@ -10297,7 +10364,7 @@
             مرتبط با بنر ها
             </summary>
         </member>
-        <member name="M:Api.Controllers.BannerController.#ctor(Application.Services.Content.BannerSrv.Iface.IBannerService)">
+        <member name="M:Api.Controllers.BannerController.#ctor(Application.Services.Content.BannerSrv.Iface.IBannerService,Application.Services.Content.MainMenuSrv.Iface.IMainMenuService)">
             <summary>
             مرتبط با بنر ها
             </summary>
@@ -10390,6 +10457,15 @@
              جستجو
             </summary>
             <returns></returns> 
+        </member>
+        <member name="T:Api.Controllers.MainMenuController">
+            <summary>کارت‌های صفحه اصلی</summary>
+        </member>
+        <member name="M:Api.Controllers.MainMenuController.#ctor(Application.Services.Content.MainMenuSrv.Iface.IMainMenuService)">
+            <summary>کارت‌های صفحه اصلی</summary>
+        </member>
+        <member name="M:Api.Controllers.MainMenuController.Get(Application.Common.Dto.Input.BaseInputDto)">
+            <summary>کارت‌های فعال صفحه اصلی به ترتیب اولویت</summary>
         </member>
         <member name="T:Api.Controllers.PostCommentController">
             <summary>
@@ -10917,6 +10993,9 @@
             <summary>
             دریافت رویدادهای Webhook میاره. میاره روی پاسخ 5XX تا پنج بار تلاش مجدد می‌کند.
             </summary>
+        </member>
+        <member name="M:Api.Controllers.AndroidReleaseController.Get">
+            <summary>Returns the current public Android release, if one has been published.</summary>
         </member>
         <member name="T:Api.Controllers.Site.SiteAssistanceController">
             <summary>

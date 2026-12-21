@@ -1,4 +1,6 @@
 using Application.Common.Helpers;
+using Application.Services.Setting.NoticeSrv;
+using Application.Services.Setting.NoticeSrv.Dto;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Hangfire;
 using Hangfire.Server;
@@ -8,9 +10,8 @@ using System.Globalization;
 
 namespace Api.BackgroundJobs;
 
-public sealed class TelegramUserMilestoneJob(IDataBaseContext db, ITelegramNoticeService telegram)
+public sealed class TelegramUserMilestoneJob(IDataBaseContext db, INoticeEventService notices)
 {
-    private const long FirstMilestone = 700;
     private const long MilestoneStep = 100;
     private const string StateKey = "pastil-telegram-feed:user-milestones";
     private const string LastMilestoneField = "last-milestone";
@@ -20,9 +21,6 @@ public sealed class TelegramUserMilestoneJob(IDataBaseContext db, ITelegramNotic
     [AutomaticRetry(Attempts = 0)]
     public async Task RunAsync(PerformContext context, CancellationToken ct)
     {
-        if (!telegram.IsConfigured)
-            return;
-
         var state = context.Connection.GetAllEntriesFromHash(StateKey);
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var nextAttemptAt = state != null && state.TryGetValue(RetryAfterField, out var retryAfter)
@@ -31,30 +29,39 @@ public sealed class TelegramUserMilestoneJob(IDataBaseContext db, ITelegramNotic
         if (nextAttemptAt > now)
             return;
 
-        var previous = state != null && state.TryGetValue(LastMilestoneField, out var lastMilestone)
-            ? long.Parse(lastMilestone, CultureInfo.InvariantCulture)
-            : FirstMilestone - MilestoneStep;
-        var next = previous + MilestoneStep;
-        if (nextAttemptAt == 0)
+        var lastMilestone = state?.GetValueOrDefault(LastMilestoneField);
+        var previous = lastMilestone == null ? 0 : long.Parse(lastMilestone, CultureInfo.InvariantCulture);
+        if (nextAttemptAt == 0 || lastMilestone == null)
         {
             var total = await db.Users.LongCountAsync(user => !user.Deleted, ct);
-            if (total < next)
+            // Start at the current count without replaying earlier milestones when no checkpoint exists.
+            if (lastMilestone == null)
+                previous = Math.Max(0, total - 1) / MilestoneStep * MilestoneStep;
+            if (total < previous + MilestoneStep)
+            {
+                if (lastMilestone == null)
+                    Save(previous, retryAt: 0);
                 return;
+            }
 
             // A reached milestone stays pending if the process restarts or the user count drops.
             Save(previous, now);
         }
 
+        var next = previous + MilestoneStep;
+        var milestoneKey = next.ToString(CultureInfo.InvariantCulture);
         var count = SearchNormalizeHelper.ToPersianDigits(next.ToString("N0", CultureInfo.InvariantCulture));
-        var title = $"🎉🐾 تیم پاستیل، رسیدیم به {count} کاربر! 🥹🩷";
-        var text = $"{title}\n\nدم تک‌تکتون گرم که پاستیل رو با هم تا اینجا رسوندیم. 🍬✨\n\nحالا یه لحظه کار رو بذارید کنار و به خودتون یه پنجه‌بالا بدید! 🐶🐱🙌";
-        var entities = new[] { new TelegramTextEntity("bold", 0, title.Length) };
+        var result = await notices.CreateAsync(new NoticeCreateDto
+        {
+            Label = NoticeTypeLabels.UserMilestoneReached,
+            ReferenceId = next,
+            DeduplicationKey = $"{NoticeTypeLabels.UserMilestoneReached}:{milestoneKey}",
+            Metadata = new Dictionary<string, string> { ["userCount"] = count }
+        });
+        if (!result.IsSuccess || result.Data == null)
+            throw new InvalidOperationException($"Could not create the {next}-user milestone notice.");
 
-        var retry = await telegram.SendFeedMilestoneAsync(next, text, entities, ct);
-        if (retry is { } delay)
-            Save(previous, DateTimeOffset.UtcNow.Add(delay).ToUnixTimeSeconds());
-        else
-            Save(next, retryAt: 0);
+        Save(next, retryAt: 0);
 
         void Save(long milestone, long retryAt) => context.Connection.SetRangeInHash(StateKey,
             new Dictionary<string, string>

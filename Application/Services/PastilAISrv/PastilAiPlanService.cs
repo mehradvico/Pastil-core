@@ -93,6 +93,8 @@ namespace Application.Services.PastilAISrv
                 PlanCode = resolved.Plan.Code,
                 PlanName = resolved.Plan.Name,
                 SubscriptionEndDateUtc = resolved.Subscription?.EndDateUtc,
+                RemainingGiftChats = await PastilAiQuotaPolicy.MessageCredits(_context, userId)
+                    .SumAsync(x => x.RemainingAiMessages, cancellationToken) ?? 0,
                 UsedChats = usage?.ChatCount ?? 0,
                 UsedImages = usage?.ImageCount ?? 0,
                 UsedAudio = usage?.AudioCount ?? 0,

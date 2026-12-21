@@ -92,13 +92,26 @@ namespace Application.Services.CoachSrvs.CoachSrv
             return new CoachSearchDto(input, model, _mapper);
         }
 
-        public async Task<BaseResultDto<CoachVDto>> FindAsyncVDto(long id, bool includeDeleted = false)
+        public Task<BaseResultDto<CoachVDto>> FindAsyncVDto(long id, bool includeDeleted = false) =>
+            FindProfileAsync(id, includeDeleted, publicOnly: false);
+
+        private IQueryable<Coach> PublicCoaches() =>
+            _context.Coaches.Where(g => !g.Deleted && g.Active && g.Approved);
+
+        public Task<bool> IsPublicAsync(long id) =>
+            PublicCoaches().TagWith("Pastil.Coach.Profile.Visibility").AnyAsync(g => g.Id == id);
+
+        private async Task<BaseResultDto<CoachVDto>> FindProfileAsync(long id, bool includeDeleted, bool publicOnly)
         {
-            var item = await _context.Coaches
+            var venues = publicOnly ? PublicCoaches() : _context.Coaches.Where(g => includeDeleted || !g.Deleted);
+            var query = venues.AsNoTracking()
                 .Include(g => g.Picture).Include(g => g.Icon).Include(g => g.BackgroundPicture)
-                .Include(g => g.City).Include(g => g.State).Include(g => g.Owner).Include(g => g.Provider)
-                .AsSplitQuery()
-                .FirstOrDefaultAsync(g => g.Id == id && (includeDeleted || !g.Deleted));
+                .Include(g => g.City).Include(g => g.State)
+                .Where(g => g.Id == id);
+            if (!publicOnly)
+                query = query.Include(g => g.Owner).Include(g => g.Provider);
+
+            var item = await query.TagWith("Pastil.Coach.Profile").FirstOrDefaultAsync();
             if (item == null)
                 return new BaseResultDto<CoachVDto>(false, Resource.Notification.NothingFound, null);
 
@@ -175,8 +188,8 @@ namespace Application.Services.CoachSrvs.CoachSrv
 
         public async Task<BaseResultDto<CoachVDto>> FindPublicAsync(long id)
         {
-            var found = await FindAsyncVDto(id);
-            if (!found.IsSuccess || !found.Data.Active || !found.Data.Approved)
+            var found = await FindProfileAsync(id, includeDeleted: false, publicOnly: true);
+            if (!found.IsSuccess)
                 return new BaseResultDto<CoachVDto>(false, Resource.Notification.NothingFound, null);
             var view = found.Data;
             Sanitize(view);

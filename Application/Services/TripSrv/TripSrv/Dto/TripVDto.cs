@@ -63,6 +63,8 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public TripVenueHandoffVDto VenueHandoff { get; set; }
         public bool IsReturnLeg { get; set; }
         public DateTime? ProgressUpdateDate { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<TripProgressEventVDto> AdminTimeline { get; set; }
         public long? PansionReserveId { get; set; }
         public long? ClinicReserveId { get; set; }
         public long? SchoolReserveId { get; set; }

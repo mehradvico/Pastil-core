@@ -331,19 +331,34 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
 
         private async Task<List<GroomerServiceVDto>> ProjectAsync(IQueryable<GroomerService> query, string petSize, bool onlyActivePackages)
         {
-            var rows = await query.OrderBy(s => s.Id).Select(s => new
+            var rows = await query.Select(s => new
             {
                 s.UpdateDate, s.Id, s.GroomerId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
                 s.Active, s.Approved, s.ActivationValue, s.CommissionPercent, VenuePercent = s.Groomer.CommissionPercent, s.DurationMinutes, s.Description,
-                Packages = s.Packages
-                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active))
-                    .OrderBy(p => p.Price)
-                    .Select(p => new { p.UpdateDate, p.Id, p.GroomerServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize })
-                    .ToList(),
-                UserIds = s.ServiceUsers.Where(u => !u.Deleted && u.Active).Select(u => u.UserId).ToList(),
-            }).AsSplitQuery().ToListAsync();
+            }).TagWith("Pastil.Groomer.Catalog.Services").ToListAsync();
+            if (rows.Count == 0)
+                return [];
 
-            return rows.Select(r => new GroomerServiceVDto
+            var ids = rows.Select(s => s.Id).ToArray();
+            var packages = await _context.GroomerServicePackages.AsNoTracking()
+                .Where(p => ids.Contains(p.GroomerServiceId) && !p.Deleted && (!onlyActivePackages || p.Active))
+                .Select(p => new
+                {
+                    p.UpdateDate, p.Id, p.GroomerServiceId, p.Name, p.Price, p.PrePaymentPrice,
+                    p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize,
+                })
+                .TagWith("Pastil.Groomer.Catalog.Packages").ToListAsync();
+            if (!string.IsNullOrWhiteSpace(petSize))
+                packages.RemoveAll(p => !VenuePetSizes.Matches(p.PetSize, petSize));
+
+            var packagesByService = packages.ToLookup(p => p.GroomerServiceId);
+            var assignments = await _context.GroomerServiceUsers.AsNoTracking()
+                .Where(u => ids.Contains(u.GroomerServiceId) && !u.Deleted && u.Active)
+                .Select(u => new { u.GroomerServiceId, u.UserId })
+                .TagWith("Pastil.Groomer.Catalog.Assignees").ToListAsync();
+            var usersByService = assignments.ToLookup(u => u.GroomerServiceId, u => u.UserId);
+
+            return rows.OrderBy(r => r.Id).Select(r => new GroomerServiceVDto
             {
                 UpdateDate = r.UpdateDate, Id = r.Id,
                 GroomerId = r.GroomerId,
@@ -357,8 +372,8 @@ namespace Application.Services.GroomerSrvs.GroomerCatalogSrv
                 EffectiveCommissionPercent = VenueCommission.Resolve(r.CommissionPercent, r.VenuePercent),
                 DurationMinutes = r.DurationMinutes,
                 Description = r.Description,
-                UserIds = r.UserIds,
-                Packages = r.Packages.Where(p => string.IsNullOrWhiteSpace(petSize) || VenuePetSizes.Matches(p.PetSize, petSize))
+                UserIds = usersByService[r.Id].ToList(),
+                Packages = packagesByService[r.Id].OrderBy(p => p.Price).ThenBy(p => p.Id)
                     .Select(p => new GroomerServicePackageVDto
                 {
                     UpdateDate = p.UpdateDate, Id = p.Id,

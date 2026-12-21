@@ -4,6 +4,7 @@ using Application.Common.Interface;
 using Application.Services.PastilAISrv.Dto;
 using Application.Services.PastilAISrv.Iface;
 using Application.Services.PastilAISrv.Provider;
+using Entities.Entities.PastilAIField;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -53,8 +54,8 @@ namespace Api.Areas.EndUser.Controllers
                 .Select(x => new PastilAiProviderVDto
                 {
                     Name = x.Name,
-                    TextModel = x.TextModel,
-                    VisionModel = x.VisionModel,
+                    TextModel = x.GetChatModels(PastilAiInputType.Text).FirstOrDefault()?.Id,
+                    VisionModel = x.GetChatModels(PastilAiInputType.Image).FirstOrDefault()?.Id,
                     Order = x.Order,
                     Configured = !string.IsNullOrWhiteSpace(x.ResolveApiKey()),
                     SupportsImage = x.SupportsImage,
@@ -114,5 +115,13 @@ namespace Api.Areas.EndUser.Controllers
         [ProducesResponseType(typeof(BaseResultDto<PastilAiConversationDto>), 200)]
         public async Task<IActionResult> Conversation(long id, CancellationToken cancellationToken) =>
             Ok(await _chatService.GetUserConversationAsync(_currentUser.CurrentUser.UserId, id, cancellationToken));
+
+        /// <summary>
+        /// حذف گفت‌وگو از تاریخچهٔ حساب کاربر
+        /// </summary>
+        [HttpDelete("conversations/{id:long}")]
+        [ProducesResponseType(typeof(BaseResultDto), 200)]
+        public async Task<IActionResult> DeleteConversation(long id, CancellationToken cancellationToken) =>
+            Ok(await _chatService.DeleteUserConversationAsync(_currentUser.CurrentUser.UserId, id, cancellationToken));
     }
 }

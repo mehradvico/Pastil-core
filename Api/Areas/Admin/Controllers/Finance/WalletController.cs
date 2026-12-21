@@ -40,6 +40,7 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseInputDto), 200)]
         public IActionResult Get([FromQuery] WalletInputDto dto)
         {
+            dto.ExcludeCargo = true;
             var searchDto = _walletService.Search(dto);
             return Ok(searchDto);
         }

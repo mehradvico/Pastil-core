@@ -374,7 +374,8 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
         }
 
 
-        public async Task<BaseResultDto<MissingProductAdminListDto>> SearchAsync(MissingProductAdminSearchDto dto)
+        public async Task<BaseResultDto<MissingProductAdminListDto>> SearchAsync(
+            MissingProductAdminSearchDto dto, CancellationToken cancellationToken = default)
         {
             dto ??= new MissingProductAdminSearchDto();
             var pageNumber = Math.Max(1, dto.PageNumber);
@@ -400,9 +401,19 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             if (!string.IsNullOrEmpty(q))
                 query = query.Where(x => x.Name.Contains(q) || (x.Brand != null && x.Brand.Contains(q)));
 
-            var total = await query.CountAsync();
+            var oldestFirst = string.Equals(dto.Status, "submitted", StringComparison.OrdinalIgnoreCase);
+            if (dto.Continuous && !oldestFirst)
+                return Fail<MissingProductAdminListDto>(MsgInvalid);
+            var total = !dto.Continuous || !dto.AfterId.HasValue ? await query.CountAsync(cancellationToken) : 0;
+            if (dto.Continuous && dto.AfterId is long afterId)
+            {
+                if (dto.AfterSubmittedAtUtc is DateTime submittedAt)
+                    query = query.Where(x => x.SubmittedDate > submittedAt || (x.SubmittedDate == submittedAt && x.Id > afterId));
+                else
+                    query = query.Where(x => x.SubmittedDate.HasValue || x.Id > afterId);
+            }
 
-            var ordered = string.Equals(dto.Status, "submitted", StringComparison.OrdinalIgnoreCase)
+            var ordered = oldestFirst
                 ? query.OrderBy(x => x.SubmittedDate).ThenBy(x => x.Id)
                 : query.OrderByDescending(x => x.Id);
 
@@ -410,14 +421,15 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 .Include(x => x.Picture)
                 .Include(x => x.Pictures).ThenInclude(x => x.Picture)
                 .Include(x => x.Store)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
+                .Skip(dto.Continuous ? 0 : (int)Math.Min((long)(pageNumber - 1) * pageSize, int.MaxValue))
+                .Take(dto.Continuous ? pageSize + 1 : pageSize)
+                .ToListAsync(cancellationToken);
 
             return new BaseResultDto<MissingProductAdminListDto>(true, new MissingProductAdminListDto
             {
-                Items = items.Select(ToAdminDto).ToList(),
-                Total = total
+                Items = items.Take(pageSize).Select(ToAdminDto).ToList(),
+                Total = total,
+                HasMore = dto.Continuous && items.Count > pageSize
             });
         }
 
@@ -461,7 +473,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             if (dto.Price is < 0 || dto.Quantity is < 0)
                 return Fail<MissingProductApproveResultDto>(MsgInvalid);
 
-            var entity = await _context.MissingProducts.AsTracking().FirstOrDefaultAsync(x => x.Id == dto.Id);
+            var entity = await _context.MissingProducts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == dto.Id);
             if (entity == null)
                 return Fail<MissingProductApproveResultDto>(MsgNotFound, 3);
             if (entity.Status != MissingProductStatus.Submitted)
@@ -471,17 +483,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             var barcode = ProductItemBarcode.NormalizeForCatalogImport(dto.Barcode ?? entity.Barcode);
             if (officialName.Length > MaxNameLength || barcode?.Length > ProductItem.BarcodeMaxLength)
                 return Fail<MissingProductApproveResultDto>(MsgInvalid);
-
-            var now = DateTime.UtcNow;
-            var claimed = await _context.MissingProducts
-                .Where(x => x.Id == entity.Id && x.Status == MissingProductStatus.Submitted)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(x => x.Status, MissingProductStatus.Approved)
-                    .SetProperty(x => x.ReviewedDate, now)
-                    .SetProperty(x => x.ReviewedByUserId, adminUserId)
-                    .SetProperty(x => x.UpdateDate, now));
-            if (claimed == 0)
-                return Fail<MissingProductApproveResultDto>(MsgNotSubmitted);
 
             var productDto = new ProductDto
             {
@@ -501,18 +502,33 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 UpdateDate = DateTime.Now
             };
 
-            var inserted = await _productService.InsertAsyncDto(productDto);
+            var alreadyReviewed = false;
+            var inserted = await _productService.InsertAsyncDto(productDto, async createdProductId =>
+            {
+                var now = DateTime.UtcNow;
+                var claimed = await _context.MissingProducts
+                    .Where(x => x.Id == entity.Id && x.Status == MissingProductStatus.Submitted)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.Status, MissingProductStatus.Approved)
+                        .SetProperty(x => x.ProductId, createdProductId)
+                        .SetProperty(x => x.ReviewedDate, now)
+                        .SetProperty(x => x.ReviewedByUserId, adminUserId)
+                        .SetProperty(x => x.UpdateDate, now));
+                if (claimed == 0)
+                {
+                    alreadyReviewed = true;
+                    throw new InvalidOperationException(MsgNotSubmitted);
+                }
+            });
             if (!inserted.IsSuccess || inserted.Data == null || inserted.Data.Id <= 0)
             {
-                await RevertClaimAsync(entity.Id);
+                if (alreadyReviewed)
+                    return Fail<MissingProductApproveResultDto>(MsgNotSubmitted);
                 _logger.LogWarning("MissingProduct {Id} approval failed while creating the catalog product (slug {Slug}).", entity.Id, slug);
                 return new BaseResultDto<MissingProductApproveResultDto>(false, inserted.Messages ?? new List<Tuple<string, string>>(), null, 1);
             }
 
             var productId = inserted.Data.Id;
-            await _context.MissingProducts
-                .Where(x => x.Id == entity.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ProductId, productId));
 
             try
             {
@@ -553,7 +569,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
             if (dto == null || dto.Id <= 0 || string.IsNullOrWhiteSpace(reason) || reason.Length > MaxReasonLength)
                 return Fail<MissingProductAdminDto>("دلیل رد لازم است (حداکثر ۵۰۰ کاراکتر).");
 
-            var entity = await _context.MissingProducts.AsTracking()
+            var entity = await _context.MissingProducts.AsNoTracking()
                 .Include(x => x.Picture).Include(x => x.Store)
                 .FirstOrDefaultAsync(x => x.Id == dto.Id);
             if (entity == null)
@@ -562,13 +578,22 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 return Fail<MissingProductAdminDto>(MsgNotSubmitted);
 
             var now = DateTime.UtcNow;
+            var updated = await _context.MissingProducts
+                .Where(x => x.Id == entity.Id && x.Status == MissingProductStatus.Submitted)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.Status, MissingProductStatus.Rejected)
+                    .SetProperty(x => x.RejectionReason, reason)
+                    .SetProperty(x => x.ReviewedDate, now)
+                    .SetProperty(x => x.ReviewedByUserId, adminUserId)
+                    .SetProperty(x => x.UpdateDate, now));
+            if (updated == 0)
+                return Fail<MissingProductAdminDto>(MsgNotSubmitted);
+
             entity.Status = MissingProductStatus.Rejected;
             entity.RejectionReason = reason;
             entity.ReviewedDate = now;
             entity.ReviewedByUserId = adminUserId;
             entity.UpdateDate = now;
-            await _context.SaveChangesAsync();
-
             await NotifyStoreAsync(entity.StoreId, PushTypeEnum.PushMissingProductRejected, entity.Name, reason);
 
             return new BaseResultDto<MissingProductAdminDto>(true, ToAdminDto(entity));
@@ -727,16 +752,6 @@ namespace Application.Services.ProductSrvs.MissingProductSrv
                 entity.Status = MissingProductStatus.Draft;
                 entity.RejectionReason = null;
             }
-        }
-
-        private async Task RevertClaimAsync(long id)
-        {
-            await _context.MissingProducts
-                .Where(x => x.Id == id && x.Status == MissingProductStatus.Approved && x.ProductId == null)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(x => x.Status, MissingProductStatus.Submitted)
-                    .SetProperty(x => x.ReviewedDate, (DateTime?)null)
-                    .SetProperty(x => x.ReviewedByUserId, (long?)null));
         }
 
         private async Task<List<MissingProductSimilarProductDto>> FindSimilarProductsAsync(string name, CancellationToken cancellationToken)

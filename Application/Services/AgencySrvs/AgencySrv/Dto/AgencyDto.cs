@@ -55,6 +55,7 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
     public class AgencyVDto
     {
         public int Kind { get; set; }
+        public bool? IsDaycare { get; set; }
         public long Id { get; set; }
         public string Name { get; set; }
         public string Phone { get; set; }
@@ -79,6 +80,7 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
     public class AgencyRow
     {
         public int Kind { get; set; }
+        public bool? IsDaycare { get; set; }
         public long Id { get; set; }
         public string Name { get; set; }
         public string Phone { get; set; }
@@ -98,6 +100,10 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
         public string OwnerFirstName { get; set; }
         public string OwnerLastName { get; set; }
         public string OwnerMobile { get; set; }
+        public long CityId { get; set; }
+        public long? NeighborhoodId { get; set; }
+        public long? PictureId { get; set; }
+        public long? IconId { get; set; }
         public string CityName { get; set; }
         public string StateName { get; set; }
         public string NeighborhoodName { get; set; }
@@ -108,6 +114,7 @@ namespace Application.Services.AgencySrvs.AgencySrv.Dto
         public AgencyVDto ToView() => new AgencyVDto
         {
             Kind = Kind,
+            IsDaycare = IsDaycare,
             Id = Id,
             Name = Name,
             Phone = Phone,

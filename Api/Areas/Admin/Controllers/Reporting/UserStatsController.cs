@@ -22,11 +22,18 @@ namespace Api.Areas.Admin.Controllers
         [HttpGet]
         [ProducesResponseType(typeof(BaseResultDto<UserStatsDto>), 200)]
         public async Task<IActionResult> Get([FromServices] IAuthorizationService authorization,
-            [FromQuery] bool includeRecentProfiles = false)
+            [FromQuery] bool includeRecentProfiles = false,
+            [FromQuery] bool includeRecentPetPhotos = false)
         {
             var dto = await _service.GetAsync();
-            if (includeRecentProfiles && (await authorization.AuthorizeAsync(User, global::Api.Authorization.PolicyNames.AdminOnly)).Succeeded)
-                dto.RecentProfilePhotos = await _service.GetRecentProfilePhotosAsync(HttpContext.RequestAborted);
+            if ((includeRecentProfiles || includeRecentPetPhotos) &&
+                (await authorization.AuthorizeAsync(User, global::Api.Authorization.PolicyNames.AdminOnly)).Succeeded)
+            {
+                if (includeRecentProfiles)
+                    dto.RecentProfilePhotos = await _service.GetRecentProfilePhotosAsync(HttpContext.RequestAborted);
+                if (includeRecentPetPhotos)
+                    dto.RecentPetPhotos = await _service.GetRecentPetPhotosAsync(HttpContext.RequestAborted);
+            }
 
             return Ok(new BaseResultDto<UserStatsDto>(true, dto));
         }

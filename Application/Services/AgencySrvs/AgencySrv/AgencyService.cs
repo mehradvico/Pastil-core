@@ -97,16 +97,26 @@ namespace Application.Services.AgencySrvs.AgencySrv
                     .GroupBy(row => new { row.User, Provider = row.User == null ? row.Branch.ProviderId : null })
                     .Select(group => group.Min(row => row.Branch.Id));
 
+                // Fetch display fields by key after limiting the candidates.
                 var branches = await identified
                     .Where(row => branchIds.Contains(row.Branch.Id))
                     .OrderBy(row => row.JoinedAt == null)
                     .ThenBy(row => row.JoinedAt)
                     .ThenBy(row => row.Branch.Id)
                     .Take(limit)
+                    .Where(row => _context.Cities.Any(city => city.Id == row.Branch.CityId))
                     .Select(row => new ShowcaseCandidate(row.User, row.User == null ? row.Branch.ProviderId : null, row.JoinedAt,
                         new AgencyShowcaseVDto(row.Branch.Kind, row.Branch.Id, row.Branch.Name,
-                            row.Branch.NeighborhoodName ?? row.Branch.AddressValue, row.Branch.CityName,
-                            row.Branch.RateAvg, row.Branch.PictureUrl, row.Branch.IconUrl)))
+                            _context.Neighborhoods.Where(neighborhood => neighborhood.Id == row.Branch.NeighborhoodId)
+                                .Select(neighborhood => neighborhood.Name).FirstOrDefault() ?? row.Branch.AddressValue,
+                            _context.Cities.Where(city => city.Id == row.Branch.CityId)
+                                .Select(city => city.Name).FirstOrDefault(),
+                            row.Branch.RateAvg,
+                            _context.Pictures.Where(picture => picture.Id == row.Branch.PictureId)
+                                .Select(picture => picture.Url + "/" + picture.Name).FirstOrDefault(),
+                            _context.Pictures.Where(picture => picture.Id == row.Branch.IconId)
+                                .Select(picture => picture.Url + "/" + picture.Name).FirstOrDefault())))
+                    .TagWith("Pastil.Agency.Showcase.Branches")
                     .ToListAsync(cancellationToken);
                 candidates.AddRange(branches);
             }
@@ -205,16 +215,19 @@ namespace Application.Services.AgencySrvs.AgencySrv
             if (pansionIds.Length > 0)
             {
                 var pansions = await _context.Pansions.Where(branch => pansionIds.Contains(branch.Id))
-                    .Select(branch => new { branch.Id, branch.IsDaycare, branch.PansionPrice, branch.SchoolPrice })
+                    .Select(branch => new { branch.Id, branch.IsDaycare, branch.OffersNormalBoarding, branch.IsInfectious, branch.IsNonInfectiousCare })
                     .ToListAsync(cancellationToken);
                 foreach (var branch in pansions)
                 {
-                    var hasDaycare = branch.IsDaycare == true || (branch.IsDaycare == null && branch.SchoolPrice > 0);
                     var names = new List<string>();
-                    if (branch.IsDaycare != true && (!hasDaycare || branch.PansionPrice > 0))
-                        names.Add("پانسیون روزانه");
-                    if (hasDaycare)
+                    if (branch.IsDaycare)
                         names.Add("مهد پت");
+                    else
+                    {
+                        if (branch.OffersNormalBoarding) names.Add("پانسیون عادی");
+                        if (branch.IsInfectious) names.Add("پانسیون عفونی");
+                        if (branch.IsNonInfectiousCare) names.Add("پانسیون درمانی");
+                    }
                     services[((int)AgencyKindEnum.Pansion, branch.Id)] = names.ToArray();
                 }
             }

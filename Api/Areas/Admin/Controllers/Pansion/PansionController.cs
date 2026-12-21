@@ -45,7 +45,7 @@ namespace Api.Areas.Admin.Controllers
         /// <returns>
         /// </returns>
         [HttpGet("{id}")]
-        [ProducesResponseType(typeof(BaseResultDto<PansionDto>), 200)]
+        [ProducesResponseType(typeof(BaseResultDto<PansionVDto>), 200)]
         public async Task<IActionResult> Get(long id)
         {
             var Pansion = await _PansionService.FindAsyncVDto(id, includeDeleted: true);

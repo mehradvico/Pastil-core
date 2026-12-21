@@ -17,6 +17,7 @@ namespace Application.Services.CoachSrvs.CoachSrv.Iface
         /// <summary>جستجوی عمومی: فقط مربی تأییدشده و فعال، بدون شناسه‌ی مالک/ارائه‌دهنده.</summary>
         CoachSearchDto SearchPublic(CoachInputDto input);
         Task<BaseResultDto<CoachVDto>> FindPublicAsync(long id);
+        Task<bool> IsPublicAsync(long id);
         Task<BaseResultDto<CoachVDto>> CreateAsync(CoachDto dto, bool byAdmin, long actorUserId);
         Task<BaseResultDto> UpdateAsync(CoachDto dto, long? ownerUserId);
         Task<BaseResultDto> UpdateActiveAsync(CoachActiveDto dto, long? ownerUserId);

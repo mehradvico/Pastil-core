@@ -36,9 +36,9 @@ namespace Api.Areas.Admin.Controllers
         ///<returns></returns>
         [HttpGet]
         [ProducesResponseType(typeof(NoticeSearchDto), 200)]
-        public IActionResult Get([FromQuery] NoticeInputDto dto)
+        public async Task<IActionResult> Get([FromQuery] NoticeInputDto dto)
         {
-            return Ok(_noticeService.Search(dto));
+            return Ok(await _noticeService.SearchAsync(dto));
         }
         
         ///<summary>

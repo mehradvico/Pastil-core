@@ -27,6 +27,7 @@ namespace Application.Services.PastilAISrv.Iface
         Task<BaseResultDto<PastilAiAskResultDto>> AskAsync(long userId, PastilAiAskDto dto, CancellationToken cancellationToken);
         Task<PastilAiConversationSearchDto> GetUserConversationsAsync(long userId, BaseInputDto dto, CancellationToken cancellationToken);
         Task<BaseResultDto<PastilAiConversationDto>> GetUserConversationAsync(long userId, long id, CancellationToken cancellationToken);
+        Task<BaseResultDto> DeleteUserConversationAsync(long userId, long id, CancellationToken cancellationToken);
         Task<PastilAiConversationSearchDto> SearchAdminAsync(PastilAiConversationInputDto dto, CancellationToken cancellationToken);
         Task<BaseResultDto<PastilAiConversationDto>> GetAdminConversationAsync(long id, CancellationToken cancellationToken);
     }

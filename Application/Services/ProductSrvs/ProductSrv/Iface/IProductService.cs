@@ -4,6 +4,7 @@ using Application.Services.CommonSrv.SearchSrv.Dto;
 using Application.Services.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Entities.Entities;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Threading;
@@ -15,6 +16,7 @@ namespace Application.Services.ProductSrvs.ProductSrv.Iface
         Task<BaseResultDto<ProductDto>> FindAsyncDto(long id, long? storeId = null);
         Task<BaseResultDto<ProductVDto>> FindAsyncVDto(long id, bool visit);
         Task<BaseResultDto<ProductDto>> InsertAsyncDto(ProductDto dto);
+        Task<BaseResultDto<ProductDto>> InsertAsyncDto(ProductDto dto, Func<long, Task> beforeCommit);
         ProductSearchDto Search(ProductInputDto baseSearchDto, bool searchItemBarcodes = false);
         Task<List<SearchProductDto>> SearchMinAsync(SearchRequestDto request, CancellationToken cancellationToken = default);
         Task<List<long>> SearchCatalogProductIdsAsync(SearchRequestDto request, CancellationToken cancellationToken = default, long? currentStoreId = null);

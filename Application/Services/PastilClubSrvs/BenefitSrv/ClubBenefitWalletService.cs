@@ -31,6 +31,9 @@ namespace Application.Services.PastilClubSrvs.BenefitSrv
             var credits = _context.ClubPromotionalWalletCredits.AsNoTracking().Where(item => item.UserId == userId);
             var aiBenefits = _context.PastilAiSubscriptions.AsNoTracking()
                 .Where(item => item.UserId == userId && item.ClubRewardRedemptionId.HasValue);
+            var messages = _context.ClubRewardRedemptions.AsNoTracking()
+                .Where(item => item.UserId == userId && item.BenefitType == ClubRewardBenefitTypeEnum.PastilAIMessages &&
+                    item.RemainingAiMessages.HasValue && item.Status == ClubRewardRedemptionStatusEnum.Completed);
             if (!includeConsumed)
             {
                 coupons = coupons.Where(item => !item.Used && item.ExpiresAt > now);
@@ -38,10 +41,14 @@ namespace Application.Services.PastilClubSrvs.BenefitSrv
                 credits = credits.Where(item => item.Status == ClubPromotionalCreditStatusEnum.Active &&
                     item.RemainingAmount > 0 && item.ExpiresAt > now);
                 aiBenefits = aiBenefits.Where(item => item.EndDateUtc > DateTime.UtcNow);
+                messages = messages.Where(item => item.RemainingAiMessages > 0 && item.ExpiresAt > now);
             }
 
             var result = new ClubBenefitWalletVDto
             {
+                MessageCredits = await messages.OrderBy(item => item.ExpiresAt)
+                    .Select(item => new ClubMessageCreditDto(item.Id, item.RewardTemplate.Title,
+                        item.RemainingAiMessages.Value, item.ExpiresAt)).ToListAsync(cancellationToken),
                 Coupons = await coupons.OrderBy(item => item.ExpiresAt).Select(item => new ClubCouponVDto
                 {
                     Id = item.Id,
@@ -72,6 +79,7 @@ namespace Application.Services.PastilClubSrvs.BenefitSrv
                     RemainingAmount = item.RemainingAmount,
                     ServiceScopeType = item.ServiceScopeType,
                     ServiceScopeId = item.ServiceScopeId,
+                    CreateDateUtc = item.CreateDate,
                     ExpiresAt = item.ExpiresAt,
                     Status = item.Status
                 }).ToListAsync(cancellationToken),

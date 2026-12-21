@@ -18,6 +18,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -246,6 +247,32 @@ namespace Application.Services.Accounting.DriverSrv
                 await _noticeService.CreateAsync(new NoticeCreateDto { Label = NoticeTypeLabels.DriverUpdated, ActorUserId = dto.OwnerId, ReferenceType = "Driver", ReferenceId = dto.Id, DeduplicationKey = $"{NoticeTypeLabels.DriverUpdated}:{dto.Id}:{DateTime.UtcNow.Ticks}", Metadata = new Dictionary<string, string> { { "driverName", dto.Name } } });
             return result;
         }
+
+        public async Task<BaseResultDto> DeleteAsync(long id)
+        {
+            await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            var driver = await _context.Drivers.AsTracking().FirstOrDefaultAsync(d => d.Id == id);
+            if (driver == null)
+                return new BaseResultDto(false, Resource.Notification.NothingFound);
+            if (driver.Deleted)
+                return new BaseResultDto(true);
+
+            var hasOpenTrip = await _context.Trips.AnyAsync(t =>
+                t.DriverId == id &&
+                (t.TripStatusId == (long)TripStatusEnum.TripStatus_Requested ||
+                 (t.TripStatusId == (long)TripStatusEnum.TripStatus_Accepted &&
+                  t.ProgressStageId != (int)TripProgressStageEnum.ArrivedDestination)));
+            if (hasOpenTrip)
+                return new BaseResultDto(false, "این راننده سفرِ باز دارد. پس از پایان سفر یا واگذاری آن به رانندهٔ دیگر، حذف را انجام دهید.");
+
+            driver.Deleted = true;
+            driver.Active = false;
+            driver.OnlineExpiresAtUtc = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return new BaseResultDto(true);
+        }
+
         public async Task<BaseResultDto> ResubmitAsyncDto(DriverDto dto, long ownerId)
         {
             if (dto == null || dto.Id <= 0)

@@ -1,3 +1,6 @@
+using System.Threading;
+using Api.Authorization;
+using Application.Services.Accounting.UserSrv.Iface;
 using Application.Common.Dto.Result;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
@@ -26,10 +29,14 @@ namespace Api.Areas.Admin.Controllers
 
         [HttpGet]
         [ProducesResponseType(typeof(CoachReservePage), 200)]
-        public IActionResult Get([FromQuery] CoachReserveSearchInputDto dto)
+        public async Task<IActionResult> Get([FromQuery] CoachReserveSearchInputDto dto,
+            [FromQuery] bool unified, [FromServices] IUserService users, CancellationToken ct)
         {
             dto.OwnerUserId = null;
-            return Ok(_service.Search(dto));
+            if (!unified) return Ok(_service.Search(dto));
+
+            var includeOnline = await AdminConsultationReadAccess.CanReadAsync(HttpContext, users);
+            return Ok(await _service.SearchUnifiedAsync(dto, includeOnline, ct));
         }
 
         [HttpGet("{id:long}")]

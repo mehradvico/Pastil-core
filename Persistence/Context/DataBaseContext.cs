@@ -217,6 +217,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<Bank> Banks { get; set; }
         public DbSet<BankCard> BankCards { get; set; }
         public DbSet<Banner> Banners { get; set; }
+        public DbSet<MainMenu> MainMenus { get; set; }
         public DbSet<BaseDetail> BaseDetails { get; set; }
         public DbSet<Brand> Brands { get; set; }
         public DbSet<Cargo> Cargoes { get; set; }
@@ -236,6 +237,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         public DbSet<ClubRewardPetType> ClubRewardPetTypes { get; set; }
         public DbSet<ClubRewardOffer> ClubRewardOffers { get; set; }
         public DbSet<ClubRewardRedemption> ClubRewardRedemptions { get; set; }
+        public DbSet<ClubYaldaParticipation> ClubYaldaParticipations { get; set; }
         public DbSet<ClubCoupon> ClubCoupons { get; set; }
         public DbSet<ClubFreeDeliveryBenefit> ClubFreeDeliveryBenefits { get; set; }
         public DbSet<ClubPromotionalWalletCredit> ClubPromotionalWalletCredits { get; set; }
@@ -729,8 +731,12 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             modelBuilder.Entity<Pansion>().ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL");
-                t.HasCheckConstraint("CK_Pansions_NonInfectiousCareMode", "[IsNonInfectiousCare] = 0 OR ([IsInfectious] = 0 AND ([IsDaycare] IS NULL OR [IsDaycare] = 0))");
+                t.HasCheckConstraint("CK_Pansions_BoardingServices", "([IsDaycare] = 1 AND [OffersNormalBoarding] = 0 AND [IsNonInfectiousCare] = 0) OR ([IsDaycare] = 0 AND ([OffersNormalBoarding] = 1 OR [IsInfectious] = 1 OR [IsNonInfectiousCare] = 1))");
             });
+            modelBuilder.Entity<Pansion>().HasIndex(p => p.SplitFromPansionId)
+                .IsUnique().HasFilter("[SplitFromPansionId] IS NOT NULL");
+            modelBuilder.Entity<Pansion>().HasOne<Pansion>().WithMany()
+                .HasForeignKey(p => p.SplitFromPansionId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<School>().ToTable(t => t.HasCheckConstraint("CK_Schools_Owner", "[ProviderId] IS NOT NULL"));
 
             modelBuilder.Entity<StoryItem>(entity =>
@@ -1040,6 +1046,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     .OnDelete(DeleteBehavior.Restrict);
             });
             modelBuilder.Entity<Driver>().Property(item => item.CommissionPercent).HasPrecision(5, 2);
+
             modelBuilder.Entity<Entities.Entities.PrescriptionField.OnlinePrescription>(entity =>
             {
                 entity.Property(item => item.Text).HasMaxLength(4000);
@@ -1185,7 +1192,8 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             {
                 entity.Property(item => item.RowVersion).IsRowVersion();
                 entity.Property(item => item.RejectReason).HasMaxLength(1000);
-                entity.HasIndex(item => new { item.UserId, item.RewardTemplateId }).IsUnique();
+                entity.HasIndex(item => new { item.UserId, item.RewardTemplateId })
+                    .IsUnique().HasFilter("[SourceType] <> 3");
                 entity.HasIndex(item => new { item.UserId, item.Status, item.ExpiresAt });
                 entity.HasIndex(item => new { item.RewardTemplateId, item.Status });
                 entity.HasOne(item => item.User)
@@ -1196,6 +1204,15 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                     .WithMany(item => item.Offers)
                     .HasForeignKey(item => item.RewardTemplateId)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<ClubYaldaParticipation>(entity =>
+            {
+                entity.HasKey(item => new { item.Year, item.UserId, item.Chance });
+                entity.HasIndex(item => new { item.Year, item.UserId, item.SessionId }).IsUnique();
+                entity.HasOne<User>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(item => item.RewardRedemption).WithMany()
+                    .HasForeignKey(item => item.RewardRedemptionId).OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<ClubRewardRedemption>(entity =>
@@ -1579,6 +1596,12 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
            .HasQueryFilter(post => EF.Property<bool>(post, "Deleted") == false);
             modelBuilder.Entity<Post>()
            .HasQueryFilter(post => EF.Property<bool>(post, "Deleted") == false);
+            modelBuilder.Entity<MainMenu>()
+                .HasOne(card => card.Picture)
+                .WithMany()
+                .HasForeignKey(card => card.PictureId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<Banner>()
            .HasQueryFilter(x => EF.Property<bool>(x, "Deleted") == false);
             modelBuilder.Entity<Category>()
@@ -2085,6 +2108,14 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
                 .WithMany()
                 .HasForeignKey(tp => tp.UserPetId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<TripProgressEvent>(entity =>
+            {
+                entity.ToTable("TripProgressEvents");
+                entity.Property(item => item.Kind).HasMaxLength(40).IsRequired();
+                entity.HasIndex(item => new { item.TripId, item.OccurredAt });
+                entity.HasOne(item => item.Trip).WithMany().HasForeignKey(item => item.TripId).OnDelete(DeleteBehavior.Cascade);
+            });
 
 
             modelBuilder.Entity<User>(e =>

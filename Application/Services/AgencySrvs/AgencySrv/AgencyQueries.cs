@@ -53,6 +53,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
             return model.Select(s => new AgencyRow
             {
                 Kind = (int)AgencyKindEnum.Store,
+                IsDaycare = null,
                 Id = s.Id,
                 Name = s.Name,
                 Phone = s.Mobile ?? s.Phone,
@@ -72,6 +73,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 OwnerFirstName = s.Provider != null ? s.Provider.User.FirstName : s.Users.OrderBy(u => u.Id).Select(u => u.FirstName).FirstOrDefault(),
                 OwnerLastName = s.Provider != null ? s.Provider.User.LastName : s.Users.OrderBy(u => u.Id).Select(u => u.LastName).FirstOrDefault(),
                 OwnerMobile = s.Provider != null ? s.Provider.User.Mobile : s.Users.OrderBy(u => u.Id).Select(u => u.Mobile).FirstOrDefault(),
+                CityId = s.CityId,
+                NeighborhoodId = null,
+                PictureId = s.PictureId,
+                IconId = s.IconId,
                 CityName = s.City.Name,
                 StateName = s.City.State.Name,
                 NeighborhoodName = null,
@@ -111,6 +116,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
             return model.Select(g => new AgencyRow
             {
                 Kind = (int)AgencyKindEnum.Groomer,
+                IsDaycare = null,
                 Id = g.Id,
                 Name = g.Name,
                 Phone = g.Phone,
@@ -130,6 +136,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 OwnerFirstName = g.Owner.FirstName,
                 OwnerLastName = g.Owner.LastName,
                 OwnerMobile = g.Owner.Mobile,
+                CityId = g.CityId,
+                NeighborhoodId = g.NeighborhoodId,
+                PictureId = g.PictureId,
+                IconId = g.IconId,
                 CityName = g.City.Name,
                 StateName = g.City.State.Name,
                 NeighborhoodName = g.Neighborhood.Name,
@@ -169,6 +179,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
             return model.Select(g => new AgencyRow
             {
                 Kind = (int)AgencyKindEnum.Clinic,
+                IsDaycare = null,
                 Id = g.Id,
                 Name = g.Name,
                 Phone = g.Phone,
@@ -188,6 +199,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 OwnerFirstName = g.Owner.FirstName,
                 OwnerLastName = g.Owner.LastName,
                 OwnerMobile = g.Owner.Mobile,
+                CityId = g.CityId,
+                NeighborhoodId = g.NeighborhoodId,
+                PictureId = g.PictureId,
+                IconId = g.IconId,
                 CityName = g.City.Name,
                 StateName = g.City.State.Name,
                 NeighborhoodName = g.Neighborhood.Name,
@@ -226,6 +241,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
             return model.Select(g => new AgencyRow
             {
                 Kind = (int)AgencyKindEnum.Coach,
+                IsDaycare = null,
                 Id = g.Id,
                 Name = g.Name,
                 Phone = g.Phone,
@@ -245,6 +261,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 OwnerFirstName = g.Owner.FirstName,
                 OwnerLastName = g.Owner.LastName,
                 OwnerMobile = g.Owner.Mobile,
+                CityId = g.CityId,
+                NeighborhoodId = g.NeighborhoodId,
+                PictureId = g.PictureId,
+                IconId = g.IconId,
                 CityName = g.City.Name,
                 StateName = g.City.State.Name,
                 NeighborhoodName = g.Neighborhood.Name,
@@ -275,6 +295,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
             return model.Select(p => new AgencyRow
             {
                 Kind = (int)AgencyKindEnum.Pansion,
+                IsDaycare = p.IsDaycare,
                 Id = p.Id,
                 Name = p.Name,
                 Phone = p.Provider != null ? p.Provider.User.Mobile : null,
@@ -294,6 +315,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 OwnerFirstName = p.Provider != null ? p.Provider.User.FirstName : null,
                 OwnerLastName = p.Provider != null ? p.Provider.User.LastName : null,
                 OwnerMobile = p.Provider != null ? p.Provider.User.Mobile : null,
+                CityId = p.CityId,
+                NeighborhoodId = null,
+                PictureId = p.PictureId,
+                IconId = null,
                 CityName = p.City.Name,
                 StateName = p.City.State.Name,
                 NeighborhoodName = null,
@@ -326,6 +351,7 @@ namespace Application.Services.AgencySrvs.AgencySrv
             return model.Select(p => new AgencyRow
             {
                 Kind = (int)AgencyKindEnum.School,
+                IsDaycare = null,
                 Id = p.Id,
                 Name = p.Name,
                 Phone = p.Provider != null ? p.Provider.User.Mobile : null,
@@ -345,6 +371,10 @@ namespace Application.Services.AgencySrvs.AgencySrv
                 OwnerFirstName = p.Provider != null ? p.Provider.User.FirstName : null,
                 OwnerLastName = p.Provider != null ? p.Provider.User.LastName : null,
                 OwnerMobile = p.Provider != null ? p.Provider.User.Mobile : null,
+                CityId = p.CityId,
+                NeighborhoodId = null,
+                PictureId = p.PictureId,
+                IconId = null,
                 CityName = p.City.Name,
                 StateName = p.City.State.Name,
                 NeighborhoodName = null,

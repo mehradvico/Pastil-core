@@ -86,7 +86,7 @@ public class PastilFundedDiscountTests : IClassFixture<ClinicLocalDbFixture>
     {
         using var c = _fixture.NewContext();
         c.Database.ExecuteSqlRaw("IF OBJECT_ID('dbo.UpdateProductPrice') IS NULL EXEC('CREATE PROCEDURE dbo.UpdateProductPrice @FilterType nvarchar(50), @FilterIds nvarchar(max) AS BEGIN SET NOCOUNT ON; END')");
-        c.Database.ExecuteSqlRaw(PastilDiscountProcedure.Sql);
+        c.Database.ExecuteSqlRaw(PastilDiscountProcedure.SqlWithExclusiveEndDate);
     }
 
     private (long StoreId, long ProductId, long ItemId) SeedItem(long basePrice = 1_000_000)
@@ -206,6 +206,20 @@ public class PastilFundedDiscountTests : IClassFixture<ClinicLocalDbFixture>
         Assert.Equal(DateTime.Now.Date.AddDays(5), Scalar<DateTime>("DiscountEndDate", w.ItemId));
     }
 
+    [Fact]
+    public void Procedure_drops_a_discount_at_the_start_of_its_stop_date_and_keeps_the_next_eligible_discount()
+    {
+        if (!_fixture.Available) return;
+        var shop = SeedItem();
+        var todayInTehran = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "Iran Standard Time").Date;
+        AddStoreWideDiscount(shop.StoreId, 25, pastil: false, endDate: todayInTehran);
+        AddStoreWideDiscount(shop.StoreId, 10, pastil: false, endDate: null);
+        AddStoreWideDiscount(shop.StoreId, 5, pastil: true, endDate: todayInTehran.AddDays(1));
+
+        Assert.Equal((15, 5, 850_000L), Run(shop.ProductId, shop.ItemId));
+        Assert.Equal(todayInTehran.AddDays(1), Scalar<DateTime>("DiscountEndDate", shop.ItemId));
+    }
+
     // ───────────── اعتبارسنجی DiscountService ─────────────
 
     public class Fake : DispatchProxy
@@ -233,14 +247,15 @@ public class PastilFundedDiscountTests : IClassFixture<ClinicLocalDbFixture>
         return proxy;
     }
 
-    private DiscountService NewDiscountService()
+    private DiscountService NewDiscountService(bool priceUpdateFails = false)
     {
         var code = Stub<Application.Services.Setting.CodeSrv.Iface.ICodeService>((m, a) =>
             m.Name == "GetByIdAsync" ? new Application.Services.Setting.CodeSrv.Dto.CodeDto { Id = (long)a[0], Label = "DiscountType_Product", Name = "Product" } : null);
         return new DiscountService(_fixture.NewContext(), _fixture.Mapper,
             Stub<Application.Services.StoreSrv.Iface.IStoreService>(),
             code,
-            Stub<Application.Services.ProductSrvs.ProductSrv.Iface.IProductService>());
+            Stub<Application.Services.ProductSrvs.ProductSrv.Iface.IProductService>((_, _) =>
+                priceUpdateFails ? throw new InvalidOperationException("Pricing failed") : null));
     }
 
     private T DiscountScalar<T>(string column, long storeId, string where = "1=1")
@@ -258,8 +273,33 @@ public class PastilFundedDiscountTests : IClassFixture<ClinicLocalDbFixture>
         return code.Id;
     }
 
-    private DiscountDto Dto(long storeId, long productId, int percent, bool pastil) =>
-        new() { StoreId = storeId, ProductId = productId, TypeId = TypeId(), Percent = percent, FundedByPastil = pastil, Active = true, EndDate = DateTime.Now.Date.AddDays(10), DiscountGroupId = 1 };
+    private DiscountDto Dto(long storeId, long productId, int percent, bool pastil)
+    {
+        using var context = _fixture.NewContext();
+        var group = new DiscountGroup { Name = "Discounts", Active = true };
+        context.DiscountGroups.Add(group);
+        context.SaveChanges();
+        return new DiscountDto
+        {
+            StoreId = storeId, ProductId = productId, TypeId = TypeId(), Percent = percent,
+            FundedByPastil = pastil, Active = true, EndDate = DateTime.Now.Date.AddDays(10), DiscountGroupId = group.Id
+        };
+    }
+
+    [Fact]
+    public async Task Create_rolls_back_the_discount_when_repricing_fails()
+    {
+        if (!_fixture.Available) return;
+        var shop = SeedItem();
+        var dto = Dto(shop.StoreId, shop.ProductId, 25, pastil: false);
+
+        var result = await NewDiscountService(priceUpdateFails: true).InsertAsync(dto);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("قیمت", Assert.Single(result.Messages).Item1);
+        await using var context = _fixture.NewContext();
+        Assert.False(await context.Discounts.AnyAsync(row => row.StoreId == shop.StoreId));
+    }
 
     [Fact]
     public async Task Admin_can_add_a_pastil_discount_only_up_to_the_stores_commission()

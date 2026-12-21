@@ -21,6 +21,7 @@ namespace Application.Services.Order.RebateSrv.Iface
         Task<BaseResultDto<RebateDto>> InsertForTargetAsync(RebateDto dto, Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum targetType, long targetId);
         /// <summary>فعال/غیرفعال کردن کد؛ با storeId فقط کدِ همان فروشگاه.</summary>
         Task<BaseResultDto> SetActiveAsync(long id, bool active, long? storeId = null);
+        Task DeactivateExpiredAutomaticAsync();
         /// <summary>حذف نرم کد؛ با storeId فقط کدِ همان فروشگاه.</summary>
         Task<BaseResultDto> DeleteForStoreAsync(long id, long? storeId);
         BaseResultDto<RebateVDto> GetRebateByCodeAsync(Cart cart, string Code);

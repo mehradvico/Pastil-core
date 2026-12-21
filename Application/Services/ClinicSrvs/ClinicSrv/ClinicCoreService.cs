@@ -94,13 +94,26 @@ namespace Application.Services.ClinicSrvs.ClinicSrv
             return new ClinicSearchDto(input, model, _mapper);
         }
 
-        public async Task<BaseResultDto<ClinicVDto>> FindAsyncVDto(long id, bool includeDeleted = false)
+        public Task<BaseResultDto<ClinicVDto>> FindAsyncVDto(long id, bool includeDeleted = false) =>
+            FindProfileAsync(id, includeDeleted, publicOnly: false);
+
+        private IQueryable<Clinic> PublicClinics() =>
+            _context.Clinics.Where(g => !g.Deleted && g.Active && g.Approved);
+
+        public Task<bool> IsPublicAsync(long id) =>
+            PublicClinics().TagWith("Pastil.Clinic.Profile.Visibility").AnyAsync(g => g.Id == id);
+
+        private async Task<BaseResultDto<ClinicVDto>> FindProfileAsync(long id, bool includeDeleted, bool publicOnly)
         {
-            var item = await _context.Clinics
+            var venues = publicOnly ? PublicClinics() : _context.Clinics.Where(g => includeDeleted || !g.Deleted);
+            var query = venues.AsNoTracking()
                 .Include(g => g.Picture).Include(g => g.Icon).Include(g => g.BackgroundPicture)
-                .Include(g => g.City).Include(g => g.State).Include(g => g.Owner).Include(g => g.Provider)
-                .AsSplitQuery()
-                .FirstOrDefaultAsync(g => g.Id == id && (includeDeleted || !g.Deleted));
+                .Include(g => g.City).Include(g => g.State)
+                .Where(g => g.Id == id);
+            if (!publicOnly)
+                query = query.Include(g => g.Owner).Include(g => g.Provider);
+
+            var item = await query.TagWith("Pastil.Clinic.Profile").FirstOrDefaultAsync();
             if (item == null)
                 return new BaseResultDto<ClinicVDto>(false, Resource.Notification.NothingFound, null);
 
@@ -180,8 +193,8 @@ namespace Application.Services.ClinicSrvs.ClinicSrv
 
         public async Task<BaseResultDto<ClinicVDto>> FindPublicAsync(long id)
         {
-            var found = await FindAsyncVDto(id);
-            if (!found.IsSuccess || !found.Data.Active || !found.Data.Approved)
+            var found = await FindProfileAsync(id, includeDeleted: false, publicOnly: true);
+            if (!found.IsSuccess)
                 return new BaseResultDto<ClinicVDto>(false, Resource.Notification.NothingFound, null);
             var view = found.Data;
             Sanitize(view);

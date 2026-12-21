@@ -1,3 +1,5 @@
+using Application.Services.VenueReservationSrv.Dto;
+using System.Threading;
 using Application.Common.Dto.Result;
 using Application.Services.ReservationCancellationSrv;
 using Application.Services.ClinicSrvs.ClinicReserveSrv.Dto;
@@ -21,6 +23,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv.Iface
         Task<BaseResultDto<ClinicReserveVDto>> CreateAsync(ClinicReserveInputDto dto, long bookerId);
 
         ClinicReservePage Search(ClinicReserveSearchInputDto input);
+        Task<VenueReservationListPage> SearchUnifiedAsync(ClinicReserveSearchInputDto input, bool includeOnline, CancellationToken ct);
 
         /// <summary>bookerId / ownerUserId (هر کدام پر باشد) دسترسی را به همان کاربر محدود می‌کند؛ هر دو خالی = ادمین.</summary>
         Task<BaseResultDto<ClinicReserveVDto>> FindAsync(long id, long? bookerId, long? ownerUserId);

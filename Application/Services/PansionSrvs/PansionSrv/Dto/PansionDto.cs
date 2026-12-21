@@ -13,6 +13,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         /// <summary>Read-only server timestamp; callers do not need to submit this value.</summary>
         public System.DateTime UpdateDate { get; set; }
 
+        /// <summary>نوع پروفایل هنگام ثبت الزامی است. مهد ساعتی با شناسه‌ای جدا از پانسیون ثبت می‌شود.</summary>
         public bool? IsDaycare { get; set; }
         public long? ProviderId { get; set; }
         public bool Active { get; set; }
@@ -29,9 +30,10 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public int RateCount { get; set; }
         public long? PictureId { get; set; }
         public bool Suggested { get; set; }
-        public bool IsInfectious { get; set; }
-
-        /// <summary>پذیرش اقامت شبانه برای حیوان بیمار غیرعفونی. حذف فیلد در ویرایش، مقدار فعلی را حفظ می‌کند.</summary>
+        /// <summary>پذیرش شبانهٔ پت سالم. فرم چندانتخابی هر سه گزینهٔ پذیرش را صریح می‌فرستد.</summary>
+        public bool? OffersNormalBoarding { get; set; }
+        public bool? IsInfectious { get; set; }
+        /// <summary>پانسیون درمانی برای پت بیمار غیرعفونی.</summary>
         public bool? IsNonInfectiousCare { get; set; }
         public double PansionPrice { get; set; }
         public double SchoolPrice { get; set; }

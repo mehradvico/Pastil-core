@@ -87,7 +87,7 @@ namespace Application.Services.Order.RebateSrv
                 return (null, 0);
             var services = parts.Select(item => item.ServiceId).Distinct().ToArray();
             var packages = parts.Select(item => item.PackageId).Distinct().ToArray();
-            var today = DateTime.Today;
+            var today = DiscountCalendar.Now.Date;
             var candidates = await context.Rebate.AsNoTracking()
                 .Where(rebate => rebate.IsAutomatic && rebate.Active && !rebate.Deleted &&
                     rebate.TargetType == venue && rebate.TargetId == venueId &&
@@ -112,8 +112,8 @@ namespace Application.Services.Order.RebateSrv
 
         internal static (long? Id, double Amount) Requote(Rebate rebate, IReadOnlyList<Line> lines)
         {
-            if (!rebate.Active || rebate.Deleted || rebate.StartDatetime.Date > DateTime.Today ||
-                rebate.EndDatetime.Date < DateTime.Today)
+            var today = rebate.IsAutomatic ? DiscountCalendar.Now.Date : DateTime.Today;
+            if (!rebate.Active || rebate.Deleted || rebate.StartDatetime.Date > today || rebate.EndDatetime.Date < today)
                 return (null, 0);
             var amount = ScopedAmount(rebate, lines);
             return amount > 0 ? (rebate.Id, amount) : (null, 0);

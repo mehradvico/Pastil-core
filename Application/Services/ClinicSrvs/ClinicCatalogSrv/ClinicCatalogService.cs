@@ -398,19 +398,42 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
 
         private async Task<List<ClinicServiceVDto>> ProjectAsync(IQueryable<ClinicService> query, string petSize, bool onlyActivePackages)
         {
-            var rows = await query.OrderBy(s => s.Id).Select(s => new
+            var rows = await query.Select(s => new
             {
                 s.UpdateDate, s.Id, s.ClinicId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
                 s.Active, s.Approved, s.ActivationValue, s.CommissionPercent, VenuePercent = s.Clinic.CommissionPercent, s.DurationMinutes, s.Description,
-                Packages = s.Packages
-                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active))
-                    .OrderBy(p => p.Price)
-                    .Select(p => new { p.UpdateDate, p.Id, p.ClinicServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize, Types = p.Types.Where(x => !x.Deleted).OrderBy(x => x.Mode).Select(x => new { x.UpdateDate, x.Id, x.Mode, x.Price, x.PrePaymentPrice }).ToList() })
-                    .ToList(),
-                UserIds = s.ServiceUsers.Where(u => !u.Deleted && u.Active).Select(u => u.UserId).ToList(),
-            }).AsSplitQuery().ToListAsync();
+            }).TagWith("Pastil.Clinic.Catalog.Services").ToListAsync();
+            if (rows.Count == 0)
+                return [];
 
-            return rows.Select(r => new ClinicServiceVDto
+            var ids = rows.Select(s => s.Id).ToArray();
+            var packages = await _context.ClinicServicePackages.AsNoTracking()
+                .Where(p => ids.Contains(p.ClinicServiceId) && !p.Deleted && (!onlyActivePackages || p.Active))
+                .Select(p => new
+                {
+                    p.UpdateDate, p.Id, p.ClinicServiceId, p.Name, p.Price, p.PrePaymentPrice,
+                    p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize,
+                })
+                .TagWith("Pastil.Clinic.Catalog.Packages").ToListAsync();
+            if (!string.IsNullOrWhiteSpace(petSize))
+                packages.RemoveAll(p => !VenuePetSizes.Matches(p.PetSize, petSize));
+
+            var packagesByService = packages.ToLookup(p => p.ClinicServiceId);
+            var assignments = await _context.ClinicServiceUsers.AsNoTracking()
+                .Where(u => ids.Contains(u.ClinicServiceId) && !u.Deleted && u.Active)
+                .Select(u => new { u.ClinicServiceId, u.UserId })
+                .TagWith("Pastil.Clinic.Catalog.Assignees").ToListAsync();
+            var usersByService = assignments.ToLookup(u => u.ClinicServiceId, u => u.UserId);
+
+            var packageIds = packages.Select(p => p.Id).ToArray();
+            List<ClinicServicePackageType> modes = packageIds.Length == 0
+                ? new List<ClinicServicePackageType>()
+                : await _context.ClinicServicePackageTypes.AsNoTracking()
+                    .Where(t => packageIds.Contains(t.ClinicServicePackageId) && !t.Deleted)
+                    .TagWith("Pastil.Clinic.Catalog.Modes").ToListAsync();
+            var modesByPackage = modes.ToLookup(t => t.ClinicServicePackageId);
+
+            return rows.OrderBy(r => r.Id).Select(r => new ClinicServiceVDto
             {
                 UpdateDate = r.UpdateDate, Id = r.Id,
                 ClinicId = r.ClinicId,
@@ -424,8 +447,8 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                 EffectiveCommissionPercent = VenueCommission.Resolve(r.CommissionPercent, r.VenuePercent),
                 DurationMinutes = r.DurationMinutes,
                 Description = r.Description,
-                UserIds = r.UserIds,
-                Packages = r.Packages.Where(p => string.IsNullOrWhiteSpace(petSize) || VenuePetSizes.Matches(p.PetSize, petSize))
+                UserIds = usersByService[r.Id].ToList(),
+                Packages = packagesByService[r.Id].OrderBy(p => p.Price).ThenBy(p => p.Id)
                     .Select(p => new ClinicServicePackageVDto
                 {
                     UpdateDate = p.UpdateDate, Id = p.Id,
@@ -440,7 +463,11 @@ namespace Application.Services.ClinicSrvs.ClinicCatalogSrv
                     Discription = p.Discription,
                     PetSize = VenuePetSizes.ForRead(p.PetSize),
                     PetSizes = VenuePetSizes.Split(p.PetSize),
-                    Types = p.Types.Select(x => new ClinicPackageTypeVDto { UpdateDate = x.UpdateDate, Id = x.Id, Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, ModeName = ModeName(x.Mode) }).ToList(),
+                    Types = modesByPackage[p.Id].OrderBy(x => x.Mode).Select(x => new ClinicPackageTypeVDto
+                    {
+                        UpdateDate = x.UpdateDate, Id = x.Id, Mode = x.Mode, Price = x.Price,
+                        PrePaymentPrice = x.PrePaymentPrice, ModeName = ModeName(x.Mode),
+                    }).ToList(),
                 }).ToList(),
             }).ToList();
         }

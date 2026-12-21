@@ -7,6 +7,9 @@ using Application.Services.Content.ContactUsItemSrv.Dto;
 using Application.Services.Content.ContactUsSrv.Dto;
 using Application.Services.Content.ContactUsSrv.Iface;
 using Application.Services.Setting.MessageSenderSrv.Iface;
+using Application.Services.Setting.NoticeSrv;
+using Application.Services.Setting.NoticeSrv.Dto;
+using Application.Services.Setting.NoticeSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -28,19 +31,22 @@ namespace Application.Services.Content.ContactUsSrv
         private readonly ILogger<ContactUsService> logger;
         private readonly IMessageSenderService messageSender;
         private readonly IAdminSettingHelper adminSettingHelper;
+        private readonly INoticeEventService notices;
 
         public ContactUsService(
             IDataBaseContext _context,
             IMapper mapper,
             ILogger<ContactUsService> logger,
             IMessageSenderService messageSender,
-            IAdminSettingHelper adminSettingHelper)
+            IAdminSettingHelper adminSettingHelper,
+            INoticeEventService notices)
         {
             this._context = _context;
             this.mapper = mapper;
             this.logger = logger;
             this.messageSender = messageSender;
             this.adminSettingHelper = adminSettingHelper;
+            this.notices = notices;
         }
 
         public async Task<BaseResultDto<ContactUsVDto>> FindAsyncVDto(long id)
@@ -231,6 +237,7 @@ namespace Application.Services.Content.ContactUsSrv
                 await transaction.CommitAsync();
 
                 var departmentName = string.IsNullOrWhiteSpace(group.Name) ? group.Label : group.Name;
+                await NotifyAdminAsync(item.Id, departmentName);
                 await SendRegistrationSmsAsync(dto.FullName, departmentName, dto.Mobile);
 
                 return new BaseResultDto(true);
@@ -242,6 +249,30 @@ namespace Application.Services.Content.ContactUsSrv
                     "Contact-us submission failed for group {ContactUsGroupId}.",
                     dto?.ContactUsGroupId);
                 return new BaseResultDto<ContactUsDto>(false, Resource.Notification.Unsuccess, dto);
+            }
+        }
+
+        private async Task NotifyAdminAsync(long contactId, string departmentName)
+        {
+            try
+            {
+                var result = await notices.CreateAsync(new NoticeCreateDto
+                {
+                    Label = NoticeTypeLabels.ContactUsSubmitted,
+                    ReferenceType = nameof(ContactUs),
+                    ReferenceId = contactId,
+                    DeduplicationKey = $"{NoticeTypeLabels.ContactUsSubmitted}:{contactId}",
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["departmentName"] = string.IsNullOrWhiteSpace(departmentName) ? "ارتباط با ما" : departmentName.Trim(),
+                    },
+                });
+                if (!result.IsSuccess)
+                    logger.LogWarning("Admin notice could not be created for contact-us message {ContactId}.", contactId);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Creating the admin notice for contact-us message {ContactId} failed.", contactId);
             }
         }
 

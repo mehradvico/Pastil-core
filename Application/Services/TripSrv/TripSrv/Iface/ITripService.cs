@@ -13,9 +13,13 @@ namespace Application.Services.TripSrv.TripSrv.Iface
     {
 
         TripSearchDto Search(TripInputDto baseSearchDto);
+        PetResanBookingHoursDto GetBookingHours();
         Task<BaseResultDto<ManualPayTripDto>> ManualTripPaymentAsync(ManualPayTripDto dto);
-        Task<BaseResultDto<TripVDto>> FindAsyncVDto(long id, bool includeDriverNote = false);
-        Task<BaseResultDto> InsertOrUpdateAsync(TripDto dto);
+        Task<BaseResultDto<TripVDto>> FindAsyncVDto(long id, bool includeDriverNote = false, bool includeAdminTimeline = false);
+        Task<BaseResultDto<TripCheckoutDraft>> PrepareTripCheckoutAsync(TripCheckoutRequest request, long userId);
+        Task<BaseResultDto> ValidateTripCheckoutTargetAsync(TripCheckoutDraft draft, long userId);
+        Task<BaseResultDto<long>> ApplyPaidTripCheckoutAsync(Payment payment, TripCheckoutDraft draft);
+        Task AnnouncePaidTripCheckoutAsync(long tripId);
         Task<BaseResultDto<TripVDto>> GetUserCurrentTrip(long userId);
         Task<BaseResultDto<TripVDto>> GetDriverCurrentTrip(long driverId);
         Task<BaseResultDto<TripVDto>> GetTripForDriverAsync(long id, long driverId);
@@ -36,7 +40,7 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         /// <summary>کاربر پت‌رسانِ همراه رزرو را قبل از پرداخت برداشت: سفرِ منتظر پرداخت بی‌صدا بسته می‌شود.</summary>
         Task<BaseResultDto> DiscardBundledTripAsync(Application.Common.Enumerable.PaymentCallbackTypeEnum type, long reserveId, long userId);
         Task<BaseResultDto> ConfirmBundledTripPaidAsync(Application.Common.Enumerable.PaymentCallbackTypeEnum type, long reserveId, bool fromWallet);
-        Task<BaseResultDto<VenuePetResanDraft>> QuoteVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId, long userPetId, System.DateTime appointmentAt, VenuePetResanRequest request);
+        Task<BaseResultDto<VenuePetResanDraft>> QuoteVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId, long userPetId, System.DateTime appointmentAt, System.DateTime appointmentEnd, VenuePetResanRequest request);
         Task<BaseResultDto<long>> CreatePaidVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId, VenuePetResanDraft draft);
         Task AnnouncePaidVenueTripAsync(long tripId);
         Task<BaseResultDto<TripVDto>> AdminCompleteAsync(TripAdminActionDto dto);
@@ -70,8 +74,6 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         Task DispatchScheduledTripsAsync();
         Task AutoCancelUnassignedTripsAsync();
         Task<BaseResultDto<TripVDto>> RequestAdminDriverSelectionAsync(long tripId, long userId);
-
-        Task<BaseResultDto<TripDto>> CreateScheduledTripAsync(TripScheduledCreateDto dto, long userId);
 
         Task<BaseResultDto<List<TripAdminLiveDto>>> GetActiveTripsForAdminAsync();
 

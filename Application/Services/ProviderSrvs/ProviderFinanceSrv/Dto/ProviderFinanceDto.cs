@@ -165,6 +165,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv.Dto
 
     public class ProviderPendingBreakdownVDto
     {
+        public SettlementKindEnum Kind { get; set; }
         public double DeliveryPrice { get; set; }
         public string Type { get; set; }
         public int Count { get; set; }

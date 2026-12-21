@@ -1,12 +1,22 @@
+using Application.Common.Interface;
 using Entities.Entities.PastilAIField;
+using Entities.Entities.PastilClubField;
+using System;
+using System.Linq;
 
 namespace Application.Services.PastilAISrv
 {
     public static class PastilAiQuotaPolicy
     {
-        public static string Validate(PastilAiPlan plan, PastilAiDailyUsage usage, PastilAiInputType inputType)
+        internal static IQueryable<ClubRewardRedemption> MessageCredits(IDataBaseContext context, long userId) =>
+            context.ClubRewardRedemptions.Where(r => r.UserId == userId &&
+                r.BenefitType == ClubRewardBenefitTypeEnum.PastilAIMessages &&
+                r.Status == ClubRewardRedemptionStatusEnum.Completed &&
+                r.RemainingAiMessages > 0 && r.ExpiresAt > DateTimeOffset.UtcNow);
+
+        public static string Validate(PastilAiPlan plan, PastilAiDailyUsage usage, PastilAiInputType inputType, bool useGift = false)
         {
-            if (plan.DailyChatLimit.HasValue && usage.ChatCount >= plan.DailyChatLimit.Value)
+            if (!useGift && plan.DailyChatLimit.HasValue && usage.ChatCount >= plan.DailyChatLimit.Value)
                 return Resource.Notification.PastilAiChatQuotaExceeded;
             if (inputType == PastilAiInputType.Image && plan.DailyImageLimit.HasValue && usage.ImageCount >= plan.DailyImageLimit.Value)
                 return Resource.Notification.PastilAiImageQuotaExceeded;

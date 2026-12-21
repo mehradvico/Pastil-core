@@ -1,5 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Common.Helpers;
+using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
+using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
 using System;
@@ -110,11 +112,8 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     CompletedRevenueQueries.Orders(_context.ProductOrders.AsNoTracking()), from, to);
                 await AddTrendFactsAsync(orders, daily, from, ct);
 
-                foreach (var (source, facts) in ServiceFacts())
-                {
-                    if (source != "ConsultationPurchase")
-                        await AddTrendFactsAsync(CompletedRevenueQueries.InPeriod(facts, from, to), daily, from, ct);
-                }
+                foreach (var (_, facts) in ServiceFacts())
+                    await AddTrendFactsAsync(CompletedRevenueQueries.InPeriod(facts, from, to), daily, from, ct);
 
                 var deliveryPrices = await (
                     from store in _context.ProductOrderStores.AsNoTracking()
@@ -144,12 +143,15 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
 
         private IEnumerable<(string Source, IQueryable<CompletedRevenueFact> Facts)> ServiceFacts()
         {
-            yield return ("ClinicReserve", CompletedRevenueQueries.Clinics(_context.ClinicReserves.AsNoTracking()));
+            var online = ConsultationReservationQuery.Classify(_context.ConsultationPurchases.AsNoTracking());
+            yield return ("ClinicReserve", CompletedRevenueQueries.Clinics(_context.ClinicReserves.AsNoTracking()).Concat(
+                CompletedRevenueQueries.Consultations(online.Where(row => row.Kind == SettlementKindEnum.Clinic).Select(row => row.Purchase))));
             yield return ("GroomerReserve", CompletedRevenueQueries.Groomers(_context.GroomerReserves.AsNoTracking()));
-            yield return ("CoachReserve", CompletedRevenueQueries.Coaches(_context.CoachReserves.AsNoTracking()));
+            yield return ("CoachReserve", CompletedRevenueQueries.Coaches(_context.CoachReserves.AsNoTracking()).Concat(
+                CompletedRevenueQueries.Consultations(online.Where(row => row.Kind == SettlementKindEnum.Coach).Select(row => row.Purchase))));
             yield return ("PansionReserve", CompletedRevenueQueries.Pansions(_context.PansionReserves.AsNoTracking()));
             yield return ("SchoolReserve", CompletedRevenueQueries.Schools(_context.SchoolReserves.AsNoTracking()));
-            yield return ("ConsultationPurchase", CompletedRevenueQueries.Consultations(_context.ConsultationPurchases.AsNoTracking()));
+            yield return ("ConsultationPurchase", CompletedRevenueQueries.Consultations(online.Where(row => row.Kind == SettlementKindEnum.Consultation).Select(row => row.Purchase)));
             yield return ("Trip", CompletedRevenueQueries.Trips(_context.Trips.AsNoTracking()));
             yield return ("PastilAI", CompletedRevenueQueries.Ai(_context.PastilAiSubscriptions.AsNoTracking()));
         }

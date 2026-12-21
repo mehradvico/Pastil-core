@@ -19,6 +19,7 @@ public sealed class UserStatsService(IDataBaseContext _context) : IUserStatsServ
         var dto = new UserStatsDto
         {
             Total = await users.CountAsync(),
+            UserPetCount = await _context.UserPets.AsNoTracking().CountAsync(p => !p.Deleted),
             Today = await users.CountAsync(u => u.CreateDate >= now.Date),
             Last24Hours = await users.CountAsync(u => u.CreateDate >= now.AddHours(-24)),
             Last7Days = await users.CountAsync(u => u.CreateDate >= now.AddDays(-7)),
@@ -48,5 +49,27 @@ public sealed class UserStatsService(IDataBaseContext _context) : IUserStatsServ
             .Where(u => u.LastSignIn.HasValue)
             .OrderByDescending(u => u.LastSignIn).ThenByDescending(u => u.Id)
             .Take(4).Select(u => u.Url).ToListAsync(cancellationToken);
+    }
+
+    public Task<List<RecentPetPhotoDto>> GetRecentPetPhotosAsync(CancellationToken cancellationToken)
+    {
+        return _context.UserPets.AsNoTracking()
+            .Where(p => p.Active && !p.Deleted && !p.User.Deleted)
+            .OrderByDescending(p => p.Id)
+            .Select(p => new RecentPetPhotoDto
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Url = p.PictureId != null && !string.IsNullOrWhiteSpace(p.Picture.Url) && !string.IsNullOrWhiteSpace(p.Picture.Name)
+                    ? p.Picture.Url + "/" + p.Picture.Name
+                    : p.UserPetPictures
+                        .Where(photo => !photo.Deleted && !string.IsNullOrWhiteSpace(photo.Picture.Url) && !string.IsNullOrWhiteSpace(photo.Picture.Name))
+                        .OrderByDescending(photo => photo.Id)
+                        .Select(photo => photo.Picture.Url + "/" + photo.Picture.Name)
+                        .FirstOrDefault()
+            })
+            .Where(p => p.Url != null)
+            .Take(8)
+            .ToListAsync(cancellationToken);
     }
 }

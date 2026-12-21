@@ -25,6 +25,12 @@ namespace Api.Areas.EndUser.Controllers
             _currentUserHelper = currentUserHelper;
         }
 
+        /// <summary>وضعیت ثبت سفر فوری و بازهٔ حرکت برنامه‌ریزی‌شدهٔ پت‌رسان به وقت تهران.</summary>
+        [HttpGet("booking-hours")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        [ProducesResponseType(typeof(BaseResultDto<PetResanBookingHoursDto>), 200)]
+        public IActionResult BookingHours() => Ok(new BaseResultDto<PetResanBookingHoursDto>(true, _tripService.GetBookingHours()));
+
         /// <summary>
         ///  جستجو
         /// </summary>

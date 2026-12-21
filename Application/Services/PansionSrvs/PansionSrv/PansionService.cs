@@ -58,8 +58,16 @@ namespace Application.Services.PansionSrvs.PansionSrv
 
         public async Task<BaseResultDto<PansionVDto>> FindAsyncVDto(long id, bool includeDeleted = false)
         {
-            var item = await _context.Pansions.Include(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).Include(s => s.City).ThenInclude(s => s.State)
-                .Include(s => s.PansionPets.Where(x => !x.Deleted)).ThenInclude(s => s.Pet).Include(s => s.PansionComments).Include(s => s.PansionPictures).ThenInclude(s => s.Picture).FirstOrDefaultAsync(s => s.Id == id && (includeDeleted || !s.Deleted));
+            var item = await _context.Pansions.AsNoTracking()
+                .Include(s => s.Picture)
+                .Include(s => s.Provider).ThenInclude(p => p.User)
+                .Include(s => s.City).ThenInclude(c => c.State)
+                .Include(s => s.PansionPets.Where(p => !p.Deleted)).ThenInclude(p => p.Pet)
+                .Include(s => s.PansionComments)
+                .Include(s => s.PansionPictures.Where(p => !p.Deleted)).ThenInclude(p => p.Picture)
+                .AsSplitQuery()
+                .TagWith("Pastil.Pansion.Profile")
+                .FirstOrDefaultAsync(s => s.Id == id && (includeDeleted || !s.Deleted));
             if (item != null)
             {
                 var result = mapper.Map<PansionVDto>(item);
@@ -101,8 +109,14 @@ namespace Application.Services.PansionSrvs.PansionSrv
 
         public PansionSearchDto Search(PansionInputDto baseSearchDto, bool onlyDeleted = false)
         {
-            var model = _context.Pansions.Include(s => s.Picture).Include(s => s.Provider).ThenInclude(s => s.User).Include(s => s.City).ThenInclude(s => s.State).Include(s => s.PansionComments)
-                .Include(s => s.PansionPictures).ThenInclude(s => s.Picture).AsQueryable();
+            var model = _context.Pansions.AsNoTracking()
+                .Include(s => s.Picture)
+                .Include(s => s.Provider).ThenInclude(p => p.User)
+                .Include(s => s.City).ThenInclude(c => c.State)
+                .Include(s => s.PansionComments)
+                .Include(s => s.PansionPictures.Where(p => !p.Deleted)).ThenInclude(p => p.Picture)
+                .AsSplitQuery()
+                .TagWith("Pastil.Pansion.Search");
             model = onlyDeleted ? model.Where(s => s.Deleted) : model.Where(s => !s.Deleted);
 
             if (baseSearchDto.Available.HasValue)
@@ -115,9 +129,7 @@ namespace Application.Services.PansionSrvs.PansionSrv
             }
             if (baseSearchDto.IsDaycare.HasValue)
             {
-                model = baseSearchDto.IsDaycare.Value
-                    ? model.Where(s => s.IsDaycare == true || (s.IsDaycare == null && s.SchoolPrice > 0))
-                    : model.Where(s => s.IsDaycare != true);
+                model = model.Where(s => s.IsDaycare == baseSearchDto.IsDaycare.Value);
             }
             if (baseSearchDto.ProviderId.HasValue)
             {
@@ -133,13 +145,22 @@ namespace Application.Services.PansionSrvs.PansionSrv
                 var q = baseSearchDto.Q.Trim();
                 model = model.Where(s => s.Name.Contains(q) || (s.AddressValue != null && s.AddressValue.Contains(q)) || (s.Discription != null && s.Discription.Contains(q)));
             }
-            if (baseSearchDto.IsInfectious.HasValue)
+            // The older overnight picker sends these two flags together to mean normal or therapeutic.
+            if (baseSearchDto.IsDaycare == false && baseSearchDto.IsInfectious == false &&
+                baseSearchDto.IsNonInfectiousCare.HasValue && !baseSearchDto.OffersNormalBoarding.HasValue)
             {
-                model = model.Where(s => s.IsInfectious == baseSearchDto.IsInfectious.Value);
+                model = baseSearchDto.IsNonInfectiousCare.Value
+                    ? model.Where(s => s.IsNonInfectiousCare)
+                    : model.Where(s => s.OffersNormalBoarding);
             }
-            if (baseSearchDto.IsNonInfectiousCare.HasValue)
+            else
             {
-                model = model.Where(s => s.IsNonInfectiousCare == baseSearchDto.IsNonInfectiousCare.Value);
+                if (baseSearchDto.OffersNormalBoarding.HasValue)
+                    model = model.Where(s => s.OffersNormalBoarding == baseSearchDto.OffersNormalBoarding.Value);
+                if (baseSearchDto.IsInfectious.HasValue)
+                    model = model.Where(s => s.IsInfectious == baseSearchDto.IsInfectious.Value);
+                if (baseSearchDto.IsNonInfectiousCare.HasValue)
+                    model = model.Where(s => s.IsNonInfectiousCare == baseSearchDto.IsNonInfectiousCare.Value);
             }
             if (baseSearchDto.Approve.HasValue)
             {
@@ -159,7 +180,8 @@ namespace Application.Services.PansionSrvs.PansionSrv
             }
             if (baseSearchDto.PetId.HasValue)
             {
-                model = model.Where(s => s.PansionPets.Any(s => s.PetId == baseSearchDto.PetId.Value));
+                model = model.Where(s => !s.PansionPets.Any(p => !p.Deleted)
+                    || s.PansionPets.Any(p => !p.Deleted && p.PetId == baseSearchDto.PetId.Value));
             }
             switch (baseSearchDto.SortBy)
             {
@@ -175,12 +197,12 @@ namespace Application.Services.PansionSrvs.PansionSrv
                     }
                 case Common.Enumerable.SortEnum.MoreVisit:
                     {
-                        model = model.OrderByDescending(s => s.RateAvg);
+                        model = model.OrderByDescending(s => s.RateAvg).ThenByDescending(s => s.Id);
                         break;
                     }
                 case Common.Enumerable.SortEnum.LessVisit:
                     {
-                        model = model.OrderBy(s => s.RateAvg);
+                        model = model.OrderBy(s => s.RateAvg).ThenByDescending(s => s.Id);
                         break;
                     }
                 case Common.Enumerable.SortEnum.Expensive:
@@ -189,7 +211,7 @@ namespace Application.Services.PansionSrvs.PansionSrv
                             s.IsDaycare == true
                                 ? s.SchoolPrice
                                 : s.PansionPrice
-                        );
+                        ).ThenByDescending(s => s.Id);
                         break;
                     }
                 case Common.Enumerable.SortEnum.Inexpensive:
@@ -198,10 +220,11 @@ namespace Application.Services.PansionSrvs.PansionSrv
                             s.IsDaycare == true
                                 ? s.SchoolPrice
                                 : s.PansionPrice
-                        );
+                        ).ThenByDescending(s => s.Id);
                         break;
                     }
                 default:
+                    model = model.OrderByDescending(s => s.Id);
                     break;
             }
             return new PansionSearchDto(baseSearchDto, model, mapper);
@@ -272,6 +295,10 @@ namespace Application.Services.PansionSrvs.PansionSrv
             entry.Property(nameof(Pansion.CommissionPercent)).IsModified = false;
             entry.Property(nameof(Pansion.DailyCommissionPercent)).IsModified = false;
             entry.Property(nameof(Pansion.HourlyCommissionPercent)).IsModified = false;
+            entry.Property(nameof(Pansion.SplitFromPansionId)).IsModified = false;
+            entry.Property(nameof(Pansion.CommentCount)).IsModified = false;
+            entry.Property(nameof(Pansion.RateAvg)).IsModified = false;
+            entry.Property(nameof(Pansion.RateCount)).IsModified = false;
         }
 
         /// <summary>ویرایش ادمین: مالک را هم اعتبارسنجی می‌کند (عوض‌شدن ارائه‌دهنده نقش «پانسیون» می‌خواهد).</summary>
@@ -279,15 +306,12 @@ namespace Application.Services.PansionSrvs.PansionSrv
         {
             if (dto == null)
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
-            var current = _context.Pansions.AsNoTracking()
-                .Where(s => s.Id == dto.Id)
-                .Select(s => new { s.ProviderId, s.IsNonInfectiousCare })
-                .FirstOrDefault();
+            var current = _context.Pansions.AsNoTracking().FirstOrDefault(s => s.Id == dto.Id && !s.Deleted);
             if (current == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
-            dto.IsNonInfectiousCare ??= current.IsNonInfectiousCare;
-            if (HasInvalidCareMode(dto))
-                return new BaseResultDto(false, Resource.Notification.PansionNonInfectiousCareModeInvalid);
+            var errors = PansionProfileRules.ValidateServices(dto, current);
+            if (errors.Count != 0)
+                return new BaseResultDto(false, errors);
             var owner = ValidateOwnerAsync(dto.ProviderId, requireRole: dto.ProviderId != current.ProviderId)
                 .GetAwaiter().GetResult();
             if (owner.Error != null)
@@ -296,13 +320,12 @@ namespace Application.Services.PansionSrvs.PansionSrv
             return base.UpdateDto(dto);
         }
 
-        private async Task<BaseResultDto> ValidateRequestAsync(PansionDto dto)
+        private async Task<BaseResultDto> ValidateRequestAsync(PansionDto dto, Pansion current = null)
         {
-            var errors = new List<Tuple<string, string>>();
-
             if (dto == null)
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
 
+            var errors = PansionProfileRules.ValidateServices(dto, current);
             dto.Name = dto.Name?.Trim();
             dto.AddressValue = dto.AddressValue?.Trim();
             dto.OpenHour = dto.OpenHour?.Trim();
@@ -312,10 +335,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             {
                 errors.Add(new Tuple<string, string>(Resource.Notification.PleaseEnterTheName, nameof(dto.Name)));
             }
-            if (dto.IsDaycare == null && dto.IsInfectious)
-                errors.Add(Tuple.Create(Resource.Notification.PansionInfectiousOvernightOnly, nameof(dto.IsDaycare)));
-            if (HasInvalidCareMode(dto))
-                errors.Add(Tuple.Create(Resource.Notification.PansionNonInfectiousCareModeInvalid, nameof(dto.IsNonInfectiousCare)));
             if (dto.StateId <= 0 || !await _context.States.AnyAsync(s => s.Id == dto.StateId))
                 errors.Add(Tuple.Create(Resource.Notification.PansionSelectedStateInvalid, nameof(dto.StateId)));
             if (dto.CityId <= 0 || !await _context.Cities.AnyAsync(s => s.Id == dto.CityId && s.StateId == dto.StateId))
@@ -335,10 +354,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
                  !PansionReserveSrv.PansionReserveRules.TryParseHour(dto.CloseHour, out var closeHour) ||
                  openHour >= closeHour))
                 errors.Add(Tuple.Create(Resource.Notification.PansionWorkingHoursInvalid, nameof(dto.OpenHour)));
-            if (dto.IsDaycare != false && dto.SchoolPrice <= 0)
-                errors.Add(Tuple.Create(Resource.Notification.PansionSchoolPriceMustBeGreaterThanZero, nameof(dto.SchoolPrice)));
-            if (dto.IsDaycare != true && dto.PansionPrice <= 0)
-                errors.Add(Tuple.Create(Resource.Notification.PansionPriceMustBeGreaterThanZero, nameof(dto.PansionPrice)));
             if (dto.PictureId.HasValue && dto.PictureId.Value > 0 &&
                 !await _context.Pictures.AnyAsync(s => s.Id == dto.PictureId.Value))
                 errors.Add(Tuple.Create(Resource.Notification.PansionPictureInvalid, nameof(dto.PictureId)));
@@ -348,9 +363,6 @@ namespace Application.Services.PansionSrvs.PansionSrv
             }
             return new BaseResultDto(true);
         }
-
-        private static bool HasInvalidCareMode(PansionDto dto) =>
-            dto.IsNonInfectiousCare == true && (dto.IsInfectious || dto.IsDaycare == true);
 
         public BaseResultDto UpdatePansionActiveDto(PansionActiveDto dto, long? ownerUserId = null)
         {
@@ -382,8 +394,7 @@ namespace Application.Services.PansionSrvs.PansionSrv
             if (item == null)
                 return new BaseResultDto(false, Resource.Notification.NothingFound);
 
-            dto.IsNonInfectiousCare ??= item.IsNonInfectiousCare;
-            var checker = await ValidateRequestAsync(dto);
+            var checker = await ValidateRequestAsync(dto, item);
             if (!checker.IsSuccess)
                 return checker;
 

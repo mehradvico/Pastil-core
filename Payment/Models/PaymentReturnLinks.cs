@@ -59,6 +59,15 @@ namespace Payment.Models
                     return new(isSuccess && hasId ? Url($"/consultations/{id}") : Url("/consultations"), isSuccess ? "مشاهده مشاوره" : "بازگشت به مشاوره‌ها", Url("/"), "بازگشت به اپ پاستیل");
                 case "Trip":
                     return new(hasId ? Url($"/trip/{id}") : Url("/transportation"), isSuccess ? "مشاهده سفر" : "بازگشت به سفر و پرداخت دوباره", Url("/"), "بازگشت به اپ پاستیل");
+                case "TripCheckout":
+                    var callbackId = payment.CallBackId ?? string.Empty;
+                    var checkoutId = callbackId[(callbackId.LastIndexOf(':') + 1)..];
+                    var returnPath = isSuccess && payment.AppliedDate.HasValue && payment.TripId.HasValue
+                        ? $"/trip/{payment.TripId.Value}" : "/transportation";
+                    if (System.Guid.TryParse(checkoutId, out var checkout))
+                        returnPath += $"?tripCheckoutId={checkout:D}";
+                    return new(Url(returnPath), isSuccess ? "مشاهده سفر" : "بازگشت به پت‌رسان",
+                        Url("/transportation"), "پت‌رسان");
                 case "Wallet":
                     return new(Url("/wallet"), "بازگشت به کیف پول", Url("/"), "بازگشت به اپ پاستیل");
                 case "PastilAI":

@@ -111,6 +111,48 @@ public class PansionOwnershipTests : IClassFixture<CoachLocalDbFixture>
     }
 
     [Fact]
+    public async Task BoardingCareSelections_ShareOneProfile_AndDaycareUsesItsOwnId()
+    {
+        if (!_fixture.Available) return;
+        var seed = _fixture.Seed();
+        await GrantPansionRoleAsync(seed.ProviderId);
+        var request = NewRequest(seed, seed.ProviderId);
+        request.OffersNormalBoarding = request.IsInfectious = request.IsNonInfectiousCare = true;
+        var created = await NewPansionService().InsertAsyncDto(request);
+        Assert.True(created.IsSuccess);
+        var boardingId = created.Data.Id;
+        foreach (var filter in new[] {
+            new PansionInputDto { OffersNormalBoarding = true },
+            new PansionInputDto { IsInfectious = true },
+            new PansionInputDto { IsNonInfectiousCare = true } })
+        {
+            filter.OwnerUserId = seed.OwnerUserId;
+            filter.IsDaycare = false;
+            filter.PageIndex = 1;
+            filter.PageSize = 10;
+            Assert.Contains(boardingId, NewPansionService().Search(filter).List.Select(p => p.Id));
+        }
+
+        var edit = NewRequest(seed, seed.ProviderId);
+        edit.Id = boardingId;
+        edit.IsInfectious = edit.IsNonInfectiousCare = false;
+        Assert.True((await NewPansionService().ResubmitAsyncDto(edit, seed.OwnerUserId)).IsSuccess);
+        var profile = (await NewPansionService().FindAsyncVDto(boardingId)).Data;
+        Assert.True(profile.OffersNormalBoarding && profile.IsInfectious && profile.IsNonInfectiousCare);
+
+        edit.OffersNormalBoarding = edit.IsInfectious = edit.IsNonInfectiousCare = false;
+        Assert.False((await NewPansionService().ResubmitAsyncDto(edit, seed.OwnerUserId)).IsSuccess);
+        edit.IsDaycare = true;
+        edit.SchoolPrice = 20000;
+        Assert.False((await NewPansionService().ResubmitAsyncDto(edit, seed.OwnerUserId)).IsSuccess);
+        edit.Id = 0;
+        var daycare = await NewPansionService().InsertAsyncDto(edit);
+        Assert.True(daycare.IsSuccess);
+        Assert.NotEqual(boardingId, daycare.Data.Id);
+        Assert.Equal(0d, daycare.Data.PansionPrice);
+    }
+
+    [Fact]
     public async Task PansionFinance_WorksByOwnership_WithProviderOwnership()
     {
         if (!_fixture.Available) return;

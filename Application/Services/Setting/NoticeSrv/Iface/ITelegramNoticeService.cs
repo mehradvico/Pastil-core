@@ -11,7 +11,8 @@ namespace Application.Services.Setting.NoticeSrv.Iface
     public interface ITelegramNoticeService
     {
         bool IsConfigured { get; }
-        Task<TimeSpan?> SendNoticeAsync(long noticeId, string title, string message, string navigationUrl, NoticeImportance importance, CancellationToken ct);
+        Task<TimeSpan?> SendNoticeAsync(long noticeId, string title, string message, string navigationUrl,
+            string noticeTypeLabel, NoticeImportance importance, CancellationToken ct);
         Task SendFeedReportAsync(string text, IReadOnlyList<TelegramTextEntity> entities, CancellationToken ct);
         Task<TimeSpan?> SendFeedMilestoneAsync(long milestone, string text, IReadOnlyList<TelegramTextEntity> entities, CancellationToken ct);
     }

@@ -1,4 +1,5 @@
 ﻿using Application.Common.Dto.Result;
+using Application.Services.TripSrv.PriceCalculationSrv.Dto;
 using Application.Services.TripSrv.PriceCalculationSrv.Iface;
 using Application.Services.TripSrv.TripSrv.Dto;
 using Microsoft.AspNetCore.Authorization;
@@ -28,7 +29,17 @@ namespace Api.Areas.EndUser.Controllers
         }
 
         /// <summary>
-        ///  محاسبه قیمت سفر
+        /// بررسی محدودهٔ پت‌رسان هنگام انتخاب مبدأ، مقصد یا مقصد دوم، بدون محاسبهٔ قیمت.
+        /// ارسال یک نقطه کافی است. کد ۴۶۰۱ نشان‌دهندهٔ نقطهٔ خارج از شهر تهران است.
+        /// </summary>
+        [HttpPost("coverage")]
+        [EnableRateLimiting("MapSearch")]
+        [ProducesResponseType(typeof(BaseResultDto<bool>), 200)]
+        public async Task<IActionResult> CheckCoverage(TripCoverageRequestDto request) =>
+            Ok(await _priceCalculationService.CheckCoverageAsync(request));
+
+        /// <summary>
+        /// محاسبه قیمت سفر. کد ۴۶۰۱ یعنی یکی از نقاط خارج از شهر تهران است و ۴۶۰۲ یعنی مرز شهر در دسترس نیست.
         /// </summary>
         /// <returns></returns>
         [HttpPost]
@@ -38,8 +49,7 @@ namespace Api.Areas.EndUser.Controllers
         {
             try
             {
-                var price = await _priceCalculationService.CalculateTripPrice(dto);
-                return Ok(new BaseResultDto<double>(true, price));
+                return Ok(await _priceCalculationService.PreviewTripPriceAsync(dto));
             }
             catch (Exception exception)
             {

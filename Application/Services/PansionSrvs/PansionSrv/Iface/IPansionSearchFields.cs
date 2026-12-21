@@ -9,6 +9,8 @@ namespace Application.Services.PansionSrvs.PansionSrv.Iface
     public interface IPansionSearchFields
     {
         public bool? IsDaycare { get; set; }
+        public bool? OffersNormalBoarding { get; set; }
+        public bool? IsInfectious { get; set; }
         public bool? IsNonInfectiousCare { get; set; }
         public long? ProviderId { get; set; }
         public bool? Approve { get; set; }

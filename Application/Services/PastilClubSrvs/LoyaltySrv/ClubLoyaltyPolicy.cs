@@ -1,5 +1,6 @@
 using Entities.Entities.PastilClubField;
 using System;
+using System.Collections.Generic;
 
 namespace Application.Services.PastilClubSrvs.LoyaltySrv
 {
@@ -12,6 +13,28 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
             s.BronzeRateBps is >= 0 and <= 10000 && s.SilverRateBps >= s.BronzeRateBps && s.SilverRateBps <= 10000 &&
             s.GoldRateBps >= s.SilverRateBps && s.GoldRateBps <= 10000 && s.ProductReturnWindowDays is >= 0 and <= 365 &&
             s.ReferralRateBps is >= 0 and <= 10000 && s.ReferralMaximumPoints >= 0 && s.ReferralMinimumPaid >= 0;
+
+        public static bool ValidAdditionalTiers(ClubLoyaltySettings settings, ClubAdditionalTier[] tiers)
+        {
+            var previousRate = settings.GoldRateBps;
+            var previousOrders = settings.GoldMinimumOrders;
+            var previousGross = settings.GoldMinimumGross;
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var tier in tiers)
+            {
+                if (tier == null || string.IsNullOrWhiteSpace(tier.Name) || tier.Name.Trim().Length > 80 ||
+                    !names.Add(tier.Name.Trim()) || tier.RateBps < previousRate || tier.RateBps > 10000 ||
+                    (tier.MinimumOrders == null && tier.MinimumGross == null) ||
+                    (tier.MinimumOrders is int orders && orders <= previousOrders) ||
+                    (tier.MinimumGross is long gross && gross <= previousGross))
+                    return false;
+
+                previousRate = tier.RateBps;
+                previousOrders = tier.MinimumOrders ?? previousOrders;
+                previousGross = tier.MinimumGross ?? previousGross;
+            }
+            return true;
+        }
 
         public static string Tier(int completedOrders, long gross, ClubLoyaltySettings settings) =>
             completedOrders >= settings.GoldMinimumOrders || gross >= settings.GoldMinimumGross ? "GOLD" :

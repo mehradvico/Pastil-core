@@ -79,7 +79,7 @@ namespace Application.Services.TripSrv.TripSrv
 
 
 
-        public async Task<BaseResultDto<TripVDto>> FindAsyncVDto(long id, bool includeDriverNote = false)
+        public async Task<BaseResultDto<TripVDto>> FindAsyncVDto(long id, bool includeDriverNote = false, bool includeAdminTimeline = false)
         {
             var item = await TripDetailQueries.WithDetails(_context.Trips)
                 .AsNoTracking().AsSplitQuery().FirstOrDefaultAsync(s => s.Id == id);
@@ -89,6 +89,8 @@ namespace Application.Services.TripSrv.TripSrv
                 if (includeDriverNote)
                     detail.DriverNote = item.DriverNote;
                 await AttachServiceInfoAsync(new[] { detail });
+                if (includeAdminTimeline)
+                    detail.AdminTimeline = await GetAdminTimelineAsync(item);
                 return new BaseResultDto<TripVDto>(true, detail);
             }
             return new BaseResultDto<TripVDto>(false, mapper.Map<TripVDto>(item));
@@ -203,6 +205,8 @@ namespace Application.Services.TripSrv.TripSrv
             return new TripSearchDto(baseSearchDto, model, mapper);
         }
 
+        public PetResanBookingHoursDto GetBookingHours() => PetResanBookingHours.GetStatus(DateTime.UtcNow);
+
         public override async Task<BaseResultDto<TripDto>> InsertAsyncDto(TripDto dto)
         {
             try
@@ -214,6 +218,12 @@ namespace Application.Services.TripSrv.TripSrv
                 }
                 else
                 {
+                    var now = VenueBookingDates.TehranNow();
+                    var hoursError = dto.ScheduledDepartureAt.HasValue || dto.TripStartDateTime.HasValue
+                        ? PetResanBookingHours.NormalizeTripTimes<TripDto>(dto)
+                        : PetResanBookingHours.BookingError<TripDto>(now, null);
+                    if (hoursError != null)
+                        return hoursError;
                     if (dto.Origin == null)
                     {
                         return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetOrigin, dto);
@@ -222,19 +232,21 @@ namespace Application.Services.TripSrv.TripSrv
                     {
                         return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetDestination, dto);
                     }
+                    var coverageError = await PetResanCoverage.GetErrorAsync<TripDto>(_context, dto.Origin, dto.Destination, dto.SecondDestination);
+                    if (coverageError != null)
+                        return coverageError;
+
                     var item = mapper.Map<Trip>(dto);
 
-                    if (!item.TripStartDateTime.HasValue)
-                    {
-                        item.TripStartDateTime = item.CreateDate;
-                    }
-                    item.CreateDate = DateTime.Now;
+                    item.TripStartDateTime ??= now;
+                    item.CreateDate = now;
                     item.ManualPayDate = null;
                     item.DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested;
                     item.TripStatusId = (long)TripStatusEnum.TripStatus_Requested;
                     ApplyTripPets(item, dto.UserPetIds, dto.UserPetId);
                     await _context.Trips.AddAsync(item);
-                    await _context.SaveChangesAsync();
+                    if (!await SaveTripWithAssignedDriverAsync(item.DriverId))
+                        return new BaseResultDto<TripDto>(false, Resource.Notification.DriverRequesterUserInvalid, dto);
                     await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, item.Id);
                     var driver = await _context.Drivers.FindAsync(item.DriverId);
                     var userPet = await _context.UserPets.Include(s => s.Pet).FirstOrDefaultAsync(s => s.Id == item.UserPetId);
@@ -251,136 +263,6 @@ namespace Application.Services.TripSrv.TripSrv
         }
 
 
-
-        public async Task<BaseResultDto> InsertOrUpdateAsync(TripDto dto)
-        {
-            Trip trip;
-
-            if (dto.Origin == null)
-            {
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetOrigin, dto);
-            }
-
-            if (dto.Destination == null)
-            {
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetDestination, dto);
-            }
-
-            bool isUpdate = dto.Id > 0;
-
-            if (isUpdate)
-            {
-                trip = await _context.Trips
-                    .Include(s => s.TripOptions)
-                    .Include(s => s.TripPets)
-                    .FirstOrDefaultAsync(s => s.Id == dto.Id);
-
-                if (trip == null || trip.TripStatusId != (long)TripStatusEnum.TripStatus_Requested)
-                {
-                    return new BaseResultDto(false);
-                }
-
-                mapper.Map(dto, trip);
-                trip.TripOptions.Clear();
-            }
-            else
-            {
-                if (dto.IsOnline)
-                {
-                    var hasActiveOnlineTrip = await _context.Trips.AnyAsync(TripCurrentForUser(dto.UserId, DateTime.Now));
-                    if (hasActiveOnlineTrip)
-                    {
-                        return new BaseResultDto<TripDto>(false, Resource.Notification.YouAlreadyHaveOnlineTrip, dto);
-                    }
-                    dto.DriverId = null;
-                }
-                else
-                {
-                    if (dto.DriverId == null)
-                    {
-                        return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseEnterTheDriver, dto);
-                    }
-                }
-                trip = mapper.Map<Trip>(dto);
-                trip.CreateDate = DateTime.Now;
-            }
-
-            if (!trip.TripStartDateTime.HasValue)
-            {
-                trip.IsOnline = true;
-                trip.TripStartDateTime = DateTime.Now;
-            }
-            else
-            {
-                trip.IsOnline = false;
-            }
-
-            try
-            {
-                trip.Price = await _priceCalculationService.CalculateTripPrice(dto);
-            }
-            catch (Exception exception)
-            {
-                _logger.LogError(exception, "Trip price calculation failed before trip creation for user {UserId}.", dto.UserId);
-                return new BaseResultDto<TripDto>(false, Resource.Notification.TripPriceCalculationFailed, dto);
-            }
-            trip.DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested;
-            trip.TripStatusId = (long)TripStatusEnum.TripStatus_Requested;
-            trip.ManualPayDate = null;
-            trip.RebateId = null;
-            trip.RebatePrice = 0;
-            trip.PaymentPrice = trip.Price;
-
-            if (dto.TripOptionIds != null && dto.TripOptionIds.Any())
-            {
-                trip.TripOptions = dto.TripOptionIds
-                    .Select(id => new TripOption { Id = id })
-                    .ToList();
-
-                foreach (var option in trip.TripOptions)
-                {
-                    _context.Entry(option).State = EntityState.Unchanged;
-                }
-            }
-
-            ApplyTripPets(trip, dto.UserPetIds, dto.UserPetId);
-
-            if (isUpdate)
-                _context.Trips.Update(trip);
-            else
-                await _context.Trips.AddAsync(trip);
-
-            await _context.SaveChangesAsync();
-            trip = await _context.Trips.Include(t => t.Driver).ThenInclude(t => t.ProfilePicture)
-                                       .Include(t => t.Driver).ThenInclude(t => t.CertificatePicture)
-                                       .Include(t => t.Driver).ThenInclude(t => t.VehicleCardPicture)
-                                       .Include(t => t.UserPet).Include(t => t.DriverStatus)
-                                       .Include(t => t.TripStatus).Include(t => t.TripStop).Include(t => t.TripOptions).FirstOrDefaultAsync(t => t.Id == trip.Id);
-
-            if (!isUpdate)
-                await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
-
-            if (!isUpdate && trip.IsOnline)
-            {
-                if (dto.PreviousTripId.HasValue)
-                {
-                    await CarryForwardDriverExclusionsAsync(dto.PreviousTripId.Value, trip.Id, trip.UserId);
-                }
-
-                await BroadcastTripAvailableAsync(trip.Id);
-
-                await _noticeService.CreateAsync(new NoticeCreateDto
-                {
-                    Label = NoticeTypeLabels.TripDriverRequested,
-                    ActorUserId = trip.UserId,
-                    ReferenceType = "Trip",
-                    ReferenceId = trip.Id,
-                    DeduplicationKey = $"{NoticeTypeLabels.TripDriverRequested}:{trip.Id}"
-                });
-            }
-
-            return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
-        }
 
         public async Task<BaseResultDto<TripVDto>> GetUserCurrentTrip(long userId)
         {
@@ -512,7 +394,7 @@ namespace Application.Services.TripSrv.TripSrv
         {
             try
             {
-                var trip = await _context.Trips.Include(s => s.UserPet).AsTracking().FirstOrDefaultAsync(s => s.Id == tripId);
+                var trip = await _context.Trips.Include(s => s.UserPet).Include(s => s.Rebate).AsTracking().FirstOrDefaultAsync(s => s.Id == tripId);
                 if (trip == null)
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
                 if (trip.IsPaid)
@@ -549,6 +431,23 @@ namespace Application.Services.TripSrv.TripSrv
 
         }
 
+        private async Task<bool> SaveTripWithAssignedDriverAsync(long? driverId)
+        {
+            if (!driverId.HasValue)
+            {
+                await _context.SaveChangesAsync();
+                return true;
+            }
+
+            await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            if (!await _context.Drivers.AnyAsync(d => d.Id == driverId.Value && !d.Deleted))
+                return false;
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return true;
+        }
+
         public async Task<BaseResultDto<TripDriverChangeStatusDto>> UpdateTripDriverStatusAsync(TripDriverChangeStatusDto dto)
         {
             var trip = await _context.Trips.AsNoTracking().FirstOrDefaultAsync(s => s.Id == dto.Id);
@@ -563,7 +462,9 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<TripDriverChangeStatusDto>(false, Resource.Notification.ThisTripHasBeenReservedForAnotherDriver, dto);
             }
 
-            var driver = await _context.Drivers.FirstOrDefaultAsync(s => s.Id == dto.DriverId);
+            var driver = await _context.Drivers.FirstOrDefaultAsync(s => s.Id == dto.DriverId && !s.Deleted);
+            if (driver == null)
+                return new BaseResultDto<TripDriverChangeStatusDto>(false, Resource.Notification.DriverRequesterUserInvalid, dto);
             var userPet = await _context.UserPets
                 .Include(s => s.Pet)
                 .Include(s => s.User)
@@ -578,18 +479,32 @@ namespace Application.Services.TripSrv.TripSrv
                     return new BaseResultDto<TripDriverChangeStatusDto>(false, Resource.Notification.DriverHasUpcomingScheduledTrip, dto);
                 }
 
-                var claimedRows = await _context.Trips
-                    .Where(t => t.Id == dto.Id
-                        && t.DriverId == null
-                        && (!t.PaidWithReserve || t.IsPaid)
-                        && t.TripStatusId == (long)TripStatusEnum.TripStatus_Requested
-                        && !_context.TripDriverExclusions.Any(e => e.TripId == t.Id && e.DriverId == dto.DriverId))
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(t => t.DriverId, dto.DriverId)
-                        .SetProperty(t => t.DriverStatusId, dto.DriverStatusId)
-                        .SetProperty(t => t.TripStatusId, (long)TripStatusEnum.TripStatus_Accepted)
-                        .SetProperty(t => t.ProgressStageId, (int)TripProgressStageEnum.EnRouteOrigin)
-                        .SetProperty(t => t.ProgressUpdateDate, DateTime.Now));
+                int claimedRows;
+                var acceptedAt = DateTimeOffset.UtcNow;
+                await using (var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable))
+                {
+                    if (!await _context.Drivers.AnyAsync(d => d.Id == dto.DriverId && !d.Deleted))
+                        return new BaseResultDto<TripDriverChangeStatusDto>(false, Resource.Notification.DriverRequesterUserInvalid, dto);
+
+                    claimedRows = await _context.Trips
+                        .Where(t => t.Id == dto.Id
+                            && t.DriverId == null
+                            && (!t.PaidWithReserve || t.IsPaid)
+                            && t.TripStatusId == (long)TripStatusEnum.TripStatus_Requested
+                            && !_context.TripDriverExclusions.Any(e => e.TripId == t.Id && e.DriverId == dto.DriverId))
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(t => t.DriverId, dto.DriverId)
+                            .SetProperty(t => t.DriverStatusId, dto.DriverStatusId)
+                            .SetProperty(t => t.TripStatusId, (long)TripStatusEnum.TripStatus_Accepted)
+                            .SetProperty(t => t.ProgressStageId, (int)TripProgressStageEnum.EnRouteOrigin)
+                            .SetProperty(t => t.ProgressUpdateDate, acceptedAt.LocalDateTime));
+                    if (claimedRows > 0)
+                    {
+                        RecordTripProgress(trip.Id, "driverAssigned", trip.IsReturnLeg, acceptedAt);
+                        await _context.SaveChangesAsync();
+                    }
+                    await transaction.CommitAsync();
+                }
 
                 if (claimedRows == 0)
                 {
@@ -722,10 +637,13 @@ namespace Application.Services.TripSrv.TripSrv
             trip.DriverStatusId = (long)DriverStatusEnum.DriverStatus_Accepted;
             trip.TripStatusId = (long)TripStatusEnum.TripStatus_Accepted;
             trip.ProgressStageId = (int)TripProgressStageEnum.EnRouteOrigin;
-            trip.ProgressUpdateDate = DateTime.Now;
+            var assignedAt = DateTimeOffset.UtcNow;
+            trip.ProgressUpdateDate = assignedAt.LocalDateTime;
+            RecordTripProgress(trip.Id, "driverAssigned", trip.IsReturnLeg, assignedAt);
 
             _context.Trips.Update(trip);
-            await _context.SaveChangesAsync();
+            if (!await SaveTripWithAssignedDriverAsync(trip.DriverId))
+                return new BaseResultDto<TripAdminChooseDriverDto>(false, Resource.Notification.DriverRequesterUserInvalid, dto);
 
             try
             {
@@ -805,8 +723,11 @@ namespace Application.Services.TripSrv.TripSrv
                 trip.CancelReasonDetail = null;
             }
 
+            var changedAt = DateTimeOffset.UtcNow;
             trip.TripStatusId = dto.TripStatusId;
-            trip.ProgressUpdateDate = DateTime.Now;
+            trip.ProgressUpdateDate = changedAt.LocalDateTime;
+            if (dto.TripStatusId == (long)TripStatusEnum.TripStatus_Requested)
+                RecordTripProgress(trip.Id, "reopened", trip.IsReturnLeg, changedAt);
             _context.Trips.Update(trip);
             await _context.SaveChangesAsync();
             return new BaseResultDto<TripChangeStatusDto>(true, Resource.Notification.Success, dto);
@@ -823,7 +744,14 @@ namespace Application.Services.TripSrv.TripSrv
             if (trip.TripStatusId == (long)TripStatusEnum.TripStatus_Compeleted || trip.TripStatusId == (long)TripStatusEnum.TripStatus_Canceled)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null);
 
-            await CancelTripByAdminCoreAsync(trip, initiator, dto.Detail, notifyUser: true);
+            try
+            {
+                await CancelTripByAdminCoreAsync(trip, initiator, dto.Detail, notifyUser: true);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null, 409);
+            }
 
             if (trip.PetResanServiceScheduleId.HasValue)
                 await CreateNextServiceOccurrenceAsync(trip.Id);
@@ -1075,6 +1003,7 @@ namespace Application.Services.TripSrv.TripSrv
         public async Task<BaseResultDto> ConfirmBundledTripPaidAsync(PaymentCallbackTypeEnum type, long reserveId, bool fromWallet)
         {
             var trip = await LinkedPetResanTripHelper.PendingBundled(_context.Trips.AsTracking(), type, reserveId)
+                .Include(t => t.Rebate)
                 .OrderByDescending(t => t.Id)
                 .FirstOrDefaultAsync();
             if (trip == null)
@@ -1174,7 +1103,8 @@ namespace Application.Services.TripSrv.TripSrv
             if (trip.TripStatusId != (long)TripStatusEnum.TripStatus_Accepted || !trip.DriverId.HasValue)
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null);
 
-            var now = DateTime.Now;
+            var completedAt = DateTimeOffset.UtcNow;
+            var now = completedAt.LocalDateTime;
             if (trip.VenueWaitingStartedAt.HasValue && !trip.VenueWaitingEndedAt.HasValue)
                 return new BaseResultDto<TripVDto>(false, "ابتدا تحویل گرفتن پت از مرکز باید ثبت شود.", null);
 
@@ -1185,12 +1115,14 @@ namespace Application.Services.TripSrv.TripSrv
             trip.ProgressStageId = (int)TripProgressStageEnum.ArrivedDestination;
             trip.ProgressUpdateDate = now;
             await ApplyDriverCommissionAsync(trip);
+            var progressEvent = RecordTripProgress(trip.Id, "completedByAdmin", trip.IsReturnLeg, completedAt);
             try
             {
                 await _context.SaveChangesAsync();
             }
             catch (DbUpdateConcurrencyException)
             {
+                _context.Entry(progressEvent).State = EntityState.Detached;
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null, 409);
             }
 
@@ -1325,6 +1257,9 @@ namespace Application.Services.TripSrv.TripSrv
             }
             if (item.PlatformFunded)
                 return new BaseResultDto(true, Resource.Notification.Success);
+            if (item.IsPaid)
+                return Application.Services.Order.PaymentSrv.PaymentAttemptRules.AlreadyPaid(
+                    Resource.Notification.PaymentTripAlreadyPaid, nameof(PaymentCallbackTypeEnum.Trip), item.Id.ToString());
 
             var financialLock = await GuardFinancialChangeAsync(item.Id);
             if (financialLock != null)
@@ -1486,18 +1421,14 @@ namespace Application.Services.TripSrv.TripSrv
         /// </summary>
         public async Task<BaseResultDto<List<TripVDto>>> GetAvailableTripsForDriverAsync(long driverId)
         {
-            var onlineUntil = await _context.Drivers.AsNoTracking().Where(d => d.Id == driverId)
-                .Select(d => d.OnlineExpiresAtUtc).FirstOrDefaultAsync();
-            if (onlineUntil.HasValue && onlineUntil.Value <= DateTime.UtcNow)
+            var driver = await _context.Drivers.AsNoTracking().Where(d => d.Id == driverId && !d.Deleted)
+                .Select(d => new { d.OnlineExpiresAtUtc, d.VehicleTypeId }).FirstOrDefaultAsync();
+            if (driver == null || (driver.OnlineExpiresAtUtc.HasValue && driver.OnlineExpiresAtUtc.Value <= DateTime.UtcNow))
                 return new BaseResultDto<List<TripVDto>>(true, new List<TripVDto>());
             if (await DriverIsInUpcomingBusyWindowAsync(driverId))
                 return new BaseResultDto<List<TripVDto>>(true, new List<TripVDto>());
 
-            var driverVehicleTypeId = await _context.Drivers
-                .Where(d => d.Id == driverId)
-                .Select(d => d.VehicleTypeId)
-                .FirstOrDefaultAsync();
-
+            var driverVehicleTypeId = driver.VehicleTypeId;
             var trips = await _context.Trips
                 .Where(t => t.TripStatusId == (long)TripStatusEnum.TripStatus_Requested
                     && t.DriverId == null
@@ -1685,7 +1616,14 @@ namespace Application.Services.TripSrv.TripSrv
                 });
             }
 
-            await SaveCancellationWithRefundAsync(trip);
+            try
+            {
+                await SaveCancellationWithRefundAsync(trip);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null, 409);
+            }
 
             try
             {
@@ -1742,7 +1680,14 @@ namespace Application.Services.TripSrv.TripSrv
             trip.ProgressUpdateDate = DateTime.Now;
 
             _context.Trips.Update(trip);
-            await SaveCancellationWithRefundAsync(trip);
+            try
+            {
+                await SaveCancellationWithRefundAsync(trip);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null, 409);
+            }
 
             if (previousDriverId.HasValue)
             {
@@ -1862,6 +1807,7 @@ namespace Application.Services.TripSrv.TripSrv
                     ToAddress = trip.ToAddress,
                     Origin = trip.Origin != null ? new Application.Common.Dto.LocationPoint.PointDto(trip.Origin.X, trip.Origin.Y) : null,
                     Destination = trip.Destination != null ? new Application.Common.Dto.LocationPoint.PointDto(trip.Destination.X, trip.Destination.Y) : null,
+                    SecondDestination = trip.SecondDestination != null ? new Application.Common.Dto.LocationPoint.PointDto(trip.SecondDestination.X, trip.SecondDestination.Y) : null,
                     DriverId = trip.DriverId,
                     DriverName = trip.Driver?.Name,
                     DriverPhone = trip.Driver?.Phone,
@@ -1910,14 +1856,14 @@ namespace Application.Services.TripSrv.TripSrv
         /// </summary>
         public async Task<BaseResultDto<TripDto>> CreateReservationLinkedTripForPansionAsync(TripPansionReservationCreateDto dto, long userId)
         {
+            var now = VenueBookingDates.TehranNow();
+
             if (dto.ScheduledLeadMinutes != 60 && dto.ScheduledLeadMinutes != 120)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.TripDriverMovementIntervalMustBe60Or120, null);
 
-            if (dto.Origin == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetOrigin, null);
-
-            if (dto.Destination == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetDestination, null);
+            var coverageError = await PetResanCoverage.GetErrorAsync<TripDto>(_context, dto.Origin, dto.Destination);
+            if (coverageError != null)
+                return coverageError;
 
             var reserve = await _context.PansionReserves.AsNoTracking()
                 .Include(s => s.Pansion)
@@ -1935,7 +1881,10 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<TripDto>(false, dropOffError, null);
 
             var scheduledDepartureAt = dropOffAt.AddMinutes(-dto.ScheduledLeadMinutes);
-            if (scheduledDepartureAt <= DateTime.Now)
+            var departureError = PetResanBookingHours.DepartureError<TripDto>(scheduledDepartureAt, "scheduledDepartureAt");
+            if (departureError != null)
+                return departureError;
+            if (scheduledDepartureAt <= now)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.TripInsufficientTimeToAppointmentForInterval, null);
 
             await SilentCancelAsync(LinkedPetResanTripHelper.PendingBundled(_context.Trips, PaymentCallbackTypeEnum.PansionReserve, reserve.Id));
@@ -1947,7 +1896,7 @@ namespace Application.Services.TripSrv.TripSrv
             if (alreadyLinked)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.TripPetDeliveryAlreadyExistsForReserve, null);
 
-            if (await _context.Trips.AnyAsync(TripCurrentForUser(userId, DateTime.Now)))
+            if (await _context.Trips.AnyAsync(TripCurrentForUser(userId, now)))
                 return new BaseResultDto<TripDto>(false, Resource.Notification.YouAlreadyHaveOnlineTrip, null);
 
             var priceInput = new TripDto
@@ -1968,7 +1917,7 @@ namespace Application.Services.TripSrv.TripSrv
                 ToAddress = dto.ToAddress,
                 UserId = userId,
                 IsOnline = true,
-                CreateDate = DateTime.Now,
+                CreateDate = now,
                 TripStartDateTime = scheduledDepartureAt,
                 DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested,
                 TripStatusId = (long)TripStatusEnum.TripStatus_Requested,
@@ -2059,110 +2008,6 @@ namespace Application.Services.TripSrv.TripSrv
         }
 
         /// <summary>
-        /// حالت سه — سفرِ پت‌رسانِ «تاریخ‌دار»: نه سفر لحظه‌ای (حالت یک)، نه متصل به رزرو کلینیک (حالت دو).
-        /// کاربر خودش یک تاریخ/ساعت دلخواه انتخاب می‌کنه؛ درست مثل سفر لحظه‌ای به همه‌ی راننده‌ها Broadcast
-        /// می‌شه و ثبتش معطل تاییدِ هیچ راننده‌ای نمی‌مونه — فقط راننده‌ی پذیرنده باید سرِ همون زمانِ مشخص‌شده
-        /// در مبدا حاضر بشه. پرداخت (طبق قرارداد مشترکِ همه‌ی حالت‌ها) فقط بعد از پذیرشِ راننده امکان‌پذیره.
-        /// </summary>
-        public async Task<BaseResultDto<TripDto>> CreateScheduledTripAsync(TripScheduledCreateDto dto, long userId)
-        {
-            if (dto.Origin == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetOrigin, null);
-
-            if (dto.Destination == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetDestination, null);
-
-            if (dto.ScheduledDepartureAt <= DateTime.Now)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.ProviderReserveCannotSelectPastTime, null);
-
-            if (await _context.Trips.AnyAsync(TripCurrentForUser(userId, DateTime.Now)))
-                return new BaseResultDto<TripDto>(false, Resource.Notification.YouAlreadyHaveOnlineTrip, null);
-
-            var priceInput = new TripDto
-            {
-                Origin = dto.Origin,
-                Destination = dto.Destination,
-                FromAddress = dto.FromAddress,
-                ToAddress = dto.ToAddress,
-                TripStartDateTime = dto.ScheduledDepartureAt,
-                RoundTrip = dto.RoundTrip,
-                TripOptionIds = dto.TripOptionIds
-            };
-
-            var trip = new Trip
-            {
-                Origin = new Point(dto.Origin.x, dto.Origin.y) { SRID = 4326 },
-                Destination = new Point(dto.Destination.x, dto.Destination.y) { SRID = 4326 },
-                FromAddress = dto.FromAddress,
-                ToAddress = dto.ToAddress,
-                UserId = userId,
-                IsOnline = true,
-                RoundTrip = dto.RoundTrip,
-                CreateDate = DateTime.Now,
-                TripStartDateTime = dto.ScheduledDepartureAt,
-                DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested,
-                TripStatusId = (long)TripStatusEnum.TripStatus_Requested,
-                ScheduledDepartureAt = dto.ScheduledDepartureAt,
-                OwnerRidesAlong = dto.OwnerRidesAlong,
-                ScheduledDispatched = false
-            };
-
-            try
-            {
-                trip.Price = await _priceCalculationService.CalculateTripPrice(priceInput);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Calculating price for scheduled trip (user {UserId}) failed.", userId);
-                return new BaseResultDto<TripDto>(false, Resource.Notification.Unsuccess, null);
-            }
-
-            if (trip.Price <= 0)
-            {
-                _logger.LogError("Calculated price for scheduled trip (user {UserId}) was {Price} at scheduled hour {Hour} — refusing to create a free trip. Check PriceCalculation coverage for this hour.", userId, trip.Price, dto.ScheduledDepartureAt.Hour);
-                return new BaseResultDto<TripDto>(false, Resource.Notification.FinalPriceIsNotAvailable, null);
-            }
-
-            trip.PaymentPrice = trip.Price;
-
-            if (dto.TripOptionIds != null && dto.TripOptionIds.Any())
-            {
-                trip.TripOptions = dto.TripOptionIds
-                    .Select(id => new TripOption { Id = id })
-                    .ToList();
-
-                foreach (var option in trip.TripOptions)
-                {
-                    _context.Entry(option).State = EntityState.Unchanged;
-                }
-            }
-
-            ApplyTripPets(trip, dto.UserPetIds, null);
-
-            await _context.Trips.AddAsync(trip);
-            await _context.SaveChangesAsync();
-            await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
-
-            await BroadcastTripAvailableAsync(trip.Id);
-
-            await _noticeService.CreateAsync(new NoticeCreateDto
-            {
-                Label = NoticeTypeLabels.TripDriverRequested,
-                ActorUserId = trip.UserId,
-                ReferenceType = "Trip",
-                ReferenceId = trip.Id,
-                DeduplicationKey = $"{NoticeTypeLabels.TripDriverRequested}:{trip.Id}"
-            });
-
-            return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
-        }
-
-        /// <summary>
-        /// سفرِ پت‌رسانِ متصل به یک رزرو مشخص (اگه وجود داشته باشه) — برای نمایش «فلان راننده تایید کرد»
-        /// یا «هنوز کسی قبول نکرده» به کاربر توی صفحه‌ی همون رزرو.
-        /// </summary>
-
-        /// <summary>
         /// سفرِ پت‌رسانِ متصل به یک رزرو پانسیون مشخص (اگه وجود داشته باشه) — نسخه‌ی پانسیونِ
         /// GetTripForReservationAsync.
         /// </summary>
@@ -2210,7 +2055,7 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<TripDto>(false, Resource.Notification.InvalidData, null);
 
             return await CreateVenueLinkedTripAsync(
-                PaymentCallbackTypeEnum.ClinicReserve, reserve.Id, userId, reserve.DoDate, petIds,
+                PaymentCallbackTypeEnum.ClinicReserve, reserve.Id, userId, reserve.DoDate, reserve.EndDate, petIds,
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
                 trip => trip.ClinicReserveId = reserve.Id, dto.RoundTrip);
         }
@@ -2252,7 +2097,7 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<TripDto>(false, Resource.Notification.GroomerReserveNotPaid, null);
 
             return await CreateVenueLinkedTripAsync(
-                PaymentCallbackTypeEnum.GroomerReserve, reserve.Id, userId, reserve.DoDate,
+                PaymentCallbackTypeEnum.GroomerReserve, reserve.Id, userId, reserve.DoDate, reserve.EndDate,
                 new List<long> { reserve.UserPetId },
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
                 trip => trip.GroomerReserveId = reserve.Id, dto.RoundTrip);
@@ -2279,7 +2124,7 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<TripDto>(false, Resource.Notification.CoachReserveNotPaid, null);
 
             return await CreateVenueLinkedTripAsync(
-                PaymentCallbackTypeEnum.CoachReserve, reserve.Id, userId, reserve.DoDate,
+                PaymentCallbackTypeEnum.CoachReserve, reserve.Id, userId, reserve.DoDate, reserve.EndDate,
                 new List<long> { reserve.UserPetId },
                 dto.Origin, dto.Destination, dto.FromAddress, dto.ToAddress, dto.ScheduledLeadMinutes, dto.OwnerRidesAlong, dto.TripOptionIds,
                 trip => trip.CoachReserveId = reserve.Id, dto.RoundTrip, dto.DropOffTime);
@@ -2317,12 +2162,12 @@ namespace Application.Services.TripSrv.TripSrv
         /// هسته‌ی مشترک سفرِ متصل به رزروِ مرکز (کلینیک/آرایشگاه/مربی). زمان حرکت راننده = زمان تحویل پت به مرکز منهای leadMinutes (۶۰ یا ۱۲۰).
         /// </summary>
         private async Task<BaseResultDto<TripDto>> CreateVenueLinkedTripAsync(
-            PaymentCallbackTypeEnum type, long reserveId, long userId, DateTime appointmentAt, List<long> userPetIds,
+            PaymentCallbackTypeEnum type, long reserveId, long userId, DateTime appointmentAt, DateTime appointmentEnd, List<long> userPetIds,
             Application.Common.Dto.LocationPoint.PointDto origin, Application.Common.Dto.LocationPoint.PointDto destination,
             string fromAddress, string toAddress, int leadMinutes, bool ownerRidesAlong, List<long> tripOptionIds, Action<Trip> link,
             bool? roundTrip, string dropOffTime = null)
         {
-            var quote = await QuoteVenueTripAsync(type, reserveId, userId, userPetIds, appointmentAt, new VenuePetResanRequest
+            var quote = await QuoteVenueTripAsync(type, reserveId, userId, userPetIds, appointmentAt, appointmentEnd, new VenuePetResanRequest
             {
                 Origin = origin,
                 Destination = destination,
@@ -2335,7 +2180,7 @@ namespace Application.Services.TripSrv.TripSrv
                 TripOptionIds = tripOptionIds
             });
             if (!quote.IsSuccess)
-                return new BaseResultDto<TripDto>(false, quote.Messages, null);
+                return new BaseResultDto<TripDto>(false, quote.Messages, null, quote.Code);
 
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
             await _context.AcquireTransactionLockAsync($"venue-petresan:{type}:{reserveId}");
@@ -2350,15 +2195,21 @@ namespace Application.Services.TripSrv.TripSrv
         }
 
         public Task<BaseResultDto<VenuePetResanDraft>> QuoteVenueTripAsync(
-            PaymentCallbackTypeEnum type, long reserveId, long userId, long userPetId, DateTime appointmentAt, VenuePetResanRequest request) =>
-            QuoteVenueTripAsync(type, reserveId, userId, new List<long> { userPetId }, appointmentAt, request);
+            PaymentCallbackTypeEnum type, long reserveId, long userId, long userPetId, DateTime appointmentAt, DateTime appointmentEnd, VenuePetResanRequest request) =>
+            QuoteVenueTripAsync(type, reserveId, userId, new List<long> { userPetId }, appointmentAt, appointmentEnd, request);
 
         private async Task<BaseResultDto<VenuePetResanDraft>> QuoteVenueTripAsync(
-            PaymentCallbackTypeEnum type, long reserveId, long userId, List<long> userPetIds, DateTime appointmentAt, VenuePetResanRequest request)
+            PaymentCallbackTypeEnum type, long reserveId, long userId, List<long> userPetIds, DateTime appointmentAt, DateTime appointmentEnd, VenuePetResanRequest request)
         {
+            var now = VenueBookingDates.TehranNow();
+
             var invalid = ValidateLinkedTripInput(request.ScheduledLeadMinutes, request.Origin, request.Destination);
             if (invalid != null)
                 return new BaseResultDto<VenuePetResanDraft>(false, invalid.Messages, null);
+
+            var coverageError = await PetResanCoverage.GetErrorAsync<VenuePetResanDraft>(_context, request.Origin, request.Destination);
+            if (coverageError != null)
+                return coverageError;
 
             var dropOffAt = appointmentAt;
             if (type == PaymentCallbackTypeEnum.CoachReserve && appointmentAt.TimeOfDay == TimeSpan.Zero)
@@ -2366,9 +2217,14 @@ namespace Application.Services.TripSrv.TripSrv
                 if (!TimeSpan.TryParseExact(request.DropOffTime, "hh\\:mm", System.Globalization.CultureInfo.InvariantCulture, out var dropOffTime))
                     return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.PansionDropOffTimeRequired, null);
                 dropOffAt = appointmentAt.Date.Add(dropOffTime);
+                appointmentEnd = appointmentEnd.Date.Add(dropOffTime);
             }
+            var roundTrip = request.RoundTrip ?? true;
             var departureAt = dropOffAt.AddMinutes(-request.ScheduledLeadMinutes);
-            if (departureAt <= DateTime.Now)
+            var departureError = PetResanBookingHours.VenueDepartureError<VenuePetResanDraft>(departureAt, roundTrip ? appointmentEnd : null);
+            if (departureError != null)
+                return departureError;
+            if (departureAt <= now)
                 return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.TripInsufficientTimeToAppointmentForInterval, null);
 
             var conflict = await VenueTripConflictAsync(type, reserveId, userId);
@@ -2379,7 +2235,6 @@ namespace Application.Services.TripSrv.TripSrv
             if (!await VenueTripOptionsAvailableAsync(optionIds))
                 return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.InvalidData, null);
 
-            var roundTrip = request.RoundTrip ?? true;
             double price;
             try
             {
@@ -2536,12 +2391,13 @@ namespace Application.Services.TripSrv.TripSrv
         /// <summary>سفر پت رسانِ ثبت نام مدرسه؛ فقط دوره های حضوری با جلسه آینده قابل انتخاب هستند.</summary>
         public async Task<BaseResultDto<TripDto>> CreateReservationLinkedTripForSchoolAsync(TripSchoolReservationCreateDto dto, long userId)
         {
+            var now = VenueBookingDates.TehranNow();
+
             if (dto.ScheduledLeadMinutes != 60 && dto.ScheduledLeadMinutes != 120)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.TripDriverMovementIntervalMustBe60Or120, null);
-            if (dto.Origin == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetOrigin, null);
-            if (dto.Destination == null)
-                return new BaseResultDto<TripDto>(false, Resource.Notification.PleaseSetDestination, null);
+            var coverageError = await PetResanCoverage.GetErrorAsync<TripDto>(_context, dto.Origin, dto.Destination);
+            if (coverageError != null)
+                return coverageError;
 
             var reserve = await _context.SchoolReserves.AsNoTracking()
                 .Include(r => r.SchoolCourse).ThenInclude(c => c.SchoolCourseSessions)
@@ -2554,19 +2410,22 @@ namespace Application.Services.TripSrv.TripSrv
             var session = reserve.SchoolCourse.SchoolCourseSessions?
                 .Where(s => s.Active && !s.Deleted && ReservationScheduleValidator.TryGetServiceStartDateTime(s.SessionDate, s.StartTime, out _))
                 .Select(s => new { Session = s, Start = GetSchoolSessionStart(s) })
-                .Where(x => x.Start > DateTime.Now)
+                .Where(x => x.Start > now)
                 .OrderBy(x => x.Start)
                 .FirstOrDefault();
             if (session == null)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.NothingFound, null);
 
             var scheduledDepartureAt = session.Start.AddMinutes(-dto.ScheduledLeadMinutes);
-            if (scheduledDepartureAt <= DateTime.Now)
+            var departureError = PetResanBookingHours.DepartureError<TripDto>(scheduledDepartureAt, "scheduledDepartureAt");
+            if (departureError != null)
+                return departureError;
+            if (scheduledDepartureAt <= now)
                 return new BaseResultDto<TripDto>(false, Resource.Notification.TripInsufficientTimeToAppointmentForInterval, null);
             if (await _context.Trips.AnyAsync(t => t.SchoolReserveId == dto.SchoolReserveId && t.TripStatusId != (long)TripStatusEnum.TripStatus_Canceled))
                 return new BaseResultDto<TripDto>(false, Resource.Notification.TripPetDeliveryAlreadyExistsForReserve, null);
 
-            if (await _context.Trips.AnyAsync(TripCurrentForUser(userId, DateTime.Now)))
+            if (await _context.Trips.AnyAsync(TripCurrentForUser(userId, now)))
                 return new BaseResultDto<TripDto>(false, Resource.Notification.YouAlreadyHaveOnlineTrip, null);
 
             var optionIds = (dto.TripOptionIds ?? new List<long>()).Distinct().ToList();
@@ -2589,7 +2448,7 @@ namespace Application.Services.TripSrv.TripSrv
                 Origin = new Point(dto.Origin.x, dto.Origin.y) { SRID = 4326 },
                 Destination = new Point(dto.Destination.x, dto.Destination.y) { SRID = 4326 },
                 FromAddress = dto.FromAddress, ToAddress = dto.ToAddress, UserId = userId, IsOnline = true,
-                CreateDate = DateTime.Now, TripStartDateTime = scheduledDepartureAt,
+                CreateDate = now, TripStartDateTime = scheduledDepartureAt,
                 DriverStatusId = (long)DriverStatusEnum.DriverStatus_Requested, TripStatusId = (long)TripStatusEnum.TripStatus_Requested,
                 SchoolReserveId = dto.SchoolReserveId, ScheduledLeadMinutes = dto.ScheduledLeadMinutes,
                 ScheduledDepartureAt = scheduledDepartureAt, OwnerRidesAlong = dto.OwnerRidesAlong,
@@ -2699,6 +2558,10 @@ namespace Application.Services.TripSrv.TripSrv
             Entities.Entities.PetResanServiceField.PetResanService service,
             DateTime date)
         {
+            // Check both legs before generating either one for an older subscription.
+            if (!CanGenerateSchedule(schedule))
+                return;
+
             var origin = new Point(service.Origin.X, service.Origin.Y) { SRID = 4326 };
             var destination = new Point(service.Destination.X, service.Destination.Y) { SRID = 4326 };
             var hasReturn = !string.IsNullOrWhiteSpace(schedule.ReturnTime);
@@ -2718,6 +2581,15 @@ namespace Application.Services.TripSrv.TripSrv
                     service.ToAddress, service.FromAddress,
                     roundTrip: false, isReturnLeg: true);
             }
+        }
+
+        private bool CanGenerateSchedule(Entities.Entities.PetResanServiceField.PetResanServiceSchedule schedule)
+        {
+            var error = PetResanBookingHours.ScheduleError<bool>(schedule.Time, schedule.ReturnTime, 0);
+            if (error == null)
+                return true;
+            _logger.LogWarning("Skipping PetResan schedule {ScheduleId} with invalid departure times (code {Code}).", schedule.Id, error.Code);
+            return false;
         }
 
         private async Task<int> CountAndBroadcastNewOccurrencesAsync(DateTime runStart)
@@ -2742,7 +2614,7 @@ namespace Application.Services.TripSrv.TripSrv
                     .FirstOrDefaultAsync(t => t.Id == tripId);
                 var schedule = trip?.PetResanServiceSchedule;
                 var service = schedule?.PetResanService;
-                if (service == null || !trip.TripStartDateTime.HasValue || !schedule.Active || !service.Active)
+                if (service == null || !trip.TripStartDateTime.HasValue || !schedule.Active || !service.Active || !CanGenerateSchedule(schedule))
                     return;
 
                 var runStart = DateTime.Now;
@@ -2801,7 +2673,7 @@ namespace Application.Services.TripSrv.TripSrv
                         t.PetResanServiceSchedule.PetResanServiceId == service.Id && t.IsPaid);
                     paidServiceCache[service.Id] = hasPaid;
                 }
-                if (!hasPaid)
+                if (!hasPaid || !CanGenerateSchedule(schedule))
                     continue;
 
                 var hasReturn = !string.IsNullOrWhiteSpace(schedule.ReturnTime);
@@ -2821,7 +2693,7 @@ namespace Application.Services.TripSrv.TripSrv
                     {
                         var from = leg.Reverse ? service.Destination : service.Origin;
                         var to = leg.Reverse ? service.Origin : service.Destination;
-                        var price = await _priceCalculationService.CalculateTripPrice(new TripDto
+                        var quote = await _priceCalculationService.PreviewTripPriceAsync(new TripDto
                         {
                             Origin = new Application.Common.Dto.LocationPoint.PointDto(from.X, from.Y),
                             Destination = new Application.Common.Dto.LocationPoint.PointDto(to.X, to.Y),
@@ -2831,8 +2703,8 @@ namespace Application.Services.TripSrv.TripSrv
                             RoundTrip = leg.RoundTrip,
                             TripOptionIds = service.TripOptions?.Select(option => option.Id).ToList() ?? new List<long>()
                         });
-                        if (price > 0)
-                            neededByUser[service.UserId] = neededByUser.GetValueOrDefault(service.UserId) + price;
+                        if (quote.IsSuccess && quote.Data > 0)
+                            neededByUser[service.UserId] = neededByUser.GetValueOrDefault(service.UserId) + quote.Data;
                     }
                     catch (Exception ex)
                     {
@@ -2949,7 +2821,13 @@ namespace Application.Services.TripSrv.TripSrv
 
             try
             {
-                trip.Price = await _priceCalculationService.CalculateTripPrice(priceInput);
+                var quote = await _priceCalculationService.PreviewTripPriceAsync(priceInput);
+                if (!quote.IsSuccess)
+                {
+                    _logger.LogWarning("Skipping PetResan schedule {ScheduleId} after route validation failed (code {Code}).", schedule.Id, quote.Code);
+                    return;
+                }
+                trip.Price = quote.Data;
             }
             catch (Exception ex)
             {
@@ -3265,7 +3143,8 @@ namespace Application.Services.TripSrv.TripSrv
                 return 0;
 
             var walletPaid = await _context.Wallets.AsNoTracking()
-                .Where(w => w.TripId == trip.Id && w.UserId == trip.UserId && !w.IsIncrease && !w.Deleted && !w.Painding)
+                .Where(w => w.UserId == trip.UserId && !w.IsIncrease && !w.Deleted && !w.Painding &&
+                    (w.TripId == trip.Id || (w.Payment.TripId == trip.Id && w.Payment.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.TripCheckout))))
                 .SumAsync(w => (double?)w.Amount) ?? 0;
             var tripIdText = trip.Id.ToString();
             var gatewayPaid = await _context.Payments.AsNoTracking()

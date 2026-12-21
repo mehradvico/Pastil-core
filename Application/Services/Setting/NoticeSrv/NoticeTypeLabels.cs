@@ -4,7 +4,11 @@ namespace Application.Services.Setting.NoticeSrv
     {
         public const string SmsSent = "Sms.Sent";
         public const string TicketMessageSubmitted = "Ticket.MessageSubmitted";
+        public const string ContactUsSubmitted = "ContactUs.Submitted";
+        public const string ProviderOnboardingSubmitted = "ProviderOnboarding.ProviderSubmitted";
+        public const string AgencyOnboardingSubmitted = "ProviderOnboarding.AgencySubmitted";
         public const string UserRegistered = "User.Registered";
+        public const string UserMilestoneReached = "User.MilestoneReached";
         public const string ProductOrderRegistered = "ProductOrder.Registered";
         public const string PansionReserveRegistered = "PansionReserve.Registered";
         public const string GroomerReserveRegistered = "GroomerReserve.Registered";

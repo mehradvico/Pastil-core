@@ -2,6 +2,7 @@ using Application.Common.Dto.LocationPoint;
 using Application.Common.Helpers;
 using Application.Common.Enumerable.Code;
 using Application.Services.Order.RebateSrv;
+using Application.Services.TripSrv;
 using Application.Services.TripSrv.TripSrv.Dto;
 using Entities.Entities;
 using Entities.Entities.PansionField;
@@ -67,7 +68,7 @@ public sealed partial class ReservationTransferService
         };
     }
 
-    private async Task<TripChange> TripAsync(string kind, long id, Destination venue, DateTime? start, CancellationToken ct)
+    private async Task<TripChange> TripAsync(string kind, long id, Destination venue, DateTime? start, DateTime? end, CancellationToken ct)
     {
         var trips = await LinkedTrips(kind, id).AsTracking().Include(t => t.TripOptions).Include(t => t.TripPets).AsSplitQuery().ToListAsync(ct);
         if (trips.Count == 0) return new(null, null, null, "این رزرو سفر پت‌رسان ندارد.", null, () => { });
@@ -79,6 +80,15 @@ public sealed partial class ReservationTransferService
         var departure = start?.AddMinutes(-(trip.ScheduledLeadMinutes ?? 60));
         if (!departure.HasValue || departure <= DateTime.Now || venue.Location == null || trip.Origin == null)
             return Conflict("زمان حرکت یا مختصات مقصد پت‌رسان برای انتقال معتبر نیست.");
+        var hoursError = PetResanBookingHours.VenueDepartureError<TripDto>(departure.Value, trip.RoundTrip && trip.PlatformFunded ? end : null);
+        if (hoursError != null)
+            return Conflict(hoursError.Messages[0].Item1);
+        var origin = new PointDto(trip.Origin.X, trip.Origin.Y);
+        var destination = new PointDto(venue.Location.X, venue.Location.Y);
+        var coverageError = await PetResanCoverage.GetErrorAsync<TripDto>(_db, origin, destination);
+        if (coverageError != null)
+            return Conflict(coverageError.Messages[0].Item1);
+
         if (!trip.IsPaid && (trip.FromWallet || trip.RebateId.HasValue ||
             await Application.Services.Order.PaymentSrv.PaymentAttemptRules.HasLiveAttemptAsync(_db, "Trip", trip.Id.ToString(CultureInfo.InvariantCulture))))
             return Conflict("پرداخت یا تخفیف سفر در انتظار تعیین تکلیف است.");
@@ -87,7 +97,7 @@ public sealed partial class ReservationTransferService
         {
             fare = await _tripPricing.CalculateTripPrice(new TripDto
             {
-                Origin = new PointDto(trip.Origin.X, trip.Origin.Y), Destination = new PointDto(venue.Location.X, venue.Location.Y),
+                Origin = origin, Destination = destination,
                 FromAddress = trip.FromAddress, ToAddress = venue.Address, TripStartDateTime = departure, RoundTrip = trip.RoundTrip,
                 TripStopId = trip.TripStopId, StopMinutes = trip.StopMinutes, VehicleTypeId = trip.VehicleTypeId,
                 TripOptionIds = trip.TripOptions.Select(x => x.Id).ToList(), UserPetId = trip.UserPetId,

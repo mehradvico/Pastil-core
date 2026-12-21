@@ -13,6 +13,8 @@ namespace Application.Services.MemorySrvs.MemorySrv.Dto
         public DateTimeOffset MemoryDate { get; set; }
 
         public long? PictureId { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
 
         [Range(1, long.MaxValue)]
         public long UserPetId { get; set; }

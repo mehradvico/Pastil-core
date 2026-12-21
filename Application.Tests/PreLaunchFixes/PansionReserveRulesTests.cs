@@ -9,6 +9,24 @@ namespace Application.Tests.PreLaunchFixes;
 public class PansionReserveRulesTests
 {
     [Theory]
+    [InlineData(true, true, true, null, null, true)]
+    [InlineData(true, true, true, "condition", true, true)]
+    [InlineData(true, true, true, "condition", false, true)]
+    [InlineData(false, true, true, null, null, false)]
+    [InlineData(false, true, true, "condition", null, false)]
+    [InlineData(true, false, false, "condition", false, false)]
+    [InlineData(false, true, false, "condition", null, true)]
+    [InlineData(false, true, false, "condition", false, false)]
+    [InlineData(false, false, true, "condition", null, false)]
+    [InlineData(false, false, true, "condition", true, false)]
+    public void OvernightAdmissionMatchesAnEnabledService(bool normal, bool infectious, bool therapeutic,
+        string? disease, bool? declaredInfectious, bool accepted)
+    {
+        var profile = new Pansion { OffersNormalBoarding = normal, IsInfectious = infectious, IsNonInfectiousCare = therapeutic };
+        Assert.Equal(accepted, PansionReserveRules.AdmissionError(profile, disease, declaredInfectious) == null);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
     [InlineData(false, null)]

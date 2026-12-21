@@ -1,15 +1,15 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.Dto.Field;
+using Application.Common.Helpers;
 using Application.Common.Service;
 using Application.Services.Content.BannerSrv.Dto;
 using Application.Services.Content.BannerSrv.Iface;
+using Application.Services.Content.MainMenuSrv;
 using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
-using System.Net;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace Application.Services.Content.BannerSrv
@@ -24,7 +24,9 @@ namespace Application.Services.Content.BannerSrv
         {
             this._context = _context;
             this.mapper = mapper;
-            this._baseQuery = _context.Banners.Where(s => s.Deleted == false);
+            var homepageCategoryIds = MainMenuService.LegacyCategories(_context).Select(category => category.Id);
+            this._baseQuery = _context.Banners.Where(banner => !banner.Deleted
+                && (!banner.ShowToApp || !banner.CategoryId.HasValue || !homepageCategoryIds.Contains(banner.CategoryId.Value)));
         }
 
         public async Task<BaseResultDto<BannerVDto>> FindAsyncVDto(long id)
@@ -42,7 +44,7 @@ namespace Application.Services.Content.BannerSrv
 
         public BaseSearchDto<BannerVDto> Search(BannerInputDto searchDto)
         {
-            var query = _context.Banners.Include(s => s.Picture2).Include(s => s.Picture).Include(s => s.Category).AsQueryable();
+            var query = _baseQuery.Include(s => s.Picture2).Include(s => s.Picture).Include(s => s.Category).AsQueryable();
 
             if (searchDto.CategoryId.HasValue)
             {
@@ -126,14 +128,25 @@ namespace Application.Services.Content.BannerSrv
 
         public override async Task<BaseResultDto<BannerDto>> InsertAsyncDto(BannerDto dto)
         {
+            if (UsesMainMenuCategory(dto))
+                return new BaseResultDto<BannerDto>(false, "کارت‌های صفحه اصلی از بخش صفحه اصلی مدیریت می‌شوند.", dto);
             SanitizeTextFields(dto);
             return await base.InsertAsyncDto(dto);
         }
 
         public override BaseResultDto UpdateDto(BannerDto dto)
         {
+            if (UsesMainMenuCategory(dto) || IsLegacyHomepageCard(dto.Id))
+                return new BaseResultDto(false, "کارت‌های صفحه اصلی از بخش صفحه اصلی مدیریت می‌شوند.");
             SanitizeTextFields(dto);
             return base.UpdateDto(dto);
+        }
+
+        public override BaseResultDto DeleteDto(long id)
+        {
+            if (IsLegacyHomepageCard(id))
+                return new BaseResultDto(false, "کارت‌های صفحه اصلی از بخش صفحه اصلی مدیریت می‌شوند.");
+            return base.DeleteDto(id);
         }
 
         private static void SanitizeTextFields(FullName_FieldDto dto)
@@ -143,36 +156,18 @@ namespace Application.Services.Content.BannerSrv
                 return;
             }
 
-            dto.Summary = ToPlainText(dto.Summary);
-            dto.Description = ToPlainText(dto.Description);
+            dto.Summary = PlainTextContent.Normalize(dto.Summary);
+            dto.Description = PlainTextContent.Normalize(dto.Description);
         }
 
-        private static string ToPlainText(string value)
+        private bool UsesMainMenuCategory(BannerDto dto) => dto.ShowToApp && dto.CategoryId.HasValue
+            && MainMenuService.LegacyCategories(_context).Any(category => category.Id == dto.CategoryId.Value);
+
+        private bool IsLegacyHomepageCard(long id)
         {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return string.Empty;
-            }
-
-            var decoded = WebUtility.HtmlDecode(value);
-            decoded = Regex.Replace(
-                decoded,
-                @"<(script|style)\b[^>]*>[\s\S]*?</\1>",
-                " ",
-                RegexOptions.IgnoreCase);
-            decoded = Regex.Replace(decoded, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
-            decoded = Regex.Replace(
-                decoded,
-                @"</(p|div|li|h[1-6])>",
-                "\n",
-                RegexOptions.IgnoreCase);
-            decoded = Regex.Replace(decoded, @"<[^>]+>", " ");
-            decoded = Regex.Replace(decoded, @"[^\S\r\n]+", " ");
-            decoded = Regex.Replace(decoded, @" *(\r?\n) *", "$1");
-            decoded = Regex.Replace(decoded, @"(\r?\n){3,}", "\n\n");
-
-            return decoded.Trim();
+            var homepageCategoryIds = MainMenuService.LegacyCategories(_context).Select(category => category.Id);
+            return _context.Banners.IgnoreQueryFilters().Any(banner => banner.Id == id && banner.ShowToApp
+                && banner.CategoryId.HasValue && homepageCategoryIds.Contains(banner.CategoryId.Value));
         }
-
     }
 }

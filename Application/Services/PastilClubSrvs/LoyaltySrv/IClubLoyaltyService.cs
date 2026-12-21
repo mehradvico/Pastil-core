@@ -24,6 +24,8 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
     {
         public string Tier { get; set; }
         public int TierRateBps { get; set; }
+        public string AdditionalTierName { get; set; }
+        public int? AdditionalTierLevel { get; set; }
         public int CompletedOrders { get; set; }
         public long CompletedGross { get; set; }
         public int WindowDays { get; set; }

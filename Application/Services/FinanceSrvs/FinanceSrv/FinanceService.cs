@@ -1,5 +1,6 @@
 using AngleSharp.Dom;
 using Application.Common.Dto.Result;
+using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Services.FinanceSrvs.FinanceSrv.Dto;
@@ -91,11 +92,17 @@ namespace Application.Services.FinanceSrvs.FinanceSrv
             bool Wants(string k) => kind.Length == 0 || kind == k;
             var q = string.IsNullOrWhiteSpace(dto.Q) ? null : dto.Q.Trim();
             var venues = new System.Collections.Generic.List<FinanceVenueVDto>();
+            var onlineReservations = _context.ConsultationPurchases.Where(r =>
+                r.Status == (int)ConsultationPurchaseStatusEnum.Paid ||
+                r.Status == (int)ConsultationPurchaseStatusEnum.Active ||
+                r.Status == (int)ConsultationPurchaseStatusEnum.Completed);
 
             if (Wants("clinic"))
             {
                 var counts = _context.ClinicReserves.Where(r => r.IsReserved && !r.IsCancel)
-                    .GroupBy(r => r.ClinicId).Select(g => new { g.Key, Count = g.Count() }).ToDictionary(x => x.Key, x => x.Count);
+                    .Select(r => r.ClinicId)
+                    .Concat(onlineReservations.Where(r => r.ClinicId.HasValue).Select(r => r.ClinicId.Value))
+                    .GroupBy(id => id).Select(g => new { g.Key, Count = g.Count() }).ToDictionary(x => x.Key, x => x.Count);
                 venues.AddRange(_context.Clinics.Where(c => !c.Deleted && (q == null || c.Name.Contains(q)))
                     .Select(c => new FinanceVenueVDto { Kind = "clinic", Id = c.Id, Name = c.Name, PictureUrl = c.Picture != null ? c.Picture.Url : null, Active = c.Active, CommissionPercent = (decimal)c.CommissionPercent })
                     .ToList()
@@ -105,7 +112,9 @@ namespace Application.Services.FinanceSrvs.FinanceSrv
             if (Wants("coach"))
             {
                 var counts = _context.CoachReserves.Where(r => r.IsReserved && !r.IsCancel)
-                    .GroupBy(r => r.CoachId).Select(g => new { g.Key, Count = g.Count() }).ToDictionary(x => x.Key, x => x.Count);
+                    .Select(r => r.CoachId)
+                    .Concat(onlineReservations.Where(r => r.CoachId.HasValue).Select(r => r.CoachId.Value))
+                    .GroupBy(id => id).Select(g => new { g.Key, Count = g.Count() }).ToDictionary(x => x.Key, x => x.Count);
                 venues.AddRange(_context.Coaches.Where(c => !c.Deleted && (q == null || c.Name.Contains(q)))
                     .Select(c => new FinanceVenueVDto { Kind = "coach", Id = c.Id, Name = c.Name, PictureUrl = c.Picture != null ? c.Picture.Url : null, Active = c.Active, CommissionPercent = (decimal)c.CommissionPercent })
                     .ToList()
@@ -127,9 +136,10 @@ namespace Application.Services.FinanceSrvs.FinanceSrv
                 var counts = _context.PansionReserves.Where(r => r.IsReserved && !r.IsCancel)
                     .GroupBy(r => r.PansionId).Select(g => new { g.Key, Count = g.Count() }).ToDictionary(x => x.Key, x => x.Count);
                 venues.AddRange(_context.Pansions.Where(p => !p.Deleted && (q == null || p.Name.Contains(q)))
-                    .Select(p => new FinanceVenueVDto { Kind = "pansion", Id = p.Id, Name = p.Name, PictureUrl = p.Picture != null ? p.Picture.Url : null, Active = p.Active, CommissionPercent = p.CommissionPercent, DailyCommissionPercent = p.DailyCommissionPercent, HourlyCommissionPercent = p.HourlyCommissionPercent })
+                    .Select(p => new FinanceVenueVDto { Kind = "pansion", Id = p.Id, Name = p.Name, PictureUrl = p.Picture != null ? p.Picture.Url : null, Active = p.Active, CommissionPercent = p.CommissionPercent, DailyCommissionPercent = p.DailyCommissionPercent, HourlyCommissionPercent = p.HourlyCommissionPercent,
+                        HasCommission = p.CommissionPercent > 0 || (p.IsDaycare ? p.HourlyCommissionPercent : p.DailyCommissionPercent) > 0 })
                     .ToList()
-                    .Select(v => { v.ReserveCount = counts.TryGetValue(v.Id, out var n) ? n : 0; v.HasCommission = v.CommissionPercent > 0 || (v.DailyCommissionPercent > 0 && v.HourlyCommissionPercent > 0); return v; }));
+                    .Select(v => { v.ReserveCount = counts.TryGetValue(v.Id, out var n) ? n : 0; return v; }));
             }
 
             if (Wants("school"))
@@ -178,8 +188,9 @@ namespace Application.Services.FinanceSrvs.FinanceSrv
                 if (item == null)
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.NothingFound);
 
+                var now = DiscountCalendar.Now;
                 var maxPastilDiscount = await _context.Discounts.AsNoTracking()
-                    .Where(d => d.StoreId == item.Id && d.FundedByPastil && d.Active && !d.Deleted && (!d.EndDate.HasValue || d.EndDate.Value >= DateTime.Now.Date))
+                    .Where(d => d.StoreId == item.Id && d.FundedByPastil && d.Active && !d.Deleted && (d.EndDate == null || d.EndDate > now))
                     .Select(d => (int?)d.Percent).MaxAsync() ?? 0;
                 if (maxPastilDiscount > dto.CommissionPercent)
                     return new BaseResultDto(false, string.Format(System.Globalization.CultureInfo.InvariantCulture, Resource.Notification.StoreCommissionBelowPastilDiscount, maxPastilDiscount));

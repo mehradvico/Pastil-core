@@ -25,6 +25,7 @@ namespace Application.Services.Accounting.UserPetSrv.Dto
         public string Weight { get; set; }
         public bool IsMale { get; set; }
         public bool IsSterile { get; set; }
+        public bool Active { get; set; }
         public string SpecificDisease { get; set; }
         public string SpecificMedicene { get; set; }
         public string AddressValue { get; set; }

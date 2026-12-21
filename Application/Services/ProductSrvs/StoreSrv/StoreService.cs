@@ -88,13 +88,17 @@ namespace Application.Services.ProductSrvs.StoreSrv
         }
 
         private Task<Store> FindStoreDetailsAsync(long id) =>
-            _context.Stores
+            StoreDetails().FirstOrDefaultAsync(s => s.Id == id && !s.Deleted);
+
+        private IQueryable<Store> StoreDetails() =>
+            _context.Stores.AsNoTracking()
                 .Include(s => s.City).ThenInclude(p => p.State)
                 .Include(s => s.Picture)
                 .Include(s => s.Icon)
                 .Include(s => s.Type)
                 .Include(s => s.Users)
-                .FirstOrDefaultAsync(s => s.Id == id && !s.Deleted);
+                .AsSplitQuery()
+                .TagWith("Pastil.Store.Profile");
 
         private IQueryable<AgencyRow> StoreAgencyRows(long id) =>
             AgencyQueries.Stores(_context, new AgencyInputDto()).Where(s => s.Id == id);
@@ -114,7 +118,13 @@ namespace Application.Services.ProductSrvs.StoreSrv
 
         public StoreSearchDto Search(StoreInputDto baseSearchDto)
         {
-            var model = _context.Stores.Include(s => s.City).ThenInclude(p => p.State).Include(s => s.Type).Include(s => s.Picture).Include(s => s.Users).Where(s => s.Deleted == false).AsQueryable();
+            var model = _context.Stores.AsNoTracking().Where(s => !s.Deleted)
+                .Include(s => s.City).ThenInclude(s => s.State)
+                .Include(s => s.Type)
+                .Include(s => s.Picture)
+                .Include(s => s.Users)
+                .AsSplitQuery()
+                .TagWith("Pastil.Store.Search");
             if (baseSearchDto.Available.HasValue)
             {
                 model = model.Where(s => s.Active == baseSearchDto.Available);
@@ -145,7 +155,7 @@ namespace Application.Services.ProductSrvs.StoreSrv
             }
             if (!string.IsNullOrEmpty(baseSearchDto.Q))
             {
-                model = model.Where(s => s.Name.Contains(baseSearchDto.Q)).OrderByDescending(o => o.Id);
+                model = model.Where(s => s.Name.Contains(baseSearchDto.Q));
             }
             switch (baseSearchDto.SortBy)
             {
@@ -171,6 +181,7 @@ namespace Application.Services.ProductSrvs.StoreSrv
                         break;
                     }
                 default:
+                    model = model.OrderByDescending(s => s.Id);
                     break;
             }
 
@@ -216,13 +227,7 @@ namespace Application.Services.ProductSrvs.StoreSrv
 
         public async Task<BaseResultDto<StoreVDto>> FindRequestAsync(long id, long userId)
         {
-            var item = await _context.Stores
-                .AsNoTracking()
-                .Include(s => s.City).ThenInclude(s => s.State)
-                .Include(s => s.Picture)
-                .Include(s => s.Icon)
-                .Include(s => s.Type)
-                .Include(s => s.Users)
+            var item = await StoreDetails()
                 .FirstOrDefaultAsync(s =>
                     s.Id == id &&
                     !s.Deleted &&
@@ -562,11 +567,8 @@ namespace Application.Services.ProductSrvs.StoreSrv
             !_context.Stores.Any(x => !x.Deleted && x.Name == name);
         public async Task SetMaxDiscountAsync(long storeId, int maxDiscount)
         {
-            var item = await _context.Stores.AsTracking().FirstOrDefaultAsync(s => s.Id == storeId);
-            if (item == null) return;
-            item.MaxDiscountPercent = maxDiscount;
-            _context.Stores.Update(item);
-            await _context.SaveChangesAsync();
+            await _context.Stores.Where(s => s.Id == storeId && s.MaxDiscountPercent != maxDiscount)
+                .ExecuteUpdateAsync(update => update.SetProperty(s => s.MaxDiscountPercent, maxDiscount));
         }
         public void UpdateStoreCommentCount(long storeId)
         {

@@ -117,14 +117,16 @@ namespace Application.Services.Order.PaymentSrv
         {
             var now = DateTime.UtcNow;
             var reclaimBefore = now - TransferVerifyLease;
+            const string tripCheckout = nameof(PaymentCallbackTypeEnum.TripCheckout);
             var affected = await context.Payments
                 .Where(s => s.Id == paymentId && s.IsSuccess == null && s.AppliedDate == null &&
-                    (s.CallBackTypeLabel != TransferSettlementService.CallbackLabel ||
+                    (s.CallBackTypeLabel != TransferSettlementService.CallbackLabel && s.CallBackTypeLabel != tripCheckout ||
                      s.GatewayStatus != VerifyingGatewayStatus && s.GatewayStatus != TransferVerifyingPending ||
-                     s.TransferVerificationStartedAt < reclaimBefore))
+                     s.TransferVerificationStartedAt == null || s.TransferVerificationStartedAt < reclaimBefore))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(s => s.TransferVerificationStartedAt, s =>
-                        s.CallBackTypeLabel == TransferSettlementService.CallbackLabel ? now : s.TransferVerificationStartedAt)
+                        s.CallBackTypeLabel == TransferSettlementService.CallbackLabel || s.CallBackTypeLabel == tripCheckout
+                            ? now : s.TransferVerificationStartedAt)
                     .SetProperty(s => s.GatewayStatus, s =>
                         s.GatewayStatus == TransferBankPending || s.GatewayStatus == TransferVerifyingPending ||
                         s.CallBackTypeLabel == TransferSettlementService.CallbackLabel && s.GatewayStatus == VerifyingGatewayStatus

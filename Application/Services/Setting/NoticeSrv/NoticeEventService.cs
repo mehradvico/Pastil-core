@@ -53,28 +53,32 @@ namespace Application.Services.Setting.NoticeSrv
                 return new BaseResultDto<NoticeDto>(true, (NoticeDto)null);
             if (dto == null || string.IsNullOrWhiteSpace(dto.Label))
                 return new BaseResultDto<NoticeDto>(false, "Notice label is required.", null);
-            if (dto.Label == NoticeTypeLabels.SmsSent)
+            if (dto.Label is NoticeTypeLabels.SmsSent or NoticeTypeLabels.UserRegistered)
                 return new BaseResultDto<NoticeDto>(true, (NoticeDto)null);
             var noticeType = await _context.NoticeTypes.FirstOrDefaultAsync(x => x.Label == dto.Label && x.IsActive);
             if (noticeType == null)
                 return new BaseResultDto<NoticeDto>(false, "Active notice type was not found.", null);
             var metadata = GetMetadata(dto);
-            var metadataJson = JsonSerializer.Serialize(metadata);
-            var deduplicationKey = GetDeduplicationKey(dto, metadataJson);
+            var deduplicationKey = GetDeduplicationKey(dto, JsonSerializer.Serialize(metadata));
             var duplicate = await NoticeQuery().FirstOrDefaultAsync(x => x.DeduplicationKey == deduplicationKey);
             if (duplicate != null)
                 return new BaseResultDto<NoticeDto>(true, _mapper.Map<NoticeDto>(duplicate));
+            await NoticeReferenceDetails.FillMissingAsync(_context,
+                new[] { new NoticeReferenceDetails.Reference(noticeType.Label, dto.ReferenceId, metadata) });
             var noticeText = noticeType.Title + " " + noticeType.Name;
-            var reserveCode = dto.ReferenceId is long id && (NoticeDisplayText.RegistrationVenue(noticeType.Label) != null ||
+            var reserveCode = NoticeDisplayText.Value(metadata, "reserveCode") ??
+                (dto.ReferenceId is long id && (NoticeDisplayText.RegistrationVenue(noticeType.Label) != null ||
                 noticeText.Contains("{referenceId}", StringComparison.OrdinalIgnoreCase) ||
                 noticeText.Contains("{reserveId}", StringComparison.OrdinalIgnoreCase) ||
                 noticeText.Contains("{reserveCode}", StringComparison.OrdinalIgnoreCase))
-                ? await ReservationPublicCode.ForDisplayAsync(_context, dto.ReferenceType, id) : null;
+                ? await ReservationPublicCode.ForDisplayAsync(_context, dto.ReferenceType, id) : null);
             var actor = NoticeDisplayText.UsesActorName(noticeType.Label) && dto.ActorUserId is long actorId
                 ? await _context.Users.AsNoTracking().Where(user => user.Id == actorId)
                     .Select(user => new { user.FirstName, user.LastName, user.IsProvider }).FirstOrDefaultAsync()
                 : null;
             var actorName = actor == null ? null : $"{actor.FirstName} {actor.LastName}".Trim();
+            if (!string.IsNullOrWhiteSpace(actorName))
+                metadata["actorName"] = actorName;
             var now = DateTime.UtcNow;
             var notice = new Notice
             {
@@ -91,10 +95,11 @@ namespace Application.Services.Setting.NoticeSrv
                     dto.ReferenceId,
                     metadata,
                     dto.ActorUserId),
-                MetadataJson = metadataJson,
+                MetadataJson = JsonSerializer.Serialize(metadata),
                 DeduplicationKey = deduplicationKey,
                 CreateDateUtc = now,
-                TelegramNextAttemptUtc = _telegram?.IsConfigured == true ? now : null,
+                TelegramNextAttemptUtc = noticeType.Label == NoticeTypeLabels.UserMilestoneReached || _telegram?.IsConfigured == true
+                    ? now : null,
                 ArchiveDueAtUtc = now.AddDays(7)
             };
             await _context.Notices.AddAsync(notice);
@@ -116,7 +121,8 @@ namespace Application.Services.Setting.NoticeSrv
         private async Task DispatchAsync(Notice notice)
         {
             if (!notice.NoticeType.SendPush &&
-                notice.NoticeType.Label is not (NoticeTypeLabels.DiscussionQuestionSubmitted or NoticeTypeLabels.DiscussionAnswerSubmitted))
+                notice.NoticeType.Label is not (NoticeTypeLabels.DiscussionQuestionSubmitted or
+                    NoticeTypeLabels.DiscussionAnswerSubmitted or NoticeTypeLabels.ContactUsSubmitted))
                 return;
             var dto = _mapper.Map<NoticeVDto>(notice);
             if (_postCommit?.IsActive == true && _context.CurrentTransaction != null)

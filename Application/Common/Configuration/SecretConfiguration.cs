@@ -32,6 +32,7 @@ namespace Application.Common.Configuration
             Override(configuration, "NoticeTelegram:BotToken", "PASTIL_NOTICE_TELEGRAM_BOT_TOKEN");
             Override(configuration, "NoticeTelegram:ChatId", "PASTIL_NOTICE_TELEGRAM_CHAT_ID");
             Override(configuration, "NoticeTelegram:ThreadId", "PASTIL_NOTICE_TELEGRAM_THREAD_ID");
+            Override(configuration, "NoticeTelegram:PrivateChatId", "PASTIL_NOTICE_TELEGRAM_PRIVATE_CHAT_ID");
             Override(configuration, "NoticeTelegram:RelayUrl", "PASTIL_NOTICE_TELEGRAM_RELAY_URL");
             Override(configuration, "NoticeTelegram:RelaySecret", "PASTIL_NOTICE_TELEGRAM_RELAY_SECRET");
             Override(configuration, "MapIr:ApiKey", "PASTIL_MAPIR_API_KEY");

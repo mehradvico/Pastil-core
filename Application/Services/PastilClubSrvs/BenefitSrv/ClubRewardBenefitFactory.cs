@@ -32,12 +32,21 @@ namespace Application.Services.PastilClubSrvs.BenefitSrv
                     CreateFreeDeliveryAsync(redemption, template, cancellationToken),
                 ClubRewardTypeEnum.PromotionalWalletCredit =>
                     CreatePromotionalCreditAsync(redemption, template, cancellationToken),
+                ClubRewardTypeEnum.PastilAIMessages => CreateMessageCredit(redemption, template),
                 ClubRewardTypeEnum.PastilAIPlanFixedDiscount or ClubRewardTypeEnum.PastilAIPlanPercentageDiscount =>
                     CreateCouponAsync(redemption, template, cancellationToken),
                 ClubRewardTypeEnum.PastilAIFreeDays or ClubRewardTypeEnum.PastilAIFreeMonth or ClubRewardTypeEnum.PastilAIUpgrade =>
                     CreatePastilAISubscriptionAsync(redemption, template, cancellationToken),
                 _ => throw new InvalidOperationException("CLUB_REWARD_BENEFIT_TYPE_INVALID")
             };
+
+        private static Task<ClubRewardBenefitResult> CreateMessageCredit(ClubRewardRedemption redemption, ClubRewardTemplate template)
+        {
+            if (template.BenefitValue is not decimal count || count <= 0 || count > int.MaxValue || count != decimal.Truncate(count))
+                throw new InvalidOperationException("CLUB_REWARD_BENEFIT_VALUE_INVALID");
+            redemption.RemainingAiMessages = (int)count;
+            return Task.FromResult(new ClubRewardBenefitResult(ClubRewardBenefitTypeEnum.PastilAIMessages, redemption.Id));
+        }
 
         private async Task<ClubRewardBenefitResult> CreateCouponAsync(
             ClubRewardRedemption redemption,
@@ -206,6 +215,7 @@ namespace Application.Services.PastilClubSrvs.BenefitSrv
         private static string ResolveRebateTypeLabel(ClubRewardApplicationMethodEnum method) => method switch
         {
             ClubRewardApplicationMethodEnum.ProductOrder => RebateTypeLabels.Cart,
+            ClubRewardApplicationMethodEnum.Trip => RebateTypeLabels.Trip,
             ClubRewardApplicationMethodEnum.PansionReservation => RebateTypeLabels.PansionReserve,
             ClubRewardApplicationMethodEnum.GroomerReservation => RebateTypeLabels.GroomerReserve,
             ClubRewardApplicationMethodEnum.ClinicReservation => RebateTypeLabels.ClinicReserve,

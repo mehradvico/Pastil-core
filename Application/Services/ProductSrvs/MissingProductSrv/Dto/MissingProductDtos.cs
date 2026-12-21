@@ -100,6 +100,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Dto
     {
         public List<MissingProductAdminDto> Items { get; set; } = new();
         public int Total { get; set; }
+        public bool HasMore { get; set; }
     }
 
     public class MissingProductAdminSearchDto
@@ -109,6 +110,9 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Dto
         public string Q { get; set; }
         public int PageNumber { get; set; } = 1;
         public int PageSize { get; set; } = 20;
+        public bool Continuous { get; set; }
+        public long? AfterId { get; set; }
+        public DateTime? AfterSubmittedAtUtc { get; set; }
     }
 
     public class MissingProductApproveDto
@@ -152,5 +156,30 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Dto
     {
         public long Id { get; set; }
         public string Reason { get; set; }
+    }
+
+    public class MissingProductBulkApproveDto
+    {
+        public List<MissingProductBulkApprovalItemDto> Items { get; set; } = new();
+    }
+
+    public class MissingProductBulkApprovalItemDto
+    {
+        public long Id { get; set; }
+        public long CategoryId { get; set; }
+    }
+
+    public class MissingProductBulkRejectDto
+    {
+        public List<long> Ids { get; set; } = new();
+        public string Reason { get; set; }
+    }
+
+    public class MissingProductBulkReviewItemDto
+    {
+        public long Id { get; set; }
+        public bool Succeeded { get; set; }
+        public bool StillPending { get; set; }
+        public string Message { get; set; }
     }
 }

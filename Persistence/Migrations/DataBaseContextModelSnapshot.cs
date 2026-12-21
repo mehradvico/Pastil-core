@@ -5988,6 +5988,30 @@ namespace Persistence.Migrations
                     b.ToTable(t => t.UseSqlOutputClause(false));
                 });
 
+            modelBuilder.Entity("Entities.Entities.MainMenu", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Active").HasColumnType("bit");
+                    b.Property<bool>("Deleted").HasColumnType("bit");
+                    b.Property<string>("Description").HasColumnType("nvarchar(max)");
+                    b.Property<string>("Label").HasColumnType("nvarchar(max)");
+                    b.Property<string>("Name").HasColumnType("nvarchar(max)");
+                    b.Property<long?>("PictureId").HasColumnType("bigint");
+                    b.Property<int>("Priority").HasColumnType("int");
+                    b.Property<string>("Summary").HasColumnType("nvarchar(max)");
+                    b.Property<DateTime>("UpdateDate").HasColumnType("datetime2");
+                    b.Property<string>("Url").HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+                    b.HasIndex("PictureId");
+                    b.ToTable("MainMenus");
+                });
+
             modelBuilder.Entity("Entities.Entities.MapKey", b =>
                 {
                     b.Property<long>("Id")
@@ -6028,6 +6052,12 @@ namespace Persistence.Migrations
 
                     b.Property<bool>("Deleted")
                         .HasColumnType("bit");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
 
                     b.Property<DateTimeOffset>("MemoryDate")
                         .HasColumnType("datetimeoffset");
@@ -6839,7 +6869,7 @@ namespace Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
-                    b.Property<bool?>("IsDaycare")
+                    b.Property<bool>("IsDaycare")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsInfectious")
@@ -6853,6 +6883,9 @@ namespace Persistence.Migrations
 
                     b.Property<string>("Name")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("OffersNormalBoarding")
+                        .HasColumnType("bit");
 
                     b.Property<string>("OpenHour")
                         .HasColumnType("nvarchar(max)");
@@ -6881,6 +6914,9 @@ namespace Persistence.Migrations
                     b.Property<bool>("ShowToSite")
                         .HasColumnType("bit");
 
+                    b.Property<long?>("SplitFromPansionId")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("StateId")
                         .HasColumnType("bigint");
 
@@ -6897,9 +6933,13 @@ namespace Persistence.Migrations
 
                     b.HasIndex("StateId");
 
+                    b.HasIndex("SplitFromPansionId")
+                        .IsUnique()
+                        .HasFilter("[SplitFromPansionId] IS NOT NULL");
+
                     b.ToTable("Pansions", t =>
                         {
-                            t.HasCheckConstraint("CK_Pansions_NonInfectiousCareMode", "[IsNonInfectiousCare] = 0 OR ([IsInfectious] = 0 AND ([IsDaycare] IS NULL OR [IsDaycare] = 0))");
+                            t.HasCheckConstraint("CK_Pansions_BoardingServices", "([IsDaycare] = 1 AND [OffersNormalBoarding] = 0 AND [IsNonInfectiousCare] = 0) OR ([IsDaycare] = 0 AND ([OffersNormalBoarding] = 1 OR [IsInfectious] = 1 OR [IsNonInfectiousCare] = 1))");
                             t.HasCheckConstraint("CK_Pansions_Owner", "[ProviderId] IS NOT NULL");
                         });
                     b.ToTable(t => t.UseSqlOutputClause(false));
@@ -7654,6 +7694,9 @@ namespace Persistence.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
+                    b.Property<string>("AdditionalTiersJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("BronzeRateBps")
                         .HasColumnType("int");
 
@@ -8240,7 +8283,8 @@ namespace Persistence.Migrations
                     b.HasIndex("RewardTemplateId", "Status");
 
                     b.HasIndex("UserId", "RewardTemplateId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[SourceType] <> 3");
 
                     b.HasIndex("UserId", "Status", "ExpiresAt");
 
@@ -8306,6 +8350,26 @@ namespace Persistence.Migrations
                     b.ToTable("ClubRewardPetTypes");
                 });
 
+            modelBuilder.Entity("Entities.Entities.PastilClubField.ClubYaldaParticipation", b =>
+                {
+                    b.Property<int>("Year").HasColumnType("int");
+                    b.Property<int>("Chance").HasColumnType("int");
+                    b.Property<long>("UserId").HasColumnType("bigint");
+                    b.Property<Guid>("SessionId").HasColumnType("uniqueidentifier");
+                    b.Property<int?>("DrawTicket").HasColumnType("int");
+                    b.Property<DateTimeOffset>("OpenedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset?>("DismissedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset?>("DrawnAt").HasColumnType("datetimeoffset");
+                    b.Property<int?>("Slice").HasColumnType("int");
+                    b.Property<int?>("Prize").HasColumnType("int");
+                    b.Property<long?>("RewardRedemptionId").HasColumnType("bigint");
+                    b.HasKey("Year", "UserId", "Chance");
+                    b.HasIndex("Year", "UserId", "SessionId").IsUnique();
+                    b.HasIndex("UserId");
+                    b.HasIndex("RewardRedemptionId");
+                    b.ToTable("ClubYaldaParticipations");
+                });
+
             modelBuilder.Entity("Entities.Entities.PastilClubField.ClubRewardRedemption", b =>
                 {
                     b.Property<long>("Id")
@@ -8316,6 +8380,8 @@ namespace Persistence.Migrations
 
                     b.Property<long?>("BenefitReferenceId")
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("RemainingAiMessages").HasColumnType("int");
 
                     b.Property<int>("BenefitType")
                         .HasColumnType("int");
@@ -9101,6 +9167,12 @@ namespace Persistence.Migrations
 
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("TripCheckoutDraft")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("TripCheckoutSupersededAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("VenuePetResanDraft")
                         .HasColumnType("nvarchar(max)");
@@ -11250,6 +11322,12 @@ namespace Persistence.Migrations
 
                     b.Property<bool>("Deleted")
                         .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("LastBroadcastAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("LastBroadcastRecipientCount")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("LastSentDate")
                         .HasColumnType("datetime2");
@@ -14536,6 +14614,10 @@ namespace Persistence.Migrations
                     b.Property<string>("CancelReasonDetail")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("CheckoutRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<long?>("ClinicReserveId")
                         .HasColumnType("bigint");
 
@@ -14869,6 +14951,35 @@ namespace Persistence.Migrations
                     b.HasIndex("UserPetId");
 
                     b.ToTable("TripPets");
+                });
+
+            modelBuilder.Entity("Entities.Entities.TripProgressEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("IsReturnLeg")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("TripId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId", "OccurredAt");
+
+                    b.ToTable("TripProgressEvents");
                 });
 
             modelBuilder.Entity("Entities.Entities.TripStop", b =>
@@ -18060,6 +18171,16 @@ namespace Persistence.Migrations
                     b.Navigation("Picture");
                 });
 
+            modelBuilder.Entity("Entities.Entities.MainMenu", b =>
+                {
+                    b.HasOne("Entities.Entities.Picture", "Picture")
+                        .WithMany()
+                        .HasForeignKey("PictureId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Picture");
+                });
+
             modelBuilder.Entity("Entities.Entities.MapKey", b =>
                 {
                     b.HasOne("Entities.Entities.Code", "Type")
@@ -18318,6 +18439,11 @@ namespace Persistence.Migrations
                         .WithMany("Pansions")
                         .HasForeignKey("ProviderId");
 
+                    b.HasOne("Entities.Entities.PansionField.Pansion", null)
+                        .WithMany()
+                        .HasForeignKey("SplitFromPansionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Entities.Entities.State", "State")
                         .WithMany()
                         .HasForeignKey("StateId")
@@ -18446,6 +18572,15 @@ namespace Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Entities.Entities.PastilClubField.ClubYaldaParticipation", b =>
+                {
+                    b.HasOne("Entities.Entities.Security.User", null)
+                        .WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Entities.Entities.PastilClubField.ClubRewardRedemption", "RewardRedemption")
+                        .WithMany().HasForeignKey("RewardRedemptionId").OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("RewardRedemption");
                 });
 
             modelBuilder.Entity("Entities.Entities.PastilAIField.PastilAiDailyUsage", b =>
@@ -21090,6 +21225,17 @@ namespace Persistence.Migrations
                     b.Navigation("Trip");
 
                     b.Navigation("UserPet");
+                });
+
+            modelBuilder.Entity("Entities.Entities.TripProgressEvent", b =>
+                {
+                    b.HasOne("Entities.Entities.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
                 });
 
             modelBuilder.Entity("Entities.Entities.UserBankCard", b =>

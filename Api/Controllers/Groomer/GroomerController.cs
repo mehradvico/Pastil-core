@@ -47,7 +47,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto<List<GroomerTimeVDto>>), 200)]
         public async Task<IActionResult> Times(long id)
         {
-            if (!(await _service.FindPublicAsync(id)).IsSuccess)
+            if (!await _service.IsPublicAsync(id))
                 return NotFound(new BaseResultDto(false, Resource.Notification.NothingFound));
             return Ok(await _profile.GetTimesAsync(id));
         }
@@ -56,7 +56,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto<List<GroomerZoneVDto>>), 200)]
         public async Task<IActionResult> Zones(long id)
         {
-            if (!(await _service.FindPublicAsync(id)).IsSuccess)
+            if (!await _service.IsPublicAsync(id))
                 return NotFound(new BaseResultDto(false, Resource.Notification.NothingFound));
             return Ok(await _profile.GetZonesAsync(id));
         }
@@ -65,7 +65,7 @@ namespace Api.Controllers
         [ProducesResponseType(typeof(BaseResultDto<List<GroomerPictureVDto>>), 200)]
         public async Task<IActionResult> Pictures(long id)
         {
-            if (!(await _service.FindPublicAsync(id)).IsSuccess)
+            if (!await _service.IsPublicAsync(id))
                 return NotFound(new BaseResultDto(false, Resource.Notification.NothingFound));
             return Ok(await _profile.GetPicturesAsync(id));
         }

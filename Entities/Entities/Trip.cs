@@ -42,6 +42,8 @@ namespace Entities.Entities
         [ConcurrencyCheck]
         public long TripStatusId { get; set; }
         public bool IsPaid { get; set; }
+        [ConcurrencyCheck]
+        public int CheckoutRevision { get; set; }
         public DateTime? ManualPayDate { get; set; }
         public long? UserPetId { get; set; }
         public long UserId { get; set; }

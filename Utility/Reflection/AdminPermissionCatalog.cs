@@ -40,7 +40,10 @@ namespace Utility.Reflection
         {
             "MissingProduct",
             "ProductImageSuggestion",
+            "MainMenu",
             "DiscountGroup",
+            "UserMemory",
+            "UserPet",
             "Provider",
             "ProviderRole",
             "ProviderFinance",
@@ -57,6 +60,7 @@ namespace Utility.Reflection
             "Assistance",
             "AssistanceQuestionnaire",
             "Banner",
+            "MainMenu",
             "Brand",
             "Category",
             "City",
@@ -123,6 +127,7 @@ namespace Utility.Reflection
             "Ticket",
             "User",
             "UserMemory",
+            "UserPet",
             "PastilClubPointRule",
             "PastilClubSettings",
             "PastilClubPointTransaction",
@@ -232,6 +237,7 @@ namespace Utility.Reflection
 
             AddGroup(result, "ContentManagement",
             [
+                S("MainMenu"),
                 S("StoryGroup", "StoryItem"),
                 S("Post", "PostFile", "PostPicture", "PostProduct", "PostComment", "Hashtag"),
                 S("Banner"),

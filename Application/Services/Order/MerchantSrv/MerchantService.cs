@@ -211,7 +211,7 @@ namespace Application.Services.Order.MerchantSrv
                 return new BaseResultDto(false, Resource.Notification.Unsuccess);
             }
 
-            if (_paymentTestModeService.IsEnabled)
+            if (_paymentTestModeService.IsEnabled && payment.CallBackTypeLabel != nameof(PaymentCallbackTypeEnum.TripCheckout))
             {
                 var testResult = _paymentTestModeService.CreateCallbackResult(payment, request);
                 return await SaveCallbackResultAsync(payment, testResult, true);
@@ -307,7 +307,8 @@ namespace Application.Services.Order.MerchantSrv
         {
             if (result.IsPending)
             {
-                if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
+                if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel ||
+                    payment.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.TripCheckout))
                     await _context.Payments.Where(p => p.Id == payment.Id && p.IsSuccess == null)
                         .ExecuteUpdateAsync(s => s.SetProperty(p => p.GatewayStatus, PaymentAttemptRules.TransferBankPending));
                 return new BaseResultDto(false, result.ErrorMessage ?? Resource.Notification.PaymentVerificationPending, (int)ResultCodeEnum.PaymentVerificationPending);

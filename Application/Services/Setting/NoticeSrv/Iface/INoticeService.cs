@@ -9,7 +9,7 @@ namespace Application.Services.Setting.NoticeSrv.Iface
 {
     public interface INoticeService : ICommonSrv<Notice, NoticeDto>
     {
-        NoticeSearchDto Search(NoticeInputDto dto);
+        Task<NoticeSearchDto> SearchAsync(NoticeInputDto dto);
         Task<BaseResultDto<NoticeDto>> ReadAsync(long id);
         Task<BaseResultDto<NoticeDto>> CreateAsync(NoticeCreateDto dto);
         Task<BaseResultDto<NoticeBulkReadVDto>> ReadBulkAsync(NoticeBulkReadDto dto);

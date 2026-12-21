@@ -16,6 +16,11 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
         public bool? NeedsAdminAction { get; set; }
         public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
+        public string ReservationKind { get; set; }
+        public int? ReserveStatus { get; set; }
+        public int? OwnerDecision { get; set; }
+        public bool? OnlyPaid { get; set; }
+        public bool? IsCancel { get; set; }
     }
 
     public class ConsultationPurchaseAdminVDto
@@ -25,6 +30,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto
         public long? ProviderId { get; set; }
         public long? ClinicId { get; set; }
         public long? CoachId { get; set; }
+        public string ReservationKind { get; set; }
         public string ProviderName { get; set; }
         public long UserId { get; set; }
         public string UserFullName { get; set; }

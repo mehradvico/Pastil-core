@@ -604,13 +604,28 @@
     <value>درخواست پانسیون تأیید شده است و از مسیر ارسال مجدد قابل تغییر نیست.</value>
   </data>
   <data name="PansionSchoolModeRequiresFullTimeRange" xml:space="preserve">
-    <value>این مرکز مهد ساعتی است؛ تاریخ و بازه ساعت را کامل ارسال کنید.</value>
+    <value>برای رزرو این مهد، تاریخ حضور و ساعت شروع و پایان را وارد کنید.</value>
   </data>
   <data name="PansionDailyModeRequiresFullDateRange" xml:space="preserve">
-    <value>این مرکز پانسیون روزانه است؛ بازه تاریخ ورود و خروج را کامل ارسال کنید.</value>
+    <value>برای رزرو این پانسیون شبانه، تاریخ ورود و خروج را وارد کنید.</value>
   </data>
   <data name="PansionActivityTypeNotSpecified" xml:space="preserve">
     <value>نوع فعالیت پانسیون مشخص نشده است.</value>
+  </data>
+  <data name="PansionSeparateDaycareProfile" xml:space="preserve">
+    <value>پانسیون و مهد پت هر کدام پروفایل جدا دارند. برای نوع دیگر، یک پروفایل جدید ثبت کنید.</value>
+  </data>
+  <data name="PansionBoardingServiceRequired" xml:space="preserve">
+    <value>حداقل یک نوع پذیرش پانسیون را انتخاب کنید.</value>
+  </data>
+  <data name="PansionOvernightServicesOnly" xml:space="preserve">
+    <value>خدمات اقامت شبانه را در پروفایل پانسیون انتخاب کنید.</value>
+  </data>
+  <data name="PansionDiseaseDeclarationRequired" xml:space="preserve">
+    <value>برای انتخاب بخش پذیرش، مشخص کنید بیماری ثبت‌شدهٔ پت عفونی است یا غیرعفونی.</value>
+  </data>
+  <data name="PansionNormalCareUnavailable" xml:space="preserve">
+    <value>این پانسیون پذیرش عادی برای پت سالم ندارد.</value>
   </data>
   <data name="PansionCannotReserveSchoolInPast" xml:space="preserve">
     <value>امکان رزرو مهد در زمان گذشته وجود ندارد.</value>
@@ -1152,6 +1167,18 @@
   </data>
   <data name="TripPriceCalculationFailed" xml:space="preserve">
     <value>محاسبه هزینه سفر در حال حاضر ممکن نیست. لطفاً کمی بعد دوباره تلاش کنید.</value>
+  </data>
+  <data name="PetResanOutsideCity" xml:space="preserve">
+    <value>در حال حاضر پت‌رسان فقط در شهر تهران فعالیت دارد.</value>
+  </data>
+  <data name="PetResanCoverageUnavailable" xml:space="preserve">
+    <value>بررسی محدودهٔ پت‌رسان فعلاً ممکن نیست. لطفاً کمی بعد دوباره تلاش کنید.</value>
+  </data>
+  <data name="PetResanRequestsClosed" xml:space="preserve">
+    <value>ثبت سفر فوری پت‌رسان هر روز از ساعت ۹ صبح تا قبل از ۶ عصر به وقت تهران امکان‌پذیر است.</value>
+  </data>
+  <data name="PetResanDepartureOutsideHours" xml:space="preserve">
+    <value>زمان حرکت پت‌رسان باید از ساعت ۹ صبح تا قبل از ۶ عصر به وقت تهران باشد.</value>
   </data>
   <data name="ShippingProviderConnectionSettingsIncompleteFormat" xml:space="preserve">
     <value>تنظیمات اتصال {0} تکمیل نشده است.</value>

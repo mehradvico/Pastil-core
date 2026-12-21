@@ -38,6 +38,8 @@ internal static class RecurringJobs
             "ConsultationOverdueChatReservations", x => x.NotifyOverdueChatReservationsAsync(), Cron.Minutely);
         recurringJobManager.AddOrUpdate<Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Iface.IConsultationNotificationService>(
             "ConsultationBookingReminders", x => x.NotifyBookingRemindersAsync(), Cron.Minutely);
+        recurringJobManager.AddOrUpdate<ConsultationOpeningReminderJob>(
+            "ConsultationOpeningReminders", job => job.RunAsync(CancellationToken.None), Cron.Minutely);
         recurringJobManager.AddOrUpdate<Application.Services.Order.PaymentSrv.Iface.IPaymentService>(
             "PaymentReconcileUnconfirmed", x => x.ReconcileUnconfirmedAsync(), "*/5 * * * *");
         recurringJobManager.AddOrUpdate<Application.Services.ReserveDebtSrv.IReserveDebtService>(
@@ -46,6 +48,8 @@ internal static class RecurringJobs
             "ReserveDebtReminders", x => x.SendDebtRemindersAsync(), "*/15 * * * *");
         recurringJobManager.AddOrUpdate<Application.Services.Order.ProductOrderSrv.Iface.IProductOrderService>(
             "ProductOrderAutoDelivery", x => x.AutoConfirmDeliveriesAsync(), "*/5 * * * *");
+        recurringJobManager.AddOrUpdate<Application.Services.Order.RebateSrv.Iface.IRebateService>(
+            "ExpireAutomaticVenueDiscounts", x => x.DeactivateExpiredAutomaticAsync(), Cron.Minutely);
         var tehranTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
             OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");
         recurringJobManager.AddOrUpdate<Api.BackgroundJobs.DailyTelegramFeedJob>(

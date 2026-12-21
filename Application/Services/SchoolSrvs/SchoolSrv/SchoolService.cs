@@ -41,12 +41,14 @@ namespace Application.Services.SchoolSrvs.SchoolSrv
 
         public async Task<BaseResultDto<SchoolVDto>> FindAsyncVDto(long id, bool includeDeleted = false)
         {
-            var item = await _context.Schools
+            var item = await _context.Schools.AsNoTracking()
                 .Include(s => s.Picture)
                 .Include(s => s.Provider).ThenInclude(p => p.User)
                 .Include(s => s.City).ThenInclude(s => s.State)
                 .Include(s => s.SchoolCourses.Where(c => !c.Deleted))
                 .Include(s => s.SchoolPictures.Where(p => !p.Deleted)).ThenInclude(p => p.Picture)
+                .AsSplitQuery()
+                .TagWith("Pastil.School.Profile")
                 .FirstOrDefaultAsync(s => s.Id == id && (includeDeleted || !s.Deleted));
             if (item != null)
             {

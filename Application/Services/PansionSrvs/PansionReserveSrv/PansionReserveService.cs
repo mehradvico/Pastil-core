@@ -165,35 +165,62 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 
         public override BaseResultDto UpdateDto(PansionReserveDto dto)
         {
+            if (dto == null) return new BaseResultDto(false, Resource.Notification.InvalidData);
+            var validation = ModelHelper<PansionReserveDto>.ModelErrors(dto);
+            if (!validation.IsSuccess) return validation;
             if (dto.IsReserved || (dto.StatusId != 0 && dto.StatusId != (long)PansionReserveStatusEnum.PansionReserveState_Registered))
                 return new BaseResultDto(false, Resource.Notification.PansionReserveStatusInvalid);
 
             using var tx = _context.BeginTransactionAsync(IsolationLevel.Serializable).GetAwaiter().GetResult();
             _context.AcquireTransactionLockAsync($"reserve-edit:pansion:{dto.Id}").GetAwaiter().GetResult();
-            var locked = _context.PansionReserves.AsNoTracking().Any(r => r.Id == dto.Id
-                && (r.IsCancel || r.IsReserved || r.Permitted || r.DoneDate != null || r.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete));
-            if (locked) return new BaseResultDto(false, Resource.Notification.ThisReserveIsCompleted);
-            var result = base.UpdateDto(dto);
-            if (result.IsSuccess) tx.Commit();
-            return result;
-        }
+            var current = _context.PansionReserves.AsTracking().SingleOrDefault(r => r.Id == dto.Id);
+            if (current == null)
+                return new BaseResultDto(false, Resource.Notification.NothingFound);
+            if (current.IsCancel || current.IsReserved || current.Permitted || current.DoneDate.HasValue ||
+                current.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete)
+                return new BaseResultDto(false, Resource.Notification.ThisReserveIsCompleted);
 
-        protected override void OnBeforeUpdateSave(PansionReserve item)
-        {
-            // ویرایش مشخصات رزرو نباید وضعیت پرداخت یا مبالغ محاسبه‌شده را بازنویسی کند.
-            var entry = _context.Entry(item);
-            entry.Property(nameof(PansionReserve.ReserveCode)).IsModified = false;
-            entry.Property(nameof(PansionReserve.CreateDate)).IsModified = false;
-            entry.Property(nameof(PansionReserve.StatusId)).IsModified = false;
-            entry.Property(nameof(PansionReserve.IsReserved)).IsModified = false;
-            entry.Property(nameof(PansionReserve.Price)).IsModified = false;
-            entry.Property(nameof(PansionReserve.PaymentPrice)).IsModified = false;
-            entry.Property(nameof(PansionReserve.FromWallet)).IsModified = false;
-            entry.Property(nameof(PansionReserve.WalletPrice)).IsModified = false;
-            entry.Property(nameof(PansionReserve.Discount)).IsModified = false;
-            entry.Property(nameof(PansionReserve.RebateId)).IsModified = false;
-            entry.Property(nameof(PansionReserve.RebatePrice)).IsModified = false;
-            entry.Property(nameof(PansionReserve.PetDiseaseIsInfectious)).IsModified = false;
+            var bookingChanged = current.PansionId != dto.PansionId || current.BookerId != dto.BookerId ||
+                current.UserPetId != dto.UserPetId || current.FromDate != dto.FromDate || current.ToDate != dto.ToDate ||
+                current.SchoolCreateDate != dto.SchoolCreateDate || current.StartTime != dto.StartTime || current.EndTime != dto.EndTime;
+            if (bookingChanged)
+            {
+                var proposed = mapper.Map<PansionReserve>(dto);
+                if (current.UserPetId == proposed.UserPetId)
+                    proposed.PetDiseaseIsInfectious = current.PetDiseaseIsInfectious;
+                var profile = _context.Pansions.AsNoTracking().SingleOrDefault(p =>
+                    p.Id == proposed.PansionId && p.Active && p.Approve && !p.Deleted);
+                var error = ValidateBookingAsync(proposed, profile).GetAwaiter().GetResult();
+                if (error != null) return new BaseResultDto(false, error);
+
+                current.PansionId = proposed.PansionId;
+                current.BookerId = proposed.BookerId;
+                current.UserPetId = proposed.UserPetId;
+                current.PetDiseaseIsInfectious = proposed.PetDiseaseIsInfectious;
+                current.FromDate = proposed.FromDate;
+                current.ToDate = proposed.ToDate;
+                current.SchoolCreateDate = proposed.SchoolCreateDate;
+                current.StartTime = proposed.StartTime;
+                current.EndTime = proposed.EndTime;
+                current.HourCount = proposed.HourCount;
+                current.DayCount = proposed.DayCount;
+                current.Price = proposed.Price;
+                current.PaymentPrice = Math.Max(0, current.Price - current.RebatePrice);
+            }
+            current.IsCancel = dto.IsCancel;
+            current.CancelDate = dto.CancelDate;
+            current.CancelDetail = dto.CancelDetail;
+            try
+            {
+                _context.SaveChanges();
+                tx.Commit();
+                return new BaseResultDto(true);
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogError(ex, "Updating pansion reservation {ReserveId} failed.", dto.Id);
+                return new BaseResultDto(false, Resource.Notification.Unsuccess);
+            }
         }
 
         public override async Task<BaseResultDto<PansionReserveDto>> InsertAsyncDto(PansionReserveDto dto)
@@ -225,161 +252,14 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                         item.CreateDate,
                         await _context.GetNextBusinessCodeNumberAsync());
                     item.IsReserved = false;
-                    var pansion = await _context.Pansions.FirstOrDefaultAsync(s =>
-                        s.Id == dto.PansionId && s.Active && s.Approve && !s.Deleted);
-                    var userPet = await _context.UserPets.FirstOrDefaultAsync(s =>
-                        s.Id == dto.UserPetId && s.UserId == dto.BookerId);
-                    if (pansion == null || userPet == null)
-                    {
-                        return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.InvalidData, dto);
-                    }
-
-                    var hasSchoolInputs = !string.IsNullOrWhiteSpace(dto.StartTime) && !string.IsNullOrWhiteSpace(dto.EndTime) && dto.SchoolCreateDate.HasValue;
-                    var hasPansionInputs = dto.FromDate.HasValue && dto.ToDate.HasValue;
-                    var requiresNonInfectiousDisease = pansion.IsNonInfectiousCare && hasPansionInputs;
-                    var petHasSpecificDisease = !string.IsNullOrWhiteSpace(userPet.SpecificDisease);
-                    if (requiresNonInfectiousDisease && (!petHasSpecificDisease || dto.PetDiseaseIsInfectious != false))
-                    {
-                        return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionRequiresDeclaredNonInfectiousDisease, dto);
-                    }
-                    if (!requiresNonInfectiousDisease && !pansion.IsInfectious && (petHasSpecificDisease || dto.PetDiseaseIsInfectious == true))
-                    {
-                        return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionRequiresInfectiousForSickPet, dto);
-                    }
-                    if (!petHasSpecificDisease && pansion.IsInfectious)
-                    {
-                        return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.InfectiousPansionOnlyAcceptsSickPets, dto);
-                    }
-                    if (pansion.IsInfectious && dto.PetDiseaseIsInfectious == false)
-                    {
-                        return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionNonInfectiousDiseaseRequiresMatchingCare, dto);
-                    }
-                    item.PetDiseaseIsInfectious = petHasSpecificDisease ? dto.PetDiseaseIsInfectious : null;
-
-                    var pansionPets = await _context.PansionPets.AsNoTracking()
-                        .Where(s => s.PansionId == pansion.Id && !s.Deleted)
-                        .ToListAsync();
-                    var petMatch = PansionReserveRules.MatchPetRate(pansionPets, userPet.PetId, userPet.Size, out var petRate);
-                    if (petMatch == PansionReserveRules.PetRateMatch.PetNotAccepted)
-                    {
-                        return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionPetTypeNotAccepted, dto);
-                    }
-                    if (petMatch == PansionReserveRules.PetRateMatch.SizeNotAccepted)
-                    {
-                        return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionPetSizeNotAccepted, dto);
-                    }
-                    if (!ReservationScheduleValidator.IsPansionModeValid(
-                            pansion.IsDaycare,
-                            hasSchoolInputs,
-                            hasPansionInputs))
-                    {
-                        return new BaseResultDto<PansionReserveDto>(
-                            false,
-                            pansion.IsDaycare == true
-                                ? Resource.Notification.PansionSchoolModeRequiresFullTimeRange
-                                : pansion.IsDaycare == false
-                                    ? Resource.Notification.PansionDailyModeRequiresFullDateRange
-                                    : Resource.Notification.PansionActivityTypeNotSpecified,
-                            dto);
-                    }
-
-                    if (hasSchoolInputs)
-                    {
-                        item.FromDate = null;
-                        item.ToDate = null;
-
-                        if (!TimeSpan.TryParseExact(dto.StartTime, "hh\\:mm", CultureInfo.InvariantCulture, out var startTime) ||
-                            !TimeSpan.TryParseExact(dto.EndTime, "hh\\:mm", CultureInfo.InvariantCulture, out var endTime))
-                        {
-                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.InvalidTimeFormat, dto);
-                        }
-
-                        if (startTime >= endTime)
-                        {
-                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.ToTimeMustBeBiggerThanFromTime, dto);
-                        }
-                        if (!PansionReserveRules.IsWithinWorkingHours(pansion.OpenHour, pansion.CloseHour, startTime, endTime))
-                        {
-                            return new BaseResultDto<PansionReserveDto>(
-                                false,
-                                string.Format(Resource.Pattern.PansionOutsideWorkingHours, pansion.OpenHour, pansion.CloseHour),
-                                dto);
-                        }
-                        var schoolStartDateTime = dto.SchoolCreateDate.Value.Date.Add(startTime);
-                        if (schoolStartDateTime < VenueBookingDates.TehranNow().AddHours(2))
-                        {
-                            return new BaseResultDto<PansionReserveDto>(
-                                false,
-                                Resource.Notification.PansionDaycareMinimumLead,
-                                dto);
-                        }
-
-                        item.HourCount = PansionReserveRules.DaycareHourCount(startTime, endTime);
-                        item.DayCount = 0;
-
-                        var hourPrice = PansionReserveRules.HourPrice(pansion, petRate);
-                        if (hourPrice <= 0)
-                        {
-                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionModeNotOffered, dto);
-                        }
-                        item.Price = hourPrice * item.HourCount;
-                        item.PaymentPrice = item.Price;
-                    }
-
-                    if (hasPansionInputs)
-                    {
-                        item.StartTime = null;
-                        item.EndTime = null;
-                        item.SchoolCreateDate = null;
-
-                        var from = dto.FromDate.Value.Date;
-                        var to = dto.ToDate.Value.Date;
-
-                        if (to <= from)
-                        {
-                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionCheckoutMustBeAfterCheckin, dto);
-                        }
-                        if (from < VenueBookingDates.EarliestBookingDay(1))
-                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.VenueReserveFromTomorrow, dto);
-
-                        item.FromDate = from;
-                        item.ToDate = to;
-                        item.DayCount = PansionReserveRules.NightCount(from, to);
-                        item.HourCount = 0;
-
-                        var nightPrice = PansionReserveRules.NightPrice(pansion, petRate);
-                        if (nightPrice <= 0)
-                        {
-                            return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.PansionModeNotOffered, dto);
-                        }
-                        item.Price = nightPrice * item.DayCount;
-                        item.PaymentPrice = item.Price;
-                    }
-
-                    var status = await _codeService.GetIdByLabelAsync(PansionReserveStatusEnum.PansionReserveState_Registered.ToString());
-                    item.StatusId = status;
                     await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
-                    var hasOverlap = hasSchoolInputs
-                        ? await _context.PansionReserves.AnyAsync(s =>
-                            s.PansionId == item.PansionId &&
-                            s.UserPetId == item.UserPetId &&
-                            s.IsReserved &&
-                            !s.IsCancel &&
-                            s.SchoolCreateDate == item.SchoolCreateDate &&
-                            string.Compare(s.StartTime, item.EndTime) < 0 &&
-                            string.Compare(s.EndTime, item.StartTime) > 0)
-                        : await _context.PansionReserves.AnyAsync(s =>
-                            s.PansionId == item.PansionId &&
-                            s.UserPetId == item.UserPetId &&
-                            s.IsReserved &&
-                            !s.IsCancel &&
-                            s.FromDate < item.ToDate &&
-                            s.ToDate > item.FromDate);
-                    if (hasOverlap)
-                    {
-                        await transaction.RollbackAsync();
-                        return new BaseResultDto<PansionReserveDto>(false, Resource.Notification.HaveBeenReserved, dto);
-                    }
+                    var pansion = await _context.Pansions.AsNoTracking().SingleOrDefaultAsync(p =>
+                        p.Id == dto.PansionId && p.Active && p.Approve && !p.Deleted);
+                    var error = await ValidateBookingAsync(item, pansion);
+                    if (error != null)
+                        return new BaseResultDto<PansionReserveDto>(false, error, dto);
+
+                    item.StatusId = await _codeService.GetIdByLabelAsync(PansionReserveStatusEnum.PansionReserveState_Registered.ToString());
                     await _context.PansionReserves.AddAsync(item);
                     await _context.SaveChangesAsync();
                     await transaction.CommitAsync();
@@ -472,6 +352,76 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             return reserve.FromDate;
         }
 
+        private async Task<string> ValidateBookingAsync(PansionReserve item, Pansion profile)
+        {
+            if (profile == null) return Resource.Notification.InvalidData;
+            var pet = await _context.UserPets.AsNoTracking().SingleOrDefaultAsync(p =>
+                p.Id == item.UserPetId && p.UserId == item.BookerId && !p.Deleted);
+            if (pet == null) return Resource.Notification.InvalidData;
+
+            var hasStart = !string.IsNullOrWhiteSpace(item.StartTime);
+            var hasEnd = !string.IsNullOrWhiteSpace(item.EndTime);
+            var hasSchoolDate = item.SchoolCreateDate.HasValue;
+            var hasHourly = hasStart && hasEnd && hasSchoolDate;
+            var hasDaily = item.FromDate.HasValue && item.ToDate.HasValue;
+            var hasExtraFields = profile.IsDaycare
+                ? item.FromDate.HasValue || item.ToDate.HasValue
+                : hasStart || hasEnd || hasSchoolDate;
+            if (hasExtraFields || !ReservationScheduleValidator.IsPansionModeValid(profile.IsDaycare, hasHourly, hasDaily))
+                return profile.IsDaycare ? Resource.Notification.PansionSchoolModeRequiresFullTimeRange : Resource.Notification.PansionDailyModeRequiresFullDateRange;
+
+            var admissionError = PansionReserveRules.AdmissionError(profile, pet.SpecificDisease, item.PetDiseaseIsInfectious);
+            if (admissionError != null) return admissionError;
+            if (string.IsNullOrWhiteSpace(pet.SpecificDisease)) item.PetDiseaseIsInfectious = null;
+
+            var rates = await _context.PansionPets.AsNoTracking().Where(p => p.PansionId == profile.Id && !p.Deleted).ToListAsync();
+            var match = PansionReserveRules.MatchPetRate(rates, pet.PetId, pet.Size, out var rate);
+            if (match == PansionReserveRules.PetRateMatch.PetNotAccepted) return Resource.Notification.PansionPetTypeNotAccepted;
+            if (match == PansionReserveRules.PetRateMatch.SizeNotAccepted) return Resource.Notification.PansionPetSizeNotAccepted;
+
+            if (profile.IsDaycare)
+            {
+                if (!TimeSpan.TryParseExact(item.StartTime, "hh\\:mm", CultureInfo.InvariantCulture, out var start) ||
+                    !TimeSpan.TryParseExact(item.EndTime, "hh\\:mm", CultureInfo.InvariantCulture, out var end))
+                    return Resource.Notification.InvalidTimeFormat;
+                if (start >= end) return Resource.Notification.ToTimeMustBeBiggerThanFromTime;
+                if (!PansionReserveRules.IsWithinWorkingHours(profile.OpenHour, profile.CloseHour, start, end))
+                    return string.Format(Resource.Pattern.PansionOutsideWorkingHours, profile.OpenHour, profile.CloseHour);
+                item.SchoolCreateDate = item.SchoolCreateDate.Value.Date;
+                if (item.SchoolCreateDate.Value.Add(start) < VenueBookingDates.TehranNow().AddHours(2))
+                    return Resource.Notification.PansionDaycareMinimumLead;
+            }
+            else
+            {
+                item.FromDate = item.FromDate.Value.Date;
+                item.ToDate = item.ToDate.Value.Date;
+                item.StartTime = item.EndTime = null;
+                if (item.ToDate <= item.FromDate) return Resource.Notification.PansionCheckoutMustBeAfterCheckin;
+                if (item.FromDate < VenueBookingDates.EarliestBookingDay(1)) return Resource.Notification.VenueReserveFromTomorrow;
+            }
+
+            if (PansionReserveRules.Reprice(item, profile, rate) == PansionReserveRules.RepriceResult.Invalid)
+                return Resource.Notification.PansionModeNotOffered;
+            return await HasPaidOverlapAsync(item, profile) ? Resource.Notification.HaveBeenReserved : null;
+        }
+
+        private Task<bool> HasPaidOverlapAsync(PansionReserve reserve, Pansion pansion)
+        {
+            var otherBookings = _context.PansionReserves.AsNoTracking().Where(s =>
+                s.Id != reserve.Id && s.UserPetId == reserve.UserPetId && s.IsReserved && !s.IsCancel);
+            if (!reserve.SchoolCreateDate.HasValue)
+                return otherBookings.AnyAsync(s => s.PansionId == reserve.PansionId &&
+                    s.FromDate < reserve.ToDate && s.ToDate > reserve.FromDate);
+
+            var originalId = pansion.SplitFromPansionId ?? pansion.Id;
+            var day = reserve.SchoolCreateDate.Value.Date;
+            var nextDay = day.AddDays(1);
+            return otherBookings.AnyAsync(s =>
+                (s.PansionId == originalId || s.Pansion.SplitFromPansionId == originalId) &&
+                s.SchoolCreateDate >= day && s.SchoolCreateDate < nextDay &&
+                string.Compare(s.StartTime, reserve.EndTime) < 0 && string.Compare(s.EndTime, reserve.StartTime) > 0);
+        }
+
         private async Task RunPostCommitActionAsync(Func<Task> action, long reserveId, string actionName)
         {
             try
@@ -520,26 +470,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 if (reserveDay.HasValue && reserveDay.Value.Date < DateTime.Today)
                     return new BaseResultDto(false, Resource.Notification.PansionReserveDatePassed);
 
-                var hasOverlap = reserve.SchoolCreateDate.HasValue
-                    ? await _context.PansionReserves.AsNoTracking().AnyAsync(s =>
-                        s.Id != reserve.Id &&
-                        s.PansionId == reserve.PansionId &&
-                        s.UserPetId == reserve.UserPetId &&
-                        s.IsReserved &&
-                        !s.IsCancel &&
-                        s.SchoolCreateDate == reserve.SchoolCreateDate &&
-                        string.Compare(s.StartTime, reserve.EndTime) < 0 &&
-                        string.Compare(s.EndTime, reserve.StartTime) > 0)
-                    : await _context.PansionReserves.AsNoTracking().AnyAsync(s =>
-                        s.Id != reserve.Id &&
-                        s.PansionId == reserve.PansionId &&
-                        s.UserPetId == reserve.UserPetId &&
-                        s.IsReserved &&
-                        !s.IsCancel &&
-                        s.FromDate < reserve.ToDate &&
-                        s.ToDate > reserve.FromDate);
-
-                if (hasOverlap)
+                if (await HasPaidOverlapAsync(reserve, reserve.Pansion))
                 {
                     return new BaseResultDto(false, Resource.Notification.HaveBeenReserved);
                 }

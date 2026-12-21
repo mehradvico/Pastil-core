@@ -1,15 +1,37 @@
 ﻿namespace Persistence.Migrations
 {
     /// <summary>
-    /// متن procedure «UpdateProductItemDiscount» بعد از معرفی تخفیفِ دو‌لایه (سهم فروشگاه + سهم پاستیل).
-    /// نسخه‌ی قبلی فقط «بیشترین» تخفیف را می‌گرفت؛ حالا بیشترین تخفیفِ فروشگاه و بیشترین تخفیفِ پاستیل جدا انتخاب می‌شوند:
-    /// قیمت نهایی = پایه × (۱ − فروشگاه٪) × (۱ − پاستیل٪) (پاستیل روی قیمتِ بعد از تخفیف فروشگاه). سهم پاستیل در
-    /// ProductItems.PastilDiscountPercent و مبلغش (به‌ازای هر واحد) در PastilDiscountAmount ثبت می‌شود.
-    /// بدون ردیف تخفیفِ پاستیل رفتار دقیقاً مثل قبل است. (همین متن در scripts/PastilFundedDiscount.sql هم هست.)
+    /// نسخه‌های رویهٔ محاسبهٔ تخفیف کالا برای مهاجرت و بازگشت به نسخهٔ پیشین.
+    /// رویه بیشترین درصد هر تأمین‌کننده را انتخاب می‌کند و مجموع درصدها را تا سقف ۱۰۰ اعمال می‌کند.
     /// </summary>
     public static class PastilDiscountProcedure
     {
-        public const string Sql = @"
+        public const string Sql = ProcedureStart + @"
+    ;WITH CategoryCTE AS
+    (
+        SELECT Id
+        FROM Categories
+        WHERE Id IN (SELECT Id FROM @IdTable)" + Ranked + @"
+                OR cp.CategoriesId = discount.CategoryId" + MatchStoreDiscount + @"
+            AND (discount.EndDate IS NULL OR CAST(discount.EndDate AS date) >= CAST(GETDATE() AS date))" + Calculate + @"
+                WHEN StorePercent > 0 AND PastilPercent > 0 AND StoreEnd IS NOT NULL AND PastilEnd IS NOT NULL
+                    THEN CASE WHEN StoreEnd < PastilEnd THEN StoreEnd ELSE PastilEnd END" + UpdatePrices;
+
+        public const string SqlWithExclusiveEndDate = ProcedureStart + @"
+    DECLARE @TehranNow datetime2 = CAST(SYSDATETIMEOFFSET() AT TIME ZONE N'Iran Standard Time' AS datetime2);
+
+    ;WITH CategoryCTE AS
+    (
+        SELECT Id
+        FROM Categories
+        WHERE @FilterType = N'Category' AND Id IN (SELECT Id FROM @IdTable)" + Ranked + @"
+                OR product.CategoryId = discount.CategoryId
+                OR cp.CategoriesId = discount.CategoryId" + MatchStoreDiscount + @"
+            AND (discount.EndDate IS NULL OR discount.EndDate > @TehranNow)" + Calculate + @"
+                WHEN StorePercent > 0 AND PastilPercent > 0
+                    THEN CASE WHEN StoreEnd IS NULL OR PastilEnd < StoreEnd THEN PastilEnd ELSE StoreEnd END" + UpdatePrices;
+
+        private const string ProcedureStart = @"
 CREATE OR ALTER PROCEDURE [dbo].[UpdateProductItemDiscount]
     @FilterType nvarchar(50),
     @FilterIds nvarchar(max)
@@ -23,13 +45,8 @@ BEGIN
     SELECT DISTINCT TRY_CAST(value AS bigint)
     FROM STRING_SPLIT(@FilterIds, N',')
     WHERE TRY_CAST(value AS bigint) IS NOT NULL;
-
-    ;WITH CategoryCTE AS
-    (
-        SELECT Id
-        FROM Categories
-        WHERE Id IN (SELECT Id FROM @IdTable)
-
+";
+        private const string Ranked = @"
         UNION ALL
 
         SELECT c.Id
@@ -56,15 +73,15 @@ BEGIN
             ON
             (
                 item.Id = discount.ProductItemId
-                OR product.Id = discount.ProductId
-                OR cp.CategoriesId = discount.CategoryId
+                OR product.Id = discount.ProductId";
+        private const string MatchStoreDiscount = @"
                 OR product.BrandId = discount.BrandId
                 -- تخفیفِ «کل فروشگاه»: هیچ هدفی (محصول/تنوع/دسته/برند) ندارد و روی همه‌ی کالاهای همان فروشگاه اعمال می‌شود
                 OR (discount.ProductItemId IS NULL AND discount.ProductId IS NULL AND discount.CategoryId IS NULL AND discount.BrandId IS NULL)
             )
             AND discount.Active = 1
-            AND discount.Deleted = 0
-            AND (discount.EndDate IS NULL OR CAST(discount.EndDate AS date) >= CAST(GETDATE() AS date))
+            AND discount.Deleted = 0";
+        private const string Calculate = @"
             AND discount.StoreId = item.StoreId
         WHERE item.Active = 1
           AND
@@ -97,9 +114,8 @@ BEGIN
             ProductItemId,
             StorePercent,
             PastilPercent,
-            CASE
-                WHEN StorePercent > 0 AND PastilPercent > 0 AND StoreEnd IS NOT NULL AND PastilEnd IS NOT NULL
-                    THEN CASE WHEN StoreEnd < PastilEnd THEN StoreEnd ELSE PastilEnd END
+            CASE";
+        private const string UpdatePrices = @"
                 WHEN StorePercent > 0 THEN StoreEnd
                 ELSE PastilEnd
             END AS EndDate,

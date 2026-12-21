@@ -1,7 +1,13 @@
 using Application.Services.AgencySrvs.AgencySrv;
 using Application.Services.AgencySrvs.AgencySrv.Dto;
+using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Application.Services.FinanceSrvs.SettlementSrv;
 using Application.Services.ProviderSrvs.ProviderFinanceSrv;
+using Entities.Entities;
+using Entities.Entities.ClinicField;
+using Entities.Entities.CoachField;
+using Entities.Entities.ProviderField;
+using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
 using Persistence.Context;
 using Xunit;
@@ -42,6 +48,37 @@ public class ProviderFinanceQueryTranslationTests
         Assert.Contains("GROUP BY", ProviderFinanceQueries.CoachConsultationGroups(context, Ids).ToQueryString());
         Assert.NotEmpty(SettlementSources.ClinicConsultationPurchases(context, Ids).Where(p => !p.Permitted).ToQueryString());
         Assert.NotEmpty(SettlementSources.CoachConsultationPurchases(context, Ids).Where(p => !p.Permitted).ToQueryString());
+    }
+
+    [Fact]
+    public void ConsultationAttribution_UsesRecordedVenueAndKeepsUnassignedProviderPurchases()
+    {
+        var clinic = new Clinic { Id = 11, Name = "Clinic" };
+        var coach = new Coach { Id = 21, Name = "Coach" };
+        var clinicProvider = new Provider
+        {
+            Id = 2, User = new User(), Clinics = new[] { clinic },
+            Coaches = Array.Empty<Coach>(), RoleAssignments = Array.Empty<ProviderRoleAssignment>(),
+        };
+        var mixedProvider = new Provider
+        {
+            Id = 3, User = new User(), Clinics = new[] { clinic },
+            Coaches = new[] { coach }, RoleAssignments = Array.Empty<ProviderRoleAssignment>(),
+        };
+        var purchases = new[]
+        {
+            new ConsultationPurchase { CoachId = coach.Id, Coach = coach },
+            new ConsultationPurchase { ClinicId = clinic.Id, Clinic = clinic },
+            new ConsultationPurchase { ProviderId = clinicProvider.Id, Provider = clinicProvider },
+            new ConsultationPurchase { ProviderId = mixedProvider.Id, Provider = mixedProvider },
+        };
+
+        var rows = ConsultationReservationQuery.Classify(purchases.AsQueryable()).ToArray();
+
+        Assert.Equal(new[] { SettlementKindEnum.Coach, SettlementKindEnum.Clinic, SettlementKindEnum.Clinic, SettlementKindEnum.Consultation },
+            rows.Select(row => row.Kind).ToArray());
+        Assert.Equal(new long?[] { coach.Id, clinic.Id, null, null }, rows.Select(row => row.VenueId).ToArray());
+        Assert.Equal((long?)mixedProvider.Id, rows[3].Purchase.ProviderId);
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
 using System;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,12 +14,19 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
         private readonly IDataBaseContext _context;
         public ClubLoyaltyService(IDataBaseContext context) => _context = context;
 
-        public async Task<ClubLoyaltySettings> SettingsAsync(CancellationToken cancellationToken = default) =>
-            await _context.ClubLoyaltySettings.AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? new ClubLoyaltySettings();
-
-        public async Task<ClubTierSummary> TierAsync(long userId, CancellationToken cancellationToken = default)
+        public async Task<ClubLoyaltySettings> SettingsAsync(CancellationToken cancellationToken = default)
         {
-            var settings = await SettingsAsync(cancellationToken);
+            var settings = await _context.ClubLoyaltySettings.AsNoTracking().SingleOrDefaultAsync(cancellationToken)
+                ?? new ClubLoyaltySettings();
+            settings.AdditionalTiers = ReadAdditionalTiers(settings);
+            return settings;
+        }
+
+        public async Task<ClubTierSummary> TierAsync(long userId, CancellationToken cancellationToken = default) =>
+            await TierAsync(userId, await SettingsAsync(cancellationToken), cancellationToken);
+
+        private async Task<ClubTierSummary> TierAsync(long userId, ClubLoyaltySettings settings, CancellationToken cancellationToken)
+        {
             var now = DateTime.UtcNow;
             var start = now.AddDays(-settings.TierWindowDays);
             var totals = await _context.ClubOrderPointSnapshots.AsNoTracking()
@@ -26,11 +34,19 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
                 .GroupBy(s => s.UserId)
                 .Select(g => new { Count = g.Count(), Gross = g.Sum(s => s.Gross) })
                 .SingleOrDefaultAsync(cancellationToken);
-            var tier = ClubLoyaltyPolicy.Tier(totals?.Count ?? 0, totals?.Gross ?? 0, settings);
+            var completedOrders = totals?.Count ?? 0;
+            var completedGross = totals?.Gross ?? 0;
+            var tier = ClubLoyaltyPolicy.Tier(completedOrders, completedGross, settings);
+            var additionalIndex = Array.FindLastIndex(settings.AdditionalTiers,
+                level => completedOrders >= level.MinimumOrders || completedGross >= level.MinimumGross);
+            var additionalTier = additionalIndex >= 0 ? settings.AdditionalTiers[additionalIndex] : null;
             return new ClubTierSummary
             {
-                Tier = tier, TierRateBps = ClubLoyaltyPolicy.Rate(tier, settings),
-                CompletedOrders = totals?.Count ?? 0, CompletedGross = totals?.Gross ?? 0,
+                // Existing clients read the base tier key. Additional tiers apply their own earning rate.
+                Tier = tier, TierRateBps = additionalTier?.RateBps ?? ClubLoyaltyPolicy.Rate(tier, settings),
+                AdditionalTierName = additionalTier?.Name,
+                AdditionalTierLevel = additionalTier == null ? null : additionalIndex + 4,
+                CompletedOrders = completedOrders, CompletedGross = completedGross,
                 WindowDays = settings.TierWindowDays, SilverMinimumOrders = settings.SilverMinimumOrders,
                 GoldMinimumOrders = settings.GoldMinimumOrders, GoldMinimumGross = settings.GoldMinimumGross,
                 BronzeRateBps = settings.BronzeRateBps, SilverRateBps = settings.SilverRateBps,
@@ -48,7 +64,7 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
             if (_context.ClubOrderPointSnapshots.Local.Any(s => s.Id == id) ||
                 await _context.ClubOrderPointSnapshots.AnyAsync(s => s.Id == id, cancellationToken)) return;
             var settings = await SettingsAsync(cancellationToken);
-            var tier = await TierAsync(userId, cancellationToken);
+            var tier = await TierAsync(userId, settings, cancellationToken);
             var grossAmount = Money(gross);
             var commissionAmount = Money(commission);
             var discount = Money(pastilDiscount);
@@ -130,6 +146,13 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
                 return new(false, "CLUB_SETTINGS_INVALID", null);
             var current = await _context.ClubLoyaltySettings.AsTracking().SingleAsync(cancellationToken);
             if (current.Version != input.Version) return new(false, "CLUB_SETTINGS_VERSION_CONFLICT", null);
+            var tiers = input.AdditionalTiers ?? ReadAdditionalTiers(current);
+            if (!ClubLoyaltyPolicy.ValidAdditionalTiers(input, tiers))
+                return new(false, "CLUB_SETTINGS_TIERS_INVALID", null);
+
+            current.AdditionalTiers = tiers.Select(tier => tier with { Name = tier.Name.Trim() }).ToArray();
+            current.AdditionalTiersJson = current.AdditionalTiers.Length == 0
+                ? null : JsonSerializer.Serialize(current.AdditionalTiers);
             current.CapBps = input.CapBps; current.CapAmount = input.CapAmount; current.CommissionShareBps = input.CommissionShareBps;
             current.PointValue = input.PointValue; current.MinimumPaidForPoints = input.MinimumPaidForPoints;
             current.BronzeRateBps = input.BronzeRateBps; current.SilverRateBps = input.SilverRateBps; current.GoldRateBps = input.GoldRateBps;
@@ -143,6 +166,11 @@ namespace Application.Services.PastilClubSrvs.LoyaltySrv
             catch (DbUpdateConcurrencyException) { return new(false, "CLUB_SETTINGS_VERSION_CONFLICT", null); }
             return new(true, current);
         }
+
+        private static ClubAdditionalTier[] ReadAdditionalTiers(ClubLoyaltySettings settings) =>
+            settings.AdditionalTiersJson == null
+                ? [] : JsonSerializer.Deserialize<ClubAdditionalTier[]>(settings.AdditionalTiersJson) ?? [];
+
         private static long Money(double value)
         {
             if (!double.IsFinite(value) || value < 0) throw new ArgumentOutOfRangeException(nameof(value));

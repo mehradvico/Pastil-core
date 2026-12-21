@@ -105,7 +105,7 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
             }
             dto.PansionId = item.PansionId;
             dto.PetId = item.PetId;
-            var error = await ValidateRateAsync(dto);
+            var error = await ValidateRateAsync(dto, item);
             if (error != null)
             {
                 return new BaseResultDto(false, error);
@@ -117,8 +117,18 @@ namespace Application.Services.PansionSrvs.PansionPetSrv
             return new BaseResultDto(true);
         }
 
-        private async Task<string> ValidateRateAsync(PansionPetDto dto)
+        private async Task<string> ValidateRateAsync(PansionPetDto dto, PansionPet current = null)
         {
+            var isDaycare = await _context.Pansions.AsNoTracking()
+                .Where(p => p.Id == dto.PansionId && !p.Deleted)
+                .Select(p => (bool?)p.IsDaycare).FirstOrDefaultAsync();
+            if (!isDaycare.HasValue)
+                return Resource.Notification.NothingFound;
+            // Keep the original rate for pre-split reservations when editing the current service.
+            if (isDaycare.Value)
+                dto.PansionPrice = current?.PansionPrice;
+            else
+                dto.SchoolPrice = current?.SchoolPrice;
             if (string.IsNullOrWhiteSpace(dto.PetSize))
             {
                 dto.PetSize = null;

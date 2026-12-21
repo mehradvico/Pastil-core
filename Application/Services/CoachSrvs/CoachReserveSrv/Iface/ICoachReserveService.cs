@@ -1,3 +1,5 @@
+using Application.Services.VenueReservationSrv.Dto;
+using System.Threading;
 using Application.Common.Dto.Result;
 using Application.Services.ReservationCancellationSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
@@ -23,6 +25,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv.Iface
         Task<BaseResultDto<CoachReserveVDto>> CreateAsync(CoachReserveInputDto dto, long bookerId);
 
         CoachReservePage Search(CoachReserveSearchInputDto input);
+        Task<VenueReservationListPage> SearchUnifiedAsync(CoachReserveSearchInputDto input, bool includeOnline, CancellationToken ct);
 
         /// <summary>bookerId / ownerUserId (هر کدام پر باشد) دسترسی را به همان کاربر محدود می‌کند؛ هر دو خالی = ادمین.</summary>
         Task<BaseResultDto<CoachReserveVDto>> FindAsync(long id, long? bookerId, long? ownerUserId);

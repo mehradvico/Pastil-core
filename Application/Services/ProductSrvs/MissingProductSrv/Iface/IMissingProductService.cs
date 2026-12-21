@@ -16,7 +16,7 @@ namespace Application.Services.ProductSrvs.MissingProductSrv.Iface
         Task<BaseResultDto<MissingProductDto>> SubmitAsync(long storeId, long id);
         Task<BaseResultDto> DeleteAsync(long storeId, long id);
 
-        Task<BaseResultDto<MissingProductAdminListDto>> SearchAsync(MissingProductAdminSearchDto dto);
+        Task<BaseResultDto<MissingProductAdminListDto>> SearchAsync(MissingProductAdminSearchDto dto, CancellationToken cancellationToken = default);
         Task<BaseResultDto<MissingProductAdminDto>> GetAsync(long id, CancellationToken cancellationToken);
         Task<BaseResultDto<MissingProductApproveResultDto>> ApproveAsync(long adminUserId, MissingProductApproveDto dto);
         Task<BaseResultDto<MissingProductApproveResultDto>> LinkAsync(long adminUserId, MissingProductLinkDto dto);

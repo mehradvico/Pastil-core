@@ -37,6 +37,9 @@ namespace Entities.Entities
         /// </summary>
         public DateTime? LastSentDate { get; set; }
 
+        public DateTimeOffset? LastBroadcastAt { get; set; }
+        public int? LastBroadcastRecipientCount { get; set; }
+
         public Picture Picture { get; set; }
         public Code PushMessageType { get; set; }
         public User User { get; set; }

@@ -1,3 +1,4 @@
+using Application.Services.Setting.NoticeSrv;
 using Application.Services.Setting.NoticeSrv.Iface;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
@@ -37,7 +38,7 @@ public sealed class TelegramNoticeWorker(
         var now = DateTime.UtcNow;
         var notice = await db.Notices.Where(n => n.TelegramNextAttemptUtc <= now)
             .OrderBy(n => n.TelegramNextAttemptUtc).ThenBy(n => n.Id)
-            .Select(n => new { n.Id, n.Title, n.Message, n.NavigationUrl, n.NoticeType.Importance, n.TelegramNextAttemptUtc })
+            .Select(n => new { n.Id, n.Title, n.Message, n.NavigationUrl, n.NoticeType.Label, n.NoticeType.Importance, n.ReferenceId, n.TelegramNextAttemptUtc })
             .FirstOrDefaultAsync(ct);
         if (notice == null)
             return false;
@@ -51,8 +52,11 @@ public sealed class TelegramNoticeWorker(
 
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
         attempt.CancelAfter(TimeSpan.FromMinutes(1));
-        var retry = await telegram.SendNoticeAsync(notice.Id, notice.Title, notice.Message, notice.NavigationUrl,
-            notice.Importance, attempt.Token);
+        var retry = notice.Label == NoticeTypeLabels.UserMilestoneReached && notice.ReferenceId is long milestone
+            ? await telegram.SendFeedMilestoneAsync(milestone, $"{notice.Title}\n\n{notice.Message}",
+                new[] { new TelegramTextEntity("bold", 0, notice.Title.Length) }, attempt.Token)
+            : await telegram.SendNoticeAsync(notice.Id, notice.Title, notice.Message, notice.NavigationUrl,
+                notice.Label, notice.Importance, attempt.Token);
         DateTime? nextAttempt = retry.HasValue ? DateTime.UtcNow.Add(retry.Value) : null;
         await row.Where(n => n.TelegramNextAttemptUtc == leaseUntil)
             .ExecuteUpdateAsync(set => set.SetProperty(n => n.TelegramNextAttemptUtc, nextAttempt), CancellationToken.None);

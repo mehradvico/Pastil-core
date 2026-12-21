@@ -17,6 +17,7 @@ namespace Application.Services.GroomerSrvs.GroomerSrv.Iface
         /// <summary>جستجوی عمومی: فقط آرایشگاه تأییدشده و فعال، بدون شناسه‌ی مالک/ارائه‌دهنده.</summary>
         GroomerSearchDto SearchPublic(GroomerInputDto input);
         Task<BaseResultDto<GroomerVDto>> FindPublicAsync(long id);
+        Task<bool> IsPublicAsync(long id);
         Task<BaseResultDto<GroomerVDto>> CreateAsync(GroomerDto dto, bool byAdmin, long actorUserId);
         Task<BaseResultDto> UpdateAsync(GroomerDto dto, long? ownerUserId);
         Task<BaseResultDto> UpdateActiveAsync(GroomerActiveDto dto, long? ownerUserId);

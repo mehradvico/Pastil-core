@@ -12,7 +12,10 @@ namespace Application.Services.TripSrv.PriceCalculationSrv.Iface
         PriceCalculationSearchDto Search(PriceCalculationInputDto baseSearchDto);
         Task<BaseResultDto<PriceCalculationVDto>> FindAsyncVDto(long id);
         Task<PriceCalculationVDto> GetForNow();
+        Task<BaseResultDto<bool>> CheckCoverageAsync(TripCoverageRequestDto request);
+        Task<BaseResultDto<double>> PreviewTripPriceAsync(TripDto tripDto);
         Task<double> CalculateTripPrice(TripDto tripDto);
+        Task<double?> CalculateTripExtrasDifferenceAsync(TripDto current, TripDto updated);
         Task<double> GetWaitingUnitPriceAsync();
 
     }

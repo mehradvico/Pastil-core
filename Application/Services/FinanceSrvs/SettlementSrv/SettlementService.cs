@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Application.Common.Helpers;
 using Application.Common.Service;
 using Application.Services.FinanceSrvs.SettlementSrv.Dto;
@@ -54,14 +55,16 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             var kinds = settlement.Kind == SettlementKindEnum.ProviderNet
                 ? SettlementSources.ActivityKinds : new[] { settlement.Kind };
             foreach (var kind in kinds)
-                await AddReceiptItemsAsync(items, settlementId, settlement.ProviderId, kind);
+                await AddReceiptItemsAsync(items, settlementId, kind);
+            if (settlement.ProviderId.HasValue)
+                items.AddRange(await DirectConsultationReceiptItemsAsync(settlementId, settlement.ProviderId.Value));
             items.AddRange(await _context.Set<ReservationTransferSettlement>().AsNoTracking().Where(s => s.CashSettlementId == settlementId)
                 .Select(s => new SettlementItemVDto { Type = "TransferCash", Code = s.ReserveId.ToString(),
                     VenueName = "وصول حضوری کسری پیش‌پرداخت", ProviderShare = -s.ReceivedAmount }).ToListAsync());
             return new BaseResultDto<List<SettlementItemVDto>>(true, items);
         }
 
-        private async Task AddReceiptItemsAsync(List<SettlementItemVDto> items, long settlementId, long? providerId, SettlementKindEnum kind)
+        private async Task AddReceiptItemsAsync(List<SettlementItemVDto> items, long settlementId, SettlementKindEnum kind)
         {
             switch (kind)
             {
@@ -101,6 +104,7 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                         .Select(l => new SettlementItemVDto
                         {
                             Type = "Consultation",
+                            Kind = SettlementKindEnum.Clinic,
                             Code = l.ConsultationPurchase.PurchaseCode,
                             VenueName = l.ConsultationPurchase.Clinic.Name,
                             BookerFullName = (l.ConsultationPurchase.User.FirstName + " " + l.ConsultationPurchase.User.LastName).Trim(),
@@ -130,6 +134,7 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                         .Select(l => new SettlementItemVDto
                         {
                             Type = "Consultation",
+                            Kind = SettlementKindEnum.Coach,
                             Code = l.ConsultationPurchase.PurchaseCode,
                             VenueName = l.ConsultationPurchase.Coach.Name,
                             BookerFullName = (l.ConsultationPurchase.User.FirstName + " " + l.ConsultationPurchase.User.LastName).Trim(),
@@ -172,19 +177,6 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                     }));
                     break;
 
-                case SettlementKindEnum.Consultation:
-                    items.AddRange(await _context.SettlementReservations.AsNoTracking()
-                        .Where(link => link.SettlementId == settlementId && link.ConsultationPurchaseId != null && providerId != null
-                            && link.ConsultationPurchase.ProviderId == providerId)
-                        .OrderBy(link => link.Id)
-                        .Select(link => new SettlementItemVDto {
-                            Type = "Consultation", Code = link.ConsultationPurchase.PurchaseCode,
-                            VenueName = (link.ConsultationPurchase.Provider.User.FirstName + " " + link.ConsultationPurchase.Provider.User.LastName).Trim(),
-                            BookerFullName = (link.ConsultationPurchase.User.FirstName + " " + link.ConsultationPurchase.User.LastName).Trim(),
-                            PaymentPrice = link.ConsultationPurchase.PaymentPrice, SiteShare = link.ConsultationPurchase.SiteShare,
-                            ProviderShare = link.ConsultationPurchase.ProviderShare,
-                        }).ToListAsync());
-                    break;
                 case SettlementKindEnum.Pansion:
                     items.AddRange(await _context.SettlementReservations.AsNoTracking()
                         .Where(link => link.SettlementId == settlementId && link.PansionReserveId != null)
@@ -208,7 +200,23 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
             }
         }
 
-        public SettlementSearchDto Search(SettlementInputDto baseSearchDto) => Search(baseSearchDto, includeCombined: false);
+        private Task<List<SettlementItemVDto>> DirectConsultationReceiptItemsAsync(long settlementId, long providerId)
+        {
+            var purchases = ConsultationReservationQuery.Classify(_context.ConsultationPurchases.AsNoTracking()
+                .Where(purchase => purchase.ProviderId == providerId));
+            return (from link in _context.SettlementReservations.AsNoTracking()
+                    where link.SettlementId == settlementId
+                    join row in purchases on link.ConsultationPurchaseId equals (long?)row.Purchase.Id
+                    orderby link.Id
+                    select new SettlementItemVDto
+                    {
+                        Type = "Consultation", Kind = row.Kind, Code = row.Purchase.PurchaseCode,
+                        VenueName = row.VenueName, BookerFullName = (row.Purchase.User.FirstName + " " + row.Purchase.User.LastName).Trim(),
+                        PaymentPrice = row.Purchase.PaymentPrice, SiteShare = row.Purchase.SiteShare, ProviderShare = row.Purchase.ProviderShare,
+                    }).ToListAsync();
+        }
+
+        public SettlementSearchDto Search(SettlementInputDto baseSearchDto) => Search(baseSearchDto, includeCombined: true);
 
         private SettlementSearchDto Search(SettlementInputDto baseSearchDto, bool includeCombined)
         {
@@ -255,8 +263,15 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                     (kind == SettlementKindEnum.Consultation && l.ConsultationPurchaseId != null)).Select(l => l.SettlementId),
             };
             var cashKind = kind.ToString().ToLowerInvariant();
+            var directConsultationIds = ConsultationReservationQuery.Classify(_context.ConsultationPurchases)
+                .Where(row => row.Purchase.ProviderId != null && (kind == SettlementKindEnum.Consultation || row.Kind == kind))
+                .Select(row => (long?)row.Purchase.Id);
+            var legacyLinks = _context.SettlementReservations.Where(link => directConsultationIds.Contains(link.ConsultationPurchaseId))
+                .Select(link => link.SettlementId);
+            var isConsultationActivity = kind is SettlementKindEnum.Clinic or SettlementKindEnum.Coach or SettlementKindEnum.Consultation;
             return query.Where(s => s.Kind == kind || (s.Kind == SettlementKindEnum.ProviderNet && (linked.Contains(s.Id) ||
-                _context.Set<ReservationTransferSettlement>().Any(c => c.CashSettlementId == s.Id && c.Kind == cashKind))));
+                _context.Set<ReservationTransferSettlement>().Any(c => c.CashSettlementId == s.Id && c.Kind == cashKind))) ||
+                (isConsultationActivity && legacyLinks.Contains(s.Id)));
         }
 
         public async Task<SettlementSearchDto> SearchForVenueAsync(SettlementInputDto input, SettlementKindEnum kind, long? venueId, long? userId = null)
@@ -427,7 +442,8 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 if (balance.Net == 0)
                     throw new SettlementRuleException("ماندهٔ حساب صفر است و مبلغی برای واریز وجود ندارد.");
 
-                item.Kind = contributingKinds.Count == 1 ? contributingKinds[0] : SettlementKindEnum.ProviderNet;
+                item.Kind = contributingKinds.Count == 1 && contributingKinds[0] != SettlementKindEnum.Consultation
+                    ? contributingKinds[0] : SettlementKindEnum.ProviderNet;
                 item.PaidPrice = balance.Net;
                 item.ItemCount = rows.Count;
                 await _context.SaveChangesAsync();
@@ -455,9 +471,11 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
                 SettlementKindEnum.Coach => SettleCoachPoolAsync(settlementId, providerId),
                 SettlementKindEnum.School => SettleSchoolPoolAsync(settlementId, providerId),
                 SettlementKindEnum.Pansion => SettlePansionPoolAsync(settlementId, providerId),
-                SettlementKindEnum.Consultation => SettleProviderConsultationPoolAsync(settlementId, providerId),
+                SettlementKindEnum.Consultation => SettleProviderConsultationsAsync(settlementId, providerId, kind),
                 _ => throw new SettlementRuleException(Resource.Notification.SettlementKindInvalid),
             });
+            if (kind is SettlementKindEnum.Clinic or SettlementKindEnum.Coach)
+                items.AddRange(await SettleProviderConsultationsAsync(settlementId, providerId, kind));
             var cashKind = kind.ToString().ToLowerInvariant();
             var cash = await _context.Set<ReservationTransferSettlement>().AsTracking().Where(s =>
                 s.Kind == cashKind && s.CashProviderId == providerId && s.CashReceivedBy.HasValue && s.CashSettlementId == null).ToListAsync();
@@ -562,13 +580,15 @@ namespace Application.Services.FinanceSrvs.SettlementSrv
         }
 
         /// <summary>ثبت‌نام‌های تسویه‌نشده‌ی همه‌ی مدرسه‌های ارائه‌دهنده (حذف‌شده‌ها هم: پولشان هنوز بدهی است).</summary>
-        private async Task<List<SettlementPreviewItem>> SettleProviderConsultationPoolAsync(long settlementId, long providerId)
+        private async Task<List<SettlementPreviewItem>> SettleProviderConsultationsAsync(long settlementId, long providerId, SettlementKindEnum kind)
         {
-            var rows = await SettlementSources.ProviderConsultationPurchases(_context, new[] { providerId })
-                .Where(p => !p.Permitted && !_context.SettlementReservations.Any(l => l.ConsultationPurchaseId == p.Id))
-                .Select(p => new { p.Id, p.ProviderShare, p.SiteShare }).ToListAsync();
-            await MarkAsync(rows.Select(p => p.Id), ids => SettlementSources.ProviderConsultationPurchases(_context, new[] { providerId })
-                .Where(p => ids.Contains(p.Id) && !p.Permitted && !_context.SettlementReservations.Any(l => l.ConsultationPurchaseId == p.Id))
+            var purchases = SettlementSources.ProviderConsultationPurchases(_context, new[] { providerId });
+            var kindIds = ConsultationReservationQuery.Classify(purchases)
+                .Where(row => row.Kind == kind).Select(row => row.Purchase.Id);
+            var eligible = purchases.Where(p => kindIds.Contains(p.Id) && !p.Permitted
+                && !_context.SettlementReservations.Any(l => l.ConsultationPurchaseId == p.Id));
+            var rows = await eligible.Select(p => new { p.Id, p.ProviderShare, p.SiteShare }).ToListAsync();
+            await MarkAsync(rows.Select(p => p.Id), ids => eligible.Where(p => ids.Contains(p.Id))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.Permitted, true)));
             await _context.SettlementReservations.AddRangeAsync(rows.Select(p => new SettlementReservation {
                 SettlementId = settlementId, ConsultationPurchaseId = p.Id }));

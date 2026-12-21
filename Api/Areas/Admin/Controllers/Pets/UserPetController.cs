@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Api.Areas.Admin.Controllers
 {
     /// <summary>
-    /// پت های کاربر
+    /// پت‌های کاربران
     /// </summary>
     ///
     [Area("Admin")]
@@ -28,11 +28,11 @@ namespace Api.Areas.Admin.Controllers
         /// <returns>
         /// </returns>
         [HttpGet("{id}")]
-        [ProducesResponseType(typeof(BaseResultDto<UserPetDto>), 200)]
+        [ProducesResponseType(typeof(BaseResultDto<UserPetVDto>), 200)]
         public async Task<IActionResult> Get(long id)
         {
-            var role = await UserPetService.FindAsyncVDto(id);
-            return Ok(role);
+            var result = await UserPetService.FindAsyncVDto(id, includeInactive: true);
+            return Ok(result);
         }
         /// <summary>
         ///  جستجو
@@ -40,10 +40,10 @@ namespace Api.Areas.Admin.Controllers
         /// <returns></returns> 
 
         [HttpGet]
-        [ProducesResponseType(typeof(UserPetInputDto), 200)]
-        public IActionResult Get([FromQuery] UserPetInputDto dto)
+        [ProducesResponseType(typeof(UserPetSearchDto), 200)]
+        public IActionResult Get([FromQuery] UserPetInputDto dto, [FromQuery] string? ownerQuery = null)
         {
-            var searchDto = UserPetService.Search(dto);
+            var searchDto = UserPetService.SearchForAdmin(dto, ownerQuery);
             return Ok(searchDto);
         }
     }

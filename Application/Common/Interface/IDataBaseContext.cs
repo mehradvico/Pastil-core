@@ -51,6 +51,7 @@ namespace Application.Common.Interface
         public DbSet<Bank> Banks { get; set; }
         public DbSet<BankCard> BankCards { get; set; }
         public DbSet<Banner> Banners { get; set; }
+        public DbSet<MainMenu> MainMenus { get; set; }
         public DbSet<BaseDetail> BaseDetails { get; set; }
         public DbSet<Brand> Brands { get; set; }
         public DbSet<Cargo> Cargoes { get; set; }
@@ -70,6 +71,7 @@ namespace Application.Common.Interface
         public DbSet<ClubRewardPetType> ClubRewardPetTypes { get; set; }
         public DbSet<ClubRewardOffer> ClubRewardOffers { get; set; }
         public DbSet<ClubRewardRedemption> ClubRewardRedemptions { get; set; }
+        public DbSet<ClubYaldaParticipation> ClubYaldaParticipations { get; set; }
         public DbSet<ClubCoupon> ClubCoupons { get; set; }
         public DbSet<ClubFreeDeliveryBenefit> ClubFreeDeliveryBenefits { get; set; }
         public DbSet<ClubPromotionalWalletCredit> ClubPromotionalWalletCredits { get; set; }

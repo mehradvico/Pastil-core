@@ -39,10 +39,13 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
 
         public async Task<BaseResultDto<double>> PreviewPriceAsync(PetResanServiceCreateDto dto)
         {
-            if (dto.Origin == null)
-                return new BaseResultDto<double>(false, Resource.Notification.PleaseSetOrigin, 0);
-            if (dto.Destination == null)
-                return new BaseResultDto<double>(false, Resource.Notification.PleaseSetDestination, 0);
+            var scheduleError = ValidateSchedules<double>(dto.Schedules);
+            if (scheduleError != null)
+                return scheduleError;
+
+            var coverageError = await PetResanCoverage.GetErrorAsync<double>(_context, dto.Origin, dto.Destination);
+            if (coverageError != null)
+                return coverageError;
 
             try
             {
@@ -54,6 +57,20 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
                 _logger.LogWarning(exception, "PetResan price preview could not be calculated.");
                 return new BaseResultDto<double>(false, Resource.Notification.TripPriceCalculationFailed, 0);
             }
+        }
+
+        private static BaseResultDto<T> ValidateSchedules<T>(List<PetResanServiceScheduleDto> schedules)
+        {
+            if (schedules == null)
+                return null;
+            for (var i = 0; i < schedules.Count; i++)
+            {
+                var schedule = schedules[i];
+                var error = PetResanBookingHours.ScheduleError<T>(schedule?.Time, schedule?.ReturnTime, i);
+                if (error != null)
+                    return error;
+            }
+            return null;
         }
 
         private static int CountWeeklyOccurrences(List<PetResanServiceScheduleDto> schedules) =>
@@ -144,10 +161,15 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
                 }
             }
 
-            if (dto.Origin == null)
-                return new BaseResultDto<PetResanServiceVDto>(false, Resource.Notification.PleaseSetOrigin, null);
-            if (dto.Destination == null)
-                return new BaseResultDto<PetResanServiceVDto>(false, Resource.Notification.PleaseSetDestination, null);
+            var now = VenueBookingDates.TehranNow();
+            var hoursError = ValidateSchedules<PetResanServiceVDto>(dto.Schedules);
+            if (hoursError != null)
+                return hoursError;
+
+            var coverageError = await PetResanCoverage.GetErrorAsync<PetResanServiceVDto>(_context, dto.Origin, dto.Destination);
+            if (coverageError != null)
+                return coverageError;
+
             if (dto.Schedules == null || dto.Schedules.Count == 0)
                 return new BaseResultDto<PetResanServiceVDto>(false, Resource.Notification.PetResanServiceAtLeastOneScheduleRequired, null);
             if (dto.TotalWeeks.HasValue && dto.TotalWeeks.Value <= 0)
@@ -176,11 +198,6 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
             var uniqueSchedules = new HashSet<string>(StringComparer.Ordinal);
             foreach (var schedule in dto.Schedules)
             {
-                if (!ReservationScheduleValidator.TryGetServiceStartDateTime(DateTime.Now, schedule.Time, out _))
-                    return new BaseResultDto<PetResanServiceVDto>(false, Resource.Notification.InvalidTimeFormat, null);
-                if (!string.IsNullOrWhiteSpace(schedule.ReturnTime) &&
-                    !ReservationScheduleValidator.TryGetServiceTimeRange(schedule.Time, schedule.ReturnTime, out _, out _))
-                    return new BaseResultDto<PetResanServiceVDto>(false, Resource.Notification.PetResanServiceReturnTimeMustBeAfterDeparture, null);
                 if (!uniqueSchedules.Add($"{schedule.WeekDayId}:{schedule.Time}"))
                     return new BaseResultDto<PetResanServiceVDto>(false, Resource.Notification.DuplicateValue, null);
             }
@@ -189,7 +206,7 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
             if (await _context.WeekDays.AsNoTracking().CountAsync(w => weekDayIds.Contains(w.Id)) != weekDayIds.Count)
                 return new BaseResultDto<PetResanServiceVDto>(false, Resource.Notification.NothingFound, null);
 
-            var startDate = dto.StartDate.HasValue && dto.StartDate.Value.Date > DateTime.Now.Date ? dto.StartDate.Value.Date : DateTime.Now.Date;
+            var startDate = dto.StartDate.HasValue && dto.StartDate.Value.Date > now.Date ? dto.StartDate.Value.Date : now.Date;
             double price;
             try
             {
@@ -224,7 +241,7 @@ namespace Application.Services.TripSrv.PetResanServiceSrv
                 TotalWeeks = dto.TotalWeeks,
                 EndDate = dto.TotalWeeks.HasValue ? startDate.AddDays(dto.TotalWeeks.Value * 7) : (DateTime?)null,
                 Active = true,
-                CreateDate = DateTime.Now,
+                CreateDate = now,
                 IdempotencyKey = normalizedIdempotencyKey,
                 PricePerOccurrence = price,
                 TripOptions = tripOptionIds.Select(id => new Entities.Entities.TripOption { Id = id }).ToList(),

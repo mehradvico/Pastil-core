@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
+
 namespace Entities.Entities.PastilClubField
 {
     public class ClubLoyaltySettings
@@ -16,6 +19,10 @@ namespace Entities.Entities.PastilClubField
         public int SilverMinimumOrders { get; set; } = 3;
         public int GoldMinimumOrders { get; set; } = 6;
         public long GoldMinimumGross { get; set; } = 15000000;
+        [JsonIgnore]
+        public string AdditionalTiersJson { get; set; }
+        [NotMapped]
+        public ClubAdditionalTier[] AdditionalTiers { get; set; }
         public int ProductReturnWindowDays { get; set; } = 3;
         public int ReferralRateBps { get; set; } = 200;
         public long ReferralMaximumPoints { get; set; } = 1000;
@@ -23,4 +30,6 @@ namespace Entities.Entities.PastilClubField
         public System.DateTime UpdatedAtUtc { get; set; }
         public long? UpdatedByAdminId { get; set; }
     }
+
+    public record ClubAdditionalTier(string Name, int RateBps, int? MinimumOrders, long? MinimumGross);
 }

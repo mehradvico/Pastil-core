@@ -57,7 +57,8 @@ namespace Entities.Entities.PastilClubField
         PastilAIPlanPercentageDiscount = 6,
         PastilAIFreeDays = 7,
         PastilAIFreeMonth = 8,
-        PastilAIUpgrade = 9
+        PastilAIUpgrade = 9,
+        PastilAIMessages = 10
     }
 
     public enum ClubRewardTargetTypeEnum
@@ -103,7 +104,8 @@ namespace Entities.Entities.PastilClubField
     public enum ClubRewardOfferSourceEnum
     {
         ManualAdmin = 1,
-        Automation = 2
+        Automation = 2,
+        Yalda = 3
     }
 
     public enum ClubRewardOfferStatusEnum
@@ -129,7 +131,8 @@ namespace Entities.Entities.PastilClubField
         Discount = 1,
         FreeDelivery = 2,
         PromotionalWalletCredit = 3,
-        PastilAI = 4
+        PastilAI = 4,
+        PastilAIMessages = 5
     }
 
     public enum ClubRewardApplicationMethodEnum
@@ -141,7 +144,8 @@ namespace Entities.Entities.PastilClubField
         ClinicReservation = 6,
         CoachReservation = 7,
         SchoolReservation = 8,
-        ConsultationPurchase = 9
+        ConsultationPurchase = 9,
+        Trip = 10
     }
 
     public enum ClubPromotionalCreditStatusEnum

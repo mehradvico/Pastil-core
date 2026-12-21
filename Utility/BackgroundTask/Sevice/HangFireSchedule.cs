@@ -21,7 +21,6 @@ namespace Api.HangFire
         private readonly IReminderService _reminderService;
         private readonly ITripService _tripService;
         private static bool SyncCloseTicketSyncing = false;
-        private static bool SyncExpiredDiscountSyncing = false;
         private static bool SyncReminderSyncing = false;
         private static bool SyncDriverAcceptSyncing = false;
         public HangFireSchedule(IRecurringJobManager recurringJobManager, ITicketService ticketService, ISmsService smsService, IRestSharpApi restSharpApi, IProductOrderService productOrderService, IDiscountService discountService, IReminderService reminderService, ITripService tripService)
@@ -49,13 +48,11 @@ namespace Api.HangFire
                 _recurringJobManager.AddOrUpdate("CloseTicket", () => SyncCloseTicketAsync(), "0 */2 * * *");
             });
         }
-        public async Task StartSyncExpiredDiscountAsync()
+        public Task StartSyncExpiredDiscountAsync()
         {
-            await Task.Run(() =>
-            {
-                _recurringJobManager.AddOrUpdate("ExpiredDiscount1", () => SyncExpiredDiscountAsync(), "1 0 * * *");
-                _recurringJobManager.AddOrUpdate("ExpiredDiscount2", () => SyncExpiredDiscountAsync(), "0 */6 * * *");
-            });
+            _recurringJobManager.AddOrUpdate("ExpiredDiscount1", () => SyncExpiredDiscountAsync(), Cron.Minutely);
+            _recurringJobManager.RemoveIfExists("ExpiredDiscount2");
+            return Task.CompletedTask;
         }
 
         public async Task StartSyncReminderAsync()
@@ -93,22 +90,8 @@ namespace Api.HangFire
             }
         }
 
-        public async Task SyncExpiredDiscountAsync()
-        {
-            try
-            {
-                if (!SyncExpiredDiscountSyncing)
-                {
-                    SyncExpiredDiscountSyncing = true;
-                    await _discountService.SyncExpiredAsync();
-                    SyncExpiredDiscountSyncing = false;
-                }
-            }
-            catch
-            {
-                SyncExpiredDiscountSyncing = false;
-            }
-        }
+        [DisableConcurrentExecution(120)]
+        public Task SyncExpiredDiscountAsync() => _discountService.SyncExpiredAsync();
         [DisableConcurrentExecution(120)]
         public Task SyncSmsAsync() => smsService.SendSmsGroupAsync();
 

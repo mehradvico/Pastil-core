@@ -25,6 +25,8 @@ namespace Application.Services.PastilAISrv.Provider
         public string InstructionRole { get; set; } = "system";
         public string TextModel { get; set; }
         public string VisionModel { get; set; }
+        public PastilAiChatModel PrimaryChatModel { get; set; }
+        public PastilAiChatModel ComplexChatModel { get; set; }
         public string ThinkingMode { get; set; }
         public int Order { get; set; }
         public int? TimeoutSeconds { get; set; }
@@ -36,8 +38,34 @@ namespace Application.Services.PastilAISrv.Provider
         public bool UseTemperature { get; set; } = true;
     }
 
+    public sealed class PastilAiChatModel
+    {
+        public string Id { get; set; }
+        public bool UseTemperature { get; set; } = true;
+    }
+
     public static class PastilAiProviderDefinitionExtensions
     {
+        /// <summary>
+        /// مدل پایه برای تطبیق کالا ثابت می‌ماند و در گفت‌وگو آخرین انتخاب همان سرویس است.
+        /// </summary>
+        public static IEnumerable<PastilAiChatModel> GetChatModels(
+            this PastilAiProviderDefinition provider, PastilAiInputType inputType, bool complex = false)
+        {
+            if (inputType is PastilAiInputType.Text or PastilAiInputType.Image)
+            {
+                var hasComplexModel = !string.IsNullOrWhiteSpace(provider.ComplexChatModel?.Id);
+                if ((!complex || !hasComplexModel) && !string.IsNullOrWhiteSpace(provider.PrimaryChatModel?.Id))
+                    yield return provider.PrimaryChatModel;
+                if (hasComplexModel)
+                    yield return provider.ComplexChatModel;
+            }
+
+            var fallback = inputType == PastilAiInputType.Text ? provider.TextModel : provider.VisionModel;
+            if (!string.IsNullOrWhiteSpace(fallback))
+                yield return new PastilAiChatModel { Id = fallback };
+        }
+
         public static string ResolveApiKey(this PastilAiProviderDefinition provider)
         {
             if (!string.IsNullOrWhiteSpace(provider?.ApiKey))
@@ -56,6 +84,7 @@ namespace Application.Services.PastilAISrv.Provider
         public string UserMessage { get; set; }
         public string MediaDataUrl { get; set; }
         public string PreferredProvider { get; set; }
+        public bool PreferComplexModel { get; set; }
         public PastilAiInputType InputType { get; set; }
         public List<PastilAiProviderChatMessage> History { get; set; } = new();
     }
@@ -73,6 +102,7 @@ namespace Application.Services.PastilAISrv.Provider
         public PastilAiScope Scope { get; set; }
         public bool IsEmergency { get; set; }
         public bool IsOutsideServiceArea { get; set; }
+        public bool NeedsProductClarification { get; set; }
         public bool IsProviderRegistration { get; set; }
         public List<long> ProductIds { get; set; } = new();
         public List<long> PackageIds { get; set; } = new();

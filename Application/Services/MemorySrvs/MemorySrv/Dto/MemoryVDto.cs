@@ -11,6 +11,8 @@ namespace Application.Services.MemorySrvs.MemorySrv.Dto
         public DateTime CreateDate { get; set; }
         public DateTime? UpdateDate { get; set; }
         public long? PictureId { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
         public PictureVDto Picture { get; set; }
         public long UserPetId { get; set; }
         public string UserPetName { get; set; }

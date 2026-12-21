@@ -13,6 +13,8 @@ namespace Entities.Entities
         public DateTime CreateDate { get; set; }
         public DateTime? UpdateDate { get; set; }
         public long? PictureId { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
         public bool Deleted { get; set; }
 
         public Picture Picture { get; set; }

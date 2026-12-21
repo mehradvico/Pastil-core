@@ -12,7 +12,7 @@ namespace Application.Common.Helpers
                 return false;
             }
 
-            return !isSchool.HasValue || (isSchool.Value ? hasHourlyInputs : hasDailyInputs);
+            return isSchool.HasValue && isSchool.Value == hasHourlyInputs;
         }
 
         public static bool IsDateInPast(DateTime date, DateTime now)

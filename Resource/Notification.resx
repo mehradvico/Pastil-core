@@ -604,13 +604,28 @@
     <value>Pansion Request Already Approved Cannot Resubmit</value>
   </data>
   <data name="PansionSchoolModeRequiresFullTimeRange" xml:space="preserve">
-    <value>Pansion School Mode Requires Full Time Range</value>
+    <value>For this daycare, provide the attendance date, start time and end time.</value>
   </data>
   <data name="PansionDailyModeRequiresFullDateRange" xml:space="preserve">
-    <value>Pansion Daily Mode Requires Full Date Range</value>
+    <value>For overnight boarding, provide the check-in and check-out dates.</value>
   </data>
   <data name="PansionActivityTypeNotSpecified" xml:space="preserve">
     <value>Pansion Activity Type Not Specified</value>
+  </data>
+  <data name="PansionSeparateDaycareProfile" xml:space="preserve">
+    <value>Boarding and daycare each need a separate profile. Register a new profile for the other activity.</value>
+  </data>
+  <data name="PansionBoardingServiceRequired" xml:space="preserve">
+    <value>Select at least one type of overnight boarding.</value>
+  </data>
+  <data name="PansionOvernightServicesOnly" xml:space="preserve">
+    <value>Select overnight services on a boarding profile.</value>
+  </data>
+  <data name="PansionDiseaseDeclarationRequired" xml:space="preserve">
+    <value>Specify whether the pet's recorded condition is infectious so the center can assign the appropriate care.</value>
+  </data>
+  <data name="PansionNormalCareUnavailable" xml:space="preserve">
+    <value>This boarding center does not offer normal care for healthy pets.</value>
   </data>
   <data name="PansionCannotReserveSchoolInPast" xml:space="preserve">
     <value>Pansion Cannot Reserve School In Past</value>
@@ -1152,6 +1167,18 @@
   </data>
   <data name="TripPriceCalculationFailed" xml:space="preserve">
     <value>Trip Price Calculation Failed</value>
+  </data>
+  <data name="PetResanOutsideCity" xml:space="preserve">
+    <value>PetResan is currently available only in the city of Tehran.</value>
+  </data>
+  <data name="PetResanCoverageUnavailable" xml:space="preserve">
+    <value>PetResan coverage cannot be checked right now. Please try again later.</value>
+  </data>
+  <data name="PetResanRequestsClosed" xml:space="preserve">
+    <value>Instant PetResan trips can be requested daily from 9 AM until before 6 PM Tehran time.</value>
+  </data>
+  <data name="PetResanDepartureOutsideHours" xml:space="preserve">
+    <value>PetResan departures must be at or after 9 AM and before 6 PM Tehran time.</value>
   </data>
   <data name="ShippingProviderConnectionSettingsIncompleteFormat" xml:space="preserve">
     <value>Shipping Provider Connection Settings Incomplete Format</value>

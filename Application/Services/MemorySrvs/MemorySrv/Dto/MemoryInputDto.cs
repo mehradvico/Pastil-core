@@ -10,5 +10,6 @@ namespace Application.Services.MemorySrvs.MemorySrv.Dto
         public DateTime? Date { get; set; }
         public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
+        public bool HasLocation { get; set; }
     }
 }

@@ -75,5 +75,15 @@ namespace Api.Areas.Admin.Controllers
             return Ok(Driver);
         }
 
+        /// <summary>
+        /// حذف راننده از فهرست مدیریت با حفظ سوابق سفر و حسابداری
+        /// </summary>
+        [HttpDelete("{id:long}")]
+        [ProducesResponseType(typeof(BaseResultDto), 200)]
+        public async Task<IActionResult> Delete(long id)
+        {
+            return Ok(await _DriverService.DeleteAsync(id));
+        }
+
     }
 }

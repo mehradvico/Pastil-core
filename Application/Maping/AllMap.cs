@@ -34,6 +34,7 @@ using Application.Services.ProviderSrvs.ProviderSubscriptionSrv.Dto;
 using Application.Services.ProviderSrvs.SubscriptionPlanSrv.Dto;
 using Entities.Entities.ProviderField;
 using Application.Services.Content.BannerSrv.Dto;
+using Application.Services.Content.MainMenuSrv.Dto;
 using Application.Services.Content.CargoSrv.Dto;
 using Application.Services.Content.ContactUsGroupSrv.Dto;
 using Application.Services.Content.ContactUsItemSrv.Dto;
@@ -197,6 +198,20 @@ namespace Application.Maping
 
             CreateMap<Banner, BannerDto>().ReverseMap();
             CreateMap<Banner, BannerVDto>();
+            CreateMap<MainMenu, MainMenuDto>()
+                .ForMember(d => d.Summary, o => o.MapFrom(s => Application.Common.Helpers.PlainTextContent.Normalize(s.Summary)))
+                .ForMember(d => d.Description, o => o.MapFrom(s => Application.Common.Helpers.PlainTextContent.Normalize(s.Description)));
+            CreateMap<MainMenu, BannerVDto>()
+                .ForMember(d => d.Slug, o => o.MapFrom(s => s.Url))
+                .ForMember(d => d.Summary, o => o.MapFrom(s => Application.Common.Helpers.PlainTextContent.Normalize(s.Summary)))
+                .ForMember(d => d.Description, o => o.MapFrom(s => Application.Common.Helpers.PlainTextContent.Normalize(s.Description)))
+                .ForMember(d => d.ShowToApp, o => o.MapFrom(s => true))
+                .ForMember(d => d.ShowToSite, o => o.MapFrom(s => false))
+                .ForMember(d => d.CategoryId, o => o.Ignore())
+                .ForMember(d => d.Category, o => o.Ignore())
+                .ForMember(d => d.Picture2Id, o => o.Ignore())
+                .ForMember(d => d.Picture2, o => o.Ignore())
+                .ForMember(d => d.ClickCount, o => o.Ignore());
 
 
             CreateMap<Brand, BrandVDto>();
@@ -391,13 +406,15 @@ namespace Application.Maping
 
 
             CreateMap<Pansion, PansionDto>();
-            CreateMap<PansionDto, Pansion>().ForMember(x => x.CommentCount, y => y.Ignore()).ForMember(x => x.RateAvg, y => y.Ignore()).ForMember(x => x.RateCount, y => y.Ignore());
+            CreateMap<PansionDto, Pansion>().ForMember(x => x.CommentCount, y => y.Ignore()).ForMember(x => x.RateAvg, y => y.Ignore()).ForMember(x => x.RateCount, y => y.Ignore())
+                .ForMember(x => x.SplitFromPansionId, y => y.Ignore());
             CreateMap<Pansion, PansionVDto>()
                 .ForMember(x => x.ProviderName, o => o.MapFrom(m => m.Provider != null && m.Provider.User != null ? (m.Provider.User.FirstName + " " + m.Provider.User.LastName).Trim() : null));
             CreateMap<Pansion, PansionActiveDto>().ReverseMap();
             CreateMap<Pansion, PansionApproveDto>().ReverseMap();
             CreateMap<Pansion, PansionMinVDto>();
-            CreateMap<Pansion, PansionFinanceVDto>().ForMember(d => d.HasCommission, o => o.MapFrom(s => s.CommissionPercent > 0 || (s.DailyCommissionPercent > 0 && s.HourlyCommissionPercent > 0)));
+            CreateMap<Pansion, PansionFinanceVDto>().ForMember(d => d.HasCommission, o => o.MapFrom(s =>
+                s.CommissionPercent > 0 || (s.IsDaycare ? s.HourlyCommissionPercent : s.DailyCommissionPercent) > 0));
             CreateMap<PansionComment, PansionCommentDto>().ReverseMap();
             CreateMap<PansionComment, PansionCommentVDto>().ForMember(x => x.CreateDate, o => o.MapFrom(m => m.CreateDate.ToShortDate())).ForMember(x => x.PansionName, o => o.MapFrom(m => m.Pansion.Name));
             CreateMap<PansionPictureDto, PansionPicture>().ForMember(x => x.Id, opt => opt.Ignore()).ForMember(x => x.Picture, opt => opt.Ignore());
@@ -754,6 +771,7 @@ namespace Application.Maping
             CreateMap<Trip, TripVDto>()
                 .ForMember(x => x.UserPets, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPet).ToList() : new List<UserPet>()))
                 .ForMember(x => x.DriverNote, y => y.Ignore())
+                .ForMember(x => x.AdminTimeline, y => y.Ignore())
                 .ForMember(x => x.UserFeedbackTags, y => y.MapFrom(s => TripService.ReadFeedbackTags(s.UserFeedbackTagsJson)))
                 .ForMember(x => x.VenueHandoff, y => y.MapFrom(s => TripVenueHandoffVDto.FromTrip(s)));
             CreateMap<Trip, TripShareDto>().ReverseMap();

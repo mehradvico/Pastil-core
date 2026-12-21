@@ -206,6 +206,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv.Dto
 
     public class CoachReserveSearchInputDto : BaseInputDto
     {
+        public bool? NeedsAdminAction { get; set; }
         public long? BookerId { get; set; }
         public long? CoachId { get; set; }
         public long? ProviderId { get; set; }

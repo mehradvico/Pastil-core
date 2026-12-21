@@ -1,5 +1,6 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
+using Application.Services.Accounting.UserSrv;
 using Application.Services.Filing.PictureSrv.Dto;
 using Application.Services.MemorySrvs.MemorySrv.Dto;
 using Application.Services.MemorySrvs.MemorySrv.Iface;
@@ -39,7 +40,7 @@ namespace Application.Services.MemorySrvs.MemorySrv
             if (userId.HasValue)
                 query = query.Where(item => item.UserId == userId.Value);
 
-            var item = await Project(query).FirstOrDefaultAsync(cancellationToken);
+            var item = await Project(query, userId.HasValue).FirstOrDefaultAsync(cancellationToken);
             return item == null
                 ? new BaseResultDto<MemoryVDto>(false, Resource.Notification.MemoryNotFound, null)
                 : new BaseResultDto<MemoryVDto>(true, item);
@@ -48,7 +49,8 @@ namespace Application.Services.MemorySrvs.MemorySrv
         public async Task<MemorySearchDto> SearchAsync(
             MemoryInputDto dto,
             long? userId,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string ownerQuery = null)
         {
             dto.PageIndex = Math.Max(1, dto.PageIndex);
             dto.PageSize = Math.Clamp(dto.PageSize, 1, 100);
@@ -59,8 +61,17 @@ namespace Application.Services.MemorySrvs.MemorySrv
             else if (dto.UserId.HasValue)
                 query = query.Where(item => item.UserId == dto.UserId.Value);
 
+            if (!userId.HasValue && !string.IsNullOrWhiteSpace(ownerQuery))
+            {
+                var ownerIds = UserNameOrMobileSearch.MatchingIds(_context.Users, ownerQuery);
+                query = query.Where(item => ownerIds.Contains(item.UserId));
+            }
+
             if (dto.UserPetId.HasValue)
                 query = query.Where(item => item.UserPetId == dto.UserPetId.Value);
+
+            if (userId.HasValue && dto.HasLocation)
+                query = query.Where(item => item.Memory.Latitude.HasValue && item.Memory.Longitude.HasValue);
 
             if (!string.IsNullOrWhiteSpace(dto.Q))
             {
@@ -94,7 +105,7 @@ namespace Application.Services.MemorySrvs.MemorySrv
                 : query.OrderByDescending(item => item.Memory.MemoryDate).ThenByDescending(item => item.MemoryId);
 
             var totalCount = await query.CountAsync(cancellationToken);
-            var list = await Project(query)
+            var list = await Project(query, userId.HasValue)
                 .Skip((dto.PageIndex - 1) * dto.PageSize)
                 .Take(dto.PageSize)
                 .ToListAsync(cancellationToken);
@@ -125,11 +136,15 @@ namespace Application.Services.MemorySrvs.MemorySrv
                 return validation;
 
             var now = DateTime.Now;
+            var hasLocation = dto.Latitude is >= -90 and <= 90 && dto.Longitude is >= -180 and <= 180
+                && (dto.Latitude != 0 || dto.Longitude != 0);
             var memory = new Memory
             {
                 Text = dto.Text.Trim(),
                 MemoryDate = dto.MemoryDate,
                 PictureId = dto.PictureId,
+                Latitude = hasLocation ? dto.Latitude : null,
+                Longitude = hasLocation ? dto.Longitude : null,
                 CreateDate = now,
                 Deleted = false
             };
@@ -304,7 +319,7 @@ namespace Application.Services.MemorySrvs.MemorySrv
                    TimeZoneInfo.ConvertTime(second, TehranTimeZone).Date;
         }
 
-        private static IQueryable<MemoryVDto> Project(IQueryable<UserMemory> query) =>
+        private static IQueryable<MemoryVDto> Project(IQueryable<UserMemory> query, bool includeLocation) =>
             query.Select(item => new MemoryVDto
             {
                 Id = item.MemoryId,
@@ -313,6 +328,8 @@ namespace Application.Services.MemorySrvs.MemorySrv
                 CreateDate = item.Memory.CreateDate,
                 UpdateDate = item.Memory.UpdateDate,
                 PictureId = item.Memory.PictureId,
+                Latitude = includeLocation ? item.Memory.Latitude : null,
+                Longitude = includeLocation ? item.Memory.Longitude : null,
                 Picture = item.Memory.Picture == null
                     ? null
                     : new PictureVDto

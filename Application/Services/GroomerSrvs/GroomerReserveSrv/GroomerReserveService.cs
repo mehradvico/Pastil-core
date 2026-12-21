@@ -7,6 +7,7 @@ using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
 using Application.Services.ReserveDebtSrv;
 using Application.Services.ReserveCompleteSrv;
 using Application.Services.ReserveRescheduleSrv;
+using Application.Services.TripSrv.TripSrv;
 using Application.Services.GroomerSrvs.GroomerReserveSrv.Dto;
 using Application.Services.GroomerSrvs.GroomerReserveSrv.Iface;
 using Application.Services.Order.PaymentSrv;
@@ -290,10 +291,16 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             var reserve = await _context.GroomerReserves.AsNoTracking().Include(r => r.Groomer).SingleOrDefaultAsync(r => r.Id == id);
             if (reserve == null)
                 return null;
+            Entities.Entities.Trip linkedTrip = null;
+            DateTime tripDeparture = default;
 
             async Task<(string Error, long? SlotId)> CheckAsync(DateTime start)
             {
                 var end = start.AddMinutes(reserve.DurationMinutes);
+                linkedTrip = await LinkedPetResanTripHelper.FindForRescheduleAsync(_context, PaymentCallbackTypeEnum.GroomerReserve, id);
+                var tripError = LinkedPetResanTripHelper.PlanReschedule(linkedTrip, start, end, out tripDeparture);
+                if (tripError != null)
+                    return (tripError, null);
                 var slot = await CheckSlotAsync(reserve.GroomerId, start, end, reserve.AssigneeUserId, reserve.UserPetId,
                     includeHolds: true, excludeReserveId: reserve.Id, reserve.Groomer.MaxConcurrentPets);
                 return (slot.Error, slot.GroomerTimeId);
@@ -311,7 +318,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                     .SetProperty(r => r.RescheduleCount, r => r.RescheduleCount + 1)
                     .SetProperty(r => r.LastRescheduleDate, now)
                     .SetProperty(r => r.OwnerApprovalDeadline, deadline));
-                await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper.RescheduleAsync(_context, PaymentCallbackTypeEnum.GroomerReserve, id, start, now);
+                LinkedPetResanTripHelper.ApplyReschedule(linkedTrip, tripDeparture);
             }
 
             Task NotifyMovedAsync() => _notifier.ReserveRescheduledAsync(id, byOwner: true);
@@ -365,9 +372,17 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                                          r.Booker.Mobile.Contains(q) || r.Groomer.Name.Contains(q));
             }
 
-            query = input.SortBy == SortEnum.Old ? query.OrderBy(r => r.Id) : query.OrderByDescending(r => r.Id);
-            var total = query.Count();
-            var rows = Project(query.Skip((input.PageIndex - 1) * input.PageSize).Take(input.PageSize)).ToList();
+            var total = query.TagWith("Pastil.GroomerReserve.Search.Count").Count();
+            var oldestFirst = input.SortBy == SortEnum.Old;
+            var ordered = oldestFirst ? query.OrderBy(r => r.Id) : query.OrderByDescending(r => r.Id);
+            var skip = (input.PageIndex - 1) * input.PageSize;
+            var pageIds = ordered.Skip(skip).Take(input.PageSize).Select(r => r.Id);
+            var page = _context.GroomerReserves.AsNoTracking().Where(r => pageIds.Contains(r.Id));
+            var rows = skip < total
+                ? Project(page).TagWith("Pastil.GroomerReserve.Search.Page").ToList()
+                : new List<GroomerReserveVDto>();
+            rows.Sort((left, right) => oldestFirst ? left.Id.CompareTo(right.Id) : right.Id.CompareTo(left.Id));
+            LoadItemsAsync(rows).GetAwaiter().GetResult();
             var now = DateTime.Now;
             foreach (var row in rows)
                 Finish(row, now);
@@ -405,6 +420,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             var item = await Project(query).FirstOrDefaultAsync();
             if (item == null)
                 return Fail(Resource.Notification.NothingFound);
+            await LoadItemsAsync([item]);
             Finish(item, DateTime.Now);
             item.PendingReschedule = await _reschedule.PendingAsync(id, item.DoDate,
                 item.IsReserved && !item.IsCancel && item.DoneDate == null && item.Status != (int)GroomerReserveStatusEnum.Complete);
@@ -781,6 +797,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             var item = await Project(_context.GroomerReserves.AsNoTracking().Where(r => r.Id == id)).FirstOrDefaultAsync();
             if (item != null)
             {
+                await LoadItemsAsync([item]);
                 Finish(item, DateTime.Now);
                 if (userId.HasValue && userId.Value != reserve.OwnerId)
                 {
@@ -1043,6 +1060,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 BookerMobile = r.Booker.Mobile,
                 UserPetId = r.UserPetId,
                 PetName = r.UserPet.Name,
+                PetSize = VenuePetSizes.One(r.UserPet.Size),
                 AssigneeUserId = r.AssigneeUserId,
                 AssigneeName = r.Assignee == null ? null : (r.Assignee.FirstName + " " + r.Assignee.LastName).Trim(),
                 DoDate = r.DoDate,
@@ -1090,22 +1108,51 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
                 Permitted = r.Permitted,
                 RescheduleCount = r.RescheduleCount,
                 OriginalDoDate = r.OriginalDoDate,
-                Items = r.Items.OrderBy(i => i.Id).Select(i => new GroomerReserveItemVDto
-                {
-                    Id = i.Id,
-                    GroomerServiceId = i.GroomerServiceId,
-                    ServiceName = i.GroomerService.Assistance.Name,
-                    GroomerServicePackageId = i.GroomerServicePackageId,
-                    PackageName = i.GroomerServicePackage.Name,
-                    PackagePrice = i.PackagePrice,
-                    PerformedQuantity = i.PerformedQuantity ?? 1,
-                    OnlineAmount = i.OnlineAmount,
-                    DurationMinutes = i.DurationMinutes,
-                    CommissionPercent = i.CommissionPercent,
-                    ProviderShare = r.Status == 2 && !r.IsCancel ? i.ProviderShare : 0,
-                    SiteShare = r.Status == 2 && !r.IsCancel ? i.SiteShare : 0,
-                }).ToList(),
             });
+
+        private async Task LoadItemsAsync(IReadOnlyCollection<GroomerReserveVDto> reserves)
+        {
+            if (reserves.Count == 0)
+                return;
+
+            var ids = reserves.Select(r => r.Id).ToArray();
+            var items = await _context.GroomerReserveItems.AsNoTracking()
+                .Where(i => ids.Contains(i.GroomerReserveId))
+                .Select(i => new
+                {
+                    i.GroomerReserveId,
+                    Item = new GroomerReserveItemVDto
+                    {
+                        Id = i.Id,
+                        GroomerServiceId = i.GroomerServiceId,
+                        ServiceName = i.GroomerService.Assistance.Name,
+                        GroomerServicePackageId = i.GroomerServicePackageId,
+                        PackageName = i.GroomerServicePackage.Name,
+                        PackagePrice = i.PackagePrice,
+                        PerformedQuantity = i.PerformedQuantity ?? 1,
+                        OnlineAmount = i.OnlineAmount,
+                        DurationMinutes = i.DurationMinutes,
+                        CommissionPercent = i.CommissionPercent,
+                        ProviderShare = i.ProviderShare,
+                        SiteShare = i.SiteShare,
+                    },
+                })
+                .TagWith("Pastil.GroomerReserve.Items")
+                .ToListAsync();
+            var byReserve = items.ToLookup(i => i.GroomerReserveId, i => i.Item);
+            foreach (var row in reserves)
+            {
+                row.Items = byReserve[row.Id].OrderBy(i => i.Id).ToList();
+                if (row.Status == (int)GroomerReserveStatusEnum.Complete && !row.IsCancel)
+                    continue;
+
+                foreach (var item in row.Items)
+                {
+                    item.ProviderShare = 0;
+                    item.SiteShare = 0;
+                }
+            }
+        }
 
         private static void Finish(GroomerReserveVDto row, DateTime now) =>
             row.FreeCancelAvailable = row.IsReserved && !row.IsCancel && row.Status != (int)GroomerReserveStatusEnum.Complete

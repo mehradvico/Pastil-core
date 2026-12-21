@@ -13,5 +13,6 @@ namespace Application.Common.Enumerable
         GroomerReserve = 11,
         ClinicReserve = 12,
         CoachReserve = 13,
+        TripCheckout = 14,
     }
 }

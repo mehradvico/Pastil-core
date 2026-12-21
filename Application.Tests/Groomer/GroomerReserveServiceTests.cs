@@ -473,6 +473,37 @@ public class GroomerReserveServiceTests : IClassFixture<GroomerLocalDbFixture>
     }
 
     [Fact]
+    public async Task ProviderListAndDetail_ReadCurrentPetSizeIndependentlyOfPrimaryPackage()
+    {
+        if (!_fixture.Available) return;
+        var world = await BuildWorldAsync(_fixture, petSize: "M");
+        var created = await NewReserveService(_fixture).CreateAsync(
+            Input(world, DateTime.Today.AddDays(3).AddHours(10)), world.BookerId);
+        Assert.True(created.IsSuccess);
+        await PayAsync(_fixture, created.Data.Id);
+
+        using var context = _fixture.NewContext();
+        var pet = context.UserPets.Where(p => p.Id == world.UserPetId);
+        await pet.ExecuteUpdateAsync(s => s.SetProperty(p => p.Size, "Small"));
+        var service = NewReserveService(_fixture);
+        var page = service.Search(new GroomerReserveSearchInputDto
+        {
+            OwnerUserId = world.Seed.OwnerUserId, GroomerId = world.GroomerId, OnlyPaid = true
+        });
+        var row = Assert.Single(page.List);
+        Assert.Equal("S", row.PetSize);
+        Assert.Null(row.PackagePetSize);
+
+        var detail = await service.FindAsync(row.Id, null, world.Seed.OwnerUserId);
+        Assert.True(detail.IsSuccess);
+        Assert.Equal("S", detail.Data.PetSize);
+        await pet.ExecuteUpdateAsync(s => s.SetProperty(p => p.Size, "unknown"));
+        var refreshed = await service.FindAsync(row.Id, null, world.Seed.OwnerUserId);
+        Assert.True(refreshed.IsSuccess);
+        Assert.Null(refreshed.Data.PetSize);
+    }
+
+    [Fact]
     public async Task SearchAndFind_ScopeByBookerAndOwner_AndHideAccountingFromBooker()
     {
         if (!_fixture.Available) return;

@@ -165,6 +165,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv.Dto
 
     public class ClinicReserveSearchInputDto : BaseInputDto
     {
+        public bool? NeedsAdminAction { get; set; }
         public long? BookerId { get; set; }
         public long? ClinicId { get; set; }
         public long? ProviderId { get; set; }

@@ -1,3 +1,6 @@
+using Application.Services.VenueReservationSrv;
+using Application.Services.VenueReservationSrv.Dto;
+using System.Threading;
 using Application.Common.Helpers;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
@@ -8,6 +11,7 @@ using Application.Services.ReserveDebtSrv;
 using Application.Services.ReserveCompleteSrv;
 using Application.Services.ReservationAutomationSrv;
 using Application.Services.ReserveRescheduleSrv;
+using Application.Services.TripSrv.TripSrv;
 using Application.Services.CoachSrvs.CoachReserveSrv.Dto;
 using Application.Services.CoachSrvs.CoachReserveSrv.Iface;
 using Application.Services.Order.PaymentSrv;
@@ -15,6 +19,7 @@ using Application.Services.Order.RebateSrv;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
+using Entities.Entities;
 using Entities.Entities.CoachField;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
@@ -408,10 +413,16 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
             if (reserve == null)
                 return null;
             await _context.AcquireTransactionLockAsync("coach-slot:" + reserve.CoachId);
+            Entities.Entities.Trip linkedTrip = null;
+            DateTime tripDeparture = default;
 
             async Task<(string Error, long? SlotId)> CheckAsync(DateTime start)
             {
                 var end = start.AddMinutes(reserve.DurationMinutes);
+                linkedTrip = await LinkedPetResanTripHelper.FindForRescheduleAsync(_context, PaymentCallbackTypeEnum.CoachReserve, id);
+                var tripError = LinkedPetResanTripHelper.PlanReschedule(linkedTrip, start, end, out tripDeparture);
+                if (tripError != null)
+                    return (tripError, null);
                 var slot = await CheckReserveSlotAsync(reserve, start, end, includeHolds: true);
                 return (slot.Error, slot.CoachTimeId);
             }
@@ -432,7 +443,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                     .Where(s => s.CoachReserveId == id && s.SessionNumber == 1 && !s.Cancelled && s.CompletedAtUtc == null)
                     .ExecuteUpdateAsync(s => s.SetProperty(x => x.ScheduledAt, start).SetProperty(x => x.UpdatedAtUtc, DateTime.UtcNow));
                 await CoachReserveReminders.ShiftAsync(_context, id, start);
-                await Application.Services.TripSrv.TripSrv.LinkedPetResanTripHelper.RescheduleAsync(_context, PaymentCallbackTypeEnum.CoachReserve, id, start, now);
+                LinkedPetResanTripHelper.ApplyReschedule(linkedTrip, tripDeparture);
             }
 
             Task NotifyMovedAsync() => _notifier.ReserveRescheduledAsync(id, byOwner: true, reserve.DoDate);
@@ -443,7 +454,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
         }
 
 
-        public CoachReservePage Search(CoachReserveSearchInputDto input)
+        private IQueryable<CoachReserve> FilterReserves(CoachReserveSearchInputDto input)
         {
             var query = _context.CoachReserves.AsNoTracking().AsQueryable();
             if (input.BookerId.HasValue)
@@ -486,6 +497,12 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                                          r.Booker.Mobile.Contains(q) || r.Coach.Name.Contains(q));
             }
 
+            return query;
+        }
+
+        public CoachReservePage Search(CoachReserveSearchInputDto input)
+        {
+            var query = FilterReserves(input);
             query = input.SortBy == SortEnum.Old ? query.OrderBy(r => r.Id) : query.OrderByDescending(r => r.Id);
             var total = query.Count();
             var rows = Project(query.Skip((input.PageIndex - 1) * input.PageSize).Take(input.PageSize)).ToList();
@@ -514,6 +531,38 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 }
             }
             return new CoachReservePage { PageIndex = input.PageIndex, PageSize = input.PageSize, TotalCount = total, List = rows };
+        }
+
+        public Task<VenueReservationListPage> SearchUnifiedAsync(CoachReserveSearchInputDto input, bool includeOnline, CancellationToken ct)
+        {
+            var rows = FilterReserves(input).Select(r => new VenueReservationListItem
+            {
+                Id = r.Id,
+                IsOnline = false,
+                ReserveCode = r.ReserveCode,
+                VenueName = r.Coach.Name,
+                ServiceName = r.CoachService.Assistance.Name,
+                BookerName = ((r.Booker.FirstName ?? "") + " " + (r.Booker.LastName ?? "")).Trim(),
+                BookerMobile = r.Booker.Mobile,
+                PetName = r.UserPet.Name,
+                CreateDate = r.CreateDate,
+                DoDate = r.DoDate,
+                PaymentPrice = r.PaymentPrice,
+                Status = r.Status,
+                OnlineStatus = (int?)null,
+                NeedsAdminAction = false,
+                OwnerDecision = r.OwnerDecision,
+                IsReserved = r.IsReserved,
+                IsCancel = r.IsCancel,
+                CancelledByBooker = r.CancelledByBooker,
+            });
+            if (input.NeedsAdminAction == true)
+                rows = rows.Where(_ => false);
+            if (includeOnline)
+                rows = rows.Concat(VenueReservationList.OnlineRows(_context, SettlementKindEnum.Coach, input.CoachId,
+                    input.ProviderId, input.BookerId, input.UserPetId, input.AssigneeUserId, input.Unassigned,
+                    input.Status, input.OwnerDecision, input.OnlyPaid, input.IsCancel, input.DateFrom, input.DateTo, input.Q, input.NeedsAdminAction));
+            return VenueReservationList.PageAsync(rows, input, ct);
         }
 
         public async Task<BaseResultDto<CoachReserveVDto>> FindAsync(long id, long? bookerId, long? ownerUserId)

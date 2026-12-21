@@ -20,9 +20,10 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public bool? Suggested { get; set; }
         public bool? ShowToSite { get; set; }
         public long? PetId { get; set; }
+        /// <summary>فیلتر پذیرش شبانهٔ پت سالم. در جست‌وجوی یک خدمت فقط پرچم همان خدمت را با مقدار true ارسال کنید.</summary>
+        public bool? OffersNormalBoarding { get; set; }
         public bool? IsInfectious { get; set; }
-
-        /// <summary>فیلتر پذیرش بیمار غیرعفونی. برای پانسیون عادی، این فیلد و IsInfectious هر دو false هستند.</summary>
+        /// <summary>فیلتر پذیرش درمانی برای پت بیمار غیرعفونی.</summary>
         public bool? IsNonInfectiousCare { get; set; }
     }
 }

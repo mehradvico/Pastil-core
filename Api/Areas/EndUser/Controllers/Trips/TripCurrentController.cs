@@ -40,18 +40,14 @@ namespace Api.Areas.EndUser.Controllers
             return Ok(Trip);
         }
         /// <summary>
-        /// نمایش اطلاعات کاربر (متن از منابع: nameof(Resources.UserDetails))
+        /// ثبت مستقیم سفر از مسیر پرداخت پت‌رسان انجام می‌شود.
         /// </summary>
         /// <returns>
         /// </returns>
         [HttpPost]
-        [ProducesResponseType(typeof(BaseResultDto<TripVDto>), 200)]
-        public async Task<IActionResult> Post(TripDto trip)
-        {
-            trip.UserId = _currentUserHelper.CurrentUser.UserId;    
-            var Trip = await _tripService.InsertOrUpdateAsync(trip);
-            return Ok(Trip);
-        }
+        [ProducesResponseType(typeof(BaseResultDto), 200)]
+        public IActionResult Post() => Ok(new BaseResultDto(false,
+            "برای ثبت یا افزودن خدمات سفر از مسیر پرداخت پت‌رسان استفاده کنید.", 4605));
 
     }
 }

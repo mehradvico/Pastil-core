@@ -13,5 +13,6 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv.Dto
         public long? UserId { get; set; }
         public long? BankCardId { get; set; }
         public bool? Approved { get; set; }
+        public bool OnlyProviders { get; set; }
     }
 }

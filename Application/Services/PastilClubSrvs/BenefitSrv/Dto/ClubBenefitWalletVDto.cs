@@ -11,7 +11,10 @@ namespace Application.Services.PastilClubSrvs.BenefitSrv.Dto
         public List<ClubFreeDeliveryVDto> FreeDeliveries { get; set; } = [];
         public List<ClubPromotionalCreditVDto> PromotionalCredits { get; set; } = [];
         public List<ClubPastilAIBenefitVDto> PastilAIBenefits { get; set; } = [];
+        public List<ClubMessageCreditDto> MessageCredits { get; set; } = [];
     }
+
+    public record ClubMessageCreditDto(long Id, string RewardTitle, int RemainingMessages, DateTimeOffset ExpiresAt);
 
     public class ClubCouponVDto
     {
@@ -45,6 +48,7 @@ namespace Application.Services.PastilClubSrvs.BenefitSrv.Dto
         public decimal RemainingAmount { get; set; }
         public ClubRewardTargetTypeEnum ServiceScopeType { get; set; }
         public long? ServiceScopeId { get; set; }
+        public DateTime CreateDateUtc { get; set; }
         public DateTimeOffset ExpiresAt { get; set; }
         public ClubPromotionalCreditStatusEnum Status { get; set; }
     }

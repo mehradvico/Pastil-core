@@ -1,4 +1,5 @@
 using Application.Services.FinanceSrvs.SettlementSrv;
+using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Entities.Entities;
 using Application.Common.Interface;
 using System;
@@ -10,6 +11,7 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
     public sealed class GroupRow
     {
         public long Key { get; set; }
+        public SettlementKindEnum ActivityKind { get; set; }
         public int Count { get; set; }
         public int UnsettledCount { get; set; }
         public double ServiceAmount { get; set; }
@@ -109,15 +111,16 @@ namespace Application.Services.ProviderSrvs.ProviderFinanceSrv
         {
             var settled = context.SettlementReservations.Where(link => link.ConsultationPurchaseId != null)
                 .Select(link => new { PurchaseId = link.ConsultationPurchaseId }).Distinct();
-            var purchases = from purchase in SettlementSources.ProviderConsultationPurchases(context, providerIds)
-                            join link in settled on (long?)purchase.Id equals link.PurchaseId into links
+            var purchases = from row in ConsultationReservationQuery.Classify(SettlementSources.ProviderConsultationPurchases(context, providerIds))
+                            join link in settled on (long?)row.Purchase.Id equals link.PurchaseId into links
                             from link in links.DefaultIfEmpty()
                             select new {
-                                purchase.ProviderId, purchase.ProviderShare, purchase.SiteShare,
-                                Permitted = purchase.Permitted || link.PurchaseId != null,
+                                row.Purchase.ProviderId, row.Kind, row.Purchase.ProviderShare, row.Purchase.SiteShare,
+                                Permitted = row.Purchase.Permitted || link.PurchaseId != null,
                             };
-            return purchases.GroupBy(purchase => purchase.ProviderId.Value).Select(group => new GroupRow {
-                Key = group.Key, Count = group.Count(), UnsettledCount = group.Count(purchase => !purchase.Permitted),
+            return purchases.GroupBy(purchase => new { ProviderId = purchase.ProviderId.Value, purchase.Kind }).Select(group => new GroupRow {
+                Key = group.Key.ProviderId, ActivityKind = group.Key.Kind,
+                Count = group.Count(), UnsettledCount = group.Count(purchase => !purchase.Permitted),
                 ServiceAmount = group.Sum(purchase => purchase.ProviderShare + purchase.SiteShare),
                 FinalProviderShare = group.Sum(purchase => purchase.ProviderShare),
                 ProviderShare = group.Sum(purchase => purchase.ProviderShare), SiteShare = group.Sum(purchase => purchase.SiteShare),

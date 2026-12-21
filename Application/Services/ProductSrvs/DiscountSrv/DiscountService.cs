@@ -1,5 +1,6 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
+using Application.Common.Helpers;
 using Application.Services.ProductSrvs.DiscountSrv.Dto;
 using Application.Services.ProductSrvs.DiscountSrv.IFace;
 using Application.Services.ProductSrvs.ProductSrv.Iface;
@@ -10,6 +11,7 @@ using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -33,73 +35,54 @@ namespace Application.Services.ProductSrvs.DiscountSrv
 
         public async Task SyncExpiredAsync()
         {
-            var expireds = _context.Discounts.AsTracking().Include(s => s.Type).Where(s => s.Active && s.EndDate.HasValue && s.EndDate.Value < DateTime.Now.Date).ToList();
-
-            if (expireds.Any())
+            var now = DiscountCalendar.Now;
+            var expired = _context.Discounts.Where(s => s.Active && !s.Deleted && s.EndDate <= now);
+            var stalePrices = _context.ProductItems.Where(item => item.Active && !item.Deleted && item.DiscountEndDate <= now);
+            var storeIds = await expired.Select(s => s.StoreId).Union(stalePrices.Select(item => item.StoreId))
+                .ToListAsync();
+            var errors = new List<Exception>();
+            foreach (var storeId in storeIds)
             {
-                foreach (var discount in expireds)
+                try
                 {
-                    await UpdateDiscountsAsync(discount);
+                    await using var transaction = await _context.BeginTransactionAsync();
+                    await _context.AcquireTransactionLockAsync($"store-discounts:{storeId}");
+                    await expired.Where(s => s.StoreId == storeId)
+                        .ExecuteUpdateAsync(update => update.SetProperty(s => s.Active, false));
+                    await RefreshStoreDiscountsAsync(storeId);
+                    await transaction.CommitAsync();
                 }
-                expireds.ForEach(s => s.Active = false);
-                _context.Discounts.UpdateRange(expireds);
-                await _context.SaveChangesAsync();
-            }
-        }
-        private async Task UpdateDiscountsAsync(Discount discount)
-        {
-            var updateType = ProductUpdateTypeEnum.Store;
-            var updateId = discount.StoreId;
-
-            var type = discount.Type;
-            if (type != null)
-            {
-                if (type.Label == DiscountTypeEnum.DiscountType_Category.ToString())
+                catch (Exception ex)
                 {
-                    updateType = ProductUpdateTypeEnum.Category;
-                    updateId = discount.CategoryId.Value;
-                }
-                if (type.Label == DiscountTypeEnum.DiscountType_Brand.ToString())
-                {
-
-                    updateType = ProductUpdateTypeEnum.Brand;
-                    updateId = discount.BrandId.Value;
-                }
-                if (type.Label == DiscountTypeEnum.DiscountType_Product.ToString())
-                {
-
-                    updateType = ProductUpdateTypeEnum.Product;
-                    updateId = discount.ProductId.Value;
-                }
-                if (type.Label == DiscountTypeEnum.DiscountType_ProductItem.ToString())
-                {
-                    updateType = ProductUpdateTypeEnum.ProductItem;
-                    updateId = discount.ProductItemId.Value;
+                    errors.Add(new InvalidOperationException($"Could not expire discounts for store {storeId}.", ex));
                 }
             }
-            await _productService.UpdateProductPriceAsync(updateType, Id: updateId.ToString());
-            await SetStoreMaxDiscountAsync(discount.StoreId);
+            if (errors.Count > 0)
+                throw new AggregateException(errors);
         }
+
         public async Task<BaseResultDto> ActiveAsync(DiscountDto discount, bool byAdmin = false)
         {
-            var item = await _context.Discounts.Include(s => s.Type).FirstOrDefaultAsync(s => s.Id == discount.Id && s.StoreId == discount.StoreId);
+            await using var transaction = await _context.BeginTransactionAsync();
+            await _context.AcquireTransactionLockAsync($"store-discounts:{discount.StoreId}");
+            var item = await _context.Discounts.AsTracking()
+                .FirstOrDefaultAsync(s => s.Id == discount.Id && s.StoreId == discount.StoreId && !s.Deleted);
             if (item != null)
             {
-                if (item.FundedByPastil)
+                if (item.FundedByPastil && !byAdmin)
+                    return new BaseResultDto(false, Resource.Notification.DiscountPastilOnlyAdmin);
+                if (discount.Active && item.EndDate <= DiscountCalendar.Now)
+                    return new BaseResultDto(false, Resource.Notification.TheDateNotCorrect);
+                if (item.FundedByPastil && discount.Active)
                 {
-                    if (!byAdmin)
-                        return new BaseResultDto(false, Resource.Notification.DiscountPastilOnlyAdmin);
-                    if (discount.Active)
-                    {
-                        var error = await CheckPastilPercentAsync(item.StoreId, item.Percent);
-                        if (error != null)
-                            return new BaseResultDto(false, error);
-                    }
+                    var error = await CheckPastilPercentAsync(item.StoreId, item.Percent);
+                    if (error != null)
+                        return new BaseResultDto(false, error);
                 }
                 item.Active = discount.Active;
-                _context.Discounts.Update(item);
                 await _context.SaveChangesAsync();
-                await UpdateDiscountsAsync(item);
+                await RefreshStoreDiscountsAsync(item.StoreId);
+                await transaction.CommitAsync();
 
                 return new BaseResultDto(true);
             }
@@ -108,16 +91,19 @@ namespace Application.Services.ProductSrvs.DiscountSrv
 
         public async Task<BaseResultDto> DeleteAsync(DiscountDto discount, bool byAdmin = false)
         {
-            var item = await _context.Discounts.Include(s => s.Type).FirstOrDefaultAsync(s => s.Id == discount.Id && s.StoreId == discount.StoreId);
+            await using var transaction = await _context.BeginTransactionAsync();
+            await _context.AcquireTransactionLockAsync($"store-discounts:{discount.StoreId}");
+            var item = await _context.Discounts.AsTracking()
+                .FirstOrDefaultAsync(s => s.Id == discount.Id && s.StoreId == discount.StoreId && !s.Deleted);
             if (item != null)
             {
                 if (item.FundedByPastil && !byAdmin)
                     return new BaseResultDto(false, Resource.Notification.DiscountPastilOnlyAdmin);
                 item.Deleted = true;
-                _context.Discounts.Update(item);
                 await _context.SaveChangesAsync();
 
-                await UpdateDiscountsAsync(item);
+                await RefreshStoreDiscountsAsync(item.StoreId);
+                await transaction.CommitAsync();
 
                 return new BaseResultDto(true);
             }
@@ -137,6 +123,7 @@ namespace Application.Services.ProductSrvs.DiscountSrv
 
         public async Task<BaseResultDto> InsertAsync(DiscountDto discount, bool byAdmin = false)
         {
+            var updatingPrices = false;
             try
             {
                 if (!byAdmin)
@@ -147,71 +134,44 @@ namespace Application.Services.ProductSrvs.DiscountSrv
                 {
                     return new BaseResultDto(false, val1: Resource.Notification.ThePercentageRangeNotCorrect, val2: nameof(discount.Percent));
                 }
-                else if (discount.EndDate < DateTime.Now.Date)
+                if (discount.EndDate <= DiscountCalendar.Now)
                 {
                     return new BaseResultDto(false, val1: Resource.Notification.TheDateNotCorrect, val2: nameof(discount.EndDate));
                 }
-                var updateType = ProductUpdateTypeEnum.Store;
-                var updateId = discount.StoreId;
+                if (!await _context.Stores.AnyAsync(store => store.Id == discount.StoreId && !store.Deleted))
+                    return new BaseResultDto(false, "فروشگاه این حساب برای ثبت تخفیف پیدا نشد.", nameof(discount.StoreId));
+                if (!await _context.DiscountGroups.AnyAsync(group => group.Id == discount.DiscountGroupId && (byAdmin || group.Active)))
+                    return new BaseResultDto(false, "گروه تخفیف انتخاب‌شده در دسترس نیست.", nameof(discount.DiscountGroupId));
 
                 var type = await _codeService.GetByIdAsync(discount.TypeId);
-                if (type != null)
+                if (type == null || !Enum.TryParse<DiscountTypeEnum>(type.Label, out var scope) || scope.ToString() != type.Label)
+                    return new BaseResultDto(false, "نوع تخفیف انتخاب‌شده معتبر نیست.", nameof(discount.TypeId));
+
+                var missingTarget = scope switch
                 {
-                    if (type.Label == DiscountTypeEnum.DiscountType_Category.ToString())
-                    {
+                    DiscountTypeEnum.DiscountType_Category when discount.CategoryId is not > 0 => Resource.Field.Category,
+                    DiscountTypeEnum.DiscountType_Brand when discount.BrandId is not > 0 => Resource.Field.Brand,
+                    DiscountTypeEnum.DiscountType_Product when discount.ProductId is not > 0 => Resource.Field.Product,
+                    DiscountTypeEnum.DiscountType_ProductItem when discount.ProductItemId is not > 0 => Resource.Field.ProductItem,
+                    _ => null
+                };
+                if (missingTarget != null)
+                    return new BaseResultDto<DiscountDto>(false, string.Format(Resource.Pattern.PleaseSelectT1, missingTarget), discount);
 
-                        if (!discount.CategoryId.HasValue)
-                        {
-                            return new BaseResultDto<DiscountDto>(isSuccess: false, val: string.Format(Resource.Pattern.PleaseSelectT1, Resource.Field.Category), data: discount);
-                        }
-                        discount.BrandId = null;
-                        discount.ProductId = null;
-                        discount.ProductItemId = null;
-                        updateType = ProductUpdateTypeEnum.Category;
-                        updateId = discount.CategoryId.Value;
-                    }
-                    if (type.Label == DiscountTypeEnum.DiscountType_Brand.ToString())
-                    {
+                discount.CategoryId = scope == DiscountTypeEnum.DiscountType_Category ? discount.CategoryId : null;
+                discount.BrandId = scope == DiscountTypeEnum.DiscountType_Brand ? discount.BrandId : null;
+                discount.ProductId = scope == DiscountTypeEnum.DiscountType_Product ? discount.ProductId : null;
+                discount.ProductItemId = scope == DiscountTypeEnum.DiscountType_ProductItem ? discount.ProductItemId : null;
 
-                        if (!discount.BrandId.HasValue)
-                        {
-                            return new BaseResultDto<DiscountDto>(isSuccess: false, val: string.Format(Resource.Pattern.PleaseSelectT1, Resource.Field.Brand), data: discount);
-                        }
-                        discount.CategoryId = null;
-                        discount.ProductId = null;
-                        discount.ProductItemId = null;
-                        updateType = ProductUpdateTypeEnum.Brand;
-                        updateId = discount.BrandId.Value;
-                    }
-                    if (type.Label == DiscountTypeEnum.DiscountType_Product.ToString())
-                    {
-
-                        if (!discount.ProductId.HasValue)
-                        {
-                            return new BaseResultDto<DiscountDto>(isSuccess: false, val: string.Format(Resource.Pattern.PleaseSelectT1, Resource.Field.Product), data: discount);
-                        }
-                        discount.CategoryId = null;
-                        discount.BrandId = null;
-                        discount.ProductItemId = null;
-                        updateType = ProductUpdateTypeEnum.Product;
-                        updateId = discount.ProductId.Value;
-                    }
-                    if (type.Label == DiscountTypeEnum.DiscountType_ProductItem.ToString())
-                    {
-
-                        if (!discount.ProductItemId.HasValue)
-                        {
-                            return new BaseResultDto<DiscountDto>(isSuccess: false, val: string.Format(Resource.Pattern.PleaseSelectT1, Resource.Field.ProductItem), data: discount);
-                        }
-                        discount.CategoryId = null;
-                        discount.BrandId = null;
-                        discount.ProductId = null;
-                        updateType = ProductUpdateTypeEnum.ProductItem;
-                        updateId = discount.ProductItemId.Value;
-                    }
+                await using var transaction = await _context.BeginTransactionAsync();
+                await _context.AcquireTransactionLockAsync($"store-discounts:{discount.StoreId}");
+                List<long> itemIds = null;
+                if (scope != DiscountTypeEnum.DiscountType_Store)
+                {
+                    itemIds = await TargetItems(discount).Select(item => item.Id).ToListAsync();
+                    if (itemIds.Count == 0)
+                        return new BaseResultDto<DiscountDto>(false, "DISCOUNT_TARGET_NOT_OWNED_BY_STORE", discount);
                 }
-                if (!await IsTargetOwnedByStoreAsync(discount, type?.Label))
-                    return new BaseResultDto<DiscountDto>(false, "DISCOUNT_TARGET_NOT_OWNED_BY_STORE", discount);
 
                 if (discount.FundedByPastil)
                 {
@@ -221,16 +181,26 @@ namespace Application.Services.ProductSrvs.DiscountSrv
                 }
 
                 var item = mapper.Map<Discount>(discount);
+                item.Id = 0;
                 await _context.Discounts.AddAsync(item);
                 await _context.SaveChangesAsync();
-                await _productService.UpdateProductPriceAsync(updateType, Id: updateId.ToString());
-                await SetStoreMaxDiscountAsync(discount.StoreId);
+                if (item.Active)
+                {
+                    updatingPrices = true;
+                    await RefreshStoreDiscountsAsync(discount.StoreId, itemIds);
+                }
+                await transaction.CommitAsync();
 
-                return new BaseResultDto(true);
+                return new BaseResultDto<DiscountDto>(true, mapper.Map<DiscountDto>(item));
             }
             catch (Exception ex)
             {
-                return new BaseResultDto<DiscountDto>(isSuccess: false, val: Application.Common.Helpers.ExceptionResultHelper.ToClientMessage(ex), data: discount);
+                new InvalidOperationException($"Could not create discount for store {discount.StoreId} (type {discount.TypeId}, group {discount.DiscountGroupId}).", ex)
+                    .ToClientMessage();
+                var message = updatingPrices
+                    ? "به‌روزرسانی قیمت کالاهای فروشگاه انجام نشد. دوباره تلاش کنید."
+                    : "ذخیرهٔ تخفیف فروشگاه انجام نشد. دوباره تلاش کنید.";
+                return new BaseResultDto<DiscountDto>(false, message, discount);
             }
         }
 
@@ -239,7 +209,8 @@ namespace Application.Services.ProductSrvs.DiscountSrv
             var query = _context.Discounts.Include(s => s.Product).ThenInclude(s => s.Category).Include(s => s.ProductItem).ThenInclude(s => s.Product).ThenInclude(s => s.Category).Include(s => s.DiscountGroup).Include(s => s.Category).Include(s => s.Brand).Include(s => s.Type).Where(s => !s.Deleted).AsQueryable();
             if (searchDto.Available == true)
             {
-                query = query.Where(s => s.Deleted == false && s.Active && (s.EndDate == null || (s.EndDate.HasValue && s.EndDate > DateTime.Now)));
+                var now = DiscountCalendar.Now;
+                query = query.Where(s => s.Active && (s.EndDate == null || s.EndDate > now));
             }
             if (searchDto.StoreId.HasValue)
             {
@@ -337,36 +308,35 @@ namespace Application.Services.ProductSrvs.DiscountSrv
             return null;
         }
 
-        private async Task SetStoreMaxDiscountAsync(long storeId)
+        private async Task RefreshStoreDiscountsAsync(long storeId, IReadOnlyCollection<long> itemIds = null)
         {
+            if (itemIds == null)
+                await _productService.UpdateProductPriceAsync(ProductUpdateTypeEnum.Store, storeId.ToString());
+            else
+                await _productService.UpdateProductPriceAsync(ProductUpdateTypeEnum.ProductItem, string.Join(",", itemIds));
+            var now = DiscountCalendar.Now;
             var maxDiscount = await _context.Discounts.AsNoTracking()
                 .Where(s => s.StoreId == storeId && s.Active && !s.Deleted &&
-                    (!s.EndDate.HasValue || s.EndDate.Value >= DateTime.Now.Date))
+                    (s.EndDate == null || s.EndDate > now))
                 .Select(s => (int?)s.Percent)
                 .MaxAsync() ?? 0;
             await _storeService.SetMaxDiscountAsync(storeId, maxDiscount);
         }
 
-        private Task<bool> IsTargetOwnedByStoreAsync(DiscountDto discount, string typeLabel)
+        private IQueryable<ProductItem> TargetItems(DiscountDto discount)
         {
-            if (string.IsNullOrEmpty(typeLabel) || typeLabel == DiscountTypeEnum.DiscountType_Store.ToString())
-                return Task.FromResult(true);
-
             var storeItems = _context.ProductItems.AsNoTracking()
-                .Where(item => item.StoreId == discount.StoreId);
-            return typeLabel switch
+                .Where(item => item.StoreId == discount.StoreId && !item.Deleted);
+            if (discount.CategoryId.HasValue)
             {
-                var label when label == DiscountTypeEnum.DiscountType_Category.ToString() =>
-                    storeItems.AnyAsync(item => item.Product.CategoryId == discount.CategoryId ||
-                        item.Product.Categories.Any(category => category.Id == discount.CategoryId)),
-                var label when label == DiscountTypeEnum.DiscountType_Brand.ToString() =>
-                    storeItems.AnyAsync(item => item.Product.BrandId == discount.BrandId),
-                var label when label == DiscountTypeEnum.DiscountType_Product.ToString() =>
-                    storeItems.AnyAsync(item => item.ProductId == discount.ProductId),
-                var label when label == DiscountTypeEnum.DiscountType_ProductItem.ToString() =>
-                    storeItems.AnyAsync(item => item.Id == discount.ProductItemId),
-                _ => Task.FromResult(false)
-            };
+                return storeItems.Where(item => item.Product.CategoryId == discount.CategoryId ||
+                    item.Product.Categories.Any(category => category.Id == discount.CategoryId));
+            }
+            if (discount.BrandId.HasValue)
+                return storeItems.Where(item => item.Product.BrandId == discount.BrandId);
+            if (discount.ProductId.HasValue)
+                return storeItems.Where(item => item.ProductId == discount.ProductId);
+            return storeItems.Where(item => item.Id == discount.ProductItemId);
         }
     }
 }

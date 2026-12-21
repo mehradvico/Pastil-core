@@ -21,9 +21,6 @@ using Application.Services.Dto;
 using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
 using Application.Services.Setting.BaseDetailSrv.Iface;
 using Application.Services.Setting.MessageSenderSrv.Iface;
-using Application.Services.Setting.NoticeSrv;
-using Application.Services.Setting.NoticeSrv.Dto;
-using Application.Services.Setting.NoticeSrv.Iface;
 using AutoMapper;
 using Entities.Entities;
 using Entities.Entities.Security;
@@ -49,7 +46,6 @@ namespace Application.Services.UserSrv
         private readonly IBaseDetailService _baseDetailService;
         private readonly IMessageSenderService _messageSenderService;
         private readonly IPushNotificationService _pushNotificationService;
-        private readonly INoticeService _noticeService;
         private readonly IUserPasswordService _passwordService;
         private readonly IClubPointIntegrationService _clubPointIntegrationService;
         private readonly Application.Common.Security.ISecurityAudit _audit;
@@ -65,7 +61,6 @@ namespace Application.Services.UserSrv
             IRegixHelper RegixHelper,
             IBaseDetailService baseDetailService,
             IMessageSenderService messageSenderService,
-            INoticeService noticeService,
             IUserPasswordService passwordService,
             IClubPointIntegrationService clubPointIntegrationService,
             Application.Common.Security.ISecurityAudit audit,
@@ -80,7 +75,6 @@ namespace Application.Services.UserSrv
             this._baseDetailService = baseDetailService;
             this._messageSenderService = messageSenderService;
             this._pushNotificationService = pushNotificationService;
-            this._noticeService = noticeService;
             this._passwordService = passwordService;
             this._clubPointIntegrationService = clubPointIntegrationService;
             this._audit = audit;
@@ -154,19 +148,6 @@ namespace Application.Services.UserSrv
                     await _context.SaveChangesAsync();
                     dto.Id = item.Id;
                     dto.Password = null;
-                    await _noticeService.CreateAsync(new NoticeCreateDto
-                    {
-                        Label = NoticeTypeLabels.UserRegistered,
-                        ActorUserId = item.Id,
-                        ReferenceType = "User",
-                        ReferenceId = item.Id,
-                        DeduplicationKey = $"{NoticeTypeLabels.UserRegistered}:{item.Id}",
-                        Metadata = new Dictionary<string, string>
-                        {
-                            { "userName", string.IsNullOrWhiteSpace($"{item.FirstName} {item.LastName}".Trim()) ? item.Mobile : $"{item.FirstName} {item.LastName}".Trim() },
-                            { "mobile", item.Mobile }
-                        }
-                    });
                     return new BaseResultDto<UserDto>(isSuccess: true, dto);
                 }
 

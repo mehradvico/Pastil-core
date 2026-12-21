@@ -1,7 +1,9 @@
 using Application.Common.Dto.Result;
 using Application.Services.ConsultationSrvs.ConsultationAdminSrv.Dto;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto;
+using Application.Services.VenueReservationSrv.Dto;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Iface
@@ -9,6 +11,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv.Iface
     public interface IConsultationAdminService
     {
         Task<BaseResultDto<ConsultationPurchaseAdminSearchDto>> SearchPurchasesAsync(ConsultationPurchaseAdminInputDto dto);
+        Task<VenueReservationListPage> SearchVenueReservationsAsync(ConsultationPurchaseAdminInputDto dto, CancellationToken ct);
         Task<BaseResultDto<ConsultationPurchaseAdminVDto>> GetPurchaseAsync(long id);
         Task<BaseResultDto<ConsultationPurchaseAdminVDto>> ReassignChatAsync(long adminUserId, long id, ConsultationChatReassignDto dto);
         Task<BaseResultDto<List<ConsultationChatTransferVDto>>> GetChatTransfersAsync(long id);

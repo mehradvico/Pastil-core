@@ -6,12 +6,15 @@ using Application.Services.ConsultationSrvs.ConsultationAdminSrv.Iface;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Dto;
 using Application.Services.ConsultationSrvs.ConsultationPackageSrv.Iface;
+using Application.Services.VenueReservationSrv;
+using Application.Services.VenueReservationSrv.Dto;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
@@ -43,24 +46,12 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                 var pageSize = Math.Clamp(dto.PageSize, 1, MaxPageSize);
                 var pageIndex = Math.Max(1, dto.PageIndex);
                 var total = await query.CountAsync();
-                var rows = await query
+                var page = query
                     .OrderByDescending(s => s.Id)
                     .Skip((pageIndex - 1) * pageSize)
-                    .Take(pageSize)
-                    .Select(s => new Row
-                    {
-                        Purchase = s,
-                        ProviderName = s.Provider != null ? (s.Provider.User.FirstName + " " + s.Provider.User.LastName).Trim() : s.Clinic != null ? s.Clinic.Name : s.Coach.Name,
-                        FirstName = s.User.FirstName,
-                        LastName = s.User.LastName,
-                        Mobile = s.User.Mobile,
-                        AgentFirst = s.AgentUser.FirstName,
-                        AgentLast = s.AgentUser.LastName,
-                        CallSeconds = s.OnlineSession == null ? 0 : s.OnlineSession.CallSeconds,
-                        CallStart = s.OnlineSession == null ? null : s.OnlineSession.CallStartDate,
-                        CallEnd = s.OnlineSession == null ? null : s.OnlineSession.CallEndDate,
-                        MessageCount = s.OnlineSession == null ? 0 : s.OnlineSession.Messages.Count()
-                    })
+                    .Take(pageSize);
+                var purchases = await ProjectRows(page)
+                    .OrderByDescending(r => r.Purchase.Id)
                     .ToListAsync();
 
                 return new BaseResultDto<ConsultationPurchaseAdminSearchDto>(true, new ConsultationPurchaseAdminSearchDto
@@ -68,7 +59,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                     PageIndex = pageIndex,
                     PageSize = pageSize,
                     TotalCount = total,
-                    List = rows.Select(ToVDto).ToList()
+                    List = purchases.Select(ToVDto).ToList()
                 });
             }
             catch (Exception ex)
@@ -77,26 +68,40 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
             }
         }
 
+        public Task<VenueReservationListPage> SearchVenueReservationsAsync(ConsultationPurchaseAdminInputDto dto, CancellationToken ct)
+        {
+            var kind = dto.ReservationKind == "clinic" ? SettlementKindEnum.Clinic : SettlementKindEnum.Coach;
+            var venueId = kind == SettlementKindEnum.Clinic ? dto.ClinicId : dto.CoachId;
+            var rows = VenueReservationList.OnlineRows(_context, kind, venueId, dto.ProviderId, dto.UserId, null, null, null,
+                dto.ReserveStatus, dto.OwnerDecision, dto.OnlyPaid, dto.IsCancel, dto.FromDate, dto.ToDate, dto.Q, dto.NeedsAdminAction);
+            return VenueReservationList.PageAsync(rows, dto, ct);
+        }
+
+        private static IQueryable<Row> ProjectRows(IQueryable<ConsultationPurchase> query)
+        {
+            return ConsultationReservationQuery.Classify(query)
+                    .Select(r => new Row
+                    {
+                        Purchase = r.Purchase,
+                        Kind = r.Kind,
+                        ProviderName = r.VenueName,
+                        FirstName = r.Purchase.User.FirstName,
+                        LastName = r.Purchase.User.LastName,
+                        Mobile = r.Purchase.User.Mobile,
+                        AgentFirst = r.Purchase.AgentUser.FirstName,
+                        AgentLast = r.Purchase.AgentUser.LastName,
+                        CallSeconds = r.Purchase.OnlineSession == null ? 0 : r.Purchase.OnlineSession.CallSeconds,
+                        CallStart = r.Purchase.OnlineSession == null ? null : r.Purchase.OnlineSession.CallStartDate,
+                        CallEnd = r.Purchase.OnlineSession == null ? null : r.Purchase.OnlineSession.CallEndDate,
+                        MessageCount = r.Purchase.OnlineSession == null ? 0 : r.Purchase.OnlineSession.Messages.Count()
+                    });
+        }
+
         public async Task<BaseResultDto<ConsultationPurchaseAdminVDto>> GetPurchaseAsync(long id)
         {
             try
             {
-                var row = await _context.ConsultationPurchases.AsNoTracking()
-                    .Where(s => s.Id == id)
-                    .Select(s => new Row
-                    {
-                        Purchase = s,
-                        ProviderName = s.Provider != null ? (s.Provider.User.FirstName + " " + s.Provider.User.LastName).Trim() : s.Clinic != null ? s.Clinic.Name : s.Coach.Name,
-                        FirstName = s.User.FirstName,
-                        LastName = s.User.LastName,
-                        Mobile = s.User.Mobile,
-                        AgentFirst = s.AgentUser.FirstName,
-                        AgentLast = s.AgentUser.LastName,
-                        CallSeconds = s.OnlineSession == null ? 0 : s.OnlineSession.CallSeconds,
-                        CallStart = s.OnlineSession == null ? null : s.OnlineSession.CallStartDate,
-                        CallEnd = s.OnlineSession == null ? null : s.OnlineSession.CallEndDate,
-                        MessageCount = s.OnlineSession == null ? 0 : s.OnlineSession.Messages.Count()
-                    })
+                var row = await ProjectRows(_context.ConsultationPurchases.AsNoTracking().Where(s => s.Id == id))
                     .FirstOrDefaultAsync();
                 if (row == null)
                     return new BaseResultDto<ConsultationPurchaseAdminVDto>(false, Resource.Notification.NothingFound, null);
@@ -472,6 +477,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
         private sealed class Row
         {
             public ConsultationPurchase Purchase { get; set; }
+            public SettlementKindEnum Kind { get; set; }
             public string ProviderName { get; set; }
             public string FirstName { get; set; }
             public string LastName { get; set; }
@@ -494,6 +500,7 @@ namespace Application.Services.ConsultationSrvs.ConsultationAdminSrv
                 ProviderId = s.ProviderId,
                 ClinicId = s.ClinicId,
                 CoachId = s.CoachId,
+                ReservationKind = r.Kind == SettlementKindEnum.Clinic ? "clinic" : r.Kind == SettlementKindEnum.Coach ? "coach" : null,
                 ProviderName = r.ProviderName,
                 UserId = s.UserId,
                 UserFullName = $"{r.FirstName} {r.LastName}".Trim(),

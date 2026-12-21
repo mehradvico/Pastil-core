@@ -10,6 +10,7 @@ namespace Application.Services.ProductSrvs.WalletSrv.Dto
         public DateTime? DateTo { get; set; }
         public long? UserId { get; set; }
         public bool? IsIncrease { get; set; }
+        public bool ExcludeCargo { get; set; }
 
     }
 }

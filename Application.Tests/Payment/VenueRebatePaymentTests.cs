@@ -229,6 +229,42 @@ public class VenueRebatePaymentTests(CoachLocalDbFixture fixture) : IClassFixtur
         Assert.Equal(100m, stored.ProviderFundedPercent);
     }
 
+    [Fact]
+    public async Task Expiration_disables_automatic_discounts_after_their_last_day()
+    {
+        if (!fixture.Available) return;
+
+        var world = await BuildWorldAsync(fixture);
+        using var context = fixture.NewContext();
+        var today = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "Iran Standard Time").Date;
+        Rebate Promotion(DateTime endDate, bool automatic)
+        {
+            var rebate = NewRebate(RebateTypeLabels.CoachReserve, ClubRewardTargetTypeEnum.Coach, world.CoachId,
+                VenueRebateScopeEnum.Service, world.ServiceId);
+            rebate.IsAutomatic = automatic;
+            rebate.StartDatetime = today.AddDays(-2);
+            rebate.EndDatetime = endDate;
+            return rebate;
+        }
+
+        var ended = Promotion(today.AddDays(-1), automatic: true);
+        var endsToday = Promotion(today, automatic: true);
+        var code = Promotion(today.AddDays(-1), automatic: false);
+        context.Rebate.AddRange(ended, endsToday, code);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+        var rebates = new RebateService(context, fixture.Mapper);
+
+        await rebates.DeactivateExpiredAutomaticAsync();
+
+        var flags = await context.Rebate.Where(row => row.TargetId == world.CoachId)
+            .ToDictionaryAsync(row => row.Id, row => row.Active);
+        Assert.False(flags[ended.Id]);
+        Assert.True(flags[endsToday.Id]);
+        Assert.True(flags[code.Id]);
+        Assert.False((await rebates.SetActiveAsync(ended.Id, active: true)).IsSuccess);
+    }
+
     [Theory]
     [InlineData(VenueRebateScopeEnum.Service, true)]
     [InlineData(VenueRebateScopeEnum.Specialty, true)]

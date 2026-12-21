@@ -71,7 +71,8 @@ namespace Application.Services.PastilAISrv.Dto
         public int? DailyImageLimit { get; set; }
         public int? DailyAudioLimit { get; set; }
         public int? DailyVideoLimit { get; set; }
-        public int? RemainingChats => DailyChatLimit.HasValue ? Math.Max(0, DailyChatLimit.Value - UsedChats) : null;
+        public int RemainingGiftChats { get; set; }
+        public int? RemainingChats => DailyChatLimit.HasValue ? Math.Max(0, DailyChatLimit.Value - UsedChats) + RemainingGiftChats : null;
         public int? RemainingImages => DailyImageLimit.HasValue ? Math.Max(0, DailyImageLimit.Value - UsedImages) : null;
         public bool IsSubscribed => SubscriptionEndDateUtc.HasValue;
         public DateTime? ExpiresAt => SubscriptionEndDateUtc;
@@ -95,6 +96,9 @@ namespace Application.Services.PastilAISrv.Dto
         public DateTime UpdateDateUtc { get; set; }
         public int MessageCount { get; set; }
         public string LastMessage { get; set; }
+
+        [JsonIgnore]
+        internal string LastReplyQuestion { get; set; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string FirstUserMessage { get; set; }
@@ -126,6 +130,7 @@ namespace Application.Services.PastilAISrv.Dto
         /// به ترتیب: نزدیک‌بودن به کاربر، پیشنهاد پاستیل (Suggested)، امتیاز و تعداد نظر.
         /// </summary>
         public List<PastilAiRecommendedVenueDto> RecommendedVenues { get; set; } = new();
+        public List<PastilAiRecommendedVenueDto> RecommendedPetShops { get; set; } = new();
         /// <summary>
         /// پاسخ مربوط به خود پاستیل یا یک مشکل خدماتی/مالی است و کلاینت باید کارت تیکت‌سنتر را نمایش دهد.
         /// </summary>
@@ -144,7 +149,7 @@ namespace Application.Services.PastilAISrv.Dto
 
     public class PastilAiRecommendedVenueDto
     {
-        /// <summary>clinic | groomer | coach | pansion | school (کلاینت مسیر صفحه را از روی آن می‌سازد).</summary>
+        /// <summary>clinic | groomer | coach | pansion | school | petshop (کلاینت مسیر صفحه را از روی آن می‌سازد).</summary>
         public string Kind { get; set; }
         public long Id { get; set; }
         public string Name { get; set; }

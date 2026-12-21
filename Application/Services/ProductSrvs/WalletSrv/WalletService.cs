@@ -508,6 +508,11 @@ namespace Application.Services.ProductSrvs.WalletSrv
             {
                 query = query.Where(s => s.UserId == baseSearchDto.UserId);
             }
+            if (baseSearchDto.ExcludeCargo)
+            {
+                query = query.Where(s => s.CargoId == null);
+            }
+
             if (baseSearchDto.IsIncrease.HasValue)
             {
                 query = query.Where(s => s.IsIncrease == baseSearchDto.IsIncrease);

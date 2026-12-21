@@ -17,6 +17,7 @@ namespace Application.Services.ClinicSrvs.ClinicSrv.Iface
         /// <summary>جستجوی عمومی: فقط کلینیک تأییدشده و فعال، بدون شناسه‌ی مالک/ارائه‌دهنده.</summary>
         ClinicSearchDto SearchPublic(ClinicInputDto input);
         Task<BaseResultDto<ClinicVDto>> FindPublicAsync(long id);
+        Task<bool> IsPublicAsync(long id);
         Task<BaseResultDto<ClinicVDto>> CreateAsync(ClinicDto dto, bool byAdmin, long actorUserId);
         Task<BaseResultDto> UpdateAsync(ClinicDto dto, long? ownerUserId);
         Task<BaseResultDto> UpdateActiveAsync(ClinicActiveDto dto, long? ownerUserId);

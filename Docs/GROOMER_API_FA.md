@@ -1698,12 +1698,13 @@ GET /api/EndUser/GroomerReserve/Availability?groomerId=51&date=2026-11-01&packag
 | `serviceName` | `string` | — |
 | `groomerServicePackageId` | `long` | — |
 | `packageName` | `string` | — |
-| `packagePetSize` | `string` | — |
+| `packagePetSize` | `string?` | محدودیت پکیج اصلی به صورت CSV. مقدار `null` یعنی پکیج عمومی است. |
 | `bookerId` | `long` | — |
 | `bookerName` | `string` | — |
 | `bookerMobile` | `string` | — |
 | `userPetId` | `long` | — |
 | `petName` | `string` | — |
+| `petSize` | `string?` | اندازهٔ فعلی پت در فهرست و جزئیات رزرو. یکی از `XS,S,M,L,XL,G` یا `null` برای اندازهٔ نامشخص. [انتخاب پکیج در اپ نماینده](GROOMER_RESERVE_PET_SIZE_PROVIDER_APP_FA.md) |
 | `assigneeUserId` | `long?` | — |
 | `assigneeName` | `string` | — |
 | `doDate` | `DateTime` | — |

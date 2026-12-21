@@ -93,6 +93,7 @@ namespace Application.Common.Enumerable.Message
         AdminNewGroomerReserve = 90,
         AdminNewPetResanTrip = 91,
         ProductOrderScheduledConfirmStore = 92,
+        SupportTicketReply = 93,
         ReserveFlowProviderAcceptAdmin = 1002,
         ReserveFlowProviderAcceptBackup = 1003,
         ReserveFlowTimeMissingInitial = 1004,

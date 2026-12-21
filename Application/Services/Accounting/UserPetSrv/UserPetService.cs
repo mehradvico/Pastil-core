@@ -4,6 +4,7 @@ using Application.Common.Helpers;
 using Application.Common.Service;
 using Application.Services.Accounting.UserPetSrv.Dto;
 using Application.Services.Accounting.UserPetSrv.Iface;
+using Application.Services.Accounting.UserSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.PastilClubSrvs.PetProfileSrv.Iface;
 using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
@@ -101,15 +102,21 @@ namespace Application.Services.Accounting.UserPetSrv
             return true;
         }
 
-        public async Task<BaseResultDto<UserPetVDto>> FindAsyncVDto(long id)
+        public async Task<BaseResultDto<UserPetVDto>> FindAsyncVDto(long id, bool includeInactive = false)
         {
-            var item = await _context.UserPets.Include(s => s.User).Include(s => s.PetBreed).Include(s => s.PetBreed2).Include(s => s.Pet).Include(s => s.Picture).Include(s => s.UserPetPictures).ThenInclude(s => s.Picture).Where(s => s.Deleted == false).FirstOrDefaultAsync(s => s.Id == id && s.Active && s.Deleted == false);
+            var item = await _context.UserPets.Include(s => s.User).Include(s => s.PetBreed).Include(s => s.PetBreed2).Include(s => s.Pet).Include(s => s.Picture).Include(s => s.UserPetPictures).ThenInclude(s => s.Picture)
+                .FirstOrDefaultAsync(s => s.Id == id && !s.Deleted && (includeInactive || s.Active));
             if (item != null)
                 return new BaseResultDto<UserPetVDto>(true, mapper.Map<UserPetVDto>(item));
             return new BaseResultDto<UserPetVDto>(false, mapper.Map<UserPetVDto>(item));
         }
 
-        public UserPetSearchDto Search(UserPetInputDto baseSearchDto)
+        public UserPetSearchDto Search(UserPetInputDto dto) => SearchCore(dto, null, null);
+
+        public UserPetSearchDto SearchForAdmin(UserPetInputDto dto, string ownerQuery) =>
+            SearchCore(dto, ownerQuery, dto.Q);
+
+        private UserPetSearchDto SearchCore(UserPetInputDto baseSearchDto, string ownerQuery, string petQuery)
         {
             var model = _context.UserPets.Include(s => s.User).Include(s => s.PetBreed).Include(s => s.PetBreed2).Include(s => s.Pet).Include(s => s.Picture).AsQueryable().Where(s => s.Deleted == false);
             if (baseSearchDto.UserId.HasValue)
@@ -130,6 +137,23 @@ namespace Application.Services.Accounting.UserPetSrv
             {
                 model = model.Where(s => s.Active == baseSearchDto.Available.Value);
             }
+            if (!string.IsNullOrWhiteSpace(ownerQuery))
+            {
+                var ownerIds = UserNameOrMobileSearch.MatchingIds(_context.Users, ownerQuery);
+                model = model.Where(s => ownerIds.Contains(s.UserId));
+            }
+            if (!string.IsNullOrWhiteSpace(petQuery))
+            {
+                var term = petQuery.Trim();
+                var matchesMixedBreed = "میکس".Contains(term);
+                model = model.Where(s => (s.Name ?? "").Contains(term)
+                    || (s.Pet != null && s.Pet.Name.Contains(term))
+                    || (s.PetBreed != null && s.PetBreed.Name.Contains(term))
+                    || (s.IsMixBreed && (matchesMixedBreed || (s.PetBreed2 != null && s.PetBreed2.Name.Contains(term))))
+                    || (s.MicroChipCode ?? "").Contains(term)
+                    || (s.Size ?? "").Contains(term)
+                    || (s.Weight ?? "").Contains(term));
+            }
             switch (baseSearchDto.SortBy)
             {
                 case Common.Enumerable.SortEnum.New:
@@ -144,7 +168,7 @@ namespace Application.Services.Accounting.UserPetSrv
                     }
                 case Common.Enumerable.SortEnum.Name:
                     {
-                        model = model.OrderByDescending(s => s.Name);
+                        model = model.OrderByDescending(s => s.Name).ThenByDescending(s => s.Id);
                         break;
                     }
                 default:

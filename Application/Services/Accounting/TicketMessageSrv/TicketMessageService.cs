@@ -1,7 +1,10 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
+using Application.Common.Enumerable.Message;
+using Application.Common.Enumerable.Sms;
 using Application.Common.Helpers;
 using Application.Common.Interface;
+using Application.Common.Security;
 using Application.Services.Accounting.TicketItemSrv.Dto;
 using Application.Services.Accounting.TicketMessageSrv.Dto;
 using Application.Services.Accounting.TicketMessageSrv.Iface;
@@ -15,6 +18,7 @@ using AutoMapper;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -216,10 +220,44 @@ namespace Application.Services.TicketMessageSrv
             ticket.UpdateDate = createDate;
 
             await _context.TicketItems.AddAsync(ticketItem, cancellationToken);
+            // Commit the reply and its queued SMS together before the dispatcher can send it.
+            await QueueReplySmsAsync(ticket, createDate, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
 
             var result = await FindMessageAsync(ticketItem.Id, ticket.UserId, cancellationToken);
             return new BaseResultDto<TicketItemVDto>(true, result);
+        }
+
+        private async Task QueueReplySmsAsync(Ticket ticket, DateTime createDate, CancellationToken cancellationToken)
+        {
+            var ownerMobile = await _context.Users.AsNoTracking()
+                .Where(user => user.Id == ticket.UserId)
+                .Select(user => user.Mobile)
+                .SingleOrDefaultAsync(cancellationToken);
+            var mobile = SuperAdminIdentity.NormalizeMobile(ownerMobile);
+            if (mobile.Length != 11 || !mobile.StartsWith("09", StringComparison.Ordinal) || !mobile.All(char.IsAsciiDigit))
+            {
+                return;
+            }
+
+            var smsTypeId = await _context.SmsSettings.AsNoTracking()
+                .Where(setting => setting.SmsType.Label == nameof(MessageTypeEnum.SupportTicketReply) &&
+                    setting.SmsNumber.SmsProvider.Label == nameof(SmsProviderEnum.KavenegarLookup))
+                .Select(setting => (long?)setting.SmsTypeId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (!smsTypeId.HasValue)
+            {
+                return;
+            }
+
+            _context.Smses.Add(new Sms
+            {
+                SmsTypeId = smsTypeId.Value,
+                Receptor = mobile,
+                Token1 = ticket.Id.ToString(CultureInfo.InvariantCulture),
+                CreateDate = createDate,
+                SendDate = createDate
+            });
         }
 
         public async Task<BaseResultDto<TicketSeenVDto>> MarkAsSeenForUserAsync(long ticketId, CancellationToken cancellationToken = default)

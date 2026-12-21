@@ -106,7 +106,7 @@ public sealed partial class ReservationTransferService
         var discount = rebate.Amount;
         var required = plan.Online - discount;
         var quote = await _finance.QuoteAsync(kind, id, source.OriginalPaid, required, ct);
-        var trip = await TripAsync(kind, id, venue, plan.Start, ct);
+        var trip = await TripAsync(kind, id, venue, plan.Start, plan.End, ct);
         var conflict = quote.PaymentPending ? TransferSettlementService.BankCheck : trip.Conflict;
         var revision = await _db.ReservationTransfers.Where(x => x.Kind == kind && x.ReserveId == id).MaxAsync(x => (long?)x.Id, ct);
         var token = conflict != null ? null : Fingerprint(new

@@ -1,6 +1,7 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
+using Application.Common.Helpers;
 using Application.Common.Service;
 using Application.Common.Interface;
 using Application.Services.Content.CargoSrv.Iface;
@@ -45,7 +46,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Order.PaymentSrv
 {
-    public class PaymentService : CommonSrv<Payment, PaymentDto>, IPaymentService
+    public partial class PaymentService : CommonSrv<Payment, PaymentDto>, IPaymentService
     {
         private readonly IDataBaseContext _context;
         private readonly IMapper mapper;
@@ -167,7 +168,7 @@ namespace Application.Services.Order.PaymentSrv
                     ? dto.GrossAmount
                     : dto.Amount + dto.RebateAmount + dto.WalletAmount;
                 var isInternalSettlement = dto.Amount <= 0 &&
-                    (dto.WalletAmount > 0 || dto.RebateAmount > 0) &&
+                    (dto.WalletAmount > 0 || dto.RebateAmount > 0 || dto.TripCheckoutDraft != null && dto.GrossAmount == 0) &&
                     Math.Abs(dto.GrossAmount - dto.RebateAmount - dto.WalletAmount) <= 0.01;
 
                 if (!isInternalSettlement)
@@ -175,6 +176,9 @@ namespace Application.Services.Order.PaymentSrv
                 if (!isInternalSettlement && dto.CallBackTypeLabel == TransferSettlementService.CallbackLabel && (_paymentTestModeService.IsEnabled ||
                     await _context.Merchants.AsNoTracking().AnyAsync(m => m.Id == dto.MerchantId && m.BankId == (long)MerchantEnum.pastilTest)))
                     return new(false, "برای پرداخت اختلاف رزرو، درگاه واقعی را انتخاب کنید.");
+                if (!isInternalSettlement && dto.CallBackTypeLabel == TripCheckoutLabel && (_paymentTestModeService.IsEnabled ||
+                    await _context.Merchants.AsNoTracking().AnyAsync(m => m.Id == dto.MerchantId && m.BankId == (long)MerchantEnum.pastilTest)))
+                    return new(false, "برای پرداخت پت‌رسان، درگاه واقعی را انتخاب کنید.");
 
                 var minimumAmount = PaymentAmountHelper.MinimumGatewayAmount;
                 if (!isInternalSettlement && dto.MerchantId > 0 &&
@@ -210,6 +214,8 @@ namespace Application.Services.Order.PaymentSrv
                 }
 
                 await using var createTransaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+                if (dto.CallBackTypeLabel == TripCheckoutLabel)
+                    await _context.AcquireTransactionLockAsync(TripCheckoutLock(dto.UserId.Value));
                 if (dto.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.PansionReserve))
                 {
                     var error = await LockPansionPaymentAsync(dto.CallBackId, dto.UserId.Value);
@@ -228,6 +234,8 @@ namespace Application.Services.Order.PaymentSrv
                         await createTransaction.RollbackAsync();
                         if (!await IsSameCheckoutAsync(existingPayment, dto))
                             return new BaseResultDto(false, Resource.Notification.PaymentIdempotencyKeyAlreadyUsedForDifferentCheckout);
+                        if (dto.CallBackTypeLabel == TripCheckoutLabel)
+                            return ReplayTripCheckout(existingPayment);
                         if (dto.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
                             (existingPayment.IsSuccess == false || existingPayment.IsSuccess == null &&
                              existingPayment.CreateDate < DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime))
@@ -242,7 +250,13 @@ namespace Application.Services.Order.PaymentSrv
                     await _context.AcquireTransactionLockAsync($"reserve-edit:{venueKind}:{dto.CallBackId}");
                 }
 
-                if (!string.IsNullOrWhiteSpace(dto.CallBackTypeLabel) &&
+                if (dto.CallBackTypeLabel == TripCheckoutLabel)
+                {
+                    var check = await GuardTripCheckoutStartAsync(dto);
+                    if (!check.IsSuccess)
+                        return check;
+                }
+                else if (!string.IsNullOrWhiteSpace(dto.CallBackTypeLabel) &&
                     !string.IsNullOrWhiteSpace(dto.CallBackId))
                 {
                     if (dto.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
@@ -290,6 +304,8 @@ namespace Application.Services.Order.PaymentSrv
                 item = mapper.Map<Payment>(dto);
                 if (dto.VenuePetResanDraft != null)
                     item.VenuePetResanDraft = JsonSerializer.Serialize(dto.VenuePetResanDraft);
+                if (dto.TripCheckoutDraft != null)
+                    item.TripCheckoutDraft = JsonSerializer.Serialize(dto.TripCheckoutDraft);
                 dto.VenuePetResan = null;
                 item.CreateDate = DateTime.Now;
                 item.IsOnline = true;
@@ -350,7 +366,9 @@ namespace Application.Services.Order.PaymentSrv
                 item.PaymentUrl = dto.PaymentUrl;
                 item.PaymentIsLink = dto.PaymentIsLink;
                 item.Token = dto.GatewayToken;
-                _context.Payments.Update(item);
+                // A TripCheckout can be superseded while the gateway request is in flight.
+                if (dto.CallBackTypeLabel != TripCheckoutLabel)
+                    _context.Payments.Update(item);
                 await _context.SaveChangesAsync();
 
                 if (!startResult.IsSuccess)
@@ -358,7 +376,8 @@ namespace Application.Services.Order.PaymentSrv
                     item.IsSuccess = false;
                     item.Description = $"{Resource.Notification.ErrorOnStartPayment}:" +
                         string.Join(" | ", startResult.Messages.Select(message => message.Item1));
-                    _context.Payments.Update(item);
+                    if (dto.CallBackTypeLabel != TripCheckoutLabel)
+                        _context.Payments.Update(item);
                     await _context.SaveChangesAsync(true);
                 }
 
@@ -584,7 +603,8 @@ namespace Application.Services.Order.PaymentSrv
                     return new BaseResultDto<PaymentDto>(true, await MapPaymentForDisplayAsync(payment));
                 }
 
-                if (payment.IsSuccess == null && payment.CreateDate < DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime &&
+                if (payment.CallBackTypeLabel != TripCheckoutLabel && payment.IsSuccess == null &&
+                    payment.CreateDate < DateTime.Now - PaymentAttemptRules.PendingAttemptLifetime &&
                     !(payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel &&
                         payment.GatewayStatus is PaymentAttemptRules.TransferBankPending or PaymentAttemptRules.TransferVerifyingPending or PaymentAttemptRules.VerifyingGatewayStatus))
                 {
@@ -619,7 +639,7 @@ namespace Application.Services.Order.PaymentSrv
 
                 if (payment.IsSuccess != true)
                 {
-                    if (!await PaymentAttemptRules.TryMarkVerifyingAsync(_context, payment.Id))
+                    if (!await TryMarkPaymentVerifyingAsync(payment))
                     {
                         await _context.Entry(payment).ReloadAsync();
                         if (payment.AppliedDate.HasValue)
@@ -628,6 +648,9 @@ namespace Application.Services.Order.PaymentSrv
                         {
                             if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel && payment.IsSuccess == null)
                                 return new BaseResultDto<PaymentDto>(false, TransferSettlementService.BankCheck,
+                                    await MapPaymentForDisplayAsync(payment), (int)ResultCodeEnum.PaymentVerificationPending);
+                            if (payment.CallBackTypeLabel == TripCheckoutLabel && payment.IsSuccess == null)
+                                return new BaseResultDto<PaymentDto>(false, Resource.Notification.PaymentPreviousAttemptVerifying,
                                     await MapPaymentForDisplayAsync(payment), (int)ResultCodeEnum.PaymentVerificationPending);
                             return new BaseResultDto<PaymentDto>(
                                 false,
@@ -712,6 +735,8 @@ namespace Application.Services.Order.PaymentSrv
         {
             var applyWatch = System.Diagnostics.Stopwatch.StartNew();
             await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable);
+            if (payment.CallBackTypeLabel == TripCheckoutLabel)
+                await _context.AcquireTransactionLockAsync(TripCheckoutLock(payment.UserId));
             if (payment.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.PansionReserve) &&
                 long.TryParse(payment.CallBackId, out var pansionReserveId))
                 await ReservationCancellationCases.LockAsync(_context, "pansion", pansionReserveId);
@@ -766,7 +791,8 @@ namespace Application.Services.Order.PaymentSrv
             if (!snapshotValidation.IsSuccess)
             {
                 await transaction.RollbackAsync();
-                if (lockedPayment.CallBackTypeLabel == TransferSettlementService.CallbackLabel && lockedPayment.GatewayStatus == "WALLET_APPROVED")
+                if ((lockedPayment.CallBackTypeLabel == TransferSettlementService.CallbackLabel || lockedPayment.CallBackTypeLabel == TripCheckoutLabel) &&
+                    lockedPayment.GatewayStatus == "WALLET_APPROVED")
                     await _context.Payments.Where(s => s.Id == lockedPayment.Id && s.AppliedDate == null)
                         .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsSuccess, false).SetProperty(p => p.GatewayStatus, "WALLET_TARGET_FAILED"));
                 var snapshotRefund = await RefundUnappliedAsync(lockedPayment);
@@ -832,7 +858,8 @@ namespace Application.Services.Order.PaymentSrv
             var ids = await _context.Payments.AsNoTracking()
                 .Where(s => s.IsSuccess == null && s.AppliedDate == null &&
                             (s.GatewayStatus == null || s.GatewayStatus == PaymentAttemptRules.TransferBankPending ||
-                             s.CallBackTypeLabel == TransferSettlementService.CallbackLabel && s.TransferVerificationStartedAt < stalledBefore &&
+                             (s.CallBackTypeLabel == TransferSettlementService.CallbackLabel || s.CallBackTypeLabel == TripCheckoutLabel) &&
+                                s.TransferVerificationStartedAt < stalledBefore &&
                                 (s.GatewayStatus == PaymentAttemptRules.VerifyingGatewayStatus || s.GatewayStatus == PaymentAttemptRules.TransferVerifyingPending)) &&
                             s.IsOnline && s.Amount > 0 && s.Token != null && s.CallbackToken != null &&
                             s.CreateDate <= olderThan && (s.CreateDate >= newerThan ||
@@ -844,18 +871,18 @@ namespace Application.Services.Order.PaymentSrv
                 .ToListAsync();
 
             var applied = 0;
-            var verifiedTransfers = await _context.Payments.AsNoTracking()
-                .Where(p => p.CallBackTypeLabel == TransferSettlementService.CallbackLabel && p.IsSuccess == true &&
+            var verifiedPayments = await _context.Payments.AsNoTracking()
+                .Where(p => (p.CallBackTypeLabel == TransferSettlementService.CallbackLabel || p.CallBackTypeLabel == TripCheckoutLabel) && p.IsSuccess == true &&
                     p.AppliedDate == null && (p.GatewayStatus == GatewaySuccessStatus || p.GatewayStatus == "WALLET_APPROVED"))
                 .OrderBy(p => p.Id).Select(p => p.Id).Take(ReconcileBatchSize).ToListAsync();
-            foreach (var id in verifiedTransfers)
+            foreach (var id in verifiedPayments)
             {
                 try
                 {
                     var payment = await FindAsync(id);
                     if (payment?.IsSuccess == true && (await ApplyAndMapPaymentAsync(payment)).IsSuccess) applied++;
                 }
-                catch (Exception ex) { _logger.LogError(ex, "Applying confirmed transfer payment {PaymentId} failed.", id); }
+                catch (Exception ex) { _logger.LogError(ex, "Applying confirmed payment {PaymentId} failed.", id); }
                 finally { (_context as DbContext)?.ChangeTracker.Clear(); }
             }
             foreach (var id in ids)
@@ -865,7 +892,7 @@ namespace Application.Services.Order.PaymentSrv
                     var payment = await FindAsync(id);
                     if (payment == null || payment.IsSuccess != null)
                         continue;
-                    if (!await PaymentAttemptRules.TryMarkVerifyingAsync(_context, payment.Id))
+                    if (!await TryMarkPaymentVerifyingAsync(payment))
                         continue;
 
                     BaseResultDto verified;
@@ -1095,7 +1122,7 @@ namespace Application.Services.Order.PaymentSrv
                         .Select(item => item.OrderCode)
                         .FirstOrDefaultAsync(),
 
-                nameof(PaymentCallbackTypeEnum.Trip) =>
+                nameof(PaymentCallbackTypeEnum.Trip) or TripCheckoutLabel =>
                     await _context.Trips.AsNoTracking()
                         .Where(item => item.Id == (payment.TripId ?? tripReferenceId))
                         .Select(item => item.ReserveCode)
@@ -1341,7 +1368,7 @@ namespace Application.Services.Order.PaymentSrv
 
             var bundled = await PendingBundledTripAsync(PaymentCallbackTypeEnum.GroomerReserve, reservedetail.Id);
             var tripQuoteFailure = await PrepareVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.GroomerReserve,
-                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, !reservedetail.IsHomeService && !reservedetail.PickupRequested, bundled);
+                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, reservedetail.EndDate, !reservedetail.IsHomeService && !reservedetail.PickupRequested, bundled);
             if (tripQuoteFailure != null)
                 return tripQuoteFailure;
             var totalPay = reservedetail.PaymentPrice;
@@ -1413,7 +1440,7 @@ namespace Application.Services.Order.PaymentSrv
 
             var bundled = await PendingBundledTripAsync(PaymentCallbackTypeEnum.ClinicReserve, reservedetail.Id);
             var tripQuoteFailure = await PrepareVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.ClinicReserve,
-                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, reservedetail.Mode == (int)Entities.Entities.ClinicField.ClinicServiceModeEnum.InPerson, bundled);
+                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, reservedetail.EndDate, reservedetail.Mode == (int)Entities.Entities.ClinicField.ClinicServiceModeEnum.InPerson, bundled);
             if (tripQuoteFailure != null)
                 return tripQuoteFailure;
             var totalPay = reservedetail.PaymentPrice;
@@ -1484,7 +1511,7 @@ namespace Application.Services.Order.PaymentSrv
 
             var bundled = await PendingBundledTripAsync(PaymentCallbackTypeEnum.CoachReserve, reservedetail.Id);
             var tripQuoteFailure = await PrepareVenueTripCheckoutAsync(dto, PaymentCallbackTypeEnum.CoachReserve,
-                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, reservedetail.Mode == (int)Entities.Entities.CoachField.CoachServiceModeEnum.InPerson, bundled);
+                reservedetail.Id, reservedetail.UserPetId, reservedetail.DoDate, reservedetail.EndDate, reservedetail.Mode == (int)Entities.Entities.CoachField.CoachServiceModeEnum.InPerson, bundled);
             if (tripQuoteFailure != null)
                 return tripQuoteFailure;
             var totalPay = reservedetail.PaymentPrice;
@@ -1789,7 +1816,7 @@ namespace Application.Services.Order.PaymentSrv
 
             var holdFrom = now.AddMinutes(-30);
             var holds = _context.Payments.AsNoTracking().Where(payment =>
-                payment.RebateId == rebate.Id && payment.AppliedDate == null &&
+                payment.RebateId == rebate.Id && payment.AppliedDate == null && payment.TripCheckoutSupersededAt == null &&
                 (payment.IsSuccess == true || payment.IsSuccess == null && payment.CreateDate >= holdFrom));
             var globalHolds = await holds.CountAsync();
             var userHolds = await holds.CountAsync(payment => payment.UserId == userId);
@@ -1811,7 +1838,7 @@ namespace Application.Services.Order.PaymentSrv
             Entities.Entities.PastilClubField.ClubRewardTargetTypeEnum venueType, long venueId,
             Func<System.Collections.Generic.IReadOnlyList<VenueServiceDiscounts.Line>> loadLines)
         {
-            var today = DateTime.Today;
+            var today = DiscountCalendar.Now.Date;
             if (!rebate.Active || rebate.Deleted || rebate.StartDatetime.Date > today || rebate.EndDatetime.Date < today)
                 return new BaseResultDto(false, Resource.Notification.ThisDiscountCodeExpired);
             if (rebate.TargetType != venueType || rebate.TargetId != venueId ||
@@ -1864,6 +1891,9 @@ namespace Application.Services.Order.PaymentSrv
             {
                 return new BaseResultDto(false, Resource.Notification.InvalidData);
             }
+
+            if (payment.CallBackTypeLabel == TripCheckoutLabel)
+                return await ValidateTripCheckoutPaymentAsync(payment);
 
             if (payment.CallBackTypeLabel == PaymentCallbackTypeEnum.Wallet.ToString())
             {
@@ -1993,7 +2023,7 @@ namespace Application.Services.Order.PaymentSrv
 
 
         private async Task<BaseResultDto> PrepareVenueTripCheckoutAsync(PaymentStartDto dto, PaymentCallbackTypeEnum type,
-            long reserveId, long userPetId, DateTime appointmentAt, bool eligible, Trip legacyTrip)
+            long reserveId, long userPetId, DateTime appointmentAt, DateTime appointmentEnd, bool eligible, Trip legacyTrip)
         {
             if (dto.VenuePetResan == null)
             {
@@ -2009,9 +2039,9 @@ namespace Application.Services.Order.PaymentSrv
             if (legacyTrip != null)
                 return new BaseResultDto(false, Resource.Notification.TripPetDeliveryAlreadyExistsForReserve);
 
-            var quote = await _tripService.QuoteVenueTripAsync(type, reserveId, dto.UserId.Value, userPetId, appointmentAt, dto.VenuePetResan);
+            var quote = await _tripService.QuoteVenueTripAsync(type, reserveId, dto.UserId.Value, userPetId, appointmentAt, appointmentEnd, dto.VenuePetResan);
             if (!quote.IsSuccess)
-                return new BaseResultDto(false, quote.Messages);
+                return new BaseResultDto(false, quote.Messages, quote.Code);
 
             dto.VenuePetResanDraft = quote.Data;
             return null;
@@ -2198,6 +2228,9 @@ namespace Application.Services.Order.PaymentSrv
 
         private async Task<BaseResultDto> ApplySuccessfulPaymentAsync(Entities.Entities.Payment payment, VenuePetResanDraft venueTripDraft)
         {
+            if (payment.CallBackTypeLabel == TripCheckoutLabel)
+                return await ApplyTripCheckoutPaymentAsync(payment);
+
             if (payment.CallBackTypeLabel == TransferSettlementService.CallbackLabel)
             {
                 if (payment.WalletAmount > 0)
@@ -2592,6 +2625,7 @@ namespace Application.Services.Order.PaymentSrv
                    string.Equals(payment.CallBackTypeLabel, dto.CallBackTypeLabel, StringComparison.Ordinal) &&
                    string.Equals(payment.CallBackId, dto.CallBackId, StringComparison.Ordinal) &&
                    string.Equals(payment.VenuePetResanDraft, dto.VenuePetResanDraft == null ? null : JsonSerializer.Serialize(dto.VenuePetResanDraft), StringComparison.Ordinal) &&
+                   string.Equals(payment.TripCheckoutDraft, dto.TripCheckoutDraft == null ? null : JsonSerializer.Serialize(dto.TripCheckoutDraft), StringComparison.Ordinal) &&
                    sameMerchant &&
                    payment.RebateId == dto.RebateId &&
                    Math.Abs(payment.Amount - dto.Amount) <= tolerance &&

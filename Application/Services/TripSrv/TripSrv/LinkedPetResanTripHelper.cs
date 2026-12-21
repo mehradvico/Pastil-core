@@ -63,29 +63,43 @@ namespace Application.Services.TripSrv.TripSrv
         /// سفر متصل (قبل از «پت سوار شد») همراه رزرو جابه‌جا می‌شود: حرکت = زمان جدید نوبت منهای فاصله‌ی انتخابی کاربر. قیمت عوض نمی‌شود.
         /// ذخیره با فراخواننده است (داخل تراکنش خودش).
         /// </summary>
-        public static async Task<Entities.Entities.Trip> RescheduleAsync(IDataBaseContext context, PaymentCallbackTypeEnum type, long reserveId, System.DateTime newStartAt, System.DateTime now)
+        internal static Task<Trip> FindForRescheduleAsync(IDataBaseContext context, PaymentCallbackTypeEnum type, long reserveId)
         {
             var requested = (long)TripStatusEnum.TripStatus_Requested;
             var accepted = (long)TripStatusEnum.TripStatus_Accepted;
             var petPickedUp = (int)TripProgressStageEnum.PetPickedUp;
-            var trip = await context.Trips.AsTracking()
+            return context.Trips.AsTracking()
                 .Where(ReserveMatch(type, reserveId))
                 .Where(t => (t.TripStatusId == requested || t.TripStatusId == accepted) && t.ProgressStageId < petPickedUp &&
                     (!t.RoundTrip || !t.IsReturnLeg))
                 .OrderByDescending(t => t.Id)
                 .FirstOrDefaultAsync();
+        }
+
+        internal static string PlanReschedule(Trip trip, System.DateTime start, System.DateTime end, out System.DateTime departure)
+        {
+            departure = default;
             if (trip == null)
                 return null;
-
-            var departure = newStartAt.AddMinutes(-(trip.ScheduledLeadMinutes ?? 60));
+            departure = start.AddMinutes(-(trip.ScheduledLeadMinutes ?? 60));
+            var error = PetResanBookingHours.VenueDepartureError<TripDto>(departure, trip.RoundTrip && trip.PlatformFunded ? end : null);
+            if (error != null)
+                return error.Messages[0].Item1;
+            var now = Application.Common.Helpers.VenueBookingDates.TehranNow();
             if (departure < now)
                 departure = now;
+            return PetResanBookingHours.IsAllowed(departure.TimeOfDay) ? null : Resource.Notification.PetResanDepartureOutsideHours;
+        }
+
+        internal static void ApplyReschedule(Trip trip, System.DateTime departure)
+        {
+            if (trip == null)
+                return;
             trip.ScheduledDepartureAt = departure;
             trip.TripStartDateTime = departure;
             trip.DriverReminderSentDate = null;
             if (!trip.DriverId.HasValue)
                 trip.ScheduledDispatched = false;
-            return trip;
         }
 
         private static async Task<Dictionary<long, LinkedPetResanTripVDto>> LoadAsync(

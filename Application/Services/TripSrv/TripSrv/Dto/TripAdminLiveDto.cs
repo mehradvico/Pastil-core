@@ -18,6 +18,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public string ToAddress { get; set; }
         public PointDto Origin { get; set; }
         public PointDto Destination { get; set; }
+        public PointDto SecondDestination { get; set; }
         public List<PointDto> RouteCoordinates { get; set; }
 
         public long? DriverId { get; set; }

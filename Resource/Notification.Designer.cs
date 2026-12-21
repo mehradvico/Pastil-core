@@ -2632,6 +2632,30 @@ namespace Resource {
             }
         }
 
+        public static string PetResanOutsideCity {
+            get {
+                return ResourceManager.GetString("PetResanOutsideCity", resourceCulture);
+            }
+        }
+
+        public static string PetResanCoverageUnavailable {
+            get {
+                return ResourceManager.GetString("PetResanCoverageUnavailable", resourceCulture);
+            }
+        }
+
+        public static string PetResanRequestsClosed {
+            get {
+                return ResourceManager.GetString("PetResanRequestsClosed", resourceCulture);
+            }
+        }
+
+        public static string PetResanDepartureOutsideHours {
+            get {
+                return ResourceManager.GetString("PetResanDepartureOutsideHours", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Shipping Provider Connection Settings Incomplete Format.
         /// </summary>
@@ -4912,6 +4936,21 @@ namespace Resource {
                 return ResourceManager.GetString("PansionInfectiousOvernightOnly", resourceCulture);
             }
         }
+
+        public static string PansionSeparateDaycareProfile =>
+            ResourceManager.GetString("PansionSeparateDaycareProfile", resourceCulture);
+
+        public static string PansionBoardingServiceRequired =>
+            ResourceManager.GetString("PansionBoardingServiceRequired", resourceCulture);
+
+        public static string PansionOvernightServicesOnly =>
+            ResourceManager.GetString("PansionOvernightServicesOnly", resourceCulture);
+
+        public static string PansionDiseaseDeclarationRequired =>
+            ResourceManager.GetString("PansionDiseaseDeclarationRequired", resourceCulture);
+
+        public static string PansionNormalCareUnavailable =>
+            ResourceManager.GetString("PansionNormalCareUnavailable", resourceCulture);
 
         public static string PansionNonInfectiousCareModeInvalid =>
             ResourceManager.GetString("PansionNonInfectiousCareModeInvalid", resourceCulture);

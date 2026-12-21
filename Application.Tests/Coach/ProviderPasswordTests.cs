@@ -10,7 +10,6 @@ using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
 using Application.Services.Setting.BaseDetailSrv.Iface;
 using Application.Services.Setting.MessageSenderSrv.Iface;
-using Application.Services.Setting.NoticeSrv.Iface;
 using Entities.Entities;
 using Entities.Entities.Security;
 using Microsoft.AspNetCore.Identity;
@@ -46,7 +45,7 @@ public class ProviderPasswordTests : IClassFixture<CoachLocalDbFixture>
             m.Name == nameof(IUserTokenService.ResetTokenAsync) ? Task.FromResult(new BaseResultDto(true)) : null);
         var users = new UserService(_fixture.NewContext(), FakeProxy<IPushNotificationService>.Create().Instance, tokens.Instance, otp, _fixture.Mapper,
             new ConfigurationBuilder().Build(), regix.Instance, FakeProxy<IBaseDetailService>.Create().Instance, sender.Instance,
-            FakeProxy<INoticeService>.Create().Instance, passwords, FakeProxy<IClubPointIntegrationService>.Create().Instance,
+            passwords, FakeProxy<IClubPointIntegrationService>.Create().Instance,
             FakeProxy<ISecurityAudit>.Create().Instance, new LoginThrottle());
         return new Harness { Users = users, Sender = sender.Proxy, Passwords = passwords };
     }

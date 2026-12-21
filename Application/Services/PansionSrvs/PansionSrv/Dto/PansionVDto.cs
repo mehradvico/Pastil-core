@@ -21,7 +21,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         /// <summary>Server-managed row modification time; compare the complete value for cache revalidation.</summary>
         public System.DateTime UpdateDate { get; set; }
 
-        public bool? IsDaycare { get; set; }
+        public bool IsDaycare { get; set; }
         public long? ProviderId { get; set; }
         public string ProviderName { get; set; }
         public Application.Services.ProviderSrvs.ProviderSrv.Dto.ProviderMinVDto Provider { get; set; }
@@ -42,6 +42,7 @@ namespace Application.Services.PansionSrvs.PansionSrv.Dto
         public bool Suggested { get; set; }
         public bool Deleted { get; set; }
         public System.DateTime? DeleteDate { get; set; }
+        public bool OffersNormalBoarding { get; set; }
         public bool IsInfectious { get; set; }
         public bool IsNonInfectiousCare { get; set; }
         public double PansionPrice { get; set; }

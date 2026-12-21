@@ -102,6 +102,8 @@ using Application.Services.ProviderSrvs.SubscriptionPlanSrv.Iface;
 using Application.Services.Content.AddressSrv;
 using Application.Services.Content.BannerSrv;
 using Application.Services.Content.BannerSrv.Iface;
+using Application.Services.Content.MainMenuSrv;
+using Application.Services.Content.MainMenuSrv.Iface;
 using Application.Services.Content.CargoSrv;
 using Application.Services.Content.CargoSrv.Iface;
 using Application.Services.Content.ContactUsGroupSrv;
@@ -459,6 +461,7 @@ public static class ConfigureServices
         services.AddScoped<IBankCardService, BankCardService>();
         services.AddScoped<IBankService, BankService>();
         services.AddScoped<IBannerService, BannerService>();
+        services.AddScoped<IMainMenuService, MainMenuService>();
         services.AddScoped<IBaseDetailService, BaseDetailService>();
         services.AddScoped<IBrandCategoryService, BrandCategoryService>();
         services.AddScoped<IBrandService, BrandService>();
@@ -489,6 +492,7 @@ public static class ConfigureServices
         services.AddScoped<IClubRewardEligibilityService, ClubRewardEligibilityService>();
         services.AddScoped<IClubRewardOfferService, ClubRewardOfferService>();
         services.AddScoped<IClubRewardRedemptionService, ClubRewardRedemptionService>();
+        services.AddScoped<Application.Services.PastilClubSrvs.YaldaSrv.IClubYaldaService, Application.Services.PastilClubSrvs.YaldaSrv.ClubYaldaService>();
         services.AddScoped<IClubRewardBenefitFactory, ClubRewardBenefitFactory>();
         services.AddScoped<IClubBenefitWalletService, ClubBenefitWalletService>();
         services.AddScoped<ICodeGroupService, CodeGroupService>();
@@ -739,12 +743,18 @@ public static class ConfigureServices
         services.AddScoped<Application.Services.ConsultationSrvs.ConsultationPurchaseSrv.Iface.IConsultationPurchaseService, Application.Services.ConsultationSrvs.ConsultationPurchaseSrv.ConsultationPurchaseService>();
         services.AddScoped<Application.Services.ConsultationSrvs.ConsultationSessionSrv.Iface.IConsultationSessionService, Application.Services.ConsultationSrvs.ConsultationSessionSrv.ConsultationSessionService>();
         services.AddScoped<Application.Services.ConsultationSrvs.ConsultationNotificationSrv.Iface.IConsultationNotificationService, Application.Services.ConsultationSrvs.ConsultationNotificationSrv.ConsultationNotificationService>();
+        services.AddScoped<Application.Services.ConsultationSrvs.ConsultationNotificationSrv.ConsultationOpeningReminderService>();
         services.AddScoped<Application.Services.CommunicationSrvs.ConsultationOnlineSrv.IConsultationOnlineService, Application.Services.CommunicationSrvs.ConsultationOnlineSrv.ConsultationOnlineService>();
         services.AddScoped<Application.Services.ConsultationSrvs.ConsultationAdminSrv.Iface.IConsultationAdminService, Application.Services.ConsultationSrvs.ConsultationAdminSrv.ConsultationAdminService>();
         services.AddScoped<Application.Services.FinanceSrvs.FinanceReportSrv.IFinanceReportService, Application.Services.FinanceSrvs.FinanceReportSrv.FinanceReportService>();
         services.AddScoped<Application.Services.FinanceSrvs.FinanceReportSrv.FinanceCompletedRevenueService>();
         services.AddScoped<Application.Services.ReserveDebtSrv.IReserveDebtService, Application.Services.ReserveDebtSrv.ReserveDebtService>();
         services.AddScoped<IPastilAiChatService, PastilAiChatService>();
+        services.AddHttpClient("PastilAiEvidence", client =>
+        {
+            client.Timeout = System.TimeSpan.FromSeconds(3);
+            client.MaxResponseContentBufferSize = 256 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<IPastilAiCompletionRouter, PastilAiCompletionRouter>();
         services.AddScoped<IAiProductMatchGeminiClient, AiProductMatchGeminiClient>();
         services.AddScoped<IAiProductMatchService, AiProductMatchService>();
@@ -753,6 +763,7 @@ public static class ConfigureServices
         services.AddHttpClient<IAiProductMatchFileClient, AiProductMatchFileClient>();
         services.AddSingleton<IAiProductMatchJobStore, AiProductMatchJobStore>();
         services.AddScoped<Application.Services.ProductSrvs.MissingProductSrv.Iface.IMissingProductService, Application.Services.ProductSrvs.MissingProductSrv.MissingProductService>();
+        services.AddScoped<Application.Services.ProductSrvs.MissingProductSrv.MissingProductBulkReviewService>();
         services.AddScoped<Application.Services.ProductSrvs.ProductImageSuggestionSrv.Iface.IProductImageSuggestionService, Application.Services.ProductSrvs.ProductImageSuggestionSrv.ProductImageSuggestionService>();
         services.AddScoped<IStoryGroupService, StoryGroupService>();
         services.AddScoped<IStoryItemService, StoryItemService>();

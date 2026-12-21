@@ -31,6 +31,9 @@ namespace Application.Services.PastilAISrv.Provider
         {
             var routed = new PastilAiRoutedResponse();
             var preferredProvider = request.PreferredProvider?.Trim();
+            var inputType = request.MediaDataUrl != null && request.InputType == PastilAiInputType.Text
+                ? PastilAiInputType.Image
+                : request.InputType;
 
             var providers = _options.Providers
                 .Select(provider => new
@@ -39,20 +42,28 @@ namespace Application.Services.PastilAISrv.Provider
                     ApiKey = provider.ResolveApiKey()
                 })
                 .Where(x => x.Provider.Enabled && !string.IsNullOrWhiteSpace(x.ApiKey))
-                .Where(x => request.InputType != PastilAiInputType.Image || x.Provider.SupportsImage)
-                .Where(x => request.InputType != PastilAiInputType.Audio || x.Provider.SupportsAudio)
-                .Where(x => request.InputType != PastilAiInputType.Video || x.Provider.SupportsVideo)
-                .Where(x => request.MediaDataUrl == null
-                    ? !string.IsNullOrWhiteSpace(x.Provider.TextModel)
-                    : !string.IsNullOrWhiteSpace(x.Provider.VisionModel))
+                .Where(x => inputType != PastilAiInputType.Image || x.Provider.SupportsImage)
+                .Where(x => inputType != PastilAiInputType.Audio || x.Provider.SupportsAudio)
+                .Where(x => inputType != PastilAiInputType.Video || x.Provider.SupportsVideo)
                 .OrderBy(x => string.IsNullOrWhiteSpace(preferredProvider) ||
                               !string.Equals(x.Provider.Name, preferredProvider, StringComparison.OrdinalIgnoreCase)
                     ? 1
                     : 0)
                 .ThenBy(x => x.Provider.Order)
+                .SelectMany(x => x.Provider.GetChatModels(inputType, request.PreferComplexModel)
+                    .DistinctBy(model => model.Id, StringComparer.OrdinalIgnoreCase)
+                    .Select(model => new
+                    {
+                        x.Provider,
+                        x.ApiKey,
+                        Model = model,
+                        CooldownKey = x.Provider.PrimaryChatModel == null && x.Provider.ComplexChatModel == null
+                            ? x.Provider.Name
+                            : $"{x.Provider.Name}:{model.Id}"
+                    }))
                 .ToList();
 
-            var healthy = providers.Where(x => !PastilAiProviderCooldown.IsCoolingDown(x.Provider.Name)).ToList();
+            var healthy = providers.Where(x => !PastilAiProviderCooldown.IsCoolingDown(x.CooldownKey)).ToList();
             if (healthy.Count > 0)
                 providers = healthy;
 
@@ -60,7 +71,9 @@ namespace Application.Services.PastilAISrv.Provider
 
             foreach (var candidate in providers)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var provider = candidate.Provider;
+                var model = candidate.Model;
                 var currentAttemptOrder = ++attemptOrder;
                 var started = DateTime.UtcNow;
 
@@ -82,11 +95,13 @@ namespace Application.Services.PastilAISrv.Provider
                         StringComparison.OrdinalIgnoreCase)
                         ? await CallGeminiAsync(
                             provider,
+                            model.Id,
                             candidate.ApiKey,
                             request,
                             timeout.Token)
                         : await CallOpenAiCompatibleAsync(
                             provider,
+                            model,
                             candidate.ApiKey,
                             request,
                             timeout.Token);
@@ -101,7 +116,7 @@ namespace Application.Services.PastilAISrv.Provider
                         ErrorMessage = "Provider request timed out."
                     };
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     response = new PastilAiProviderResponse
                     {
@@ -111,16 +126,12 @@ namespace Application.Services.PastilAISrv.Provider
                     };
                 }
 
-                var model = request.MediaDataUrl == null
-                    ? provider.TextModel
-                    : provider.VisionModel;
-
-                response.Model ??= model;
+                response.Model ??= model.Id;
 
                 routed.Attempts.Add(new PastilAiProviderAttemptResult
                 {
                     Provider = provider.Name,
-                    Model = model,
+                    Model = model.Id,
 
                     Order = currentAttemptOrder,
 
@@ -131,11 +142,11 @@ namespace Application.Services.PastilAISrv.Provider
 
                 if (!response.IsSuccess)
                 {
-                    PastilAiProviderCooldown.MarkFailed(provider.Name, response.HttpStatusCode, response.ErrorCode);
+                    PastilAiProviderCooldown.MarkFailed(candidate.CooldownKey, response.HttpStatusCode, response.ErrorCode);
                     continue;
                 }
 
-                PastilAiProviderCooldown.MarkSucceeded(provider.Name);
+                PastilAiProviderCooldown.MarkSucceeded(candidate.CooldownKey);
                 routed.Provider = provider.Name;
                 routed.Response = response;
 
@@ -156,6 +167,7 @@ namespace Application.Services.PastilAISrv.Provider
 
         private async Task<PastilAiProviderResponse> CallOpenAiCompatibleAsync(
             PastilAiProviderDefinition provider,
+            PastilAiChatModel model,
             string apiKey,
             PastilAiProviderRequest request,
             CancellationToken cancellationToken)
@@ -212,11 +224,11 @@ namespace Application.Services.PastilAISrv.Provider
 
             var payload = new JsonObject
             {
-                ["model"] = request.MediaDataUrl == null ? provider.TextModel : provider.VisionModel,
+                ["model"] = model.Id,
                 ["messages"] = messages
             };
 
-            if (provider.UseTemperature)
+            if (provider.UseTemperature && model.UseTemperature)
                 payload["temperature"] = 0.55;
 
             if (provider.UseJsonResponseFormat)
@@ -262,6 +274,7 @@ namespace Application.Services.PastilAISrv.Provider
 
         private async Task<PastilAiProviderResponse> CallGeminiAsync(
             PastilAiProviderDefinition provider,
+            string model,
             string apiKey,
             PastilAiProviderRequest request,
             CancellationToken cancellationToken)
@@ -320,7 +333,6 @@ namespace Application.Services.PastilAISrv.Provider
                 }
             };
 
-            var model = request.MediaDataUrl == null ? provider.TextModel : provider.VisionModel;
             var url = $"{provider.BaseUrl.TrimEnd('/')}/models/{model}:generateContent?key={Uri.EscapeDataString(apiKey)}";
             var http = _httpClientFactory.CreateClient();
 
@@ -400,6 +412,7 @@ namespace Application.Services.PastilAISrv.Provider
                     Scope = scope,
                     IsEmergency = node?["isEmergency"]?.GetValue<bool?>() ?? false,
                     IsOutsideServiceArea = node?["isOutsideServiceArea"]?.GetValue<bool?>() ?? false,
+                    NeedsProductClarification = node?["needsProductClarification"]?.GetValue<bool?>() ?? false,
                     IsProviderRegistration = node?["isProviderRegistration"]?.GetValue<bool?>() ?? false,
                     ProductIds = ReadIds(node?["productIds"]),
                     PackageIds = ReadIds(node?["packageIds"]),

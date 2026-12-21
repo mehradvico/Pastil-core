@@ -28,6 +28,8 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv.Dto
         public bool AutoSend { get; set; }
         public PushRecurrenceEnum RecurrenceType { get; set; }
         public DateTime? LastSentDate { get; set; }
+        public DateTimeOffset? LastBroadcastAt { get; set; }
+        public int? LastBroadcastRecipientCount { get; set; }
 
         public PictureVDto Picture { get; set; }
         public CodeVDto PushMessageType { get; set; }

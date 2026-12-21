@@ -23,7 +23,7 @@ namespace Application.Services.Setting.NoticeSrv
         private readonly ILogger<TelegramNoticeService> _logger;
         private readonly SemaphoreSlim _gate = new(1, 1);
         private DateTime _nextSendUtc;
-        private sealed record Destination(Uri Endpoint, string RelaySecret, long ChatId, int ThreadId);
+        private sealed record Destination(Uri Endpoint, string RelaySecret, long ChatId, int? ThreadId);
         private static readonly JsonSerializerOptions PayloadOptions = new()
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -72,8 +72,11 @@ namespace Application.Services.Setting.NoticeSrv
 
         public bool IsConfigured => GetDestination() != null;
 
-        public async Task<TimeSpan?> SendNoticeAsync(long noticeId, string title, string message, string navigationUrl, NoticeImportance importance, CancellationToken ct)
+        public async Task<TimeSpan?> SendNoticeAsync(long noticeId, string title, string message, string navigationUrl,
+            string noticeTypeLabel, NoticeImportance importance, CancellationToken ct)
         {
+            if (noticeTypeLabel == NoticeTypeLabels.UserRegistered)
+                return null;
             var destination = GetDestination();
             if (destination == null)
                 return TimeSpan.FromMinutes(5);
@@ -87,13 +90,14 @@ namespace Application.Services.Setting.NoticeSrv
             const string linkText = "مشاهده در پنل";
             var prefix = importanceText + text + "\n\n";
             var links = new[] { new TelegramTextEntity("text_link", prefix.Length, linkText.Length, BuildPanelUrl(navigationUrl)) };
+            var silent = importance is not (NoticeImportance.Important or NoticeImportance.Critical);
 
             await _gate.WaitAsync(ct);
             try
             {
                 using var client = _clients.CreateClient(HttpClientName);
-                return await SendOnceAsync(client, destination, prefix + linkText,
-                    noticeId.ToString(CultureInfo.InvariantCulture), links, TimeSpan.FromMinutes(2), ct);
+                return await SendToFeedAsync(client, destination, prefix + linkText,
+                    noticeId.ToString(CultureInfo.InvariantCulture), links, TimeSpan.FromMinutes(2), ct, silent);
             }
             finally
             {
@@ -110,7 +114,7 @@ namespace Application.Services.Setting.NoticeSrv
                 using var client = _clients.CreateClient(HttpClientName);
                 for (var attempt = 1; attempt <= 3; attempt++)
                 {
-                    var delay = await SendOnceAsync(client, destination, text, "daily-feed", entities, TimeSpan.FromSeconds(2 * attempt), ct);
+                    var delay = await SendToFeedAsync(client, destination, text, "daily-feed", entities, TimeSpan.FromSeconds(2 * attempt), ct);
                     if (delay == null)
                         return;
                     if (attempt == 3 || delay > TimeSpan.FromMinutes(5))
@@ -136,7 +140,7 @@ namespace Application.Services.Setting.NoticeSrv
             {
                 using var client = _clients.CreateClient(HttpClientName);
                 var messageKey = "user-milestone-" + milestone.ToString(CultureInfo.InvariantCulture);
-                return await SendOnceAsync(client, destination, text, messageKey, entities, TimeSpan.FromMinutes(2), ct);
+                return await SendToFeedAsync(client, destination, text, messageKey, entities, TimeSpan.FromMinutes(2), ct, silent: false);
             }
             finally
             {
@@ -159,14 +163,55 @@ namespace Application.Services.Setting.NoticeSrv
             return url.AbsoluteUri;
         }
 
+        private async Task<TimeSpan?> SendToFeedAsync(HttpClient client, Destination destination, string text, string messageKey,
+            IReadOnlyList<TelegramTextEntity> entities, TimeSpan retryDelay, CancellationToken ct, bool silent = true)
+        {
+            var groupRetry = await SendOnceAsync(client, destination, text, messageKey, entities, retryDelay, ct, silent);
+            if (groupRetry.HasValue || destination.RelaySecret != null)
+                return groupRetry;
+
+            var privateChat = _configuration["NoticeTelegram:PrivateChatId"];
+            if (string.IsNullOrWhiteSpace(privateChat))
+                return null;
+            if (!long.TryParse(privateChat.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var chatId)
+                || chatId <= 0 || chatId == destination.ChatId)
+            {
+                _logger.LogWarning("NoticeTelegram:PrivateChatId must be a positive numeric chat ID distinct from the group");
+                return null;
+            }
+
+            var privateDestination = destination with { ChatId = chatId, ThreadId = null };
+            var privateMessageKey = messageKey + "-private";
+            var privateRetryDelay = TimeSpan.FromSeconds(2);
+            using var copyTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            copyTimeout.CancelAfter(TimeSpan.FromSeconds(24));
+            try
+            {
+                var retry = await SendOnceAsync(client, privateDestination, text, privateMessageKey,
+                    entities, privateRetryDelay, copyTimeout.Token, silent);
+                if (retry is { } delay && delay <= TimeSpan.FromSeconds(5))
+                {
+                    await Task.Delay(delay, copyTimeout.Token);
+                    await SendOnceAsync(client, privateDestination, text, privateMessageKey,
+                        entities, privateRetryDelay, copyTimeout.Token, silent);
+                }
+            }
+            catch (OperationCanceledException) when (copyTimeout.IsCancellationRequested)
+            {
+                _logger.LogWarning("Telegram private copy {MessageKey} did not finish in time", messageKey);
+            }
+            return null;
+        }
+
         private async Task<TimeSpan?> SendOnceAsync(HttpClient client, Destination destination, string text, string messageKey,
-            IReadOnlyList<TelegramTextEntity> entities, TimeSpan retryDelay, CancellationToken ct)
+            IReadOnlyList<TelegramTextEntity> entities, TimeSpan retryDelay, CancellationToken ct, bool silent = true)
         {
             var direct = destination.RelaySecret == null;
             var payload = JsonSerializer.Serialize(new
             {
                 chat_id = direct ? (long?)destination.ChatId : null,
-                message_thread_id = direct ? (int?)destination.ThreadId : null,
+                message_thread_id = direct ? destination.ThreadId : null,
+                disable_notification = silent,
                 text,
                 entities
             }, PayloadOptions);
@@ -185,7 +230,9 @@ namespace Application.Services.Setting.NoticeSrv
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", destination.RelaySecret);
                 using var response = await client.SendAsync(request, timeout.Token);
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-                if (response.IsSuccessStatusCode && body.RootElement.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)
+                var result = body.RootElement;
+                if (response.IsSuccessStatusCode && result.ValueKind == JsonValueKind.Object
+                    && result.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)
                 {
                     _nextSendUtc = DateTime.UtcNow.AddSeconds(3.1);
                     return null;
@@ -193,8 +240,10 @@ namespace Application.Services.Setting.NoticeSrv
                 _logger.LogWarning("Telegram rejected message {MessageKey} (HTTP {StatusCode})", messageKey, (int)response.StatusCode);
                 if ((int)response.StatusCode == 429)
                 {
-                    if (body.RootElement.TryGetProperty("parameters", out var parameters)
+                    if (result.ValueKind == JsonValueKind.Object
+                        && result.TryGetProperty("parameters", out var parameters) && parameters.ValueKind == JsonValueKind.Object
                         && parameters.TryGetProperty("retry_after", out var retryAfter)
+                        && retryAfter.ValueKind == JsonValueKind.Number
                         && retryAfter.TryGetInt32(out var seconds))
                         return TimeSpan.FromSeconds(Math.Max(1, seconds));
                     return retryDelay;

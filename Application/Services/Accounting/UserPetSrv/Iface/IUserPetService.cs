@@ -10,7 +10,8 @@ namespace Application.Services.Accounting.UserPetSrv.Iface
     public interface IUserPetService : ICommonSrv<UserPet, UserPetDto>
     {
         UserPetSearchDto Search(UserPetInputDto baseSearchDto);
-        Task<BaseResultDto<UserPetVDto>> FindAsyncVDto(long id);
+        UserPetSearchDto SearchForAdmin(UserPetInputDto dto, string ownerQuery);
+        Task<BaseResultDto<UserPetVDto>> FindAsyncVDto(long id, bool includeInactive = false);
         Task<BaseResultDto<UserPetDto>> UpdateAsyncDto(UserPetDto dto);
         Task SendBirthdayPushesAsync(CancellationToken cancellationToken = default);
 

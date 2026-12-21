@@ -31,7 +31,7 @@ namespace Application.Services.Setting.NoticeSrv
             _noticeEventService = noticeEventService;
         }
 
-        public NoticeSearchDto Search(NoticeInputDto dto)
+        public async Task<NoticeSearchDto> SearchAsync(NoticeInputDto dto)
         {
             EnsureAdmin();
             var now = DateTime.UtcNow;
@@ -63,8 +63,13 @@ namespace Application.Services.Setting.NoticeSrv
                 model = model.Where(x => x.CreateDateUtc <= dto.ToDateUtc.Value);
             model = dto.SortBy == SortEnum.Old ? model.OrderBy(x => x.CreateDateUtc).ThenBy(x => x.Id) : model.OrderByDescending(x => x.CreateDateUtc).ThenByDescending(x => x.Id);
             var result = new NoticeSearchDto(dto, model, _mapper);
+            await NoticeReferenceDetails.FillMissingAsync(_context, result.List.Select(notice =>
+                new NoticeReferenceDetails.Reference(notice.NoticeType?.Label, notice.ReferenceId, notice.Metadata)));
             foreach (var notice in result.List)
+            {
+                notice.Message = NoticeDisplayText.ContextualMessage(notice.NoticeType?.Label, notice.Metadata, notice.ActorUser?.FullName) ?? notice.Message;
                 ApplyNavigation(notice);
+            }
             return result;
         }
 
@@ -74,7 +79,7 @@ namespace Application.Services.Setting.NoticeSrv
             var item = await NoticeQuery().FirstOrDefaultAsync(x => x.Id == id);
             if (item == null)
                 return new BaseResultDto<NoticeDto>(false, null);
-            return new BaseResultDto<NoticeDto>(true, MapNotice(item));
+            return new BaseResultDto<NoticeDto>(true, await MapNoticeAsync(item));
         }
 
         public async Task<BaseResultDto<NoticeDto>> ReadAsync(long id)
@@ -88,7 +93,7 @@ namespace Application.Services.Setting.NoticeSrv
                 await SaveReadsAsync(new List<long> { id }, NoticeReadMode.Single);
                 item = await NoticeQuery().FirstOrDefaultAsync(x => x.Id == id);
             }
-            return new BaseResultDto<NoticeDto>(true, MapNotice(item));
+            return new BaseResultDto<NoticeDto>(true, await MapNoticeAsync(item));
         }
 
         public Task<BaseResultDto<NoticeDto>> CreateAsync(NoticeCreateDto dto)
@@ -185,9 +190,12 @@ namespace Application.Services.Setting.NoticeSrv
             return _context.Notices.Include(x => x.NoticeType).Include(x => x.ActorUser).Include(x => x.Read).ThenInclude(x => x.Admin);
         }
 
-        private NoticeDto MapNotice(Notice item)
+        private async Task<NoticeDto> MapNoticeAsync(Notice item)
         {
             var notice = _mapper.Map<NoticeDto>(item);
+            await NoticeReferenceDetails.FillMissingAsync(_context,
+                new[] { new NoticeReferenceDetails.Reference(notice.NoticeType?.Label, notice.ReferenceId, notice.Metadata) });
+            notice.Message = NoticeDisplayText.ContextualMessage(notice.NoticeType?.Label, notice.Metadata, notice.ActorUser?.FullName) ?? notice.Message;
             ApplyNavigation(notice);
             return notice;
         }

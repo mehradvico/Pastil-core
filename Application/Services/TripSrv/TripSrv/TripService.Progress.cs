@@ -166,16 +166,6 @@ namespace Application.Services.TripSrv.TripSrv
                 await ApplyDriverCommissionAsync(trip);
             }
 
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                _context.Entry(trip).State = EntityState.Detached;
-                return new BaseResultDto<TripVDto>(false, "مرحلهٔ سفر تغییر کرده است. وضعیت سفر را دوباره دریافت کنید.", null, 409);
-            }
-
             var notice = targetStage switch
             {
                 TripProgressStageEnum.ArrivedOrigin => NoticeTypeLabels.TripArrivedOrigin,
@@ -185,6 +175,18 @@ namespace Application.Services.TripSrv.TripSrv
                 TripProgressStageEnum.ArrivedDestination when completesTrip && handoff != null => NoticeTypeLabels.TripPetDeliveredToCustomer,
                 _ => NoticeTypeLabels.TripArrivedDestination
             };
+            var progressEvent = RecordTripProgress(trip.Id, ProgressNoticeKinds[notice], returnLeg && trip.RoundTrip, eventTime);
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.Entry(progressEvent).State = EntityState.Detached;
+                _context.Entry(trip).State = EntityState.Detached;
+                return new BaseResultDto<TripVDto>(false, "مرحلهٔ سفر تغییر کرده است. وضعیت سفر را دوباره دریافت کنید.", null, 409);
+            }
+
             await NotifyAdminTripProgressAsync(trip, notice, returnLeg && trip.RoundTrip);
 
             if (completesTrip && trip.UserRate == 0)

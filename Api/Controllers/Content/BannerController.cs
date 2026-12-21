@@ -1,6 +1,7 @@
 ﻿using Application.Common.Enumerable;
 using Application.Services.Content.BannerSrv.Dto;
 using Application.Services.Content.BannerSrv.Iface;
+using Application.Services.Content.MainMenuSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,13 +15,15 @@ namespace Api.Controllers
     [AllowAnonymous]
     public class BannerController : ControllerBase
     {
-        private IBannerService bannerService;
+        private readonly IBannerService bannerService;
+        private readonly IMainMenuService mainMenuService;
         /// <summary>
         /// مرتبط با بنر ها
         /// </summary>
-        public BannerController(IBannerService bannerService)
+        public BannerController(IBannerService bannerService, IMainMenuService mainMenuService)
         {
             this.bannerService = bannerService;
+            this.mainMenuService = mainMenuService;
         }
 
 
@@ -34,7 +37,7 @@ namespace Api.Controllers
         {
             dto.Available = true;
             dto.ShowToApp = true;
-            var post = bannerService.Search(dto);
+            var post = mainMenuService.TrySearchLegacyBanners(dto) ?? bannerService.Search(dto);
             return Ok(post);
         }
     }

@@ -113,6 +113,23 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
         public const double RequestBasePrice = 500_000;
         public const double DefaultExtraPetPrice = 100_000;
 
+        public async Task<BaseResultDto<bool>> CheckCoverageAsync(TripCoverageRequestDto request)
+        {
+            var error = await PetResanCoverage.GetSelectionErrorAsync<bool>(
+                _context, request.Origin, request.Destination, request.SecondDestination);
+            return error ?? new BaseResultDto<bool>(true, true);
+        }
+
+        public async Task<BaseResultDto<double>> PreviewTripPriceAsync(TripDto tripDto)
+        {
+            // Scheduled jobs also quote future departures, including outside customer booking hours.
+            var hoursError = PetResanBookingHours.NormalizeTripTimes<double>(tripDto);
+            if (hoursError != null)
+                return hoursError;
+            var error = await PetResanCoverage.GetErrorAsync<double>(_context, tripDto.Origin, tripDto.Destination, tripDto.SecondDestination);
+            return error ?? new BaseResultDto<double>(true, await CalculateTripPrice(tripDto));
+        }
+
         public async Task<double> CalculateTripPrice(TripDto tripDto)
         {
             var referenceHour = (tripDto.TripStartDateTime ?? DateTime.Now).Hour;
@@ -121,11 +138,48 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
             {
                 return 0;
             }
-            double price = 0;
+            var routePrice = await CalculateRoutePriceAsync(tripDto, priceCalculation);
+            return ApplyRoundTripPrice(routePrice + await CalculateExtrasPriceAsync(tripDto), tripDto.RoundTrip);
+        }
+
+        public async Task<double?> CalculateTripExtrasDifferenceAsync(TripDto current, TripDto updated)
+        {
+            var before = await CalculateExtrasPriceAsync(current);
+            var after = await CalculateExtrasPriceAsync(updated);
+            if (current.RoundTrip == updated.RoundTrip)
+                return ApplyRoundTripPrice(after - before, updated.RoundTrip);
+
+            var tariff = await GetForHour((current.TripStartDateTime ?? DateTime.Now).Hour);
+            if (tariff == null)
+                return null;
+
+            var route = await CalculateRoutePriceAsync(current, tariff);
+            return ApplyRoundTripPrice(route + after, updated.RoundTrip) - ApplyRoundTripPrice(route + before, current.RoundTrip);
+        }
+
+        private async Task<double> CalculateRoutePriceAsync(TripDto tripDto, PriceCalculationVDto priceCalculation)
+        {
             var distanceMeter = await _geographyService.GetDrivingDistanceAsync(tripDto.Origin, tripDto.Destination, false, true);
             if (tripDto.SecondDestination != null && tripDto.SecondDestination.x > 0)
                 distanceMeter += await _geographyService.GetDrivingDistanceAsync(tripDto.Destination, tripDto.SecondDestination, false, true);
-            price = distanceMeter * priceCalculation.Price;
+
+            var price = RequestBasePrice + distanceMeter * priceCalculation.Price;
+            if (tripDto.VehicleTypeId.HasValue)
+            {
+                var vehicleTypeName = await _context.Codes.AsNoTracking()
+                    .Where(c => c.Id == tripDto.VehicleTypeId.Value)
+                    .Select(c => c.Name)
+                    .FirstOrDefaultAsync();
+                if (vehicleTypeName != null && vehicleTypeName.Contains("وانت"))
+                    price += priceCalculation.PickupVehicleExtraPrice;
+            }
+
+            return price;
+        }
+
+        private async Task<double> CalculateExtrasPriceAsync(TripDto tripDto)
+        {
+            double price = 0;
             if (tripDto.TripStopId.HasValue)
             {
                 var tripStop = await _tripStopService.FindAsync(tripDto.TripStopId.Value);
@@ -160,19 +214,10 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
                 price += extraPetCount * (extraPetFee + optionsTotal / 2);
             }
 
-            if (tripDto.VehicleTypeId.HasValue)
-            {
-                var vehicleTypeName = await _context.Codes.AsNoTracking()
-                    .Where(c => c.Id == tripDto.VehicleTypeId.Value)
-                    .Select(c => c.Name)
-                    .FirstOrDefaultAsync();
-                if (vehicleTypeName != null && vehicleTypeName.Contains("وانت"))
-                    price += priceCalculation.PickupVehicleExtraPrice;
-            }
-
-            var total = RequestBasePrice + price;
-            return tripDto.RoundTrip ? total + total / 2 : total;
+            return price;
         }
+
+        private static double ApplyRoundTripPrice(double total, bool roundTrip) => roundTrip ? total + total / 2 : total;
 
         public async Task<double> GetWaitingUnitPriceAsync() => await _context.TripStops.AsNoTracking()
             .Where(t => !t.Deleted && t.Active)

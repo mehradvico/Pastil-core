@@ -1,3 +1,6 @@
+using Application.Services.VenueReservationSrv;
+using Application.Services.VenueReservationSrv.Dto;
+using System.Threading;
 using Application.Common.Helpers;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
@@ -7,6 +10,7 @@ using Application.Services.PastilClubSrvs.PointEventSrv.Iface;
 using Application.Services.ReserveDebtSrv;
 using Application.Services.ReserveCompleteSrv;
 using Application.Services.ReserveRescheduleSrv;
+using Application.Services.TripSrv.TripSrv;
 using Application.Services.ClinicSrvs.ClinicReserveSrv.Dto;
 using Application.Services.ClinicSrvs.ClinicReserveSrv.Iface;
 using Application.Services.Order.PaymentSrv;
@@ -14,6 +18,7 @@ using Application.Services.Order.RebateSrv;
 using Application.Services.Order.RebateSrv.Iface;
 using Application.Services.ProductSrvs.WalletSrv.Dto;
 using Application.Services.ProductSrvs.WalletSrv.IFace;
+using Entities.Entities;
 using Entities.Entities.ClinicField;
 using Entities.Entities.PastilClubField;
 using Microsoft.EntityFrameworkCore;
@@ -290,10 +295,15 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             if (reserve == null)
                 return null;
             Entities.Entities.Trip linkedTrip = null;
+            DateTime tripDeparture = default;
 
             async Task<(string Error, long? SlotId)> CheckAsync(DateTime start)
             {
                 var end = start.AddMinutes(reserve.DurationMinutes);
+                linkedTrip = await LinkedPetResanTripHelper.FindForRescheduleAsync(_context, PaymentCallbackTypeEnum.ClinicReserve, id);
+                var tripError = LinkedPetResanTripHelper.PlanReschedule(linkedTrip, start, end, out tripDeparture);
+                if (tripError != null)
+                    return (tripError, null);
                 var slot = await CheckSlotAsync(reserve.ClinicId, start, end, reserve.AssigneeUserId, reserve.UserPetId,
                     includeHolds: true, excludeReserveId: reserve.Id, reserve.Clinic.MaxConcurrentPets);
                 return (slot.Error, slot.ClinicTimeId);
@@ -311,7 +321,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                     .SetProperty(r => r.RescheduleCount, r => r.RescheduleCount + 1)
                     .SetProperty(r => r.LastRescheduleDate, now)
                     .SetProperty(r => r.OwnerApprovalDeadline, deadline));
-                linkedTrip = await AdjustLinkedTripAsync(id, start, now);
+                LinkedPetResanTripHelper.ApplyReschedule(linkedTrip, tripDeparture);
                 await ClinicReserveReminders.ShiftAsync(_context, id, start);
             }
 
@@ -327,34 +337,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 actor => Task.FromResult(reserve.Clinic.OwnerId == actor), CheckAsync, MoveAsync, NotifyMovedAsync);
         }
 
-        private async Task<Entities.Entities.Trip> AdjustLinkedTripAsync(long reserveId, DateTime newStartAt, DateTime now)
-        {
-            var requested = (long)TripStatusEnum.TripStatus_Requested;
-            var accepted = (long)TripStatusEnum.TripStatus_Accepted;
-            var petPickedUp = (int)TripProgressStageEnum.PetPickedUp;
-
-            var trip = await _context.Trips.AsTracking()
-                .Where(t => t.ClinicReserveId == reserveId
-                            && (t.TripStatusId == requested || t.TripStatusId == accepted)
-                            && t.ProgressStageId < petPickedUp)
-                .OrderByDescending(t => t.Id)
-                .FirstOrDefaultAsync();
-            if (trip == null)
-                return null;
-
-            var departure = newStartAt.AddMinutes(-(trip.ScheduledLeadMinutes ?? 60));
-            if (departure < now)
-                departure = now;
-            trip.ScheduledDepartureAt = departure;
-            trip.TripStartDateTime = departure;
-            trip.DriverReminderSentDate = null;
-            if (!trip.DriverId.HasValue)
-                trip.ScheduledDispatched = false;
-            return trip;
-        }
-
-
-        public ClinicReservePage Search(ClinicReserveSearchInputDto input)
+        private IQueryable<ClinicReserve> FilterReserves(ClinicReserveSearchInputDto input)
         {
             var query = _context.ClinicReserves.AsNoTracking().AsQueryable();
             if (input.BookerId.HasValue)
@@ -397,9 +380,23 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                                          r.Booker.Mobile.Contains(q) || r.Clinic.Name.Contains(q));
             }
 
-            query = input.SortBy == SortEnum.Old ? query.OrderBy(r => r.Id) : query.OrderByDescending(r => r.Id);
-            var total = query.Count();
-            var rows = Project(query.Skip((input.PageIndex - 1) * input.PageSize).Take(input.PageSize)).ToList();
+            return query;
+        }
+
+        public ClinicReservePage Search(ClinicReserveSearchInputDto input)
+        {
+            var query = FilterReserves(input);
+            var total = query.TagWith("Pastil.ClinicReserve.Search.Count").Count();
+            var oldestFirst = input.SortBy == SortEnum.Old;
+            var ordered = oldestFirst ? query.OrderBy(r => r.Id) : query.OrderByDescending(r => r.Id);
+            var skip = (input.PageIndex - 1) * input.PageSize;
+            var pageIds = ordered.Skip(skip).Take(input.PageSize).Select(r => r.Id);
+            var page = _context.ClinicReserves.AsNoTracking().Where(r => pageIds.Contains(r.Id));
+            var rows = skip < total
+                ? Project(page).TagWith("Pastil.ClinicReserve.Search.Page").ToList()
+                : new List<ClinicReserveVDto>();
+            rows.Sort((left, right) => oldestFirst ? left.Id.CompareTo(right.Id) : right.Id.CompareTo(left.Id));
+            LoadItemsAsync(rows).GetAwaiter().GetResult();
             var now = DateTime.Now;
             foreach (var row in rows)
                 Finish(row, now);
@@ -427,6 +424,38 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             return new ClinicReservePage { PageIndex = input.PageIndex, PageSize = input.PageSize, TotalCount = total, List = rows };
         }
 
+        public Task<VenueReservationListPage> SearchUnifiedAsync(ClinicReserveSearchInputDto input, bool includeOnline, CancellationToken ct)
+        {
+            var rows = FilterReserves(input).Select(r => new VenueReservationListItem
+            {
+                Id = r.Id,
+                IsOnline = false,
+                ReserveCode = r.ReserveCode,
+                VenueName = r.Clinic.Name,
+                ServiceName = r.ClinicService.Assistance.Name,
+                BookerName = ((r.Booker.FirstName ?? "") + " " + (r.Booker.LastName ?? "")).Trim(),
+                BookerMobile = r.Booker.Mobile,
+                PetName = r.UserPet.Name,
+                CreateDate = r.CreateDate,
+                DoDate = r.DoDate,
+                PaymentPrice = r.PaymentPrice,
+                Status = r.Status,
+                OnlineStatus = (int?)null,
+                NeedsAdminAction = false,
+                OwnerDecision = r.OwnerDecision,
+                IsReserved = r.IsReserved,
+                IsCancel = r.IsCancel,
+                CancelledByBooker = r.CancelledByBooker,
+            });
+            if (input.NeedsAdminAction == true)
+                rows = rows.Where(_ => false);
+            if (includeOnline)
+                rows = rows.Concat(VenueReservationList.OnlineRows(_context, SettlementKindEnum.Clinic, input.ClinicId,
+                    input.ProviderId, input.BookerId, input.UserPetId, input.AssigneeUserId, input.Unassigned,
+                    input.Status, input.OwnerDecision, input.OnlyPaid, input.IsCancel, input.DateFrom, input.DateTo, input.Q, input.NeedsAdminAction));
+            return VenueReservationList.PageAsync(rows, input, ct);
+        }
+
         public async Task<BaseResultDto<ClinicReserveVDto>> FindAsync(long id, long? bookerId, long? ownerUserId)
         {
             var query = _context.ClinicReserves.AsNoTracking().Where(r => r.Id == id);
@@ -437,6 +466,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             var item = await Project(query).FirstOrDefaultAsync();
             if (item == null)
                 return Fail(Resource.Notification.NothingFound);
+            await LoadItemsAsync([item]);
             Finish(item, DateTime.Now);
             item.PendingReschedule = await _reschedule.PendingAsync(id, item.DoDate,
                 item.IsReserved && !item.IsCancel && item.DoneDate == null && item.Status != (int)ClinicReserveStatusEnum.Complete);
@@ -813,6 +843,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             var item = await Project(_context.ClinicReserves.AsNoTracking().Where(r => r.Id == id)).FirstOrDefaultAsync();
             if (item != null)
             {
+                await LoadItemsAsync([item]);
                 Finish(item, DateTime.Now);
                 if (userId.HasValue && userId.Value != reserve.OwnerId)
                 {
@@ -1150,26 +1181,55 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
                 OriginalDoDate = r.OriginalDoDate,
                 CallStartDate = r.CallStartDate,
                 CallEndDate = r.CallEndDate,
-                Items = r.Items.OrderBy(i => i.Id).Select(i => new ClinicReserveItemVDto
-                {
-                    Id = i.Id,
-                    ClinicServiceId = i.ClinicServiceId,
-                    ServiceName = i.ClinicService.Assistance.Name,
-                    ClinicServicePackageId = i.ClinicServicePackageId,
-                    PackageName = i.ClinicServicePackage.Name,
-                    PackagePrice = i.PackagePrice,
-                    PerformedQuantity = i.PerformedQuantity ?? 1,
-                    OnlineAmount = i.OnlineAmount,
-                    DurationMinutes = i.DurationMinutes,
-                    CommissionPercent = i.CommissionPercent,
-                    ProviderShare = r.Status == 2 && !r.IsCancel ? i.ProviderShare : 0,
-                    SiteShare = r.Status == 2 && !r.IsCancel ? i.SiteShare : 0,
-                    Status = i.Status,
-                    StatusReason = i.StatusReason,
-                    RefundAmount = i.RefundAmount,
-                    AddedAfterPayment = i.AddedAfterPayment,
-                }).ToList(),
             });
+
+        private async Task LoadItemsAsync(IReadOnlyCollection<ClinicReserveVDto> reserves)
+        {
+            if (reserves.Count == 0)
+                return;
+
+            var ids = reserves.Select(r => r.Id).ToArray();
+            var items = await _context.ClinicReserveItems.AsNoTracking()
+                .Where(i => ids.Contains(i.ClinicReserveId))
+                .Select(i => new
+                {
+                    i.ClinicReserveId,
+                    Item = new ClinicReserveItemVDto
+                    {
+                        Id = i.Id,
+                        ClinicServiceId = i.ClinicServiceId,
+                        ServiceName = i.ClinicService.Assistance.Name,
+                        ClinicServicePackageId = i.ClinicServicePackageId,
+                        PackageName = i.ClinicServicePackage.Name,
+                        PackagePrice = i.PackagePrice,
+                        PerformedQuantity = i.PerformedQuantity ?? 1,
+                        OnlineAmount = i.OnlineAmount,
+                        DurationMinutes = i.DurationMinutes,
+                        CommissionPercent = i.CommissionPercent,
+                        ProviderShare = i.ProviderShare,
+                        SiteShare = i.SiteShare,
+                        Status = i.Status,
+                        StatusReason = i.StatusReason,
+                        RefundAmount = i.RefundAmount,
+                        AddedAfterPayment = i.AddedAfterPayment,
+                    },
+                })
+                .TagWith("Pastil.ClinicReserve.Items")
+                .ToListAsync();
+            var byReserve = items.ToLookup(i => i.ClinicReserveId, i => i.Item);
+            foreach (var row in reserves)
+            {
+                row.Items = byReserve[row.Id].OrderBy(i => i.Id).ToList();
+                if (row.Status == (int)ClinicReserveStatusEnum.Complete && !row.IsCancel)
+                    continue;
+
+                foreach (var item in row.Items)
+                {
+                    item.ProviderShare = 0;
+                    item.SiteShare = 0;
+                }
+            }
+        }
 
         private static void Finish(ClinicReserveVDto row, DateTime now) =>
             row.FreeCancelAvailable = row.IsReserved && !row.IsCancel && row.Status != (int)ClinicReserveStatusEnum.Complete

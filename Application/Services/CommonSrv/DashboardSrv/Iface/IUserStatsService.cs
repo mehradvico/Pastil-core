@@ -9,4 +9,5 @@ public interface IUserStatsService
 {
     Task<UserStatsDto> GetAsync();
     Task<List<string>> GetRecentProfilePhotosAsync(CancellationToken cancellationToken);
+    Task<List<RecentPetPhotoDto>> GetRecentPetPhotosAsync(CancellationToken cancellationToken);
 }

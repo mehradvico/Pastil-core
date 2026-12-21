@@ -34,6 +34,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
         public static long ToOrderId(long paymentId) => OrderIdBase + paymentId;
 
         private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan WalletAndClinicStartTimeout = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
         private const int MaxAttempts = 2;
 
@@ -51,10 +52,13 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             SaleServiceSoapClient client = null;
             try
             {
+                var timeout = dto.CallBackTypeLabel is nameof(PaymentCallbackTypeEnum.Wallet) or nameof(PaymentCallbackTypeEnum.ClinicReserve)
+                    ? WalletAndClinicStartTimeout
+                    : StartTimeout;
                 client = new SaleServiceSoapClient(SaleServiceSoapClient.EndpointConfiguration.SaleServiceSoap);
-                client.Endpoint.Binding.OpenTimeout = StartTimeout;
-                client.Endpoint.Binding.SendTimeout = StartTimeout;
-                client.InnerChannel.OperationTimeout = StartTimeout;
+                client.Endpoint.Binding.OpenTimeout = timeout;
+                client.Endpoint.Binding.SendTimeout = timeout;
+                client.InnerChannel.OperationTimeout = timeout;
                 var request = new IPGServices.ClientSaleRequestData
                 {
                     LoginAccount = merchant.Username,
@@ -63,7 +67,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
                     CallBackUrl = dto.CallbackUrl
                 };
 
-                var response = await client.SalePaymentRequestAsync(request).WaitAsync(StartTimeout);
+                var response = await client.SalePaymentRequestAsync(request).WaitAsync(timeout);
 
                 var result = response.Body?.SalePaymentRequestResult;
 

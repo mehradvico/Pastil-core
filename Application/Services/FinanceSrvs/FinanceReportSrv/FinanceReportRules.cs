@@ -12,7 +12,7 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
         };
 
         public static string NormalizeSource(string callBackTypeLabel)
-            => callBackTypeLabel;
+            => callBackTypeLabel == nameof(Application.Common.Enumerable.PaymentCallbackTypeEnum.TripCheckout) ? "Trip" : callBackTypeLabel;
 
         public static double Received(double gatewayPaid, double walletSpent) => gatewayPaid + walletSpent;
 

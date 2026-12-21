@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace Api.Areas.Admin.Controllers
 {
     /// <summary>
-    /// مشاهده خاطرات کاربران توسط مدیر دارای دسترسی
+    /// خاطرات کاربران
     /// </summary>
     [Area("Admin")]
     [Route("api/[area]/[controller]")]
@@ -42,9 +42,10 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(MemorySearchDto), 200)]
         public async Task<IActionResult> Get(
             [FromQuery] MemoryInputDto dto,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            [FromQuery] string? ownerQuery = null)
         {
-            var result = await _memoryService.SearchAsync(dto, null, cancellationToken);
+            var result = await _memoryService.SearchAsync(dto, null, cancellationToken, ownerQuery);
             return Ok(result);
         }
     }

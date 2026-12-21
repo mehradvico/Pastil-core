@@ -57,26 +57,22 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             if (validation != null)
                 return new BaseResultDto(false, validation);
 
-            var existing = _context.PushMessages.AsNoTracking().FirstOrDefault(x => x.Id == dto.Id);
-            var scheduleUnchanged = existing != null
-                && existing.SendDate == dto.SendDate
-                && existing.AutoSend == dto.AutoSend
-                && existing.RecurrenceType == (int)dto.RecurrenceType;
+            return base.UpdateDto(dto);
+        }
 
-            var result = base.UpdateDto(dto);
+        protected override void OnBeforeUpdateSave(PushMessage item)
+        {
+            var entry = _context.Entry(item);
+            entry.Property(nameof(PushMessage.LastBroadcastAt)).IsModified = false;
+            entry.Property(nameof(PushMessage.LastBroadcastRecipientCount)).IsModified = false;
 
-            if (result.IsSuccess && scheduleUnchanged && existing.LastSentDate.HasValue)
-            {
-                var tracked = _context.PushMessages.AsTracking().FirstOrDefault(x => x.Id == dto.Id);
-                if (tracked != null)
-                {
-                    tracked.LastSentDate = existing.LastSentDate;
-                    _context.PushMessages.Update(tracked);
-                    _context.SaveChanges();
-                }
-            }
+            var scheduleUnchanged = _context.PushMessages.Any(x => x.Id == item.Id
+                && x.SendDate == item.SendDate
+                && x.AutoSend == item.AutoSend
+                && x.RecurrenceType == item.RecurrenceType);
 
-            return result;
+            if (scheduleUnchanged)
+                entry.Property(nameof(PushMessage.LastSentDate)).IsModified = false;
         }
 
         public PushMessageSearchDto Search(PushMessageInputDto dto)
@@ -87,7 +83,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             {
                 query = query.Where(s => s.PushMessageTypeId == dto.PushMessageTypeId.Value);
             }
-            return new PushMessageSearchDto(dto, query, _mapper);
+            return new PushMessageSearchDto(dto, query.OrderByDescending(x => x.Id), _mapper);
         }
 
         private static string ValidatePersianText(PushMessageDto dto)

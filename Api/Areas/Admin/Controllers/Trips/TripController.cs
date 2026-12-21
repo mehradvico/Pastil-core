@@ -48,7 +48,7 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseResultDto<TripVDto>), 200)]
         public async Task<IActionResult> Get(long id)
         {
-            var Trip = await _tripService.FindAsyncVDto(id, includeDriverNote: true);
+            var Trip = await _tripService.FindAsyncVDto(id, includeDriverNote: true, includeAdminTimeline: true);
             return Ok(Trip);
         }
     }

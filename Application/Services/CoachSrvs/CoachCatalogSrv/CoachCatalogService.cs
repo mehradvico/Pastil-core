@@ -418,19 +418,42 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
 
         private async Task<List<CoachServiceVDto>> ProjectAsync(IQueryable<CoachService> query, string petSize, bool onlyActivePackages)
         {
-            var rows = await query.OrderBy(s => s.Id).Select(s => new
+            var rows = await query.Select(s => new
             {
                 s.UpdateDate, s.Id, s.CoachId, s.AssistanceId, AssistanceName = s.Assistance.Name, AssistancePicture = s.Assistance.Picture,
                 s.Active, s.Approved, s.ActivationValue, s.CommissionPercent, VenuePercent = s.Coach.CommissionPercent, s.DurationMinutes, s.Description,
-                Packages = s.Packages
-                    .Where(p => !p.Deleted && (!onlyActivePackages || p.Active))
-                    .OrderBy(p => p.Price)
-                    .Select(p => new { p.UpdateDate, p.Id, p.CoachServiceId, p.Name, p.Price, p.PrePaymentPrice, p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize, Types = p.Types.Where(x => !x.Deleted).OrderBy(x => x.Mode).Select(x => new { x.UpdateDate, x.Id, x.Mode, x.Price, x.PrePaymentPrice, x.StayDays, x.SessionCount, x.DailyPrice }).ToList() })
-                    .ToList(),
-                UserIds = s.ServiceUsers.Where(u => !u.Deleted && u.Active).Select(u => u.UserId).ToList(),
-            }).AsSplitQuery().ToListAsync();
+            }).TagWith("Pastil.Coach.Catalog.Services").ToListAsync();
+            if (rows.Count == 0)
+                return [];
 
-            return rows.Select(r => new CoachServiceVDto
+            var ids = rows.Select(s => s.Id).ToArray();
+            var packages = await _context.CoachServicePackages.AsNoTracking()
+                .Where(p => ids.Contains(p.CoachServiceId) && !p.Deleted && (!onlyActivePackages || p.Active))
+                .Select(p => new
+                {
+                    p.UpdateDate, p.Id, p.CoachServiceId, p.Name, p.Price, p.PrePaymentPrice,
+                    p.PictureId, p.Picture, p.Active, p.ActivationValue, p.Discription, p.PetSize,
+                })
+                .TagWith("Pastil.Coach.Catalog.Packages").ToListAsync();
+            if (!string.IsNullOrWhiteSpace(petSize))
+                packages.RemoveAll(p => !VenuePetSizes.Matches(p.PetSize, petSize));
+
+            var packagesByService = packages.ToLookup(p => p.CoachServiceId);
+            var assignments = await _context.CoachServiceUsers.AsNoTracking()
+                .Where(u => ids.Contains(u.CoachServiceId) && !u.Deleted && u.Active)
+                .Select(u => new { u.CoachServiceId, u.UserId })
+                .TagWith("Pastil.Coach.Catalog.Assignees").ToListAsync();
+            var usersByService = assignments.ToLookup(u => u.CoachServiceId, u => u.UserId);
+
+            var packageIds = packages.Select(p => p.Id).ToArray();
+            List<CoachServicePackageType> modes = packageIds.Length == 0
+                ? new List<CoachServicePackageType>()
+                : await _context.CoachServicePackageTypes.AsNoTracking()
+                    .Where(t => packageIds.Contains(t.CoachServicePackageId) && !t.Deleted)
+                    .TagWith("Pastil.Coach.Catalog.Modes").ToListAsync();
+            var modesByPackage = modes.ToLookup(t => t.CoachServicePackageId);
+
+            return rows.OrderBy(r => r.Id).Select(r => new CoachServiceVDto
             {
                 UpdateDate = r.UpdateDate, Id = r.Id,
                 CoachId = r.CoachId,
@@ -444,8 +467,8 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                 EffectiveCommissionPercent = VenueCommission.Resolve(r.CommissionPercent, r.VenuePercent),
                 DurationMinutes = r.DurationMinutes,
                 Description = r.Description,
-                UserIds = r.UserIds,
-                Packages = r.Packages.Where(p => string.IsNullOrWhiteSpace(petSize) || VenuePetSizes.Matches(p.PetSize, petSize))
+                UserIds = usersByService[r.Id].ToList(),
+                Packages = packagesByService[r.Id].OrderBy(p => p.Price).ThenBy(p => p.Id)
                     .Select(p => new CoachServicePackageVDto
                 {
                     UpdateDate = p.UpdateDate, Id = p.Id,
@@ -460,7 +483,11 @@ namespace Application.Services.CoachSrvs.CoachCatalogSrv
                     Discription = p.Discription,
                     PetSize = VenuePetSizes.ForRead(p.PetSize),
                     PetSizes = VenuePetSizes.Split(p.PetSize),
-                    Types = p.Types.Select(x => new CoachPackageTypeVDto { UpdateDate = x.UpdateDate, Id = x.Id, Mode = x.Mode, Price = x.Price, PrePaymentPrice = x.PrePaymentPrice, StayDays = x.StayDays, SessionCount = x.SessionCount, DailyPrice = x.DailyPrice, ModeName = ModeName(x.Mode) }).ToList(),
+                    Types = modesByPackage[p.Id].OrderBy(x => x.Mode).Select(x => new CoachPackageTypeVDto
+                    {
+                        UpdateDate = x.UpdateDate, Id = x.Id, Mode = x.Mode, Price = x.Price,
+                        PrePaymentPrice = x.PrePaymentPrice, StayDays = x.StayDays, SessionCount = x.SessionCount, DailyPrice = x.DailyPrice, ModeName = ModeName(x.Mode),
+                    }).ToList(),
                 }).ToList(),
             }).ToList();
         }

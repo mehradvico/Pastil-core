@@ -81,9 +81,10 @@ namespace Application.Services.PastilClubSrvs.RewardRedemptionSrv
                 return Failure("CLUB_REWARD_REQUEST_INVALID");
 
             var redemptionKey = $"club-reward-redeem:{offerId}";
-            await using var databaseTransaction = await _context.BeginTransactionAsync(
-                IsolationLevel.Serializable,
-                cancellationToken);
+            // A campaign can grant and redeem an offer in the same transaction as its draw.
+            await using var databaseTransaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+                : null;
 
             var offer = await _context.ClubRewardOffers
                 .FromSqlInterpolated($"SELECT * FROM ClubRewardOffers WITH (UPDLOCK, ROWLOCK) WHERE Id = {offerId} AND UserId = {userId}")
@@ -99,12 +100,13 @@ namespace Application.Services.PastilClubSrvs.RewardRedemptionSrv
                 if (existing.UserId != userId)
                     return Failure("CLUB_REWARD_NOT_FOUND");
 
-                await databaseTransaction.CommitAsync(cancellationToken);
+                if (databaseTransaction != null)
+                    await databaseTransaction.CommitAsync(cancellationToken);
                 return await FindUserAsync(existing.Id, userId, cancellationToken);
             }
 
             var now = DateTimeOffset.UtcNow;
-            offer.RewardTemplate = await _context.ClubRewardTemplates.AsNoTracking()
+            offer.RewardTemplate = await _context.ClubRewardTemplates.AsTracking()
                 .Include(item => item.Targets)
                 .Include(item => item.PastilAITarget)
                 .FirstAsync(item => item.Id == offer.RewardTemplateId, cancellationToken);
@@ -220,7 +222,8 @@ namespace Application.Services.PastilClubSrvs.RewardRedemptionSrv
             }
             catch (InvalidOperationException exception)
             {
-                await databaseTransaction.RollbackAsync(cancellationToken);
+                if (databaseTransaction != null)
+                    await databaseTransaction.RollbackAsync(cancellationToken);
                 return Failure(exception.Message);
             }
 
@@ -234,7 +237,8 @@ namespace Application.Services.PastilClubSrvs.RewardRedemptionSrv
 
             pointTransaction.RewardRedemptionId = redemption.Id;
             await _context.SaveChangesAsync(cancellationToken);
-            await databaseTransaction.CommitAsync(cancellationToken);
+            if (databaseTransaction != null)
+                await databaseTransaction.CommitAsync(cancellationToken);
 
             return await FindUserAsync(redemption.Id, userId, cancellationToken);
         }

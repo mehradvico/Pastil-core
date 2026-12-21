@@ -50,6 +50,10 @@ namespace Application.Services.FinanceSrvs.UserBankCardSrv
         public UserBankCardSearchDto Search(UserBankCardInputDto baseSearchDto)
         {
             var model = CardsWithOwner;
+            if (baseSearchDto.OnlyProviders)
+                model = model.Where(card => _context.Providers.Any(provider => provider.UserId == card.UserId && !provider.Deleted));
+            if (baseSearchDto.BankCardId.HasValue)
+                model = model.Where(card => card.BankCardId == baseSearchDto.BankCardId.Value);
             if (baseSearchDto.UserId.HasValue)
             {
                 model = model.Where(s => s.UserId == baseSearchDto.UserId);

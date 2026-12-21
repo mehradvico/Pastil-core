@@ -2,6 +2,7 @@ using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
+using Entities.Entities.PansionField;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -12,6 +13,35 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
 {
     public static class PansionReserveRules
     {
+        public static string AdmissionError(Pansion pansion, string specificDisease, bool? declaredInfectious)
+        {
+            if (string.IsNullOrWhiteSpace(specificDisease))
+            {
+                if (declaredInfectious == true)
+                    return Resource.Notification.PansionRequiresInfectiousForSickPet;
+                var acceptsHealthyPets = pansion.IsDaycare ? !pansion.IsInfectious : pansion.OffersNormalBoarding;
+                if (acceptsHealthyPets)
+                    return null;
+                if (pansion.IsInfectious && pansion.IsNonInfectiousCare)
+                    return Resource.Notification.PansionNormalCareUnavailable;
+                return pansion.IsNonInfectiousCare
+                    ? Resource.Notification.PansionRequiresDeclaredNonInfectiousDisease
+                    : Resource.Notification.InfectiousPansionOnlyAcceptsSickPets;
+            }
+
+            if (declaredInfectious == false)
+                return pansion.IsNonInfectiousCare ? null : Resource.Notification.PansionNonInfectiousDiseaseRequiresMatchingCare;
+            if (declaredInfectious == true)
+                return pansion.IsInfectious ? null : Resource.Notification.PansionRequiresInfectiousForSickPet;
+
+            if (pansion.IsNonInfectiousCare)
+                return pansion.IsInfectious
+                    ? Resource.Notification.PansionDiseaseDeclarationRequired
+                    : Resource.Notification.PansionRequiresDeclaredNonInfectiousDisease;
+            // Older clients could book infectious care for a pet with a recorded condition before declaring its type.
+            return pansion.IsInfectious ? null : Resource.Notification.PansionRequiresInfectiousForSickPet;
+        }
+
         public static string AdminCancellationError(Entities.Entities.PansionField.PansionReserve reserve, bool? expectedReserved, string reason)
         {
             if (reserve.DoneDate.HasValue || reserve.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete)

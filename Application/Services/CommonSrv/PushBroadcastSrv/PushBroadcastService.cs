@@ -103,6 +103,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 return new BaseResultDto(false, Resource.Notification.PushBroadcastNoActiveSubscription);
 
             var counts = new PushBroadcastVDto();
+            var recipientCount = 0;
             var toDelete = new List<Entities.Entities.PushSubscription>();
             var contactDate = req.ScheduledOccurrence.HasValue
                 ? MarketingQuietHours.PushWindowDate(req.ScheduledOccurrence.Value)
@@ -145,6 +146,9 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                             toDelete.Add(s);
                     }
                 }
+                if (accepted && recipient.Key.HasValue)
+                    recipientCount++;
+
                 if (scheduledContact != null)
                 {
                     scheduledContact.Status = accepted;
@@ -156,7 +160,17 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
             if (toDelete.Count > 0)
                 _context.Set<Entities.Entities.PushSubscription>().RemoveRange(toDelete);
 
+            var broadcastAt = DateTimeOffset.UtcNow;
             await _context.SaveChangesAsync();
+            if (counts.Sent > 0)
+            {
+                await _context.PushMessages
+                    .Where(m => m.Id == msg.Id && !m.Deleted && (m.LastBroadcastAt == null || m.LastBroadcastAt < broadcastAt))
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(m => m.LastBroadcastAt, broadcastAt)
+                        .SetProperty(m => m.LastBroadcastRecipientCount, recipientCount));
+            }
+
             return new BaseResultDto<PushBroadcastVDto>(true, counts);
         }
 

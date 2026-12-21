@@ -18,6 +18,7 @@ using Dapper;
 using Entities.Entities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
@@ -95,18 +96,11 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return System.Linq.Expressions.Expression.Lambda<Func<Product, bool>>(body, SearchableName.Parameters[0]);
         }
 
-        private IQueryable<Product> BaseSaerch(ProductInputDto searchDto) => BaseSaerch(searchDto, out _);
-
-        private IQueryable<Product> BaseSaerch(ProductInputDto searchDto, out SearchQueryPlan searchPlan, bool applyStoreFilters = true,
+        private IQueryable<Product> FilterProducts(ProductInputDto searchDto, out SearchQueryPlan searchPlan, bool applyStoreFilters = true,
             bool searchItemBarcodes = false)
         {
             searchPlan = null;
-            var query = _context.Products.Include(s => s.Category).Include(s => s.Brand).Include(s => s.Status).Include(s => s.Type).Include(s => s.Picture).Where(s => !s.Deleted).AsQueryable();
-            if (searchDto.IsAdmin)
-            {
-                query = query.Include(s => s.Stores);
-            }
-            DateTime now = DateTime.Now;
+            var query = _context.Products.AsNoTracking().IgnoreAutoIncludes().Where(s => !s.Deleted);
 
             if (searchDto.Available == true)
             {
@@ -231,9 +225,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             if (searchDto.StoreId.HasValue)
             {
-                query = searchDto.ApplyStorePrice
-                    ? query.Where(s => s.ProductItems.Any(x => x.StoreId == searchDto.StoreId && x.Active && !x.Deleted))
-                    : query.Where(s => s.ProductItems.Any(x => x.StoreId == searchDto.StoreId));
+                query = FilterByStore(query, searchDto);
 
                 if (AdminStoreProductCatalog.Enabled(searchDto))
                 {
@@ -248,6 +240,16 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 }
 
             }
+            return query;
+        }
+
+        private static IQueryable<Product> FilterByStore(IQueryable<Product> query, ProductInputDto input) =>
+            input.ApplyStorePrice
+                ? query.Where(p => p.ProductItems.Any(i => i.StoreId == input.StoreId && i.Active && !i.Deleted))
+                : query.Where(p => p.ProductItems.Any(i => i.StoreId == input.StoreId));
+
+        private static IQueryable<Product> OrderProducts(IQueryable<Product> query, ProductInputDto searchDto)
+        {
             IOrderedQueryable<Product> ordered = null;
             var prioritizeInStockPictures = searchDto.Available == true && !searchDto.IsAdmin && searchDto.PrioritizeInStockPictures;
             if (searchDto.Available == true)
@@ -263,7 +265,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 var sorted = ordered == null
                     ? (descending ? query.OrderByDescending(key) : query.OrderBy(key))
                     : (descending ? ordered.ThenByDescending(key) : ordered.ThenBy(key));
-                return prioritizeInStockPictures ? sorted.ThenByDescending(s => s.Id) : sorted;
+                return sorted.ThenByDescending(s => s.Id);
             }
 
             switch (searchDto.SortBy)
@@ -271,10 +273,10 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
                 case Common.Enumerable.SortEnum.Default:
                 case Common.Enumerable.SortEnum.New:
-                    query = Sort(s => s.Id, true);
+                    query = ordered == null ? query.OrderByDescending(s => s.Id) : ordered.ThenByDescending(s => s.Id);
                     break;
                 case Common.Enumerable.SortEnum.Old:
-                    query = Sort(s => s.Id, false);
+                    query = ordered == null ? query.OrderBy(s => s.Id) : ordered.ThenBy(s => s.Id);
                     break;
                 case Common.Enumerable.SortEnum.Name:
                     query = Sort(s => s.Name, true);
@@ -310,16 +312,44 @@ namespace Application.Services.ProductSrvs.ProductSrv
                     query = Sort(s => s.SellCount, false);
                     break;
                 default:
-                    if (ordered != null)
-                        query = ordered.ThenByDescending(s => s.Id);
+                    query = ordered == null ? query.OrderByDescending(s => s.Id) : ordered.ThenByDescending(s => s.Id);
                     break;
             }
             return query;
         }
         public ProductSearchDto Search(ProductInputDto baseSearchDto, bool searchItemBarcodes = false)
         {
-            var model = BaseSaerch(baseSearchDto, out var searchPlan, searchItemBarcodes: searchItemBarcodes);
-            var result = new ProductSearchDto(baseSearchDto, model, mapper);
+            var products = FilterProducts(baseSearchDto, out var searchPlan, searchItemBarcodes: searchItemBarcodes);
+            var total = products.TagWith("Pastil.Product.Search.Count").Count();
+            var skip = (baseSearchDto.PageIndex - 1) * baseSearchDto.PageSize;
+            var result = new ProductSearchDto(baseSearchDto) { TotalCount = total };
+            if (skip < total)
+            {
+                // Keep the sort narrow even when a card includes large text and several related entities.
+                var ids = OrderProducts(products, baseSearchDto)
+                    .Skip(skip).Take(baseSearchDto.PageSize).Select(p => p.Id)
+                    .TagWith("Pastil.Product.Search.PageIds").ToList();
+                if (ids.Count > 0)
+                {
+                    // Read picture metadata with the seller pictures.
+                    var cards = _context.Products.AsNoTracking().IgnoreAutoIncludes()
+                        .Include(p => p.Brand)
+                        .Include(p => p.DiscountGroup)
+                        .Include(p => p.Status)
+                        .Include(p => p.Type)
+                        .Include(p => p.Category)
+                        .Where(p => ids.Contains(p.Id) && !p.Deleted);
+                    if (baseSearchDto.Available == true)
+                        cards = cards.Where(p => p.Active && p.StatusId != (long)ProductStatusEnum.ProductStatus_Draft);
+                    if (baseSearchDto.StoreId.HasValue)
+                        cards = FilterByStore(cards, baseSearchDto);
+                    if (baseSearchDto.CreateStoreId.HasValue)
+                        cards = cards.Where(p => p.StoreId == baseSearchDto.CreateStoreId);
+
+                    var byId = cards.TagWith("Pastil.Product.Search.Cards").ToDictionary(p => p.Id);
+                    result.List = ids.Where(byId.ContainsKey).Select(id => mapper.Map<ProductVDto>(byId[id])).ToList();
+                }
+            }
             if (searchPlan != null && baseSearchDto.Available == true && result.TotalCount > 0)
             {
                 result.CorrectedQ = searchPlan.CorrectedQuery;
@@ -327,7 +357,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             if (baseSearchDto.ApplyStorePrice) ApplyStorePrices(result.List, baseSearchDto.StoreId);
             MarkExpressShipping(result.List, baseSearchDto.StoreId);
-            MarkSellerStores(result.List);
+            LoadSellerStoresAndPictures(result.List, includeCardPictures: true);
             if (baseSearchDto.StoreId.HasValue && !baseSearchDto.ApplyStorePrice)
             {
                 var availability = Application.Services.ProductSrvs.ProductItemSrv.ProductAvailabilityReader.Read(
@@ -337,7 +367,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             if (AdminStoreProductCatalog.Enabled(baseSearchDto))
             {
-                var scope = BaseSaerch(baseSearchDto, out _, applyStoreFilters: false, searchItemBarcodes: searchItemBarcodes);
+                var scope = FilterProducts(baseSearchDto, out _, applyStoreFilters: false, searchItemBarcodes: searchItemBarcodes);
                 result.StoreFilterCounts = AdminStoreProductCatalog.Counts(
                     AdminStoreProductCatalog.States(scope, baseSearchDto.StoreId.Value), baseSearchDto);
                 AdminStoreProductCatalog.FillOffers(_context, result, baseSearchDto.StoreId.Value);
@@ -394,7 +424,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var ordered = ProductRelationQueries.InRankOrder(ids, entities, kind);
             var list = mapper.Map<List<ProductVDto>>(ordered);
             MarkExpressShipping(list, storeId);
-            MarkSellerStores(list);
+            LoadSellerStoresAndPictures(list);
             result.List = list;
             result.TotalCount = list.Count;
             return result;
@@ -513,6 +543,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             var rows = _context.ProductItems.AsNoTracking()
                 .Where(i => ids.Contains(i.ProductId) && i.StoreId == sid && i.Active && i.SystemActive && !i.Deleted && i.Quantity > 0 && i.Price > 0)
                 .Select(i => new { i.ProductId, i.Id, i.Price, i.BasePrice, i.DiscountPercent, i.DiscountGroupId, i.DiscountEndDate })
+                .TagWith("Pastil.Product.StorePrices")
                 .ToList();
             var best = rows.GroupBy(r => r.ProductId).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Price).ThenBy(r => r.Id).First());
             foreach (var item in list)
@@ -538,35 +569,67 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
         }
 
-        private void MarkSellerStores(List<ProductVDto> list)
+        private void LoadSellerStoresAndPictures(List<ProductVDto> list, bool includeCardPictures = false)
         {
             if (list == null || list.Count == 0)
                 return;
             var ids = list.Select(item => item.Id).ToList();
-            var rows = _context.ProductItems.AsNoTracking()
-                .Where(item => ids.Contains(item.ProductId) && item.Active && item.SystemActive && !item.Deleted && item.Quantity > 0
-                               && item.Store.Active && !item.Store.Deleted)
-                .GroupBy(item => new { item.ProductId, item.StoreId, item.Store.Name, item.Store.PictureId })
-                .Select(group => new { group.Key.ProductId, group.Key.StoreId, group.Key.Name, group.Key.PictureId, MinPrice = group.Min(x => x.Price) })
-                .ToList();
-            if (rows.Count == 0)
+            var offers = _context.ProductItems.AsNoTracking()
+                .Where(item => ids.Contains(item.ProductId) && item.Active && item.SystemActive && !item.Deleted && item.Quantity > 0)
+                .GroupBy(item => new { item.ProductId, item.StoreId })
+                .Select(group => new { group.Key.ProductId, group.Key.StoreId, MinPrice = group.Min(x => x.Price) });
+            var stores = _context.Stores.AsNoTracking().Where(store => store.Active && !store.Deleted);
+            var rows = (from offer in offers
+                        join store in stores on offer.StoreId equals store.Id
+                        select new { offer.ProductId, offer.StoreId, store.Name, store.PictureId, offer.MinPrice })
+                .TagWith("Pastil.Product.SellerStores").ToList();
+            if (rows.Count == 0 && !includeCardPictures)
                 return;
-            var pictureIds = rows.Where(row => row.PictureId.HasValue).Select(row => row.PictureId.Value).Distinct().ToList();
+            var byProduct = rows.ToLookup(row => row.ProductId);
+            var selected = byProduct.ToDictionary(group => group.Key,
+                group => group.OrderBy(row => row.MinPrice).ThenBy(row => row.StoreId).Take(3).ToList());
+            var referencedPictures = selected.Values.SelectMany(sellers => sellers).Select(row => row.PictureId);
+            if (includeCardPictures)
+            {
+                referencedPictures = referencedPictures.Concat(list.SelectMany(product => new[]
+                {
+                    product.PictureId, product.Brand?.IconId, product.Brand?.PictureId,
+                    product.Category?.IconId, product.Category?.PictureId,
+                }));
+            }
+            var pictureIds = referencedPictures.Where(id => id.HasValue).Select(id => id.Value).Distinct().ToList();
             var pictures = pictureIds.Count == 0
                 ? new Dictionary<long, PictureVDto>()
-                : _context.Pictures.AsNoTracking().Where(picture => pictureIds.Contains(picture.Id)).ToList()
+                : _context.Pictures.AsNoTracking().Where(picture => pictureIds.Contains(picture.Id))
+                    .TagWith("Pastil.Product.CardAndSellerPictures").ToList()
                     .ToDictionary(picture => picture.Id, picture => mapper.Map<PictureVDto>(picture));
-            var byProduct = rows.GroupBy(row => row.ProductId).ToDictionary(group => group.Key, group => group.OrderBy(row => row.MinPrice).ToList());
+            PictureVDto FindPicture(long? id) =>
+                id.HasValue && pictures.TryGetValue(id.Value, out var picture) ? picture : null;
+
             foreach (var item in list)
             {
-                if (!byProduct.TryGetValue(item.Id, out var sellers))
+                if (includeCardPictures)
+                {
+                    item.Picture = FindPicture(item.PictureId);
+                    if (item.Brand != null)
+                    {
+                        item.Brand.Icon = FindPicture(item.Brand.IconId);
+                        item.Brand.Picture = FindPicture(item.Brand.PictureId);
+                    }
+                    if (item.Category != null)
+                    {
+                        item.Category.Icon = FindPicture(item.Category.IconId);
+                        item.Category.Picture = FindPicture(item.Category.PictureId);
+                    }
+                }
+                if (!selected.TryGetValue(item.Id, out var sellers))
                     continue;
-                item.SellerStoreCount = sellers.Count;
-                item.SellerStores = sellers.Take(3).Select(row => new ProductSellerStoreVDto
+                item.SellerStoreCount = byProduct[item.Id].Count();
+                item.SellerStores = sellers.Select(row => new ProductSellerStoreVDto
                 {
                     Id = row.StoreId,
                     Name = row.Name,
-                    Picture = row.PictureId.HasValue && pictures.TryGetValue(row.PictureId.Value, out var picture) ? picture : null,
+                    Picture = FindPicture(row.PictureId),
                 }).ToList();
             }
         }
@@ -583,6 +646,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
                                && expressStoreIds.Contains(item.StoreId))
                 .Select(item => item.ProductId)
                 .Distinct()
+                .TagWith("Pastil.Product.ExpressShipping")
                 .ToHashSet();
             foreach (var item in list)
                 item.ExpressShipping = express.Contains(item.Id);
@@ -605,7 +669,10 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             return new BaseResultDto<ProductDto>(false, null);
         }
-        public async Task<BaseResultDto<ProductDto>> InsertAsyncDto(ProductDto dto)
+        public Task<BaseResultDto<ProductDto>> InsertAsyncDto(ProductDto dto)
+            => InsertAsyncDto(dto, null);
+
+        public async Task<BaseResultDto<ProductDto>> InsertAsyncDto(ProductDto dto, Func<long, Task> beforeCommit)
         {
             ProductDto saved;
             try
@@ -642,6 +709,8 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 }
 
                 await _context.SaveChangesAsync();
+                if (beforeCommit != null)
+                    await beforeCommit(item.Id);
                 saved = mapper.Map<ProductDto>(item);
                 await transaction.CommitAsync();
             }
@@ -811,8 +880,12 @@ namespace Application.Services.ProductSrvs.ProductSrv
         }
         public async Task UpdateProductPriceAsync(ProductUpdateTypeEnum productUpdateType, string Id)
         {
-            using var connection = new SqlConnection(connectionString);
-            await connection.ExecuteAsync("UpdateProductItemDiscount", new { FilterType = productUpdateType.ToString(), FilterIds = Id }, commandType: System.Data.CommandType.StoredProcedure);
+            var transaction = _context.CurrentTransaction?.GetDbTransaction();
+            using var separateConnection = transaction == null ? new SqlConnection(connectionString) : null;
+            var connection = transaction?.Connection ?? separateConnection;
+            await connection.ExecuteAsync("dbo.UpdateProductItemDiscount",
+                new { FilterType = productUpdateType.ToString(), FilterIds = Id }, transaction: transaction,
+                commandType: CommandType.StoredProcedure);
         }
 
         private async Task RefreshPriceAfterCatalogSaveAsync(long productId)

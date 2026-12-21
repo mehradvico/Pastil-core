@@ -12,6 +12,7 @@ namespace Entities.Entities.PastilClubField
         public long PointTransactionId { get; set; }
         public ClubRewardBenefitTypeEnum BenefitType { get; set; }
         public long? BenefitReferenceId { get; set; }
+        public int? RemainingAiMessages { get; set; }
         public long PointSpent { get; set; }
         public DateTimeOffset RedeemedDate { get; set; }
         public DateTimeOffset ExpiresAt { get; set; }

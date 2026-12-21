@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Services.ConsultationSrvs.ConsultationOwnerSrv;
 using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Entities.Entities;
@@ -52,6 +53,25 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     .GroupBy(x => NormalizeSource(x.Label))
                     .ToDictionary(g => g.Key ?? "", g => new { Count = g.Sum(x => x.Count), Amount = g.Sum(x => x.Amount) });
 
+                const string onlineSource = nameof(PaymentCallbackTypeEnum.ConsultationPurchase);
+                var onlinePurchases = ConsultationReservationQuery.Classify(_context.ConsultationPurchases.AsNoTracking())
+                    .Where(p => p.Kind == SettlementKindEnum.Clinic || p.Kind == SettlementKindEnum.Coach);
+                var onlineGateway = await (from payment in payments
+                                           where payment.CallBackTypeLabel == onlineSource
+                                           join reservation in onlinePurchases
+                                               on new { Id = payment.CallBackId, payment.UserId }
+                                               equals new { Id = reservation.Purchase.Id.ToString(), reservation.Purchase.UserId }
+                                           group payment by reservation.Kind into g
+                                           select new { Kind = g.Key, Count = g.Count(), Amount = g.Sum(p => p.Amount) }).ToListAsync();
+                foreach (var row in onlineGateway)
+                {
+                    var source = row.Kind == SettlementKindEnum.Clinic ? "ClinicReserve" : "CoachReserve";
+                    gateway.TryGetValue(source, out var existing);
+                    gateway[source] = new { Count = (existing?.Count ?? 0) + row.Count, Amount = (existing?.Amount ?? 0) + row.Amount };
+                    if (gateway.TryGetValue(onlineSource, out var original))
+                        gateway[onlineSource] = new { Count = original.Count - row.Count, Amount = original.Amount - row.Amount };
+                }
+
                 var debits = wallets.Where(w => !w.IsIncrease);
                 var walletSpent = new Dictionary<string, double>
                 {
@@ -62,10 +82,20 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     ["ClinicReserve"] = await debits.Where(w => w.ClinicReserveId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["CoachReserve"] = await debits.Where(w => w.CoachReserveId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["ConsultationPurchase"] = await debits.Where(w => w.ConsultationPurchaseId != null).SumAsync(w => (double?)w.Amount) ?? 0,
-                    ["Trip"] = await debits.Where(w => w.TripId != null).SumAsync(w => (double?)w.Amount) ?? 0,
+                    ["Trip"] = await debits.Where(w => w.TripId != null ||
+                        w.Payment.CallBackTypeLabel == nameof(PaymentCallbackTypeEnum.TripCheckout)).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["Cargo"] = await debits.Where(w => w.CargoId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                     ["PastilAI"] = await debits.Where(w => w.PastilAiSubscriptionId != null).SumAsync(w => (double?)w.Amount) ?? 0,
                 };
+                var onlineWallet = await (from debit in debits
+                                          join reservation in onlinePurchases on debit.ConsultationPurchaseId equals (long?)reservation.Purchase.Id
+                                          group debit by reservation.Kind into g
+                                          select new { Kind = g.Key, Amount = g.Sum(w => w.Amount) }).ToListAsync();
+                foreach (var row in onlineWallet)
+                {
+                    walletSpent[row.Kind == SettlementKindEnum.Clinic ? "ClinicReserve" : "CoachReserve"] += row.Amount;
+                    walletSpent[onlineSource] -= row.Amount;
+                }
 
                 var noShowTransferPayments = from transfer in _context.Set<ReservationTransferSettlement>().AsNoTracking()
                                              join noShow in _context.Set<ReservationNoShow>().AsNoTracking()
@@ -138,6 +168,15 @@ namespace Application.Services.FinanceSrvs.FinanceReportSrv
                     ["ConsultationPurchase"] = await consultations.SumAsync(x => (double?)x.SiteShare) ?? 0,
                     ["Trip"] = await trips.SumAsync(x => (double?)x.SiteShare) ?? 0,
                 };
+                var onlineShares = await ConsultationReservationQuery.Classify(consultations)
+                    .Where(row => row.Kind == SettlementKindEnum.Clinic || row.Kind == SettlementKindEnum.Coach)
+                    .GroupBy(row => row.Kind)
+                    .Select(group => new { Kind = group.Key, Amount = group.Sum(row => row.Purchase.SiteShare) }).ToListAsync();
+                foreach (var row in onlineShares)
+                {
+                    siteShare[row.Kind == SettlementKindEnum.Clinic ? "ClinicReserve" : "CoachReserve"] += row.Amount;
+                    siteShare[onlineSource] -= row.Amount;
+                }
                 var noShows = _context.Set<ReservationNoShow>().AsNoTracking();
                 if (from.HasValue) noShows = noShows.Where(r => r.ReserveCreatedAt >= from.Value);
                 if (to.HasValue) noShows = noShows.Where(r => r.ReserveCreatedAt < to.Value);

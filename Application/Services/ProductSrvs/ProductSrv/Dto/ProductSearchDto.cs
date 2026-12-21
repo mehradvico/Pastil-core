@@ -3,15 +3,12 @@ using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Services.ProductSrv.Iface;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
-using AutoMapper;
-using Entities.Entities;
-using System.Linq;
 
 namespace Application.Services.ProductSrv.Dto
 {
-    public class ProductSearchDto : BaseSearchDto<Product, ProductVDto>, IProductSearchFields
+    public class ProductSearchDto : BaseSearchDto<ProductVDto>, IProductSearchFields
     {
-        public ProductSearchDto(ProductInputDto dto, IQueryable<Product> list, IMapper mapper) : base(dto, list, mapper)
+        public ProductSearchDto(ProductInputDto dto) : base(dto)
         {
             this.Active = dto.Active;
             this.Available = dto.Available;

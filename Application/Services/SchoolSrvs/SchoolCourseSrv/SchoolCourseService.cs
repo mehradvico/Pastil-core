@@ -37,24 +37,24 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             return capacity.Value - takenCount;
         }
 
-        private static void ApplySessionSummary(SchoolCourseVDto vdto, IEnumerable<SchoolCourseSession> sessions)
+        private static void ApplySessionSummary(SchoolCourseVDto vdto)
         {
             vdto.IsSingleSession = vdto.SessionCount <= 1;
-            var liveSessions = sessions.Where(s => !s.Deleted).ToList();
 
             vdto.SchoolCourseSessions = vdto.SchoolCourseSessions?
                 .OrderBy(s => SchoolCourseRules.SessionStart(s.SessionDate, s.StartTime))
                 .ThenBy(s => s.Id)
                 .ToList();
 
+            var sessions = vdto.SchoolCourseSessions ?? [];
             var enrollment = SchoolCourseRules.Enrollment(vdto.Price, vdto.LateEnrollmentMode,
-                liveSessions.Select(s => SchoolCourseRules.SessionStart(s.SessionDate, s.StartTime)).ToList(), VenueBookingDates.TehranNow());
+                sessions.Select(s => SchoolCourseRules.SessionStart(s.SessionDate, s.StartTime)).ToList(), VenueBookingDates.TehranNow());
             vdto.EnrollPrice = enrollment.Price;
             vdto.RemainingSessions = enrollment.RemainingSessions;
             vdto.IsRegistrationOpen = vdto.Active && enrollment.Open &&
                                       (!vdto.RemainingCapacity.HasValue || vdto.RemainingCapacity.Value > 0);
 
-            var dates = liveSessions.Select(s => s.SessionDate).OrderBy(d => d).ToList();
+            var dates = sessions.Select(s => s.SessionDate).OrderBy(d => d).ToList();
             if (dates.Count == 0)
                 return;
 
@@ -81,7 +81,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
 
             var vdto = mapper.Map<SchoolCourseVDto>(item);
             vdto.RemainingCapacity = await RemainingCapacityAsync(item.Id, item.Capacity);
-            ApplySessionSummary(vdto, item.SchoolCourseSessions ?? new List<SchoolCourseSession>());
+            ApplySessionSummary(vdto);
 
             var acceptedPets = await _context.SchoolCoursePets
                 .Include(p => p.Pet).Include(p => p.PetBreed)
@@ -100,7 +100,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
                 .Include(c => c.SchoolCourseSessions.Where(s => !s.Deleted))
                 .Include(c => c.SchoolCourseVideos.Where(v => !v.Deleted))
                 .Where(c => !c.Deleted)
-                .AsQueryable();
+                .TagWith("Pastil.SchoolCourse.Search");
 
             if (baseSearchDto.SchoolId.HasValue)
                 model = model.Where(c => c.SchoolId == baseSearchDto.SchoolId.Value);
@@ -126,6 +126,8 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             };
 
             var result = new SchoolCourseSearchDto(baseSearchDto, model, mapper);
+            if (result.List.Count == 0)
+                return result;
 
             var courseIds = result.List.Select(c => c.Id).ToList();
             var takenCounts = SchoolCourseRules.SeatTakers(_context.SchoolReserves.Where(r => courseIds.Contains(r.SchoolCourseId)), DateTime.Now)
@@ -133,7 +135,6 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
                 .Select(g => new { g.Key, Count = g.Count() })
                 .ToDictionary(x => x.Key, x => x.Count);
 
-            var courseEntities = model.Where(c => courseIds.Contains(c.Id)).ToList();
             var acceptedPetsByCourse = _context.SchoolCoursePets
                 .Include(p => p.Pet).Include(p => p.PetBreed)
                 .Where(p => courseIds.Contains(p.SchoolCourseId) && !p.Deleted)
@@ -145,8 +146,7 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
             {
                 takenCounts.TryGetValue(item.Id, out var taken);
                 item.RemainingCapacity = item.Capacity.HasValue ? item.Capacity.Value - taken : (int?)null;
-                var entity = courseEntities.FirstOrDefault(c => c.Id == item.Id);
-                ApplySessionSummary(item, entity?.SchoolCourseSessions ?? new List<SchoolCourseSession>());
+                ApplySessionSummary(item);
 
                 item.AcceptedPets = acceptedPetsByCourse.TryGetValue(item.Id, out var acceptedPets)
                     ? mapper.Map<List<Application.Services.SchoolSrvs.SchoolCoursePetSrv.Dto.SchoolCoursePetVDto>>(acceptedPets)

@@ -86,12 +86,15 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv.Dto
         public string ServiceName { get; set; }
         public long GroomerServicePackageId { get; set; }
         public string PackageName { get; set; }
+        /// <summary>محدودیت اندازهٔ پکیج اصلی رزرو، به شکل CSV. مقدار null یعنی پکیج عمومی است.</summary>
         public string PackagePetSize { get; set; }
         public long BookerId { get; set; }
         public string BookerName { get; set; }
         public string BookerMobile { get; set; }
         public long UserPetId { get; set; }
         public string PetName { get; set; }
+        /// <summary>کد اندازهٔ فعلی پت برای تطبیق با پکیج‌ها (XS، S، M، L، XL یا G). در صورت نامشخص بودن null است.</summary>
+        public string PetSize { get; set; }
         public long? AssigneeUserId { get; set; }
         public string AssigneeName { get; set; }
         public DateTime DoDate { get; set; }
