@@ -4,11 +4,12 @@ using Microsoft.AspNetCore.Mvc;
 using Utility.BackgroundTask.Iface;
 using Utility.Reflection.Iface;
 
-namespace Api.Controllers
+namespace Api.Areas.Admin.Controllers
 {
     /// <summary>
     /// پس زمینه
     /// </summary>
+    [Area("Admin")]
     [Route("api/[controller]")]
     [ApiController]
     [Authorize(Policy = PolicyNames.SuperAdminOnly)]

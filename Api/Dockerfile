@@ -10,7 +10,7 @@ COPY Resource/Resource.csproj Resource/
 COPY Utility/Utility.csproj Utility/
 
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
-    dotnet restore Api/Api.csproj
+    dotnet restore Api/Api.csproj -p:PastilApiRuntimeOnly=true
 
 COPY . .
 
@@ -19,6 +19,7 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
     -c Release \
     -o /app/publish \
     --no-restore \
+    -p:PastilApiRuntimeOnly=true \
     /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15

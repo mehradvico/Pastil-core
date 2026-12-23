@@ -17,6 +17,14 @@
   <ItemGroup>
     <ProjectReference Include="..\Application\Application.csproj" />
     <ProjectReference Include="..\Entities\Entities.csproj" />
+  </ItemGroup>
+
+  <!-- The API runtime uses the context. Database updates run separately with the full project. -->
+  <ItemGroup Condition="'$(PastilApiRuntimeOnly)' == 'true'">
+    <Compile Remove="Migrations/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PastilApiRuntimeOnly)' != 'true'">
     <EmbeddedResource Include="..\scripts\database\SeedClubPublicRewardTemplates.sql" LogicalName="PastilClub.PolicyCatalog.sql" />
     <EmbeddedResource Include="..\scripts\database\RetireLegacyCompanion.sql" LogicalName="Pastil.RetireLegacyCompanion.sql" />
     <EmbeddedResource Include="..\scripts\database\SeedSupportTicketReplySms.sql" LogicalName="Pastil.SeedSupportTicketReplySms.sql" />

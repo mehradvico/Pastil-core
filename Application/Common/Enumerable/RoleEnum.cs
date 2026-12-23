@@ -6,6 +6,7 @@ namespace Application.Common.Enumerable
         Admin = 2,
         Provider = 3,
         Operator = 4,
-        Store = 5
+        Store = 5,
+        PrimaryAdmin = 900001
     }
 }

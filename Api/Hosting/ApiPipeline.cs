@@ -30,7 +30,7 @@ internal static class ApiPipeline
         app.UseAuthentication();
         app.UseMiddleware<Api.Middleware.SecurityAuditMiddleware>();
         app.UseAuthorization();
-        app.UseHangfireDashboard("/hangfire", new DashboardOptions
+        app.UseHangfireDashboard(Application.Common.Security.AdminCompanionPermissions.DashboardPath, new DashboardOptions
         {
             Authorization = [new AdminDashboardAuthorizationFilter()]
         });
@@ -38,7 +38,7 @@ internal static class ApiPipeline
         app.UseOutputCache();
         app.MapApiHealthChecks();
         app.MapControllers();
-        app.MapHub<NoticeHub>("/hubs/notices");
+        app.MapHub<NoticeHub>(Application.Common.Security.AdminCompanionPermissions.NoticePath);
         app.MapHub<CallHub>("/hubs/call");
         app.MapHub<Api.Hubs.SchoolLiveHub>("/hubs/schoolLive");
         app.MapHub<PushHub>("/hubs/push");

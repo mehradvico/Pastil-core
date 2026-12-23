@@ -66,7 +66,9 @@ namespace Entities.Entities
         public bool IsReturnLeg { get; set; }
         [ConcurrencyCheck]
         public DateTime? ProgressUpdateDate { get; set; }
+        public int? VenueEstimatedWaitingMinutes { get; set; }
         public DateTimeOffset? VenueWaitingStartedAt { get; set; }
+        public DateTimeOffset? VenuePlannedPickupAt { get; set; }
         public DateTimeOffset? VenueWaitingEndedAt { get; set; }
         public double? VenueWaitingUnitPrice { get; set; }
         public double? VenueWaitingPrice { get; set; }

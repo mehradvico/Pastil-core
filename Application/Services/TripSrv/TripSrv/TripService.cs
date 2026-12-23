@@ -2191,7 +2191,61 @@ namespace Application.Services.TripSrv.TripSrv
             var trip = await StoreVenueTripAsync(userId, quote.Data, userPetIds, link, paidWithReserve: false);
             await transaction.CommitAsync();
             await AnnounceLinkedTripAsync(trip);
-            return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
+            var result = mapper.Map<TripDto>(trip);
+            result.Price = quote.Data.EstimatedTripPrice;
+            if (trip.PlatformFunded)
+                result.Discount = result.Price;
+            return new BaseResultDto<TripDto>(true, result);
+        }
+
+        private sealed record VenueTripReservationInfo(DateTime Start, DateTime End, long PetId, bool IsPaid, bool Eligible);
+
+        public async Task<BaseResultDto<VenuePetResanPriceVDto>> PreviewVenueTripAsync(
+            PaymentCallbackTypeEnum type, long reserveId, long userId, VenuePetResanRequest request)
+        {
+            var reserve = type switch
+            {
+                PaymentCallbackTypeEnum.ClinicReserve => await _context.ClinicReserves.AsNoTracking()
+                    .Where(item => item.Id == reserveId && item.BookerId == userId)
+                    .Select(item => new VenueTripReservationInfo(item.DoDate, item.EndDate, item.UserPetId, item.IsReserved,
+                        !item.IsCancel && item.Status != (int)Application.Services.ClinicSrvs.ClinicReserveSrv.ClinicReserveStatusEnum.Complete &&
+                        item.Mode == (int)Entities.Entities.ClinicField.ClinicServiceModeEnum.InPerson))
+                    .FirstOrDefaultAsync(),
+                PaymentCallbackTypeEnum.GroomerReserve => await _context.GroomerReserves.AsNoTracking()
+                    .Where(item => item.Id == reserveId && item.BookerId == userId)
+                    .Select(item => new VenueTripReservationInfo(item.DoDate, item.EndDate, item.UserPetId, item.IsReserved,
+                        !item.IsCancel && item.Status != (int)GroomerReserveStatusEnum.Complete &&
+                        !item.IsHomeService && !item.PickupRequested))
+                    .FirstOrDefaultAsync(),
+                PaymentCallbackTypeEnum.CoachReserve => await _context.CoachReserves.AsNoTracking()
+                    .Where(item => item.Id == reserveId && item.BookerId == userId)
+                    .Select(item => new VenueTripReservationInfo(item.DoDate, item.EndDate, item.UserPetId, item.IsReserved,
+                        !item.IsCancel && item.Status != (int)Application.Services.CoachSrvs.CoachReserveSrv.CoachReserveStatusEnum.Complete &&
+                        item.Mode == (int)Entities.Entities.CoachField.CoachServiceModeEnum.InPerson))
+                    .FirstOrDefaultAsync(),
+                _ => null
+            };
+            if (reserve == null)
+                return new BaseResultDto<VenuePetResanPriceVDto>(false, Resource.Notification.NothingFound, null);
+            if (!reserve.Eligible)
+                return new BaseResultDto<VenuePetResanPriceVDto>(false, Resource.Notification.InvalidData, null);
+
+            var petIds = new List<long> { reserve.PetId };
+            if (type == PaymentCallbackTypeEnum.ClinicReserve && reserve.IsPaid && request?.UserPetIds?.Count > 0)
+            {
+                petIds = petIds.Concat(request.UserPetIds).Distinct().ToList();
+                if (await _context.UserPets.CountAsync(pet => petIds.Contains(pet.Id) && pet.UserId == userId && !pet.Deleted) != petIds.Count)
+                    return new BaseResultDto<VenuePetResanPriceVDto>(false, Resource.Notification.InvalidData, null);
+            }
+
+            var quote = await QuoteVenueTripAsync(type, reserveId, userId, petIds, reserve.Start, reserve.End, request);
+            if (!quote.IsSuccess)
+                return new BaseResultDto<VenuePetResanPriceVDto>(false, quote.Messages, null, quote.Code);
+
+            var draft = quote.Data;
+            return new BaseResultDto<VenuePetResanPriceVDto>(true,
+                new VenuePetResanPriceVDto(draft.EstimatedTripPrice, draft.PayablePrice, draft.RoundTrip, draft.PlatformFunded,
+                    draft.DepartureAt, draft.EstimatedWaitingMinutes, draft.WaitingUnitPrice, draft.EstimatedWaitingPrice));
         }
 
         public Task<BaseResultDto<VenuePetResanDraft>> QuoteVenueTripAsync(
@@ -2203,7 +2257,7 @@ namespace Application.Services.TripSrv.TripSrv
         {
             var now = VenueBookingDates.TehranNow();
 
-            var invalid = ValidateLinkedTripInput(request.ScheduledLeadMinutes, request.Origin, request.Destination);
+            var invalid = ValidateLinkedTripInput(request?.ScheduledLeadMinutes, request?.Origin, request?.Destination);
             if (invalid != null)
                 return new BaseResultDto<VenuePetResanDraft>(false, invalid.Messages, null);
 
@@ -2235,6 +2289,9 @@ namespace Application.Services.TripSrv.TripSrv
             if (!await VenueTripOptionsAvailableAsync(optionIds))
                 return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.InvalidData, null);
 
+            var estimatedWaitingMinutes = roundTrip
+                ? VenueTripWaiting.EstimateMinutes(type, dropOffAt, appointmentEnd) : null;
+            double? waitingUnitPrice = null;
             double price;
             try
             {
@@ -2249,6 +2306,8 @@ namespace Application.Services.TripSrv.TripSrv
                     UserPetIds = userPetIds,
                     TripOptionIds = optionIds
                 });
+                if (double.IsFinite(price) && price > 0 && estimatedWaitingMinutes.HasValue)
+                    waitingUnitPrice = Math.Max(0, await _priceCalculationService.GetWaitingUnitPriceAsync());
             }
             catch (Exception ex)
             {
@@ -2256,11 +2315,13 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.Unsuccess, null);
             }
 
-            if (!double.IsFinite(price) || price <= 0)
+            var draft = new VenuePetResanDraft(request, appointmentAt, departureAt, userPetIds[0], price,
+                PlatformFunded: true, RoundTrip: roundTrip,
+                EstimatedWaitingMinutes: estimatedWaitingMinutes, WaitingUnitPrice: waitingUnitPrice);
+            if (!double.IsFinite(price) || price <= 0 || !double.IsFinite(draft.EstimatedTripPrice))
                 return new BaseResultDto<VenuePetResanDraft>(false, Resource.Notification.FinalPriceIsNotAvailable, null);
 
-            return new BaseResultDto<VenuePetResanDraft>(true,
-                new VenuePetResanDraft(request, appointmentAt, departureAt, userPetIds[0], price, PlatformFunded: true, RoundTrip: roundTrip));
+            return new BaseResultDto<VenuePetResanDraft>(true, draft);
         }
 
         public async Task<BaseResultDto<long>> CreatePaidVenueTripAsync(PaymentCallbackTypeEnum type, long reserveId, long userId, VenuePetResanDraft draft)
@@ -2349,6 +2410,8 @@ namespace Application.Services.TripSrv.TripSrv
                 PaidWithReserve = paidWithReserve,
                 IsPaid = paidWithReserve || draft.PlatformFunded,
                 Price = draft.Price,
+                VenueEstimatedWaitingMinutes = draft.EstimatedWaitingMinutes,
+                VenueWaitingUnitPrice = draft.WaitingUnitPrice,
                 PaymentPrice = draft.PayablePrice,
                 FromWallet = draft.WalletPrice > 0,
                 WalletPrice = draft.WalletPrice

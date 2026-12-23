@@ -52,8 +52,6 @@ namespace Api.Areas.EndUser.Controllers
         public IActionResult Put(UserDto userDto)
         {
             userDto.Id = _currentUserHelper.CurrentUser.UserId;
-            userDto.RoleId = _currentUserHelper.CurrentUser.RoleId;
-            userDto.Locked = false;
             if (string.IsNullOrWhiteSpace(_currentUserHelper.CurrentUser.Mobile))
                 return Ok(new BaseResultDto(false, Resource.Notification.AccessDenied));
             userDto.Mobile = _currentUserHelper.CurrentUser.Mobile;

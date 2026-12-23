@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
@@ -21,7 +22,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             try
             {
                 var adminIds = await context.Users.AsNoTracking()
-                    .Where(user => user.RoleId == (long)RoleEnum.Admin && !user.Deleted && !user.Locked)
+                    .Where(user => SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId) && !user.Deleted && !user.Locked)
                     .Select(user => user.Id)
                     .ToListAsync();
 

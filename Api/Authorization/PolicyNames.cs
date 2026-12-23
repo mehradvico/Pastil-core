@@ -3,8 +3,7 @@ namespace Api.Authorization
     public static class PolicyNames
     {
         /// <summary>
-        /// نقش «مدیر» (claim RoleId = 2): ادمین اصلی و هر مدیر دیگر. فقط برای مسیرهای بدون controller/action (هاب SignalR، آپلود File) و
-        /// به‌عنوان لایه‌ی اضافه روی کنترلرهایی که policy «AdminArea» (RolePermission) هم دارند. دسترسی بیشتر از این به‌تنهایی نمی‌دهد.
+        /// نقش ادمین اصلی یا عادی برای گروهی از عملیات مدیریتی که مجوز همان عملیات را هم بررسی می‌کنند.
         /// </summary>
         public const string AdminOnly = "AdminOnly";
 
@@ -15,8 +14,7 @@ namespace Api.Authorization
         public const string SuperAdminOnly = "SuperAdminOnly";
 
         /// <summary>
-        /// بقیه‌ی ناحیه‌ی Admin: Admin، یا نقشی که OnTokenValidatedService برای همین controller/action مجوز RolePermission را تأیید کرده است
-        /// (جدول مجوز قبلاً از policy AdminOnly اثر نمی‌گرفت و نقش‌های تفویض‌شده عملاً کار نمی‌کردند).
+        /// مجوز ثبت‌شدهٔ عملیات جاری در نشست احرازهویت‌شدهٔ ادمین.
         /// </summary>
         public const string AdminArea = "AdminArea";
 

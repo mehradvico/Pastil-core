@@ -1,0 +1,20 @@
+# Keep the API source build independent of other services and local publish outputs.
+*
+!Directory.Build.props
+!Api/
+!Application/
+!Entities/
+!Persistence/
+!Resource/
+!Utility/
+!scripts/hesabfa/sellable_catalog.sql
+
+Persistence/Migrations/
+Api/MehradVico.Api.xml
+Api/Properties/PublishProfiles/
+**/bin/
+**/obj/
+**/.vs/
+**/.env*
+**/*.user
+**/*.log

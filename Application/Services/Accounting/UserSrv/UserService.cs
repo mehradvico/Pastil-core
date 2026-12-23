@@ -9,7 +9,6 @@ using Application.Common.Security;
 using Application.Common.Security.Iface;
 using Application.Services.Accounting.OtpVerifySrv.Dto;
 using Application.Services.Accounting.OtpVerifySrv.Iface;
-using Application.Services.Accounting.TicketSrv;
 using Application.Services.Accounting.UserSrv;
 using Application.Services.Accounting.UserSrv.Dto;
 using Application.Services.Accounting.UserSrv.Iface;
@@ -25,7 +24,6 @@ using AutoMapper;
 using Entities.Entities;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Application.Common.Interface;
 using System;
 using System.Collections.Generic;
@@ -40,7 +38,6 @@ namespace Application.Services.UserSrv
         private readonly IDataBaseContext _context;
         private readonly IMapper mapper;
         private readonly IUserTokenService userTokenSevice;
-        private readonly IConfiguration configuration;
         private readonly IOtpVerifyService otpVerifyService;
         private readonly IRegixHelper RegixHelper;
         private readonly IBaseDetailService _baseDetailService;
@@ -57,7 +54,6 @@ namespace Application.Services.UserSrv
             IUserTokenService userTokenSevice,
             IOtpVerifyService otpVerifyService,
             IMapper mapper,
-            IConfiguration configuration,
             IRegixHelper RegixHelper,
             IBaseDetailService baseDetailService,
             IMessageSenderService messageSenderService,
@@ -69,7 +65,6 @@ namespace Application.Services.UserSrv
             this._context = _context;
             this.mapper = mapper;
             this.userTokenSevice = userTokenSevice;
-            this.configuration = configuration;
             this.otpVerifyService = otpVerifyService;
             this.RegixHelper = RegixHelper;
             this._baseDetailService = baseDetailService;
@@ -159,20 +154,11 @@ namespace Application.Services.UserSrv
         }
 
 
-        public BaseResultDto UpdateSelfDto(UserDto dto)
-        {
-            var current = _context.Users.AsNoTracking()
-                .Where(s => s.Id == dto.Id && !s.Deleted)
-                .Select(s => new { s.Email, s.TwoFactorEnabled })
-                .FirstOrDefault();
-            if (current == null)
-                return new BaseResultDto(false, Resource.Notification.NothingFound);
-            dto.Email = current.Email;
-            dto.TwoFactorEnabled = current.TwoFactorEnabled || dto.TwoFactorEnabled;
-            return UpdateDto(dto);
-        }
+        public BaseResultDto UpdateSelfDto(UserDto dto) => UpdateUserDto(dto, selfUpdate: true);
 
-        public override BaseResultDto UpdateDto(UserDto dto)
+        public override BaseResultDto UpdateDto(UserDto dto) => UpdateUserDto(dto, selfUpdate: false);
+
+        private BaseResultDto UpdateUserDto(UserDto dto, bool selfUpdate)
         {
             try
             {
@@ -183,13 +169,24 @@ namespace Application.Services.UserSrv
                 }
                 else
                 {
-                    var item = _context.Users.FirstOrDefault(s => s.Id == dto.Id && !s.Deleted);
+                    var users = selfUpdate ? _context.Users.AsTracking() : _context.Users;
+                    var item = users.FirstOrDefault(s => s.Id == dto.Id && !s.Deleted);
                     if (item == null)
                     {
                         return new BaseResultDto<UserDto>(
                             false,
                             Resource.Notification.NothingFound,
                             dto);
+                    }
+
+                    if (selfUpdate)
+                    {
+                        dto.Mobile = item.Mobile;
+                        dto.Email = item.Email;
+                        dto.RoleId = item.RoleId;
+                        dto.Locked = item.Locked;
+                        dto.Password = null;
+                        dto.TwoFactorEnabled = item.TwoFactorEnabled || dto.TwoFactorEnabled;
                     }
 
                     var errors = new List<Tuple<string, string>>();
@@ -270,7 +267,8 @@ namespace Application.Services.UserSrv
                     item.CreateDate = createDate;
                     item.ReferralCode = item.ReferralCode;
 
-                    _context.Users.Update(item);
+                    if (!selfUpdate)
+                        _context.Users.Update(item);
                     _context.SaveChanges();
                     return new BaseResultDto(isSuccess: true);
                 }
@@ -282,24 +280,51 @@ namespace Application.Services.UserSrv
         }
 
 
+        public async Task<BaseResultDto> UpdatePrimaryAdminProfileAsync(
+            UserDto dto, CurrentUserDto actor, CancellationToken cancellationToken)
+        {
+            if (actor?.IsSuperAdmin != true || actor.UserId <= 0)
+                return new BaseResultDto(false, Resource.Notification.AccessDenied);
+
+            var validation = ModelHelper<UserDto>.ModelErrors(dto);
+            if (!validation.IsSuccess)
+                return new BaseResultDto(false, validation.Messages);
+
+            var updated = await _context.Users
+                .Where(user => user.Id == dto.Id && !user.Deleted && user.RoleId == (long)RoleEnum.PrimaryAdmin)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(user => user.FirstName, dto.FirstName)
+                    .SetProperty(user => user.LastName, dto.LastName)
+                    .SetProperty(user => user.IsFemale, dto.IsFemale)
+                    .SetProperty(user => user.PictureId, dto.PictureId),
+                    cancellationToken);
+            if (updated == 0)
+                return new BaseResultDto(false, Resource.Notification.UserNotFound);
+
+            _audit.Success("UpdatePrimaryAdminProfile", actor.UserId, detail: $"targetUserId={dto.Id}");
+            return new BaseResultDto(true);
+        }
+
         public async Task<BaseResultDto> ResetOtpTryCountAsync(long userId, CurrentUserDto actor)
         {
             if (actor == null || actor.UserId <= 0)
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
-            var target = _context.Users.Where(user => user.Id == userId && !user.Deleted);
-            var mobile = await target.Select(user => user.Mobile).SingleOrDefaultAsync();
-            if (string.IsNullOrWhiteSpace(mobile))
+            var userQuery = _context.Users.Where(user => user.Id == userId && !user.Deleted);
+            var target = await userQuery.Select(user => new { user.Mobile, user.RoleId }).SingleOrDefaultAsync();
+            if (target == null || string.IsNullOrWhiteSpace(target.Mobile))
                 return new BaseResultDto(false, Resource.Notification.UserNotFound);
-            if (SuperAdminIdentity.IsSuperAdminMobile(mobile, configuration) && (!actor.IsSuperAdmin || actor.UserId != userId))
+            if (SuperAdminIdentity.IsPrimaryRole(target.RoleId) && !actor.IsSuperAdmin)
                 return new BaseResultDto(false, Resource.Notification.AccessDenied);
 
-            var otpMobile = mobile.ToEnglishDigits();
+            var allowedTarget = userQuery.Where(user => user.Mobile == target.Mobile &&
+                (actor.IsSuperAdmin || user.RoleId != (long)RoleEnum.PrimaryAdmin));
+            var otpMobile = target.Mobile.ToEnglishDigits();
             var updated = await _context.OtpVerifies
-                .Where(otp => otp.Mobile == otpMobile && target.Any(user => user.Mobile == mobile))
+                .Where(otp => otp.Mobile == otpMobile && allowedTarget.Any())
                 .ExecuteUpdateAsync(set => set.SetProperty(otp => otp.TryCount, 0));
 
-            if (updated == 0 && !await target.AnyAsync(user => user.Mobile == mobile))
+            if (updated == 0 && !await allowedTarget.AnyAsync())
                 return new BaseResultDto(false, Resource.Notification.UserNotFound);
 
             otpVerifyService.ResetSendHistory(otpMobile);
@@ -368,7 +393,7 @@ namespace Application.Services.UserSrv
             }
             else if (searchDto.RoleEnum.HasValue)
             {
-                query = query.Where(s => s.Role.Label == searchDto.RoleEnum.ToString());
+                query = FilterByRole(query, searchDto.RoleEnum.Value);
             }
             if (!string.IsNullOrEmpty(searchDto.Q))
             {
@@ -472,24 +497,31 @@ namespace Application.Services.UserSrv
                 return (new SessionError(SessionError.AccessExpired), false);
             if (userToken.User.Deleted || userToken.User.Locked)
                 return (new SessionError(SessionError.Account), false);
-            else if (tokenRoleId.HasValue && tokenRoleId.Value != userToken.User.RoleId)
+
+            var customerMfaVerified = SuperAdminIdentity.HasCustomerMfa(userToken);
+            var sessionRoleId = customerMfaVerified ? (long)RoleEnum.Customer : userToken.User.RoleId;
+            if (tokenRoleId.HasValue && tokenRoleId.Value != sessionRoleId)
                 return (new SessionError(SessionError.Token), false);
 
-            var isSuperAdmin = SuperAdminIdentity.Matches(userToken.User, configuration);
-            if (isSuperAdmin)
-                return (new BaseResultDto(isSuccess: true), true);
+            var panelMfaVerified = PanelSessionDevice.HasVerifiedMfa(userToken);
+            if (SuperAdminIdentity.HasAdminPanelAccess(userToken.User) && !panelMfaVerified && !customerMfaVerified)
+                return (new SessionError(SessionError.Expired), false);
+            var isSuperAdmin = panelMfaVerified && SuperAdminIdentity.Matches(userToken.User);
 
             if (string.Equals(area, "Admin", StringComparison.OrdinalIgnoreCase) &&
-                (string.IsNullOrWhiteSpace(controller) || string.IsNullOrWhiteSpace(action) ||
+                (!panelMfaVerified || string.IsNullOrWhiteSpace(controller) || string.IsNullOrWhiteSpace(action) ||
                  userToken.User.Role?.Permissions?.Any(s => !s.Deleted &&
                      string.Equals(s.Area, area, StringComparison.OrdinalIgnoreCase) &&
                      string.Equals(s.Controller, controller, StringComparison.OrdinalIgnoreCase) &&
-                     string.Equals(s.Action, action, StringComparison.OrdinalIgnoreCase)) != true) &&
-                !(TicketAccessRules.IsQueueClaimAction(controller, action) &&
-                  TicketAccessRules.CanClaimQueue(userToken.User.Role?.Permissions)))
+                     string.Equals(s.Action, action, StringComparison.OrdinalIgnoreCase)) != true))
                 return (new SessionError(SessionError.Permission, Resource.Notification.YouHaveNotPermission), false);
 
-            return (new BaseResultDto(isSuccess: true), false);
+            if (customerMfaVerified && string.Equals(area, "EndUser", StringComparison.OrdinalIgnoreCase) &&
+                (string.Equals(controller, "ChangeMobile", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(controller, "ChangeEmail", StringComparison.OrdinalIgnoreCase)))
+                return (new SessionError(SessionError.Permission), false);
+
+            return (new BaseResultDto(isSuccess: true), isSuperAdmin);
         }
 
         public async Task<BaseResultDto> SignIn(SignInDto user, string installationKeyHash = null)
@@ -498,12 +530,13 @@ namespace Application.Services.UserSrv
             {
                 return new BaseResultDto(false, Resource.Notification.PleaseEnterEitherMobileOrEmail);
             }
-            user.Mobile = await user.Mobile.ToEnglishDigitsAsync();
+            user.Mobile = (await user.Mobile.ToEnglishDigitsAsync()).Trim();
             user.Password = await user.Password.ToEnglishDigitsAsync();
             user.Code = await user.Code.ToEnglishDigitsAsync();
             var item = await _context.Users
                 .Include(s => s.Role)
                 .ThenInclude(s => s.Permissions)
+                .OrderBy(x => x.Deleted)
                 .FirstOrDefaultAsync(x => (!string.IsNullOrEmpty(x.Mobile) && x.Mobile == user.Mobile) || (!string.IsNullOrEmpty(x.Email) && x.Email == user.Mobile));
             if (item == null)
             {
@@ -520,17 +553,14 @@ namespace Application.Services.UserSrv
                 _audit.Failure("SignIn", item.Id, user.Mobile, "account_locked");
                 return new SessionError(SessionError.Account);
             }
-            var isSuperAdmin = SuperAdminIdentity.Matches(item, configuration);
+            var requiresAdminMfa = SuperAdminIdentity.HasAdminPanelAccess(item);
             var isPanelLogin = user.IsAdmin || user.IsSiteAdmin;
-            if (isPanelLogin &&
-                !isSuperAdmin &&
-                !item.Role.Permissions.Any(permission => !permission.Deleted && permission.Area == "Admin"))
+            if (isPanelLogin && !requiresAdminMfa)
             {
                 _audit.Failure("SignIn", item.Id, user.Mobile, "panel_access_denied");
                 return new SessionError(SessionError.Permission);
             }
             if (user.IsSiteAdmin &&
-                !isSuperAdmin &&
                 !item.Role.Permissions.Any(permission =>
                     !permission.Deleted &&
                     permission.Area == "Admin" &&
@@ -540,60 +570,58 @@ namespace Application.Services.UserSrv
                 return new SessionError(SessionError.Permission);
             }
 
-            var codeVerified = await otpVerifyService.IsVerified(new OtpVerifyVDto() { Mobile = item.Mobile, Email = item.Email, Code = user.Code, IsAdmin = user.IsAdmin });
-            var forceTwoFactor = isSuperAdmin && SuperAdminIdentity.RequireTwoFactor(configuration);
-            if (forceTwoFactor && string.IsNullOrEmpty(item.Password))
+            if (requiresAdminMfa)
             {
-                _audit.Failure("SignIn", item.Id, user.Mobile, "super_admin_password_not_set");
-                return new BaseResultDto(isSuccess: false, val1: Resource.Notification.PleaseEnterThePassword, val2: nameof(user.Password));
-            }
-            if (item.TwoFactorEnabled || forceTwoFactor)
-            {
-                if (codeVerified.IsSuccess == false)
+                if (string.IsNullOrEmpty(item.Password) || string.IsNullOrEmpty(user.Password))
+                    return new BaseResultDto(false, val1: Resource.Notification.PleaseEnterThePassword, val2: nameof(user.Password));
+                if (string.IsNullOrWhiteSpace(user.Code))
+                    return new BaseResultDto(false, val1: Resource.Notification.PleaseEnterTheCode, val2: nameof(user.Code));
+                var passwordCheck = await CheckPasswordThrottledAsync(item, user.Password, "SignIn", user.Mobile);
+                if (passwordCheck.Blocked != null) return passwordCheck.Blocked;
+                if (!passwordCheck.Succeeded) return new BaseResultDto(false, Resource.Notification.UserNotFound);
+                if (!await otpVerifyService.TryConsumeAdminLoginCodeAsync(item.Mobile, user.Code, isPanelLogin))
                 {
-                    _audit.Failure("SignIn", item.Id, user.Mobile, "otp_invalid_2fa");
-                    return new BaseResultDto(isSuccess: false, val1: Resource.Notification.TheCodeIsWrong, val2: nameof(user.Code));
-
-                }
-                if (string.IsNullOrEmpty(user.Password))
-                    return new BaseResultDto(isSuccess: false, val1: Resource.Notification.PleaseEnterThePassword, val2: nameof(user.Password));
-                var twoFactorPassword = await CheckPasswordThrottledAsync(item, user.Password, "SignIn", user.Mobile);
-                if (twoFactorPassword.Blocked != null)
-                    return twoFactorPassword.Blocked;
-                if (!twoFactorPassword.Succeeded)
-                {
-                    return new BaseResultDto(isSuccess: false, val: Resource.Notification.UserNotFound);
+                    _audit.Failure("SignIn", item.Id, user.Mobile, "admin_otp_invalid");
+                    return new BaseResultDto(false, val1: Resource.Notification.TheCodeIsWrong, val2: nameof(user.Code));
                 }
             }
             else
             {
-                bool success = false;
-                if (!string.IsNullOrEmpty(user.Code))
+                var verifyCode = item.TwoFactorEnabled || !string.IsNullOrEmpty(user.Code);
+                var usesTarantulaCode = false;
+                if (verifyCode)
                 {
-                    if (codeVerified.IsSuccess == false)
+                    var otp = new OtpVerifyVDto
                     {
-                        _audit.Failure("SignIn", item.Id, user.Mobile, "otp_invalid");
-                        return new BaseResultDto(isSuccess: false, val1: Resource.Notification.TheCodeIsWrong, val2: nameof(user.Code));
+                        Mobile = item.Mobile,
+                        Email = item.Email,
+                        Code = user.Code
+                    };
+                    var codeVerified = await otpVerifyService.IsVerified(otp);
+                    if (!codeVerified.IsSuccess && SuperAdminIdentity.HasTarantulaAccess(item))
+                    {
+                        otp.IsAdmin = true;
+                        usesTarantulaCode = (await otpVerifyService.IsVerified(otp)).IsSuccess;
                     }
-                    success = true;
+                    if (!codeVerified.IsSuccess && !usesTarantulaCode)
+                    {
+                        _audit.Failure("SignIn", item.Id, user.Mobile, item.TwoFactorEnabled ? "otp_invalid_2fa" : "otp_invalid");
+                        return new BaseResultDto(false, val1: Resource.Notification.TheCodeIsWrong, val2: nameof(user.Code));
+                    }
                 }
-                if (success == false)
+                if (item.TwoFactorEnabled || !verifyCode)
                 {
                     if (string.IsNullOrEmpty(user.Password))
-                        return new BaseResultDto(isSuccess: false, val1: Resource.Notification.PleaseEnterThePassword, val2: nameof(user.Password));
+                        return new BaseResultDto(false, val1: Resource.Notification.PleaseEnterThePassword, val2: nameof(user.Password));
                     var passwordCheck = await CheckPasswordThrottledAsync(item, user.Password, "SignIn", user.Mobile);
-                    if (passwordCheck.Blocked != null)
-                        return passwordCheck.Blocked;
-                    if (!passwordCheck.Succeeded)
-                    {
-                        return new BaseResultDto(isSuccess: false, val: Resource.Notification.UserNotFound);
-                    }
+                    if (passwordCheck.Blocked != null) return passwordCheck.Blocked;
+                    if (!passwordCheck.Succeeded) return new BaseResultDto(false, Resource.Notification.UserNotFound);
                 }
-
+                if (usesTarantulaCode && !await otpVerifyService.TryConsumeAdminLoginCodeAsync(item.Mobile, user.Code))
+                    return new BaseResultDto(false, val1: Resource.Notification.TheCodeIsWrong, val2: nameof(user.Code));
+                if (verifyCode && !usesTarantulaCode)
+                    await otpVerifyService.ConsumeAsync(item.Mobile, item.Email);
             }
-
-            if (!string.IsNullOrEmpty(user.Code) && codeVerified.IsSuccess)
-                await otpVerifyService.ConsumeAsync(item.Mobile, item.Email);
 
             var tokenResult = await userTokenSevice.ResetTokenAsync(
                 item,
@@ -601,7 +629,9 @@ namespace Application.Services.UserSrv
                 isPanelLogin ? user.RememberMe : true,
                 deviceId: user.DeviceId,
                 preserveExistingSessions: true,
-                installationKeyHash: installationKeyHash);
+                installationKeyHash: installationKeyHash,
+                adminMfaVerified: requiresAdminMfa && isPanelLogin,
+                customerMfaVerified: requiresAdminMfa && !isPanelLogin);
             if (!tokenResult.IsSuccess) return tokenResult;
             _audit.Success("SignIn", item.Id, user.Mobile, isPanelLogin ? "panel" : "client");
             await ChangUserCartAsync(item.Id, user.CartCode);
@@ -657,10 +687,15 @@ namespace Application.Services.UserSrv
 
             if (verification.NeedsRehash)
             {
-                user.Password = _passwordService.HashPassword(
-                    user,
-                    providedPassword);
-                await _context.SaveChangesAsync();
+                var previousHash = user.Password;
+                var newHash = _passwordService.HashPassword(user, providedPassword);
+                var updated = await _context.Users
+                    .Where(account => account.Id == user.Id && !account.Deleted && !account.Locked &&
+                        account.Password == previousHash)
+                    .ExecuteUpdateAsync(set => set.SetProperty(account => account.Password, newHash));
+                if (updated != 1)
+                    return false;
+                user.Password = newHash;
             }
 
             return true;
@@ -1029,7 +1064,7 @@ namespace Application.Services.UserSrv
             var item = await _context.Users.FirstOrDefaultAsync(s =>
                         (hasMobile ? s.Mobile == dto.Mobile : s.Email == dto.Email)
                         && s.Deleted != true && s.Locked != true);
-            if (item != null && SuperAdminIdentity.IsSuperAdminMobile(item.Mobile, configuration))
+            if (item?.RoleId == (long)RoleEnum.PrimaryAdmin)
             {
                 _audit.Failure("ResetPassword", item.Id, dto.Mobile ?? dto.Email, "super_admin_blocked");
                 return new BaseResultDto(false, val: Resource.Notification.InvalidData);
@@ -1088,17 +1123,30 @@ namespace Application.Services.UserSrv
                 var hashed = token.Tosha256Hash();
                 var userToken = await _context.UserTokens.AsNoTracking()
                     .Include(s => s.User)
-                    .Include(s => s.User).ThenInclude(s => s.Picture).Include(s => s.User).ThenInclude(s => s.Role)
+                    .Include(s => s.User).ThenInclude(s => s.Picture)
+                    .Include(s => s.User).ThenInclude(s => s.Role).ThenInclude(s => s.Permissions)
                     .Include(s => s.User).Include(s => s.User).ThenInclude(s => s.Driver)
                     .Include(s => s.User).ThenInclude(s => s.UserCurrentLocation).ThenInclude(s => s.City)
                     .Include(s => s.User).ThenInclude(s => s.UserCurrentLocation).ThenInclude(s => s.Neighborhood)
                     .Include(s => s.User).ThenInclude(s => s.Stores).FirstOrDefaultAsync(x =>
                         x.TokenHash == hashed && !x.User.Deleted && !x.User.Locked);
-                if (userToken != null)
+                if (userToken == null)
+                    return null;
+
+                var customerMfaVerified = SuperAdminIdentity.HasCustomerMfa(userToken);
+                var panelMfaVerified = PanelSessionDevice.HasVerifiedMfa(userToken);
+                if (customerMfaVerified || panelMfaVerified || !SuperAdminIdentity.HasAdminPanelAccess(userToken.User))
                 {
                     var currentUser = mapper.Map<CurrentUserDto>(userToken.User);
+                    if (customerMfaVerified)
+                    {
+                        currentUser.RoleId = (long)RoleEnum.Customer;
+                        currentUser.RoleEnum = nameof(RoleEnum.Customer);
+                        currentUser.RoleName = await _context.Roles.Where(role => role.Id == (long)RoleEnum.Customer)
+                            .Select(role => role.Name).FirstOrDefaultAsync();
+                    }
                     await PopulateProviderIdentityAsync(currentUser);
-                    currentUser.IsSuperAdmin = SuperAdminIdentity.Matches(userToken.User, configuration);
+                    currentUser.IsSuperAdmin = panelMfaVerified && SuperAdminIdentity.Matches(userToken.User);
                     currentUser.Expertise = await ResolveProfileExpertiseAsync(
                         userToken.User.Id,
                         userToken.User.Expertise);
@@ -1125,7 +1173,6 @@ namespace Application.Services.UserSrv
                 return null;
             var currentUser = mapper.Map<CurrentUserDto>(user);
             await PopulateProviderIdentityAsync(currentUser);
-            currentUser.IsSuperAdmin = SuperAdminIdentity.Matches(user, configuration);
             currentUser.Expertise = await ResolveProfileExpertiseAsync(user.Id, user.Expertise);
             currentUser.CanSetExpertise = currentUser.CanSetExpertise || await CanHaveExpertiseAsync(user.Id);
             return currentUser;
@@ -1136,13 +1183,22 @@ namespace Application.Services.UserSrv
             var model = _context.Users
                 .Include(s => s.UserCurrentLocation).ThenInclude(s => s.City)
                 .Include(s => s.UserCurrentLocation).ThenInclude(s => s.Neighborhood)
-                .Where(s => !s.Deleted && !s.Locked && s.Role.Label == roleEnum.ToString());
-            return mapper.Map<List<UserVDto>>(model);
+                .Where(s => !s.Deleted && !s.Locked);
+            return mapper.Map<List<UserVDto>>(FilterByRole(model, roleEnum));
         }
+
+        private static IQueryable<User> FilterByRole(IQueryable<User> query, RoleEnum role) =>
+            role == RoleEnum.Admin
+                ? query.Where(user => SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId))
+                : query.Where(user => user.RoleId == (long)role);
         public async Task<BaseResultDto> UserDetail(UserDetailDto user)
         {
-            user.Mobile = await user.Mobile.ToEnglishDigitsAsync();
-            var item = await _context.Users.FirstOrDefaultAsync(x => x.Mobile == user.Mobile || x.Email == user.Mobile);
+            if (string.IsNullOrWhiteSpace(user.Mobile))
+                return new BaseResultDto(false, Resource.Notification.PleaseEnterEitherMobileOrEmail);
+
+            user.Mobile = (await user.Mobile.ToEnglishDigitsAsync()).Trim();
+            var item = await _context.Users.Include(x => x.Role).ThenInclude(x => x.Permissions)
+                .FirstOrDefaultAsync(x => !x.Deleted && (x.Mobile == user.Mobile || x.Email == user.Mobile));
             if (item == null)
                 return new BaseResultDto(isSuccess: true, code: (int)ResultCodeEnum.SignUp);
             else
@@ -1151,8 +1207,7 @@ namespace Application.Services.UserSrv
                 {
                     return new BaseResultDto(isSuccess: false, val: Resource.Notification.TheUserAccountIsBlocked, code: (int)ResultCodeEnum.Locked);
                 }
-                else if (item.TwoFactorEnabled == false &&
-                         !(SuperAdminIdentity.Matches(item, configuration) && SuperAdminIdentity.RequireTwoFactor(configuration)))
+                else if (!item.TwoFactorEnabled && !SuperAdminIdentity.HasAdminPanelAccess(item))
                 {
                     return new BaseResultDto(isSuccess: true, code: (int)ResultCodeEnum.OneFactor);
                 }
@@ -1176,9 +1231,8 @@ namespace Application.Services.UserSrv
             {
                 return new BaseResultDto(isSuccess: false, val: Resource.Notification.TheUserAccountIsBlocked, code: 4);
             }
-            if (!SuperAdminIdentity.Matches(item, configuration) &&
-                !item.Role.Permissions.Any(p => !p.Deleted && (p.Area == "Admin" ||
-                    (forTarantula && TarantulaDirectLogin.Matches(p.Area, p.Controller, p.Action)))))
+            if (!SuperAdminIdentity.HasAdminPanelAccess(item) &&
+                !(forTarantula && SuperAdminIdentity.HasTarantulaAccess(item)))
             {
                 return new BaseResultDto(isSuccess: false, val: Resource.Notification.AccessDenied, code: 1);
             }

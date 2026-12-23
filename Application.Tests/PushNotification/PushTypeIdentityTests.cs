@@ -3,6 +3,7 @@ using Application.Common.PostCommit;
 using Application.Services.CommonSrv.PushNotificationSrv;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.CommonSrv.PushSubscriptionSrv.Dto;
+using Application.Services.ReservationAutomationSrv;
 using Application.Tests.Coach;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -105,6 +106,76 @@ public class PushTypeIdentityTests : IClassFixture<CoachLocalDbFixture>
         Assert.Equal(custom.Id, row.PushPatternId);
         Assert.Equal("custom", row.Token1);
         Assert.Empty(signal.Calls);
+    }
+
+    [Fact]
+    public async Task ConcurrentUnpaidReminderClaims_OnlyClaimOnePushPerUser()
+    {
+        Assert.True(_db.Available, "SQL LocalDB is required for concurrent push claims.");
+        var seed = _db.Seed();
+        using var context = _db.NewContext();
+        var pattern = await PatternAsync(context, 10177, nameof(PushTypeEnum.PushUnpaidReserve));
+        var first = new PushNotification { UserId = seed.OtherUserId, PushPatternId = pattern.Id, CreateDate = DateTime.Now };
+        var second = new PushNotification { UserId = seed.OtherUserId, PushPatternId = pattern.Id, CreateDate = DateTime.Now };
+        var otherUser = new PushNotification { UserId = seed.LikerUserId, PushPatternId = pattern.Id, CreateDate = DateTime.Now };
+        context.PushNotifications.AddRange(first, second, otherUser);
+        await context.SaveChangesAsync();
+
+        async Task<bool> ClaimAsync(PushNotification push)
+        {
+            using var worker = _db.NewContext();
+            return await ReservationAutomationGuard.TryClaimAsync(worker, pushId: push.Id, unpaidReminderUserId: push.UserId);
+        }
+
+        var claims = await Task.WhenAll(ClaimAsync(first), ClaimAsync(second));
+        Assert.Single(claims, claimed => claimed);
+        Assert.True(await ClaimAsync(otherUser));
+
+        var rows = await context.PushNotifications.AsNoTracking().Where(p => p.UserId == seed.OtherUserId).ToListAsync();
+        Assert.Single(rows, p => p.IsSend && p.Status == null);
+        Assert.Single(rows, p => p.IsSend && p.Status == false && p.StatusText == "UNPAID_RESERVATION_REMINDER_SUPPRESSED");
+    }
+
+    [Fact]
+    public async Task UnpaidReservations_QueueOneInitialReminderAndRejectAnOldSecondStage()
+    {
+        Assert.True(_db.Available, "SQL LocalDB is required for queued reminder checks.");
+        var world = await CoachReserveTestKit.BuildWorldAsync(_db);
+        var reservations = CoachReserveTestKit.NewReserveService(_db);
+        var first = await reservations.CreateAsync(CoachReserveTestKit.Input(world, CoachReserveTestKit.Tomorrow(10)), world.BookerId);
+        var second = await reservations.CreateAsync(CoachReserveTestKit.Input(world, CoachReserveTestKit.Tomorrow(12)), world.BookerId);
+        Assert.True(first.IsSuccess);
+        Assert.True(second.IsSuccess);
+
+        using var context = _db.NewContext();
+        await PatternAsync(context, 10177, nameof(PushTypeEnum.PushUnpaidReserve));
+        var createdAt = DateTime.Now.AddMinutes(-45);
+        await context.CoachReserves.Where(r => r.Id == first.Data.Id || r.Id == second.Data.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.CreateDate, createdAt));
+        context.ReservationAutomationSettings.Add(new ReservationAutomationSetting
+        {
+            Enabled = true, ActivatedAt = createdAt.AddHours(-1),
+            PrimaryAdminId = world.Seed.OwnerUserId, BackupAdminId = world.Seed.OtherUserId
+        });
+        context.ReservationAutomationRules.Add(new ReservationAutomationRule
+        {
+            Service = "training", Scenario = "payment", Enabled = true,
+            InitialMinutes = 0, ReminderMinutes = 10, AdminMinutes = 25, BackupMinutes = 35
+        });
+        await context.SaveChangesAsync();
+
+        var automation = CoachReserveTestKit.NewAutomation(context);
+        Assert.Equal(1, await automation.RunAsync());
+        Assert.Equal(0, await automation.RunAsync());
+        var delivery = await context.ReservationAutomationDeliveries.AsTracking()
+            .SingleAsync(d => d.UserId == world.BookerId && d.Label == nameof(PushTypeEnum.PushUnpaidReserve));
+        Assert.Equal(0, delivery.Stage);
+        Assert.True(delivery.PushNotificationId.HasValue);
+        Assert.True(await ReservationAutomationGuard.AllowAsync(context, pushId: delivery.PushNotificationId));
+
+        delivery.Stage = 1;
+        await context.SaveChangesAsync();
+        Assert.False(await ReservationAutomationGuard.AllowAsync(context, pushId: delivery.PushNotificationId));
     }
 
     private static async Task<PushPattern> PatternAsync(DataBaseContext context, long actualId, string label)

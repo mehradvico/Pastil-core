@@ -38,9 +38,23 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
 
             var route = context.HttpContext.Request.RouteValues;
             var area = route["area"] as string;
+            var controller = route["controller"] as string;
+            var action = route["action"] as string;
+            var path = context.HttpContext.Request.Path;
+            if (string.IsNullOrEmpty(area))
+            {
+                if (path.StartsWithSegments(AdminCompanionPermissions.DashboardPath))
+                    (area, controller, action) = ("Admin", AdminCompanionPermissions.DashboardController, "Access");
+                else if (path.StartsWithSegments(AdminCompanionPermissions.NoticePath))
+                    (area, controller, action) = ("Admin", AdminCompanionPermissions.NoticeController, "Connect");
+                else if (string.Equals(controller, AdminCompanionPermissions.PictureController, System.StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(action, "Put", System.StringComparison.OrdinalIgnoreCase) &&
+                    HttpMethods.IsPut(context.HttpContext.Request.Method))
+                    area = "Admin";
+            }
             long? tokenRoleId = long.TryParse(context.Principal.FindFirst("RoleId")?.Value, out var roleId) ? roleId : null;
             var (userCheck, isSuperAdmin) = await userService.CheckUserWithIdentityAsync(token.UnsafeToString(), userId,
-                area, route["controller"] as string, route["action"] as string, tokenRoleId);
+                area, controller, action, tokenRoleId);
             if (!userCheck.IsSuccess)
             {
                 context.NoResult();
@@ -49,13 +63,10 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             }
 
             if (isSuperAdmin)
-            {
                 context.HttpContext.Items[SuperAdminIdentity.VerifiedItemKey] = true;
-                return;
-            }
 
             if (string.Equals(area, "admin", System.StringComparison.OrdinalIgnoreCase))
-                context.HttpContext.Items["Pastil.AdminAreaPermissionVerified"] = true;
+                context.HttpContext.Items[SuperAdminIdentity.AdminAreaPermissionItemKey] = true;
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using Application.Common.Dto.Result;
+﻿using Application.Common.Security;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
@@ -123,7 +124,7 @@ namespace Application.Services.Accounting.DriverSrv
                 }
                 else
                 {
-                    var isAdmin = _currentUser.CurrentUser?.RoleId == (long)RoleEnum.Admin;
+                    var isAdmin = SuperAdminIdentity.IsBuiltInAdminRole(_currentUser.CurrentUser?.RoleId);
 
                     var item = mapper.Map<Driver>(dto);
                     if (!isAdmin)

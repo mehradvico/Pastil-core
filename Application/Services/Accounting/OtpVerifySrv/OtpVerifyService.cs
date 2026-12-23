@@ -21,6 +21,9 @@ namespace Application.Services.Accounting.OtpVerifySrv
 {
     public class OtpVerifyService : IOtpVerifyService
     {
+        private const int CustomerLoginCodeLength = 4;
+        private const int AdminPanelCodeLength = 6;
+
         private readonly IDataBaseContext _context;
         private readonly IMapper mapper;
         private readonly IMessageSenderService _messageSenderService;
@@ -71,27 +74,29 @@ namespace Application.Services.Accounting.OtpVerifySrv
                         return new BaseResultDto<OtpVerifyVDto>(isSuccess: false, messages: errors, dto);
                     }
 
-                    var admin = dto.IsAdmin && dto.Type == MessageTypeEnum.Otp
+                    var account = dto.Type == MessageTypeEnum.Otp
                         ? await _context.Users.AsNoTracking()
                             .Include(user => user.Role).ThenInclude(role => role.Permissions)
                             .FirstOrDefaultAsync(user => !user.Deleted && !user.Locked &&
                                 ((!string.IsNullOrEmpty(dto.Mobile) && user.Mobile == dto.Mobile) ||
                                  (!string.IsNullOrEmpty(dto.Email) && user.Email == dto.Email)))
                         : null;
-                    var adminOtp = admin != null &&
-                        (admin.RoleId == (long)RoleEnum.Admin ||
-                         admin.Role?.Permissions?.Any(p => !p.Deleted && (p.Area == "Admin" ||
-                             TarantulaDirectLogin.Matches(p.Area, p.Controller, p.Action))) == true);
-                    if (dto.IsAdmin && dto.Type == MessageTypeEnum.Otp && !adminOtp)
+                    var hasAdminAccess = SuperAdminIdentity.HasAdminPanelAccess(account);
+                    var adminPanelOtp = dto.IsAdmin && (hasAdminAccess || SuperAdminIdentity.HasTarantulaAccess(account));
+                    if (dto.IsAdmin && dto.Type == MessageTypeEnum.Otp && !adminPanelOtp)
                         return new BaseResultDto<OtpVerifyVDto>(false, Resource.Notification.AccessDenied, dto);
-                    var codeLength = adminOtp ? 6 : dto.Type == MessageTypeEnum.Otp ? 4 : GenerateHelper.OtpLength;
-                    var messageType = adminOtp ? MessageTypeEnum.AdminOtp : dto.Type;
-                    var otpMobile = adminOtp ? admin.Mobile : dto.Mobile;
-                    if (adminOtp)
+                    // Keep both ways of signing in to an admin account separate from recovery codes.
+                    var isAdminLoginCode = hasAdminAccess || adminPanelOtp;
+                    var codeLength = adminPanelOtp ? AdminPanelCodeLength :
+                        dto.Type == MessageTypeEnum.Otp ? CustomerLoginCodeLength : GenerateHelper.OtpLength;
+                    var messageType = adminPanelOtp ? MessageTypeEnum.AdminOtp : dto.Type;
+                    var otpMobile = isAdminLoginCode ? account.Mobile : dto.Mobile;
+                    if (isAdminLoginCode && string.IsNullOrWhiteSpace(otpMobile))
+                        return new BaseResultDto<OtpVerifyVDto>(false, Resource.Notification.SettingsAreNotComplete, dto);
+                    if (adminPanelOtp &&
+                        !await _context.SmsSettings.AnyAsync(setting => setting.SmsType.Label == nameof(MessageTypeEnum.AdminOtp)))
                     {
-                        if (string.IsNullOrWhiteSpace(otpMobile) ||
-                            !await _context.SmsSettings.AnyAsync(setting => setting.SmsType.Label == nameof(MessageTypeEnum.AdminOtp)))
-                            return new BaseResultDto<OtpVerifyVDto>(false, Resource.Notification.SettingsAreNotComplete, dto);
+                        return new BaseResultDto<OtpVerifyVDto>(false, Resource.Notification.SettingsAreNotComplete, dto);
                     }
 
                     var sendDecision = OtpSendRules.TryRegisterSend(_cache, string.IsNullOrEmpty(otpMobile) ? dto.Email : otpMobile, DateTime.Now);
@@ -104,7 +109,14 @@ namespace Application.Services.Accounting.OtpVerifySrv
                         return new BaseResultDto<OtpVerifyVDto>(isSuccess: false, messages: errors, dto);
                     }
 
-                    var item = await _context.OtpVerifies.FirstOrDefaultAsync(s => (string.IsNullOrEmpty(otpMobile) == false && s.Mobile == otpMobile) || (string.IsNullOrEmpty(dto.Email) == false && s.Email == dto.Email));
+                    var otpEmail = isAdminLoginCode ? account.Email : dto.Email;
+                    await using var transaction = isAdminLoginCode ? await _context.BeginTransactionAsync() : null;
+                    if (isAdminLoginCode)
+                        await _context.AcquireTransactionLockAsync($"admin-otp:{account.Id}");
+                    var item = await _context.OtpVerifies.FirstOrDefaultAsync(s => isAdminLoginCode
+                        ? s.IsAdminLoginCode && s.Mobile == otpMobile
+                        : !s.IsAdminLoginCode && ((!string.IsNullOrEmpty(otpMobile) && s.Mobile == otpMobile) ||
+                            (!string.IsNullOrEmpty(otpEmail) && s.Email == otpEmail)));
                     var newCode = GenerateHelper.RandomDigit(codeLength);
 
                     if (item != null)
@@ -123,6 +135,7 @@ namespace Application.Services.Accounting.OtpVerifySrv
                         item.TryCount++;
                         item.UpdateDate = DateTime.Now;
                         item.Code = newCode;
+                        item.Email = otpEmail ?? item.Email;
                         item.Verify = null;
                         _context.OtpVerifies.Update(item);
                         _context.SaveChanges();
@@ -132,15 +145,18 @@ namespace Application.Services.Accounting.OtpVerifySrv
                     {
                         item = new OtpVerify();
                         item.Mobile = otpMobile;
-                        item.Email = dto.Email;
+                        item.Email = otpEmail;
                         item.Code = newCode;
+                        item.IsAdminLoginCode = isAdminLoginCode;
                         item.TryCount = 0;
                         item.UpdateDate = DateTime.Now;
                         item.CreateDate = DateTime.Now;
                         await _context.OtpVerifies.AddAsync(item);
                         await _context.SaveChangesAsync();
                     }
-                    await _messageSenderService.SendMessageAsync(messageType: messageType, mobileReceptor: otpMobile, emailReceptor: adminOtp ? null : dto.Email, token1: newCode);
+                    if (transaction != null)
+                        await transaction.CommitAsync();
+                    await _messageSenderService.SendMessageAsync(messageType: messageType, mobileReceptor: otpMobile, emailReceptor: isAdminLoginCode ? null : dto.Email, token1: newCode);
                     dto.CodeLength = codeLength;
                     return new BaseResultDto<OtpVerifyVDto>(isSuccess: true, dto);
                 }
@@ -179,12 +195,24 @@ namespace Application.Services.Accounting.OtpVerifySrv
                     {
                         errors.Add(new Tuple<string, string>(Resource.Notification.PleaseEnterTheCode, nameof(dto.Code)));
                     }
+                    else if (dto.IsAdmin && dto.Code.Length != AdminPanelCodeLength)
+                    {
+                        errors.Add(new Tuple<string, string>(Resource.Notification.TheCodeIsWrong, nameof(dto.Code)));
+                    }
 
                     if (errors.Any())
                     {
                         return new BaseResultDto(isSuccess: false, messages: errors);
                     }
-                    var item = await _context.OtpVerifies.FirstOrDefaultAsync(s => (string.IsNullOrEmpty(dto.Mobile) == false && s.Mobile == dto.Mobile) || (string.IsNullOrEmpty(dto.Email) == false && s.Email == dto.Email));
+                    var item = await _context.OtpVerifies
+                        .Where(s => (!dto.IsAdmin || s.IsAdminLoginCode) &&
+                            (!s.IsAdminLoginCode || (s.Code != null && s.Code.Length == dto.Code.Length)) &&
+                            ((!string.IsNullOrEmpty(dto.Mobile) && s.Mobile == dto.Mobile) ||
+                             (!string.IsNullOrEmpty(dto.Email) && s.Email == dto.Email)))
+                        .OrderByDescending(s => s.Code == dto.Code)
+                        .ThenByDescending(s => s.IsAdminLoginCode)
+                        .ThenByDescending(s => s.UpdateDate)
+                        .FirstOrDefaultAsync();
                     if (item == null)
                     {
                         errors.Add(new Tuple<string, string>(Resource.Notification.Unsuccess, nameof(dto.Mobile)));
@@ -201,7 +229,8 @@ namespace Application.Services.Accounting.OtpVerifySrv
                             return new BaseResultDto(isSuccess: false, messages: errors);
                         }
                         var claimed = await _context.OtpVerifies
-                            .Where(s => s.Id == item.Id && s.TryCount == item.TryCount && s.Code == item.Code)
+                            .Where(s => s.Id == item.Id && s.TryCount == item.TryCount &&
+                                s.Code == item.Code && s.UpdateDate == item.UpdateDate)
                             .ExecuteUpdateAsync(set => set.SetProperty(s => s.TryCount, s => s.TryCount + 1));
                         if (claimed == 0)
                         {
@@ -211,8 +240,9 @@ namespace Application.Services.Accounting.OtpVerifySrv
                         var now = DateTime.Now;
                         if (item.Code != dto.Code || item.UpdateDate < now.AddMinutes(-3))
                         {
-                            var newCode = GenerateHelper.RandomDigit(GenerateHelper.OtpLength);
-                            await _context.OtpVerifies.Where(s => s.Id == item.Id)
+                            var newCode = item.IsAdminLoginCode ? null : GenerateHelper.RandomDigit(GenerateHelper.OtpLength);
+                            await _context.OtpVerifies.Where(s => s.Id == item.Id &&
+                                s.Code == item.Code && s.UpdateDate == item.UpdateDate && s.TryCount == item.TryCount + 1)
                                 .ExecuteUpdateAsync(set => set
                                     .SetProperty(s => s.Code, newCode)
                                     .SetProperty(s => s.UpdateDate, now)
@@ -220,19 +250,23 @@ namespace Application.Services.Accounting.OtpVerifySrv
                             errors.Add(new Tuple<string, string>(Resource.Notification.TheCodeIsWrong, nameof(dto.Code)));
                             return new BaseResultDto(isSuccess: false, messages: errors);
                         }
-                        await _context.OtpVerifies.Where(s => s.Id == item.Id)
+                        var verified = await _context.OtpVerifies.Where(s => s.Id == item.Id &&
+                                s.Code == item.Code && s.UpdateDate == item.UpdateDate && s.TryCount == item.TryCount + 1)
                             .ExecuteUpdateAsync(set => set
-                                .SetProperty(s => s.UpdateDate, now)
+                                .SetProperty(s => s.UpdateDate, s => s.IsAdminLoginCode ? s.UpdateDate : now)
                                 .SetProperty(s => s.Verify, (bool?)true)
                                 .SetProperty(s => s.TryCount, 0));
+                        if (verified == 0)
+                            return new BaseResultDto(false, Resource.Notification.TheCodeIsWrong, nameof(dto.Code));
                         var result = new OtpVerifyResultVDto();
-                        result.Mobile = dto.Mobile;
+                        result.Mobile = item.IsAdminLoginCode ? item.Mobile : dto.Mobile;
                         result.Code = dto.Code;
-                        var user = await _context.Users.FirstOrDefaultAsync(s => s.Mobile == dto.Mobile && s.Deleted == false);
+                        var user = await _context.Users.Include(s => s.Role).ThenInclude(role => role.Permissions)
+                            .FirstOrDefaultAsync(s => s.Mobile == result.Mobile && !s.Deleted);
                         if (user != null)
                         {
                             result.HasAccount = true;
-                            if (user.TwoFactorEnabled)
+                            if (user.TwoFactorEnabled || SuperAdminIdentity.HasAdminPanelAccess(user))
                             {
                                 result.TwoFactorEnabled = true;
                             }
@@ -252,12 +286,27 @@ namespace Application.Services.Accounting.OtpVerifySrv
             var newCode = GenerateHelper.RandomDigit(GenerateHelper.OtpLength);
             var now = DateTime.Now;
             await _context.OtpVerifies
-                .Where(s => (string.IsNullOrEmpty(mobile) == false && s.Mobile == mobile) || (string.IsNullOrEmpty(email) == false && s.Email == email))
+                .Where(s => !s.IsAdminLoginCode && ((!string.IsNullOrEmpty(mobile) && s.Mobile == mobile) ||
+                    (!string.IsNullOrEmpty(email) && s.Email == email)))
                 .ExecuteUpdateAsync(set => set
                     .SetProperty(s => s.Code, newCode)
                     .SetProperty(s => s.Verify, (bool?)null)
                     .SetProperty(s => s.TryCount, 0)
                     .SetProperty(s => s.UpdateDate, now));
+        }
+
+        public async Task<bool> TryConsumeAdminLoginCodeAsync(string mobile, string code, bool isPanelLogin = true)
+        {
+            var expectedLength = isPanelLogin ? AdminPanelCodeLength : CustomerLoginCodeLength;
+            if (string.IsNullOrWhiteSpace(mobile) || code?.Length != expectedLength) return false;
+            var cutoff = DateTime.Now.AddMinutes(-3);
+            var changed = await _context.OtpVerifies
+                .Where(s => s.IsAdminLoginCode && s.Mobile == mobile && s.Code == code &&
+                    s.Verify == true && s.TryCount < 4 && s.UpdateDate >= cutoff)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(s => s.Code, (string)null)
+                    .SetProperty(s => s.Verify, (bool?)null));
+            return changed == 1;
         }
 
         public async Task<BaseResultDto> IsVerified(OtpVerifyVDto dto)
@@ -267,7 +316,7 @@ namespace Application.Services.Accounting.OtpVerifySrv
             dto.Email = await dto.Email.ToEnglishDigitsAsync();
             dto.Code = await dto.Code.ToEnglishDigitsAsync();
 
-            if (dto.IsAdmin && dto.Code?.Length != 6)
+            if (dto.IsAdmin && dto.Code?.Length != AdminPanelCodeLength)
                 return new BaseResultDto(false, Resource.Notification.TheCodeIsWrong, nameof(dto.Code));
 
             if (!string.IsNullOrEmpty(dto.Mobile) && !await RegixHelper.IsMobileAsync(dto.Mobile))
@@ -286,7 +335,9 @@ namespace Application.Services.Accounting.OtpVerifySrv
             {
                 return new BaseResultDto(isSuccess: false, messages: errors);
             }
-            var item = await _context.OtpVerifies.FirstOrDefaultAsync(s => (string.IsNullOrEmpty(dto.Mobile) == false && s.Mobile == dto.Mobile) || (string.IsNullOrEmpty(dto.Email) == false && s.Email == dto.Email));
+            var item = await _context.OtpVerifies.FirstOrDefaultAsync(s => s.IsAdminLoginCode == dto.IsAdmin &&
+                ((!string.IsNullOrEmpty(dto.Mobile) && s.Mobile == dto.Mobile) ||
+                 (!string.IsNullOrEmpty(dto.Email) && s.Email == dto.Email)));
             var isVerified = false;
             if (item != null && item.Code == dto.Code && item.Verify == true && item.TryCount < 4 && item.UpdateDate.AddMinutes(5) > DateTime.Now)
             {

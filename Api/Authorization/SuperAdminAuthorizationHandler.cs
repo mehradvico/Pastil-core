@@ -8,8 +8,7 @@ namespace Api.Authorization;
 public sealed class SuperAdminRequirement : IAuthorizationRequirement { }
 
 /// <summary>
-/// فقط «ادمین اصلی»: نشانه‌ی SuperAdminIdentity.VerifiedItemKey را فقط OnTokenValidatedService بعد از تطبیق با رکورد دیتابیس و
-/// پیکربندی سرور روی همین درخواست می‌گذارد. هیچ claim توکن یا نقشی (حتی «مدیر») جایگزین آن نمی‌شود (fail-closed).
+/// نقش «ادمین اصلی» از روی کاربر و وضعیت احراز هویت نشست در دیتابیس بررسی می‌شود.
 /// </summary>
 public sealed class SuperAdminAuthorizationHandler : AuthorizationHandler<SuperAdminRequirement>
 {

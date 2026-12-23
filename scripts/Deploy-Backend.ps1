@@ -21,6 +21,9 @@
     Shared work (prerequisites, SSH credential, connectivity, secret scan)
     runs once, then each service is built and deployed in turn.
 
+    The API image uses the runtime-only build. Run EF commands against the
+    regular projects, which include migrations and the model snapshot.
+
     Connection settings live in scripts/.env.deploy (gitignored). The SSH
     password is prompted for each run unless -SaveCredential was used, in
     which case it is stored DPAPI-encrypted (per Windows user + machine) in
@@ -642,13 +645,20 @@ try {
         } else {
             Push-Location $BackendRoot
             try {
+                $buildProperties = @()
+                if ($name -eq 'api') {
+                    $buildProperties += '/p:PastilApiRuntimeOnly=true'
+                }
+
+                $buildTimer = [System.Diagnostics.Stopwatch]::StartNew()
                 Write-Step "$name : dotnet restore"
                 # The containers are linux/amd64,
                 # so publish for linux-x64 only: drops the win-*/osx native and
                 # runtime-specific assemblies that can never load there.
-                $code = Invoke-NativeStreaming -Exe $dotnetExe -Arguments @('restore', $meta.Project, '-r', 'linux-x64')
+                $code = Invoke-NativeStreaming -Exe $dotnetExe -Arguments (@('restore', $meta.Project, '-r', 'linux-x64') + $buildProperties)
                 if ($code -ne 0) { Stop-WithError "dotnet restore failed for $name (exit code $code)" }
-                Write-Ok 'Restore complete'
+                $restoreSeconds = $buildTimer.Elapsed.TotalSeconds
+                Write-Ok ('Restore complete in {0:N1}s' -f $restoreSeconds)
 
                 # dotnet publish -o never deletes files, so stale assemblies, old
                 # runtimes/ and language folders would otherwise pile up forever.
@@ -658,18 +668,21 @@ try {
                 }
 
                 Write-Step "$name : dotnet publish (Release)"
-                $code = Invoke-NativeStreaming -Exe $dotnetExe -Arguments @(
+                $code = Invoke-NativeStreaming -Exe $dotnetExe -Arguments (@(
                     'publish', $meta.Project, '-c', 'Release', '-o', $meta.PublishDir,
                     '-r', 'linux-x64', '--self-contained', 'false',
-                    '--no-restore', '/p:UseAppHost=false')
+                    '--no-restore', '/p:UseAppHost=false') + $buildProperties)
                 if ($code -ne 0) { Stop-WithError "dotnet publish failed for $name (exit code $code)" }
-                Write-Ok 'Publish complete'
+                $publishEnd = $buildTimer.Elapsed.TotalSeconds
+                Write-Ok ('Publish complete in {0:N1}s (including output cleanup)' -f ($publishEnd - $restoreSeconds))
 
                 Write-Step "$name : docker build"
                 $code = Invoke-NativeStreaming -Exe $dockerExe -Arguments @(
                     'build', '-f', $meta.Dockerfile, '-t', $meta.Image, '.')
                 if ($code -ne 0) { Stop-WithError "docker build failed for $name (exit code $code)" }
-                Write-Ok ("Image built: {0}" -f $meta.Image)
+                $buildTimer.Stop()
+                Write-Ok ('Image built: {0} in {1:N1}s' -f $meta.Image, ($buildTimer.Elapsed.TotalSeconds - $publishEnd))
+                Write-Ok ('{0} local build total: {1:N1}s (before transfer)' -f $name, $buildTimer.Elapsed.TotalSeconds)
 
             } finally {
                 Pop-Location

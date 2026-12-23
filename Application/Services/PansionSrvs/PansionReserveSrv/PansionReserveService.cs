@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Dto.Result;
 using Application.Services.ReservationCancellationSrv;
 using Application.Common.Enumerable;
@@ -588,7 +589,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
             }
 
             if ((model.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Paid || model.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete)
-                && (_currentUser.CurrentUser.RoleId != (long)RoleEnum.Admin || _currentUser.CurrentUser.RoleId == (long)RoleEnum.Customer))
+                && (!SuperAdminIdentity.IsBuiltInAdminRole(_currentUser.CurrentUser.RoleId) || _currentUser.CurrentUser.RoleId == (long)RoleEnum.Customer))
             {
                 return new BaseResultDto<PansionReserveCancelDto>(false, Resource.Notification.YouCanNotCancelThisReservation, dto);
             }

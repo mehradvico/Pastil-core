@@ -5552,6 +5552,22 @@
              حذف آیتم 
             </summary>  
         </member>
+        <member name="T:Api.Areas.Admin.Controllers.BackgroundTaskController">
+            <summary>
+            پس زمینه
+            </summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.BackgroundTaskController.#ctor(Utility.BackgroundTask.Iface.IBackgroundTask,Utility.Reflection.Iface.IControllerActionDiscoveryService)">
+            <summary>
+            مرتبط با پس زمینه
+            </summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.BackgroundTaskController.Get">
+            <summary>
+            اجرا پس زمینه
+            </summary>
+                   
+        </member>
         <member name="T:Api.Areas.Common.Controllers.FileController">
              <summary>
              فایل
@@ -7959,6 +7975,9 @@
             ارسال یک نقطه کافی است. کد ۴۶۰۱ نشان‌دهندهٔ نقطهٔ خارج از شهر تهران است.
             </summary>
         </member>
+        <member name="M:Api.Areas.EndUser.Controllers.PriceCalculationController.PreviewVenue(System.String,System.Int64,Application.Services.TripSrv.TripSrv.Dto.VenuePetResanRequest)">
+            <summary>برآورد کرایه و انتظار سفر پت‌رسان برای رزرو همان کاربر.</summary>
+        </member>
         <member name="M:Api.Areas.EndUser.Controllers.PriceCalculationController.Post(Application.Services.TripSrv.TripSrv.Dto.TripDto)">
             <summary>
             محاسبه قیمت سفر. کد ۴۶۰۱ یعنی یکی از نقاط خارج از شهر تهران است و ۴۶۰۲ یعنی مرز شهر در دسترس نیست.
@@ -9766,17 +9785,7 @@
         </member>
         <member name="F:Api.Authorization.AdminAreaAuthorizationConvention.SuperAdminOnlyControllers">
             <summary>
-            کنترلرهای Admin که هیچ‌وقت به نقش تفویض‌شده (حتی «مدیر») داده نمی‌شوند و فقط «ادمین اصلی» (SuperAdminIdentity) به آن‌ها می‌رسد:
-            ارتقای دسترسی (نقش/مجوز)، پول و درگاه (کیف پول، مرچنت)، زیرساخت (مانیتورینگ، پوش‌دیاگ) و داده‌های محرمانه
-            (خاطرات پت‌ها و چت‌های خصوصی PastilMatch). بقیه‌ی ناحیه‌ی Admin با policy «AdminArea» (ادمین اصلی، یا مجوز RolePermission
-            همان action برای نقش‌های دیگر از جمله «مدیر») محافظت می‌شود.
-            </summary>
-        </member>
-        <member name="T:Api.Authorization.AdminAreaAuthorizationHandler">
-            <summary>
-            ادمین اصلی (SuperAdminIdentity) ⇒ همیشه مجاز. هر نقش دیگر (از جمله «مدیر») ⇒ فقط اگر OnTokenValidatedService در همین درخواست
-            مجوز RolePermission آن controller/action را تأیید و PermissionVerifiedItemKey را در HttpContext.Items گذاشته باشد؛
-            در غیر این صورت رد (fail-closed). claim «RoleId = Admin» دیگر به‌تنهایی چیزی را باز نمی‌کند.
+            کنترلرهایی که علاوه بر مجوز ثبت‌شدهٔ عملیات، به نقش ادمین اصلی نیاز دارند.
             </summary>
         </member>
         <member name="T:Api.Authorization.AreaMembershipAuthorizationHandler">
@@ -9787,8 +9796,7 @@
         </member>
         <member name="F:Api.Authorization.PolicyNames.AdminOnly">
             <summary>
-            نقش «مدیر» (claim RoleId = 2): ادمین اصلی و هر مدیر دیگر. فقط برای مسیرهای بدون controller/action (هاب SignalR، آپلود File) و
-            به‌عنوان لایه‌ی اضافه روی کنترلرهایی که policy «AdminArea» (RolePermission) هم دارند. دسترسی بیشتر از این به‌تنهایی نمی‌دهد.
+            نقش ادمین اصلی یا عادی برای گروهی از عملیات مدیریتی که مجوز همان عملیات را هم بررسی می‌کنند.
             </summary>
         </member>
         <member name="F:Api.Authorization.PolicyNames.SuperAdminOnly">
@@ -9799,8 +9807,7 @@
         </member>
         <member name="F:Api.Authorization.PolicyNames.AdminArea">
             <summary>
-            بقیه‌ی ناحیه‌ی Admin: Admin، یا نقشی که OnTokenValidatedService برای همین controller/action مجوز RolePermission را تأیید کرده است
-            (جدول مجوز قبلاً از policy AdminOnly اثر نمی‌گرفت و نقش‌های تفویض‌شده عملاً کار نمی‌کردند).
+            مجوز ثبت‌شدهٔ عملیات جاری در نشست احرازهویت‌شدهٔ ادمین.
             </summary>
         </member>
         <member name="F:Api.Authorization.ProviderEndpointMode.OwnerOnly">
@@ -9839,8 +9846,7 @@
         </member>
         <member name="T:Api.Authorization.SuperAdminAuthorizationHandler">
             <summary>
-            فقط «ادمین اصلی»: نشانه‌ی SuperAdminIdentity.VerifiedItemKey را فقط OnTokenValidatedService بعد از تطبیق با رکورد دیتابیس و
-            پیکربندی سرور روی همین درخواست می‌گذارد. هیچ claim توکن یا نقشی (حتی «مدیر») جایگزین آن نمی‌شود (fail-closed).
+            نقش «ادمین اصلی» از روی کاربر و وضعیت احراز هویت نشست در دیتابیس بررسی می‌شود.
             </summary>
         </member>
         <member name="T:Api.Controllers.AccountController">
@@ -10723,22 +10729,6 @@
              جستجو
             </summary>
             <returns></returns> 
-        </member>
-        <member name="T:Api.Controllers.BackgroundTaskController">
-            <summary>
-            پس زمینه
-            </summary>
-        </member>
-        <member name="M:Api.Controllers.BackgroundTaskController.#ctor(Utility.BackgroundTask.Iface.IBackgroundTask,Utility.Reflection.Iface.IControllerActionDiscoveryService)">
-            <summary>
-            مرتبط با پس زمینه
-            </summary>
-        </member>
-        <member name="M:Api.Controllers.BackgroundTaskController.Get">
-            <summary>
-            اجرا پس زمینه
-            </summary>
-                   
         </member>
         <member name="T:Api.Controllers.PansionController">
             <summary>

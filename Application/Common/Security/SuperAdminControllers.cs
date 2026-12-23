@@ -13,10 +13,17 @@ namespace Application.Common.Security
         {
             "Role", "RolePermission", "Permission", "PermissionSync",
             "Merchant", "Wallet", "Hesabfa",
-            "ServerMonitoring", "PushDiagnostics", "TarantulaSso",
+            "ServerMonitoring", "PushDiagnostics", "TarantulaSso", "BackgroundTask", "Hangfire",
             "UserMemory", "PastilMatchMessage", "PastilMatchMessageAttachment", "PastilMatchMessageReaction"
         };
 
         public static bool Contains(string controller) => !string.IsNullOrEmpty(controller) && Names.Contains(controller);
+
+        public static bool RequiresPrimaryRole(string controller, string action) =>
+            Contains(controller) ||
+            (string.Equals(controller, "PastilAI", StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(action, "Get", StringComparison.OrdinalIgnoreCase)) ||
+            (string.Equals(controller, "ReservationAutomation", StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(action, "Rule", StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -22,7 +22,7 @@ public static class AreaMembership
         if (user == null)
             return false;
 
-        if (user.RoleId == (long)Application.Common.Enumerable.RoleEnum.Admin)
+        if (SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId))
             return true;
 
         return area?.ToLowerInvariant() switch

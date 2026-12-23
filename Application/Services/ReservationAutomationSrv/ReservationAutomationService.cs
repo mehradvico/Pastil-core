@@ -1,4 +1,6 @@
 using Application.Common.Helpers;
+using Application.Common.Enumerable.Code;
+using Application.Services.MarketingSrv;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -132,9 +134,12 @@ namespace Application.Services.ReservationAutomationSrv
         {
             if (rule != null && DateTime.Now < anchor.AddMinutes(rule.InitialMinutes)) return 0;
             await using var tx = await _db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            if (scenario == "payment")
+                await _db.AcquireTransactionLockAsync(MarketingPushPolicy.UserLockKey(r.CustomerId), cancellationToken: ct);
             await _db.AcquireTransactionLockAsync($"reservation-automation:{r.Kind}:{r.ReserveId}", cancellationToken: ct);
             var current = await _source.FindAsync(r.Kind, r.ReserveId, ct);
-            if (current == null || current.Revision != r.Revision) return 0;
+            if (current == null || current.Revision != r.Revision || (scenario == "payment" && current.CustomerId != r.CustomerId))
+                return 0;
             if (current.IsCancelled && scenario is not ("dispute" or "notice.dispute_received" or "notice.resolved_customer") &&
                 await _db.Set<ReservationNoShow>().AnyAsync(x => x.Kind == current.Kind && x.ReserveId == current.ReserveId, ct))
                 return 0;
@@ -170,6 +175,8 @@ namespace Application.Services.ReservationAutomationSrv
             item.BackupAdminId ??= settings?.BackupAdminId;
             var stages = rule == null ? new[] { 0 } : new[] { rule.InitialMinutes, rule.ReminderMinutes, rule.AdminMinutes, rule.BackupMinutes };
             var due = stages.Select((minutes, stage) => new { minutes, stage }).Where(x => anchor.AddMinutes(x.minutes) <= DateTime.Now).Select(x => x.stage).LastOrDefault();
+            // The first payment reminder remains eligible until the admin stage begins.
+            if (scenario == "payment" && due == 1) due = 0;
             if (due == 3)
             {
                 if (item.AcknowledgedAt != null) return 0;
@@ -252,6 +259,10 @@ namespace Application.Services.ReservationAutomationSrv
             {
                 var pattern = await _db.PushPatterns.AsNoTracking().Where(x => x.PushType.Label == label && x.IsActive).OrderBy(x => x.Id).FirstOrDefaultAsync(ct);
                 if (pattern == null || await _db.PushSettings.AnyAsync(x => x.PushPatternId == pattern.Id && !x.IsEnabled, ct)) return 0;
+                if (label == nameof(PushTypeEnum.PushUnpaidReserve) &&
+                    await PaymentReminderRules.RecentUnpaidPushes(_db, userId, DateTime.Now)
+                        .AnyAsync(push => push.Status == null || push.Status == true || push.AttemptCount > 0, ct))
+                    return 0;
                 var push = new PushNotification { UserId = userId, PushPatternId = pattern.Id, CreateDate = DateTime.Now, SendDate = DateTime.Now,
                     Token1 = tokens[0], Token2 = tokens[1], Token3 = tokens[2], Token4 = tokens[3], Token5 = tokens[4] };
                 _db.PushNotifications.Add(push);

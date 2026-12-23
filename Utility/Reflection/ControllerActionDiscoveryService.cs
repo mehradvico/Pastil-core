@@ -3,6 +3,9 @@ using System.Xml.Linq;
 using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
+using Application.Common.Enumerable;
+using Application.Common.Security;
+using Application.Services.Accounting.TicketSrv;
 using Utility.Reflection.Dto;
 using Utility.Reflection.Iface;
 
@@ -33,6 +36,19 @@ namespace Utility.Reflection
                 .ToList();
 
             EnsureUniqueControllerDisplayNames(controllers);
+            controllers.AddRange(AdminCompanionPermissions.All.Select(entry =>
+            {
+                AdminPermissionCatalog.TryGetController(entry.Controller, out var definition);
+                return new ControllerActionInfoDto
+                {
+                    Name = entry.Controller,
+                    Summary = entry.Name,
+                    Parent = definition.Parent.Label,
+                    ParentId = definition.Parent.Id,
+                    Priority = definition.Priority,
+                    Actions = [new ActionInfoDto { Name = entry.Action, Summary = entry.Name, HttpMethod = entry.HttpMethod }]
+                };
+            }));
             return controllers;
         }
 
@@ -61,6 +77,7 @@ namespace Utility.Reflection
             try
             {
                 await AcquireSynchronizationLockAsync(cancellationToken);
+                await EnsurePrimaryAdminRoleAsync(cancellationToken);
                 await NormalizeParentPermissionsAsync(cancellationToken);
 
                 var permissions = await _context.Permissions
@@ -93,6 +110,7 @@ namespace Utility.Reflection
                 }
 
                 EnsureUniquePermissionKeys(permissions, controllers);
+                await SynchronizeAdminRoleGrantsAsync(permissions, cancellationToken);
 
                 await _context.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
@@ -103,6 +121,63 @@ namespace Utility.Reflection
                 await transaction.RollbackAsync(cancellationToken);
                 throw;
             }
+        }
+
+        private Task EnsurePrimaryAdminRoleAsync(CancellationToken cancellationToken)
+        {
+            if (_context is not DbContext dbContext)
+                throw new InvalidOperationException("Permission synchronization requires an EF Core DbContext.");
+
+            // Provision the role alongside its grants when the API that enforces it starts.
+            return dbContext.Database.ExecuteSqlRawAsync("""
+                IF NOT EXISTS (
+                    SELECT 1 FROM dbo.__EFMigrationsHistory
+                    WHERE MigrationId = N'20261222110000_AdminRolesMfaAndTicketClaims'
+                )
+                    THROW 51000, 'Apply AdminRolesMfaAndTicketClaims before synchronizing permissions.', 1;
+
+                IF EXISTS (SELECT 1 FROM dbo.Roles WHERE Id <> 900001 AND Label = N'PrimaryAdmin')
+                    THROW 51000, 'The reserved primary admin role conflicts with an existing role.', 1;
+
+                IF NOT EXISTS (SELECT 1 FROM dbo.Roles WHERE Id = 900001)
+                BEGIN
+                    SET IDENTITY_INSERT dbo.Roles ON;
+                    BEGIN TRY
+                        INSERT INTO dbo.Roles (Id, [Name], Label, Slug)
+                        VALUES (900001, N'ادمین اصلی', N'PrimaryAdmin', N'primary-admin');
+                    END TRY
+                    BEGIN CATCH
+                        SET IDENTITY_INSERT dbo.Roles OFF;
+                        THROW;
+                    END CATCH;
+                    SET IDENTITY_INSERT dbo.Roles OFF;
+                END
+                """, cancellationToken);
+        }
+
+        private async Task SynchronizeAdminRoleGrantsAsync(List<Permission> permissions, CancellationToken cancellationToken)
+        {
+            var roles = await _context.Roles.AsTracking().Include(role => role.Permissions)
+                .ToListAsync(cancellationToken);
+            var primaryRole = roles.Single(role => SuperAdminIdentity.IsPrimaryRole(role.Id));
+            var adminRole = roles.Single(role => role.Id == (long)RoleEnum.Admin);
+            foreach (var permission in permissions.Where(p => !p.Deleted))
+            {
+                if (!permission.Roles.Contains(primaryRole))
+                    permission.Roles.Add(primaryRole);
+                if (permission.Area == "Admin" &&
+                    (permission.Controller == AdminCompanionPermissions.NoticeController ||
+                     permission.Controller == AdminCompanionPermissions.PictureController) &&
+                    !permission.Roles.Contains(adminRole))
+                    permission.Roles.Add(adminRole);
+            }
+
+            var panelRoles = roles.Where(role => SuperAdminIdentity.AdminRoleIds.Contains(role.Id) ||
+                permissions.Any(p => !p.Deleted && p.Area == "Admin" && p.Action != null && p.Roles.Contains(role)))
+                .ToList();
+            foreach (var permission in permissions.Where(TicketAccessRules.IsSharedSupportPermission))
+                foreach (var role in panelRoles.Where(role => !permission.Roles.Contains(role)))
+                    permission.Roles.Add(role);
         }
 
         private static ControllerActionInfoDto CreateControllerInfo(
@@ -120,17 +195,17 @@ namespace Utility.Reflection
             var actions = controllerType
                 .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
                 .Where(IsApiAction)
-                .GroupBy(method => method.Name, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(GetActionName, StringComparer.OrdinalIgnoreCase)
                 .Select(group =>
                 {
                     var method = group.First();
                     var httpMethod = GetHttpMethod(method);
                     return new ActionInfoDto
                     {
-                        Name = method.Name,
+                        Name = group.Key,
                         Summary = FindMethodSummary(summaries, controllerType, method.Name),
                         HttpMethod = httpMethod,
-                        Priority = GetActionPriority(method.Name, httpMethod)
+                        Priority = GetActionPriority(group.Key, httpMethod)
                     };
                 })
                 .OrderBy(action => action.Priority)
@@ -503,11 +578,20 @@ namespace Utility.Reflection
                 cancellationToken);
         }
 
+        private static string GetActionName(MethodInfo method)
+        {
+            var alias = method.CustomAttributes.FirstOrDefault(attribute => attribute.AttributeType.Name == "ActionNameAttribute");
+            if (alias?.ConstructorArguments[0].Value is string name) return name;
+            return method.Name.EndsWith("Async", StringComparison.Ordinal) ? method.Name[..^5] : method.Name;
+        }
+
         private static bool IsAdminApiController(Type type)
         {
             return type.IsClass &&
                    !type.IsAbstract &&
-                   type.Namespace == "Api.Areas.Admin.Controllers" &&
+                   type.CustomAttributes.Any(attribute => attribute.AttributeType.Name == "AreaAttribute" &&
+                       attribute.ConstructorArguments.Count == 1 &&
+                       string.Equals(attribute.ConstructorArguments[0].Value as string, "Admin", StringComparison.OrdinalIgnoreCase)) &&
                    type.CustomAttributes.Any(attribute =>
                        attribute.AttributeType.Name == "ApiControllerAttribute");
         }

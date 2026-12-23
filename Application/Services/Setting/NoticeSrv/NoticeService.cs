@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Service;
@@ -253,7 +254,9 @@ namespace Application.Services.Setting.NoticeSrv
         private void EnsureAdmin()
         {
             var user = _httpContextAccessor.HttpContext?.User;
-            if (user?.Identity?.IsAuthenticated != true || user.FindFirst("RoleId")?.Value != ((long)RoleEnum.Admin).ToString())
+            if (user?.Identity?.IsAuthenticated != true ||
+                !long.TryParse(user.FindFirst("RoleId")?.Value, out var roleId) ||
+                !SuperAdminIdentity.IsBuiltInAdminRole(roleId))
                 throw new UnauthorizedAccessException("Notice access is restricted to admins.");
         }
 

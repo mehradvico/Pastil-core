@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Entities.Entities.NotificationWorkflowField;
@@ -28,7 +29,7 @@ namespace Application.Services.MarketingSrv.Workflows
         private readonly IDataBaseContext _db;
         public NotificationWorkflowService(IDataBaseContext db) => _db = db;
         private static BaseResultDto<T> Fail<T>(string message) => new(false, message, default);
-        private Task<bool> AdminAsync(long actor, CancellationToken ct) => _db.Users.AnyAsync(u => u.Id == actor && !u.Deleted && !u.Locked && u.RoleId == (long)RoleEnum.Admin, ct);
+        private Task<bool> AdminAsync(long actor, CancellationToken ct) => _db.Users.AnyAsync(u => u.Id == actor && !u.Deleted && !u.Locked && SuperAdminIdentity.AdminRoleIds.Contains(u.RoleId), ct);
 
         private Task<bool> ProviderPermissionAsync(long? provider, long actor, bool write, string kind, CancellationToken ct) => _db.ProviderUsers.AnyAsync(u =>
             u.ProviderId == provider && u.UserId == actor && u.Active && !u.Deleted && u.UserAccept == true && u.Provider.Active && !u.Provider.Deleted &&

@@ -114,7 +114,7 @@ namespace Application.Services.Setting.NoticeSrv
                 NoticeTypeLabels.TripDriverRequested => $"{trip}{by} ثبت شد.",
                 NoticeTypeLabels.TripCancelledByUser => $"{trip}{by} لغو شد.",
                 NoticeTypeLabels.TripVenueDropOff => $"{Driver(metadata, actor)} {Named("پت", Value(metadata, "petName"))} را به {venue} تحویل داد. زمان انتظار شروع شد. {trip}.",
-                NoticeTypeLabels.TripVenuePickedUp => $"{Driver(metadata, actor)} {Named("پت", Value(metadata, "petName"))} را از {venue} تحویل گرفت.{WaitingPrice(metadata)} {trip}.",
+                NoticeTypeLabels.TripVenuePickedUp => $"{Driver(metadata, actor)} {Named("پت", Value(metadata, "petName"))} را از {venue} تحویل گرفت و به سمت صاحب پت در حرکت است.{WaitingPrice(metadata)} {trip}.",
                 _ => null
             };
 

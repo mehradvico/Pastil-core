@@ -1,5 +1,7 @@
 using Application.Common.Enumerable;
+using Application.Common.Enumerable.Code;
 using Application.Services.Order.PaymentSrv;
+using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
 using System;
@@ -19,6 +21,14 @@ namespace Application.Services.MarketingSrv
 
         public static readonly TimeSpan UnpaidPushDelay = TimeSpan.FromMinutes(30);
         public static readonly TimeSpan UnpaidMaxAge = TimeSpan.FromHours(24);
+
+        internal static IQueryable<PushNotification> RecentUnpaidPushes(IDataBaseContext db, long userId, DateTime now)
+        {
+            var since = now - UnpaidMaxAge;
+            return db.PushNotifications.AsNoTracking().Where(push => push.UserId == userId &&
+                push.PushPattern.PushType.Label == nameof(PushTypeEnum.PushUnpaidReserve) &&
+                (push.CreateDate > since || push.SentDate > since));
+        }
 
         public static async Task<DateTime?> UnpaidReminderStartAsync(IDataBaseContext db, string kind,
             long reserveId, DateTime createdAt, CancellationToken ct)

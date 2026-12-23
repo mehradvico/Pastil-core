@@ -54,10 +54,6 @@ namespace Application.Services.TicketMessageSrv
             return await GetMessagesAsync(ticket, dto, cancellationToken);
         }
 
-        private bool CanAccessTicketAsAdmin(Ticket ticket) =>
-            Application.Services.Accounting.TicketSrv.TicketAccessRules.CanAdminAccess(
-                _currentUser?.IsSuperAdmin == true, ticket.AdminId, _currentUser?.UserId);
-
         public async Task<BaseResultDto<TicketMessageSearchDto>> GetAdminMessagesAsync(long ticketId, TicketMessageInputDto dto, CancellationToken cancellationToken = default)
         {
             var ticket = await _context.Tickets.AsNoTracking().FirstOrDefaultAsync(s => s.Id == ticketId, cancellationToken);
@@ -67,7 +63,7 @@ namespace Application.Services.TicketMessageSrv
                 return new BaseResultDto<TicketMessageSearchDto>(false, Resource.Notification.NothingFound, null);
             }
 
-            if (!CanAccessTicketAsAdmin(ticket))
+            if (!ticket.AdminId.HasValue && _currentUser?.IsSuperAdmin != true)
             {
                 return new BaseResultDto<TicketMessageSearchDto>(false, Resource.Notification.ThisTicketBlongsToAnotherAdmin, null);
             }
@@ -166,7 +162,7 @@ namespace Application.Services.TicketMessageSrv
                 return new BaseResultDto<TicketItemVDto>(false, Resource.Notification.NothingFound, null);
             }
 
-            if (!CanAccessTicketAsAdmin(ticket))
+            if (!ticket.AdminId.HasValue)
             {
                 return new BaseResultDto<TicketItemVDto>(false, Resource.Notification.ThisTicketBlongsToAnotherAdmin, null);
             }
@@ -210,11 +206,6 @@ namespace Application.Services.TicketMessageSrv
                 SeenDate = null,
                 Deleted = false
             };
-
-            if (!ticket.AdminId.HasValue)
-            {
-                ticket.AdminId = _currentUser.UserId;
-            }
 
             ticket.StatusId = answeredStatus.Id;
             ticket.UpdateDate = createDate;
@@ -291,7 +282,7 @@ namespace Application.Services.TicketMessageSrv
                 return new BaseResultDto<TicketSeenVDto>(false, Resource.Notification.NothingFound, null);
             }
 
-            if (!CanAccessTicketAsAdmin(ticket))
+            if (!ticket.AdminId.HasValue && _currentUser?.IsSuperAdmin != true)
             {
                 return new BaseResultDto<TicketSeenVDto>(false, Resource.Notification.ThisTicketBlongsToAnotherAdmin, null);
             }

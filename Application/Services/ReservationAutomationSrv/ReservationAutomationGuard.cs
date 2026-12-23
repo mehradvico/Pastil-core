@@ -1,3 +1,5 @@
+using Application.Common.Security;
+using Application.Services.MarketingSrv;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
 using System;
@@ -12,23 +14,26 @@ namespace Application.Services.ReservationAutomationSrv
     {
         internal static bool AllowsChannel(string scenario, string channel) => scenario != "payment" || channel != "sms";
 
-        public static async Task<bool> TryClaimAsync(IDataBaseContext db, long? smsId = null, long? pushId = null, int pushAttempt = 0)
+        public static async Task<bool> TryClaimAsync(IDataBaseContext db, long? smsId = null, long? pushId = null,
+            int pushAttempt = 0, long? unpaidReminderUserId = null)
         {
             var found = await db.ReservationAutomationDeliveries.AsNoTracking()
                 .FirstOrDefaultAsync(x => (smsId.HasValue && x.SmsId == smsId) || (pushId.HasValue && x.PushNotificationId == pushId));
-            if (found == null)
+            if (found == null && !unpaidReminderUserId.HasValue)
             {
                 if (!smsId.HasValue) return true;
                 return await db.Smses.Where(s => s.Id == smsId.Value && !s.IsSend && s.Status == null)
                     .ExecuteUpdateAsync(set => set.SetProperty(s => s.IsSend, true)) == 1;
             }
             await using var tx = await db.BeginTransactionAsync(IsolationLevel.Serializable);
-            await db.AcquireTransactionLockAsync("reservation-automation:delivery:" + found.Id);
-            var delivery = await db.ReservationAutomationDeliveries.AsTracking().SingleAsync(x => x.Id == found.Id);
-            await db.Entry(delivery).ReloadAsync();
+            var lockKey = unpaidReminderUserId.HasValue
+                ? MarketingPushPolicy.UserLockKey(unpaidReminderUserId.Value)
+                : "reservation-automation:delivery:" + found.Id;
+            await db.AcquireTransactionLockAsync(lockKey);
+            var delivery = found == null ? null : await db.ReservationAutomationDeliveries.AsTracking().SingleAsync(x => x.Id == found.Id);
+            if (delivery != null) await db.Entry(delivery).ReloadAsync();
             var marker = smsId.HasValue ? "sms-attempt" : "push-attempt:" + pushAttempt;
-            if (smsId.HasValue && delivery.AttemptedAt != null || delivery.Error == marker) return false;
-            if (pushId.HasValue && !await db.PushNotifications.AnyAsync(x => x.Id == pushId && x.AttemptCount == pushAttempt && !x.IsSend && x.Status == null)) return false;
+            if ((smsId.HasValue && delivery?.AttemptedAt != null) || delivery?.Error == marker) return false;
             if (smsId.HasValue)
             {
                 var claimed = await db.Smses.Where(s => s.Id == smsId.Value && !s.IsSend && s.Status == null)
@@ -38,12 +43,28 @@ namespace Application.Services.ReservationAutomationSrv
             }
             else
             {
-                var push = await db.PushNotifications.AsTracking().SingleAsync(x => x.Id == pushId);
+                var push = await db.PushNotifications.AsTracking().SingleOrDefaultAsync(x => x.Id == pushId &&
+                    x.AttemptCount == pushAttempt && !x.IsSend && x.Status == null);
+                if (push == null) return false;
                 push.IsSend = true;
                 push.StatusText = "RESERVATION_AUTOMATION_DELIVERY_CLAIMED";
+                if (unpaidReminderUserId.HasValue && await PaymentReminderRules.RecentUnpaidPushes(db, unpaidReminderUserId.Value, DateTime.Now)
+                    .AnyAsync(other => other.Id != push.Id &&
+                        (other.Status == true || other.AttemptCount > 0 || (other.IsSend && other.Status == null))))
+                {
+                    push.Status = false;
+                    push.StatusText = "UNPAID_RESERVATION_REMINDER_SUPPRESSED";
+                    push.NextAttemptDate = null;
+                    await db.SaveChangesAsync();
+                    await tx.CommitAsync();
+                    return false;
+                }
             }
-            delivery.AttemptedAt = DateTime.Now;
-            delivery.Error = marker;
+            if (delivery != null)
+            {
+                delivery.AttemptedAt = DateTime.Now;
+                delivery.Error = marker;
+            }
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             return true;
@@ -93,7 +114,8 @@ namespace Application.Services.ReservationAutomationSrv
             if (delivery == null) return true;
             if (!await db.Users.AnyAsync(x => x.Id == delivery.UserId && !x.Deleted && !x.Locked, ct)) return false;
             var c = await db.ReservationAutomationCases.AsNoTracking().SingleOrDefaultAsync(x => x.Id == delivery.CaseId, ct);
-            if (c == null || !AllowsChannel(c.Scenario, delivery.Channel)) return false;
+            if (c == null || !AllowsChannel(c.Scenario, delivery.Channel) || (c.Scenario == "payment" && delivery.Stage == 1))
+                return false;
             var settings = await db.ReservationAutomationSettings.AsNoTracking().SingleOrDefaultAsync(ct);
             var completionReceipt = c.Kind == "coach" && c.Scenario == "customer_complete" && delivery.Stage == 0;
             var receiptSms = delivery.Label == "CoachReserveFinalAmount" && completionReceipt && smsId.HasValue;
@@ -105,7 +127,8 @@ namespace Application.Services.ReservationAutomationSrv
             var admin = !notice && (delivery.Stage >= 2 || ReservationAutomationCatalog.Actors[c.Scenario] == "admin");
             if (admin)
             {
-                if (!await db.Users.AnyAsync(x => x.Id == delivery.UserId && x.RoleId == (long)Application.Common.Enumerable.RoleEnum.Admin, ct)) return false;
+                if (!await db.Users.AnyAsync(x => x.Id == delivery.UserId &&
+                    SuperAdminIdentity.AdminRoleIds.Contains(x.RoleId), ct)) return false;
             }
             else
             {

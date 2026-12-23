@@ -1,5 +1,6 @@
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
+using Application.Common.Security;
 using Application.Common.Helpers;
 using Application.Services.Accounting.UserTokenSrv.Dto;
 using Application.Services.Accounting.UserTokenSrv.Iface;
@@ -47,7 +48,8 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             Issue(user, isAdmin, rememberMe, refreshTokenExpiresAt, rotatedFromTokenId, deviceName, Guid.NewGuid(), null);
 
         private UserTokenDto Issue(User user, bool isAdmin, bool rememberMe, DateTime? refreshTokenExpiresAt,
-            long? rotatedFromTokenId, string deviceName, Guid sessionId, string installationKeyHash)
+            long? rotatedFromTokenId, string deviceName, Guid sessionId, string installationKeyHash,
+            bool adminMfaVerified = false)
         {
             if (user == null || user.Deleted || user.Locked)
                 throw new InvalidOperationException("Cannot issue a token for an unavailable account.");
@@ -56,6 +58,9 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             var refreshExpiration = refreshTokenExpiresAt ??
                 now.AddMinutes(GetRefreshExpirationMinutes(user, isAdmin, rememberMe));
             var tokenExpiration = now.AddMinutes(Convert.ToInt32(userToken.TokenExpires));
+            var roleId = deviceName == SuperAdminIdentity.CustomerMfaDeviceName
+                ? (long)RoleEnum.Customer
+                : userToken.RoleId;
 
             if (tokenExpiration > refreshExpiration)
                 tokenExpiration = refreshExpiration;
@@ -67,7 +72,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                     new Claim ("UserId", userToken.UserId.ToString()),
                     new Claim ("FirstName",  userToken.FirstName??" "),
                     new Claim ("LastName",  userToken.LastName??" "),
-                    new Claim ("RoleId",  userToken.RoleId.ToString()),
+                    new Claim ("RoleId",  roleId.ToString()),
                 };
             string key = userToken.JwtKey;
             var secretKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
@@ -89,6 +94,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             item.RefreshTokenExp = refreshExpiration;
             item.CreateDate = now;
             item.Deleted = false;
+            item.AdminMfaVerified = adminMfaVerified && PanelSessionDevice.IsPanelSession(deviceName);
             item.RefreshTokenHash = HashRefresh(refreshToken);
             item.SessionId = sessionId;
             item.InstallationKeyHash = installationKeyHash;
@@ -165,7 +171,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             }
             if (match == null) return new SessionError(SessionError.Token);
 
-            var source = await _context.UserTokens.IgnoreQueryFilters().AsTracking().Include(x => x.User).ThenInclude(u => u.Role)
+            var source = await _context.UserTokens.IgnoreQueryFilters().AsTracking().Include(x => x.User).ThenInclude(u => u.Role).ThenInclude(r => r.Permissions)
                 .SingleOrDefaultAsync(x => x.Id == match.Id);
             if (source == null) return new SessionError(SessionError.Token);
             if (source.InstallationKeyHash != installationKeyHash || (source.InstallationKeyHash != null) != operation.HasValue)
@@ -178,6 +184,10 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 return new SessionError(SessionError.Token);
             if (source.User == null || source.User.Deleted || source.User.Locked)
                 return new SessionError(SessionError.Account);
+            var customerMfaVerified = SuperAdminIdentity.HasCustomerMfa(source);
+            if (SuperAdminIdentity.HasAdminPanelAccess(source.User) &&
+                !PanelSessionDevice.HasVerifiedMfa(source) && !customerMfaVerified)
+                return new SessionError(SessionError.Expired);
             if (!PanelSessionDevice.Matches(source.DeviceName, input.DeviceId))
             {
                 if (!string.IsNullOrWhiteSpace(input.DeviceId))
@@ -190,11 +200,12 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             if (source.RefreshTokenExp <= DateTime.UtcNow)
                 return new SessionError(SessionError.Expired);
 
-            var panel = PanelSessionDevice.IsPanelSession(source.DeviceName) || (installationKeyHash == null && input.IsAdmin);
+            var panel = PanelSessionDevice.IsPanelSession(source.DeviceName) ||
+                (!customerMfaVerified && installationKeyHash == null && input.IsAdmin);
             source.Deleted = true;
             source.SessionId ??= Guid.NewGuid();
             var next = Issue(source.User, panel, !panel || WasRemembered(source, source.User), null,
-                source.Id, source.DeviceName, source.SessionId.Value, installationKeyHash);
+                source.Id, source.DeviceName, source.SessionId.Value, installationKeyHash, source.AdminMfaVerified);
             source.RefreshOperationId = operation;
             source.RefreshInputHash = inputHash;
             source.RecoverUntilUtc = DateTime.UtcNow + (operation.HasValue
@@ -253,6 +264,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
         }
         private CreateUserTokenDto CreateUserTokenDto(User user, bool isAdmin = false)
         {
+            var adminPanelSession = isAdmin && SuperAdminIdentity.IsBuiltInAdminRole(user.RoleId);
             var createToken = new CreateUserTokenDto()
             {
                 UserId = user.Id,
@@ -262,8 +274,8 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                 Issuer = configuration["JWtConfig:issuer"],
                 Audience = configuration["JWtConfig:audience"],
                 JwtKey = configuration["JWtConfig:key"],
-                TokenExpires = user.Role.Label == RoleEnum.Admin.ToString() && isAdmin ? configuration["JWtConfig:expires_admin_minutes"] : configuration["JWtConfig:expires_user_minutes"],
-                RefreshExpires = user.Role.Label == RoleEnum.Admin.ToString() && isAdmin ? configuration["JWtConfig:refresh_expires_admin_minutes"] : configuration["JWtConfig:refresh_expires_user_minutes"],
+                TokenExpires = adminPanelSession ? configuration["JWtConfig:expires_admin_minutes"] : configuration["JWtConfig:expires_user_minutes"],
+                RefreshExpires = adminPanelSession ? configuration["JWtConfig:refresh_expires_admin_minutes"] : configuration["JWtConfig:refresh_expires_user_minutes"],
                 Provider = "windows",
                 DeviceName = "vico"
             };
@@ -272,7 +284,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
 
         private int GetNonPersistentRefreshMinutes(User user)
         {
-            var configuredValue = user.Role.Label == RoleEnum.Admin.ToString()
+            var configuredValue = SuperAdminIdentity.IsBuiltInAdminRole(user.RoleId)
                 ? configuration["JWtConfig:refresh_expires_admin_minutes"]
                 : configuration["JWtConfig:refresh_expires_user_minutes"];
             return Convert.ToInt32(configuredValue);
@@ -280,7 +292,9 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
 
         private bool WasRemembered(UserToken token, User user)
         {
-            var nonPersistent = GetNonPersistentRefreshMinutes(user);
+            // Older admin sessions could have used the user duration before role IDs were used.
+            var nonPersistent = Math.Max(GetNonPersistentRefreshMinutes(user),
+                Convert.ToInt32(configuration["JWtConfig:refresh_expires_user_minutes"]));
             return (token.RefreshTokenExp - token.CreateDate).TotalMinutes > nonPersistent + 1;
         }
 
@@ -307,11 +321,7 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                     : 7 * 24 * 60;
             }
 
-            var configuredValue = user.Role.Label == RoleEnum.Admin.ToString()
-                ? configuration["JWtConfig:refresh_expires_admin_minutes"]
-                : configuration["JWtConfig:refresh_expires_user_minutes"];
-
-            return Convert.ToInt32(configuredValue);
+            return GetNonPersistentRefreshMinutes(user);
         }
         public async Task<int> PurgeExpiredAsync()
         {
@@ -390,12 +400,20 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
             bool rememberMe = false,
             string deviceId = null,
             bool preserveExistingSessions = false,
-            string installationKeyHash = null)
+            string installationKeyHash = null,
+            bool adminMfaVerified = false,
+            bool customerMfaVerified = false)
         {
             await using var transaction = await _context.BeginTransactionAsync(
                 IsolationLevel.Serializable);
             await _context.AcquireTransactionLockAsync($"user-session:{user.Id}");
-            if (!await _context.Users.AnyAsync(x => x.Id == user.Id && !x.Locked && !x.Deleted))
+            var account = await _context.Users.AsNoTracking().Include(x => x.Role).ThenInclude(role => role.Permissions)
+                .SingleOrDefaultAsync(x => x.Id == user.Id && !x.Locked && !x.Deleted);
+            if (account == null)
+                return new SessionError(SessionError.Account);
+            if ((adminMfaVerified || customerMfaVerified) &&
+                (!string.Equals(account.Mobile, user.Mobile, StringComparison.Ordinal) ||
+                 !string.Equals(account.Password, user.Password, StringComparison.Ordinal)))
                 return new SessionError(SessionError.Account);
 
             if (!preserveExistingSessions)
@@ -405,8 +423,16 @@ namespace Application.Services.Accounting.UserTokenSrv.Srv
                         .SetProperty(x => x.EncryptedReplacement, (string)null));
             }
 
-            var newToken = Issue(user, isAdmin, rememberMe, null, null,
-                isAdmin ? PanelSessionDevice.BuildName(deviceId) : null, Guid.NewGuid(), installationKeyHash);
+            if (SuperAdminIdentity.HasAdminPanelAccess(account) && !adminMfaVerified && !customerMfaVerified)
+            {
+                await transaction.CommitAsync();
+                return new BaseResultDto(true, Resource.Notification.SessionEndedSignInAgain);
+            }
+
+            var sessionDeviceName = customerMfaVerified ? SuperAdminIdentity.CustomerMfaDeviceName :
+                isAdmin ? PanelSessionDevice.BuildName(deviceId) : null;
+            var newToken = Issue(account, isAdmin, rememberMe, null, null, sessionDeviceName,
+                Guid.NewGuid(), installationKeyHash, adminMfaVerified);
             await transaction.CommitAsync();
             return new BaseResultDto<UserTokenDto>(isSuccess: true, newToken);
         }

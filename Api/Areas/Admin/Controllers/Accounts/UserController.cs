@@ -25,13 +25,11 @@ namespace Api.Areas.Admin.Controllers
 
         private IUserService userService;
         private readonly ICurrentUserHelper _currentUser;
-        private readonly IConfiguration _configuration;
         private readonly IRoleService _roles;
-        public UserController(IUserService user, ICurrentUserHelper currentUser, IConfiguration configuration, IRoleService roles)
+        public UserController(IUserService user, ICurrentUserHelper currentUser, IRoleService roles)
         {
             this.userService = user;
             _currentUser = currentUser;
-            _configuration = configuration;
             _roles = roles;
         }
 
@@ -102,7 +100,7 @@ namespace Api.Areas.Admin.Controllers
 
         public async Task<IActionResult> Post(UserDto userDto)
         {
-            if (userDto == null || (!ActorIsSuperAdmin && SuperAdminIdentity.IsSuperAdminMobile(userDto.Mobile, _configuration)))
+            if (userDto == null || (!ActorIsSuperAdmin && SuperAdminIdentity.IsPrimaryRole(userDto.RoleId)))
                 return Ok(new BaseResultDto<UserDto>(false, Resource.Notification.AccessDenied, null));
             var dto = await userService.InsertAsyncDto(userDto);
             return Ok(dto);
@@ -114,25 +112,24 @@ namespace Api.Areas.Admin.Controllers
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Put(UserDto userDto)
         {
-            if (userDto == null)
+            if (userDto == null || (!ActorIsSuperAdmin && SuperAdminIdentity.IsPrimaryRole(userDto.RoleId)))
                 return Ok(Denied());
 
             var existing = (await userService.FindAsyncDto(userDto.Id))?.Data;
             if (existing != null)
             {
-                var targetIsSuperAdmin = SuperAdminIdentity.IsSuperAdminMobile(existing.Mobile, _configuration);
+                var targetIsSuperAdmin = SuperAdminIdentity.IsPrimaryRole(existing.RoleId);
                 if (targetIsSuperAdmin)
                 {
-                    if (!ActorIsSuperAdmin || _currentUser.CurrentUser.UserId != existing.Id)
+                    var actor = _currentUser.CurrentUser;
+                    if (actor?.IsSuperAdmin != true)
                         return Ok(Denied());
+                    if (actor.UserId != existing.Id)
+                        return Ok(await userService.UpdatePrimaryAdminProfileAsync(userDto, actor, HttpContext.RequestAborted));
+
                     userDto.RoleId = existing.RoleId;
                     userDto.Mobile = existing.Mobile;
-                    userDto.Locked = false;
-                }
-                else if (!ActorIsSuperAdmin)
-                {
-                    if (SuperAdminIdentity.IsSuperAdminMobile(userDto.Mobile, _configuration))
-                        return Ok(Denied());
+                    userDto.Locked = existing.Locked;
                 }
             }
             var dto = userService.UpdateDto(userDto);
@@ -166,7 +163,7 @@ namespace Api.Areas.Admin.Controllers
         public async Task<IActionResult> Delete(long id)
         {
             var existing = (await userService.FindAsyncDto(id))?.Data;
-            if (existing != null && SuperAdminIdentity.IsSuperAdminMobile(existing.Mobile, _configuration))
+            if (existing != null && SuperAdminIdentity.IsPrimaryRole(existing.RoleId))
                 return Ok(Denied());
             var dto = userService.DeleteDto(id);
             return Ok(dto);

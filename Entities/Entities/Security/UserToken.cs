@@ -19,6 +19,7 @@ namespace Entities.Entities.Security
         public DateTime? RecoverUntilUtc { get; set; }
         public string EncryptedReplacement { get; set; }
         public bool Deleted { get; set; }
+        public bool AdminMfaVerified { get; set; }
         public long UserId { get; set; }
         public User User { get; set; }
 

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace Api.Hubs
 {
-    [Authorize(Policy = PolicyNames.AdminOnly)]
+    [Authorize(Policy = PolicyNames.AdminArea)]
     public class NoticeHub : Hub
     {
         public const string AdminGroup = "NoticeAdmins";

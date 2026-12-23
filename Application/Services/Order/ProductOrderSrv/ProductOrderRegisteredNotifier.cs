@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Enumerable.Message;
@@ -120,7 +121,7 @@ namespace Application.Services.Order.ProductOrderSrv
                 .Distinct()
                 .ToListAsync();
             var adminUserIds = await _context.Users.AsNoTracking()
-                .Where(user => user.RoleId == (long)RoleEnum.Admin && !user.Deleted && !user.Locked)
+                .Where(user => SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId) && !user.Deleted && !user.Locked)
                 .Select(user => user.Id)
                 .ToListAsync();
 

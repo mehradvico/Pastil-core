@@ -21,6 +21,8 @@ namespace Application.Services.PastilAISrv
 {
     public class PastilAiPlanService : IPastilAiPlanService
     {
+        private const string CallbackType = nameof(PaymentCallbackTypeEnum.PastilAI);
+
         private readonly IDataBaseContext _context;
         private readonly IPaymentService _paymentService;
         private readonly IWalletService _walletService;
@@ -155,8 +157,8 @@ namespace Application.Services.PastilAISrv
             if (!typeId.HasValue)
                 return new BaseResultDto(false, Resource.Notification.PastilAiPaymentTypeNotConfigured);
 
-            var pastilAiLabel = PaymentCallbackTypeEnum.PastilAI.ToString();
-            await PaymentAttemptRules.SupersedeUserPendingAsync(_context, userId, pastilAiLabel);
+            await ReleaseFailedInternalPaymentsAsync(userId, rebateId, cancellationToken);
+            await PaymentAttemptRules.SupersedeUserPendingAsync(_context, userId, CallbackType);
             var stalePendingIds = await _context.PastilAiSubscriptions.AsNoTracking()
                 .Where(x => x.UserId == userId && x.Status == PastilAiSubscriptionStatus.PendingPayment)
                 .Select(x => x.Id)
@@ -165,7 +167,7 @@ namespace Application.Services.PastilAISrv
             {
                 var staleKeys = stalePendingIds.Select(id => id.ToString()).ToList();
                 var verifying = await _context.Payments.AsNoTracking().AnyAsync(x =>
-                    x.UserId == userId && x.CallBackTypeLabel == pastilAiLabel && staleKeys.Contains(x.CallBackId) &&
+                    x.UserId == userId && x.CallBackTypeLabel == CallbackType && staleKeys.Contains(x.CallBackId) &&
                     (x.IsSuccess == true || x.IsSuccess == null && x.AppliedDate == null), cancellationToken);
                 if (verifying)
                     return new BaseResultDto(false, Resource.Notification.PaymentPreviousAttemptVerifying);
@@ -205,29 +207,47 @@ namespace Application.Services.PastilAISrv
                     Email = user.Email
                 },
                 TypeId = typeId.Value,
-                CallBackTypeLabel = PaymentCallbackTypeEnum.PastilAI.ToString(),
+                CallBackTypeLabel = CallbackType,
                 CallBackId = subscription.Id.ToString()
             };
             var result = await _paymentService.StartPayment(paymentDto);
             if (!result.IsSuccess)
             {
-                subscription.Status = PastilAiSubscriptionStatus.PaymentFailed;
-                _context.PastilAiSubscriptions.Update(subscription);
-                await _context.SaveChangesAsync(cancellationToken);
+                // A verified bank payment can still be applied after its start response fails.
+                await _context.PastilAiSubscriptions
+                    .Where(x => x.Id == subscription.Id && x.Status == PastilAiSubscriptionStatus.PendingPayment &&
+                        !_context.Payments.Any(p => p.UserId == userId && p.CallBackTypeLabel == CallbackType &&
+                            p.CallBackId == paymentDto.CallBackId && p.IsSuccess == true && p.GatewayStatus != "WALLET_APPROVED"))
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, PastilAiSubscriptionStatus.PaymentFailed), cancellationToken);
+                await ReleaseFailedInternalPaymentsAsync(userId, rebateId, cancellationToken);
                 return result;
             }
 
-            var payment = await _context.Payments.AsNoTracking()
-                .Where(x => x.UserId == userId && x.CallBackTypeLabel == PaymentCallbackTypeEnum.PastilAI.ToString() &&
-                            x.CallBackId == subscription.Id.ToString())
-                .OrderByDescending(x => x.Id).FirstOrDefaultAsync(cancellationToken);
-            if (payment != null)
+            var paymentId = await _context.Payments.AsNoTracking()
+                .Where(x => x.UserId == userId && x.CallBackTypeLabel == CallbackType && x.CallBackId == paymentDto.CallBackId)
+                .OrderByDescending(x => x.Id).Select(x => (long?)x.Id).FirstOrDefaultAsync(cancellationToken);
+            if (paymentId.HasValue)
             {
-                subscription.PaymentId = payment.Id;
-                _context.PastilAiSubscriptions.Update(subscription);
-                await _context.SaveChangesAsync(cancellationToken);
+                await _context.PastilAiSubscriptions.Where(x => x.Id == subscription.Id && x.PaymentId == null)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PaymentId, paymentId), cancellationToken);
             }
             return result;
+        }
+
+        private Task<int> ReleaseFailedInternalPaymentsAsync(long userId, long? rebateId, CancellationToken cancellationToken)
+        {
+            // Older failed settlements could leave an approved payment holding a rebate without debiting the wallet.
+            return _context.Payments
+                .Where(p => p.CallBackTypeLabel == CallbackType && p.IsSuccess == true && p.AppliedDate == null &&
+                    p.Amount == 0 && p.GatewayStatus == "WALLET_APPROVED" &&
+                    (p.UserId == userId || rebateId.HasValue && p.RebateId == rebateId) &&
+                    _context.PastilAiSubscriptions.Any(s => s.Id.ToString() == p.CallBackId && s.UserId == p.UserId &&
+                        s.Status == PastilAiSubscriptionStatus.PaymentFailed &&
+                        !_context.Wallets.Any(w => w.PastilAiSubscriptionId == s.Id && !w.Deleted && !w.Painding) &&
+                        !_context.ClubPromotionalCreditUsages.Any(u => u.ReferenceKey == "pastil-ai:" + s.Id.ToString())))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(p => p.IsSuccess, false)
+                    .SetProperty(p => p.GatewayStatus, "WALLET_TARGET_FAILED"), cancellationToken);
         }
 
         internal async Task<(PastilAiPlan Plan, PastilAiSubscription Subscription)> ResolvePlanAsync(long userId, CancellationToken cancellationToken)

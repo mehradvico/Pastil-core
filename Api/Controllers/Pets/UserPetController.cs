@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Interface;
@@ -29,7 +30,7 @@ namespace Api.Controllers
             _currentUser = currentUser;
         }
 
-        private bool IsAdmin => _currentUser.CurrentUser?.RoleId == (long)RoleEnum.Admin;
+        private bool IsAdmin => SuperAdminIdentity.IsBuiltInAdminRole(_currentUser.CurrentUser?.RoleId);
 
         [HttpGet("{id}")]
         [ProducesResponseType(typeof(BaseResultDto<UserPetDto>), 200)]

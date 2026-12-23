@@ -134,7 +134,7 @@ public sealed partial class SmsCampaignService
         || await db.Pets.AnyAsync(p => p.Id == petTypeId && p.Active && !p.Deleted, ct);
 
     private Task<bool> IsAdminAsync(long actor, CancellationToken ct) => db.Users.AnyAsync(user =>
-        user.Id == actor && user.RoleId == (long)RoleEnum.Admin && !user.Deleted && !user.Locked, ct);
+        user.Id == actor && SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId) && !user.Deleted && !user.Locked, ct);
 
     private async Task<SmsNumber> GetConfiguredSenderAsync(CancellationToken ct)
     {

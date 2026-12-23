@@ -32,7 +32,9 @@ namespace Application.Services.PastilAISrv
 
         public async Task<BaseResultDto> ActivateAfterPaymentAsync(long subscriptionId, long paymentId, CancellationToken cancellationToken = default)
         {
-            await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            await using var transaction = _context.CurrentTransaction == null
+                ? await _context.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+                : null;
             var subscription = await _context.PastilAiSubscriptions.AsTracking()
                 .Include(x => x.Plan)
                 .Include(x => x.Rebate)
@@ -78,7 +80,8 @@ namespace Application.Services.PastilAISrv
                     subscription.UserId,
                     decimal.ToDouble(subscription.RebatePrice));
             await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction != null)
+                await transaction.CommitAsync(cancellationToken);
             return new BaseResultDto(true);
         }
 

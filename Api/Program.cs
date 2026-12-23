@@ -18,6 +18,7 @@ app.UseUnhandledExceptionResult();
 ExceptionResultHelper.Initialize(app.Services.GetRequiredService<ILoggerFactory>());
 
 app.LogStartupWarnings();
-app.RegisterRecurringJobs();
 app.ConfigureApiPipeline();
+await app.InitializeAdminAccessAsync(app.Lifetime.ApplicationStopping);
+app.RegisterRecurringJobs();
 app.Run();

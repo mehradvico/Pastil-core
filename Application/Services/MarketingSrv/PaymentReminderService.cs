@@ -36,7 +36,7 @@ namespace Application.Services.MarketingSrv
             _logger = logger;
         }
 
-        private sealed record Sent(long UserId, DateTime CreateDate, string Key);
+        private sealed record Sent(long UserId, DateTime CreateDate);
 
 
         public async Task<int> SendFailedPaymentRemindersAsync(CancellationToken cancellationToken = default)
@@ -102,26 +102,27 @@ namespace Application.Services.MarketingSrv
 
             var userIds = items.Select(i => i.UserId).Distinct().ToList();
             var users = await LoadEligibleUserIdsAsync(userIds, cancellationToken);
-            var reservePushes = await LoadPushesAsync(userIds, PushTypeEnum.PushUnpaidReserve, from, cancellationToken);
+            var usersWithReminder = (await LoadPushesAsync(userIds, PushTypeEnum.PushUnpaidReserve, from, cancellationToken))
+                .Select(p => p.UserId).ToHashSet();
             var failedPushes = await LoadPushesAsync(userIds, PushTypeEnum.PushPaymentFailed, from, cancellationToken);
 
             var count = 0;
             foreach (var item in items.OrderBy(i => i.CreateDate))
             {
+                if (!users.Contains(item.UserId) || usersWithReminder.Contains(item.UserId))
+                    continue;
                 if (await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.OwnsAsync(_context, item.Kind, item.Id, cancellationToken))
                     continue;
                 var reminderStart = await PaymentReminderRules.UnpaidReminderStartAsync(_context, item.Kind, item.Id, item.CreateDate, cancellationToken);
                 if (!reminderStart.HasValue || now < reminderStart.Value)
                     continue;
-                if (!users.Contains(item.UserId))
-                    continue;
                 if (failedPushes.Any(p => p.UserId == item.UserId && p.CreateDate >= item.CreateDate))
                     continue;
 
-                if (reservePushes.Any(p => p.UserId == item.UserId && p.Key == item.Key))
+                if (!PaymentReminderRules.IsUnpaidPushDue(item.CreateDate, now))
                     continue;
-                if (PaymentReminderRules.IsUnpaidPushDue(item.CreateDate, now) &&
-                    await TryPushAsync(PushTypeEnum.PushUnpaidReserve, item.UserId, item.Name, item.Path, item.Key))
+                usersWithReminder.Add(item.UserId);
+                if (await TryPushAsync(PushTypeEnum.PushUnpaidReserve, item.UserId, item.Name, item.Path, item.Key))
                     count++;
             }
             return count;
@@ -194,11 +195,10 @@ namespace Application.Services.MarketingSrv
         private async Task<List<Sent>> LoadPushesAsync(List<long> userIds, PushTypeEnum type, DateTime from, CancellationToken ct)
         {
             var label = type.ToString();
-            var rows = await _context.PushNotifications.AsNoTracking()
+            return await _context.PushNotifications.AsNoTracking()
                 .Where(n => userIds.Contains(n.UserId) && n.PushPattern.PushType.Label == label && n.CreateDate >= from)
-                .Select(n => new { n.UserId, n.CreateDate, n.Token3 })
+                .Select(n => new Sent(n.UserId, n.CreateDate))
                 .ToListAsync(ct);
-            return rows.Select(r => new Sent(r.UserId, r.CreateDate, r.Token3)).ToList();
         }
 
         private async Task<bool> TryPushAsync(PushTypeEnum type, long userId, string token1, string token2 = null, string token3 = null)

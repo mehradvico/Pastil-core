@@ -13064,6 +13064,9 @@ namespace Persistence.Migrations
                     b.Property<string>("Email")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("IsAdminLoginCode")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Mobile")
                         .HasColumnType("nvarchar(max)");
 
@@ -13307,6 +13310,7 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Security.UserToken", b =>
                 {
+                    b.Property<bool>("AdminMfaVerified").HasColumnType("bit");
                     b.Property<Guid?>("SessionId").HasColumnType("uniqueidentifier");
                     b.Property<string>("InstallationKeyHash").HasMaxLength(64).HasColumnType("nvarchar(64)");
                     b.Property<Guid?>("RefreshOperationId").HasColumnType("uniqueidentifier");
@@ -14503,6 +14507,8 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.Ticket", b =>
                 {
+                    b.Property<long?>("FirstClaimedById").HasColumnType("bigint");
+                    b.Property<string>("FirstClaimedByName").HasColumnType("nvarchar(max)");
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -14802,6 +14808,12 @@ namespace Persistence.Migrations
 
                     b.Property<long?>("VehicleTypeId")
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("VenueEstimatedWaitingMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("VenuePlannedPickupAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset?>("VenueWaitingEndedAt")
                         .HasColumnType("datetimeoffset");

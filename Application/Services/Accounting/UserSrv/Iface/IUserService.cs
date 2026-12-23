@@ -13,8 +13,9 @@ namespace Application.Services.Accounting.UserSrv.Iface
     public interface IUserService : ICommonSrv<User, UserDto>
     {
         UserVDto GetVDto(long userId);
-        /// <summary>ویرایش پروفایل توسط خود کاربر: ایمیل فقط از ChangeEmail (OTP) و تأیید دومرحله‌ای فقط روشن‌شدنی است.</summary>
+        /// <summary>ویرایش پروفایل توسط خود کاربر، با حفظ نقش و اطلاعات احراز هویت حساب.</summary>
         BaseResultDto UpdateSelfDto(UserDto dto);
+        Task<BaseResultDto> UpdatePrimaryAdminProfileAsync(UserDto dto, CurrentUserDto actor, CancellationToken cancellationToken);
         Task<BaseResultDto> ResetOtpTryCountAsync(long userId, CurrentUserDto actor);
         public UserSearchDto Search(UserInputDto searchDto);
         Task<int> GetAppPresenceRemainingMsAsync(long userId, CancellationToken cancellationToken);

@@ -86,14 +86,16 @@ namespace Application.Services.TripSrv.TripSrv
 
             var returnLeg = trip.IsReturnLeg;
             var beginsReturn = targetStage == TripProgressStageEnum.ArrivedDestination && trip.RoundTrip && !returnLeg;
-            var picksUpAtVenue = returnLeg && handoff != null && trip.VenueWaitingStartedAt.HasValue &&
-                !trip.VenueWaitingEndedAt.HasValue && targetStage == TripProgressStageEnum.PetPickedUp;
+            var isVenueReturnPickup = returnLeg && trip.RoundTrip && targetStage == TripProgressStageEnum.PetPickedUp &&
+                TripVenueHandoffVDto.GetVenueType(trip) != null;
+            var closesVenueWait = isVenueReturnPickup && handoff != null && trip.VenueWaitingStartedAt.HasValue &&
+                !trip.VenueWaitingEndedAt.HasValue;
             var validTransition = action switch
             {
                 TripVenueHandoffAction.DropOff =>
                     currentStage == TripProgressStageEnum.PetPickedUp && beginsReturn,
                 TripVenueHandoffAction.PickUp =>
-                    picksUpAtVenue && currentStage is TripProgressStageEnum.EnRouteOrigin or TripProgressStageEnum.ArrivedOrigin,
+                    closesVenueWait && currentStage is TripProgressStageEnum.EnRouteOrigin or TripProgressStageEnum.ArrivedOrigin,
                 TripVenueHandoffAction.DeliverToCustomer =>
                     trip.VenueWaitingEndedAt.HasValue && currentStage == TripProgressStageEnum.PetPickedUp,
                 null => targetStage != TripProgressStageEnum.EnRouteOrigin &&
@@ -117,9 +119,12 @@ namespace Application.Services.TripSrv.TripSrv
             var now = eventTime.LocalDateTime;
             if (trip.PlatformFunded && trip.RoundTrip && returnLeg && trip.ScheduledDepartureAt > now)
             {
-                if (action != TripVenueHandoffAction.PickUp)
+                var pickupDuringEstimatedWait = trip.VenuePlannedPickupAt.HasValue && closesVenueWait;
+                var arrivalDuringEstimatedWait = trip.VenuePlannedPickupAt.HasValue &&
+                    targetStage == TripProgressStageEnum.ArrivedOrigin;
+                if (action != TripVenueHandoffAction.PickUp && !pickupDuringEstimatedWait && !arrivalDuringEstimatedWait)
                     return new BaseResultDto<TripVDto>(false, "زمان شروع مسیر برگشت هنوز نرسیده است.", null);
-                if (await DriverIsInUpcomingBusyWindowAsync(driverId, trip.Id))
+                if (!arrivalDuringEstimatedWait && await DriverIsInUpcomingBusyWindowAsync(driverId, trip.Id))
                     return new BaseResultDto<TripVDto>(false, "پت‌رسان سفر پذیرفته‌شدهٔ دیگری دارد و فعلاً نمی‌تواند مسیر برگشت را شروع کند.", null);
             }
 
@@ -132,22 +137,15 @@ namespace Application.Services.TripSrv.TripSrv
                 trip.IsReturnLeg = true;
                 trip.ProgressStageId = (int)TripProgressStageEnum.EnRouteOrigin;
                 if (handoff != null)
-                {
-                    var plannedDeparture = await VenueReturnDepartureAsync(trip);
-                    var returnDeparture = plannedDeparture is DateTime scheduled && scheduled > now ? scheduled : now;
-                    trip.ScheduledDepartureAt = returnDeparture;
-                    trip.TripStartDateTime = returnDeparture;
-                    trip.DriverReminderSentDate = null;
-                    trip.VenueWaitingStartedAt = eventTime;
-                    trip.VenueWaitingUnitPrice = Math.Max(0, await _priceCalculationService.GetWaitingUnitPriceAsync());
-                }
+                    await ScheduleVenueReturnAsync(trip, eventTime);
             }
 
-            if (picksUpAtVenue)
+            if (closesVenueWait)
             {
                 var startedAt = trip.VenueWaitingStartedAt.Value;
                 var endedAt = eventTime > startedAt ? eventTime : startedAt;
-                var waitingPrice = Math.Ceiling((endedAt - startedAt).TotalMinutes / 5d) * trip.VenueWaitingUnitPrice.GetValueOrDefault();
+                var unitPrice = trip.VenueWaitingUnitPrice.GetValueOrDefault();
+                var waitingPrice = VenueTripWaiting.CalculatePrice((endedAt - startedAt).TotalMinutes, unitPrice);
                 trip.VenueWaitingEndedAt = endedAt;
                 trip.VenueWaitingPrice = waitingPrice;
                 trip.Price += waitingPrice;
@@ -169,7 +167,7 @@ namespace Application.Services.TripSrv.TripSrv
             var notice = targetStage switch
             {
                 TripProgressStageEnum.ArrivedOrigin => NoticeTypeLabels.TripArrivedOrigin,
-                TripProgressStageEnum.PetPickedUp when picksUpAtVenue => NoticeTypeLabels.TripVenuePickedUp,
+                TripProgressStageEnum.PetPickedUp when isVenueReturnPickup => NoticeTypeLabels.TripVenuePickedUp,
                 TripProgressStageEnum.PetPickedUp => NoticeTypeLabels.TripPetPickedUp,
                 TripProgressStageEnum.ArrivedDestination when beginsReturn && handoff != null => NoticeTypeLabels.TripVenueDropOff,
                 TripProgressStageEnum.ArrivedDestination when completesTrip && handoff != null => NoticeTypeLabels.TripPetDeliveredToCustomer,
@@ -192,7 +190,7 @@ namespace Application.Services.TripSrv.TripSrv
             if (completesTrip && trip.UserRate == 0)
                 await SendTripReviewPushAsync(trip);
             else if (!beginsReturn)
-                await SendTripProgressPushAsync(targetStage, trip.UserId, trip.UserPet?.Pet?.Name);
+                await SendTripProgressPushAsync(targetStage, trip, isVenueReturnPickup);
 
             if (trip.PetResanServiceScheduleId.HasValue && completesTrip)
                 await CreateNextServiceOccurrenceAsync(trip.Id);
@@ -237,13 +235,6 @@ namespace Application.Services.TripSrv.TripSrv
             {
                 var driver = await _context.Drivers.AsNoTracking().Where(d => d.Id == trip.DriverId)
                     .Select(d => new { d.Name, d.OwnerId }).FirstOrDefaultAsync();
-                var venue = TripVenueHandoffVDto.GetVenueType(trip) switch
-                {
-                    "clinic" => "کلینیک",
-                    "groomer" => "آرایشگاه",
-                    "coach" => "مرکز مربی",
-                    _ => "مرکز"
-                };
                 var result = await _noticeService.CreateAsync(new NoticeCreateDto
                 {
                     Label = label,
@@ -254,9 +245,9 @@ namespace Application.Services.TripSrv.TripSrv
                     Metadata = new Dictionary<string, string>
                     {
                         ["driverName"] = string.IsNullOrWhiteSpace(driver?.Name) ? "پت‌رسان" : driver.Name,
-                        ["venue"] = venue,
+                        ["venue"] = VenueDisplayName(trip),
                         ["leg"] = returnLeg ? "برگشت" : "رفت",
-                        ["waitingPrice"] = trip.VenueWaitingPrice?.ToString("N0", CultureInfo.InvariantCulture) ?? "۰"
+                        ["waitingPrice"] = trip.VenueWaitingPrice?.ToString("N0", CultureInfo.InvariantCulture) ?? ""
                     }
                 });
                 if (!result.IsSuccess)
@@ -268,10 +259,25 @@ namespace Application.Services.TripSrv.TripSrv
             }
         }
 
-        private async Task SendTripProgressPushAsync(TripProgressStageEnum stage, long userId, string petName)
+        private static string VenueDisplayName(Trip trip) => TripVenueHandoffVDto.GetVenueType(trip) switch
+        {
+            "clinic" => "کلینیک",
+            "groomer" => "آرایشگاه",
+            "coach" => "مرکز مربی",
+            _ => "مرکز"
+        };
+
+        private async Task SendTripProgressPushAsync(TripProgressStageEnum stage, Trip trip, bool isVenueReturnPickup)
         {
             try
             {
+                if (isVenueReturnPickup)
+                {
+                    await _pushNotificationService.SendPushAsync("PushTripVenueReturnStarted", trip.UserId,
+                        token1: trip.Id.ToString(CultureInfo.InvariantCulture), token2: VenueDisplayName(trip));
+                    return;
+                }
+
                 var pushType = stage switch
                 {
                     TripProgressStageEnum.ArrivedOrigin => PushTypeEnum.PushTripArrivedOrigin,
@@ -283,31 +289,48 @@ namespace Application.Services.TripSrv.TripSrv
                 if (pushType == null)
                     return;
 
-                await _pushNotificationService.SendPushAsync(pushType.Value, userId, token1: petName);
+                await _pushNotificationService.SendPushAsync(pushType.Value, trip.UserId, token1: trip.UserPet?.Pet?.Name);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Sending trip progress push for stage {Stage} to user {UserId} failed.", stage, userId);
+                _logger.LogError(ex, "Sending trip progress push for stage {Stage} on trip {TripId} failed.", stage, trip.Id);
             }
         }
 
-        private async Task<DateTime?> VenueReturnDepartureAsync(Trip trip)
+        private async Task ScheduleVenueReturnAsync(Trip trip, DateTimeOffset waitingStartedAt)
         {
-            if (trip.ClinicReserveId is long clinicReserveId)
-                return await _context.ClinicReserves.Where(r => r.Id == clinicReserveId)
-                    .Select(r => (DateTime?)r.EndDate).FirstOrDefaultAsync();
+            var type = VenueTripWaiting.GetReservationType(trip);
+            DateTime? boardingPickupAt = null;
+            if (type == PaymentCallbackTypeEnum.CoachReserve)
+            {
+                var boarding = await _context.CoachReserves
+                    .Where(reserve => reserve.Id == trip.CoachReserveId && reserve.StayDays > 0)
+                    .Select(reserve => new { reserve.DoDate, reserve.EndDate })
+                    .FirstOrDefaultAsync();
+                if (boarding != null)
+                {
+                    boardingPickupAt = boarding.EndDate;
+                    if (boarding.DoDate.TimeOfDay == TimeSpan.Zero &&
+                        trip.ScheduledDepartureAt is DateTime outbound &&
+                        trip.ScheduledLeadMinutes is int leadMinutes)
+                        boardingPickupAt = boarding.EndDate.Date.Add(outbound.AddMinutes(leadMinutes).TimeOfDay);
+                }
+            }
 
-            if (trip.GroomerReserveId is long groomerReserveId)
-                return await _context.GroomerReserves.Where(r => r.Id == groomerReserveId)
-                    .Select(r => (DateTime?)r.EndDate).FirstOrDefaultAsync();
+            var plannedMinutes = trip.VenueEstimatedWaitingMinutes ?? VenueTripWaiting.FixedMinutes(type);
+            var plannedPickupAt = boardingPickupAt == null && plannedMinutes is int minutes
+                ? waitingStartedAt.AddMinutes(minutes) : (DateTimeOffset?)null;
+            var now = waitingStartedAt.LocalDateTime;
+            var departure = plannedPickupAt?.LocalDateTime ?? boardingPickupAt ?? now;
+            if (departure < now)
+                departure = now;
 
-            var coachReserve = await _context.CoachReserves.Where(r => r.Id == trip.CoachReserveId)
-                .Select(r => new { r.DoDate, r.EndDate, r.StayDays }).FirstOrDefaultAsync();
-            if (coachReserve is { StayDays: > 0 } && coachReserve.DoDate.TimeOfDay == TimeSpan.Zero &&
-                trip.ScheduledDepartureAt is DateTime outbound && trip.ScheduledLeadMinutes is int leadMinutes)
-                return coachReserve.EndDate.Date.Add(outbound.AddMinutes(leadMinutes).TimeOfDay);
-
-            return coachReserve?.EndDate;
+            trip.ScheduledDepartureAt = departure;
+            trip.TripStartDateTime = departure;
+            trip.DriverReminderSentDate = null;
+            trip.VenueWaitingStartedAt = waitingStartedAt;
+            trip.VenuePlannedPickupAt = plannedPickupAt;
+            trip.VenueWaitingUnitPrice ??= Math.Max(0, await _priceCalculationService.GetWaitingUnitPriceAsync());
         }
 
     }

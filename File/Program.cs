@@ -84,7 +84,10 @@ builder.Services.AddApplicationServices();
 
 builder.Services.AddAuthorization(options => options.AddPolicy(
     "AdminOnly",
-    policy => policy.RequireClaim("RoleId", ((long)RoleEnum.Admin).ToString())));
+    policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+        context.Resource is HttpContext http &&
+        http.Items.TryGetValue(SuperAdminIdentity.AdminAreaPermissionItemKey, out var granted) &&
+        granted is true)));
 
 builder.Services.AddRateLimiter(options =>
 {

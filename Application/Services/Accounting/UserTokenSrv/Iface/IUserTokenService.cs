@@ -28,6 +28,8 @@ namespace Application.Services.Accounting.UserTokenSrv.Iface
             bool rememberMe = false,
             string deviceId = null,
             bool preserveExistingSessions = false,
-            string installationKeyHash = null);
+            string installationKeyHash = null,
+            bool adminMfaVerified = false,
+            bool customerMfaVerified = false);
     }
 }

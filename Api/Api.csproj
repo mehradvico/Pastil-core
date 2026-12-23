@@ -6,6 +6,7 @@
     <SatelliteResourceLanguages>en;fa</SatelliteResourceLanguages>
     <ImplicitUsings>enable</ImplicitUsings> 
     <DocumentationFile>MehradVico.Api.xml</DocumentationFile>
+    <DocumentationFile Condition="'$(PastilApiRuntimeOnly)' == 'true'">$(BaseIntermediateOutputPath)MehradVico.Api.xml</DocumentationFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>

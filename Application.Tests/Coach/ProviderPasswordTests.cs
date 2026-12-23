@@ -44,7 +44,7 @@ public class ProviderPasswordTests : IClassFixture<CoachLocalDbFixture>
         var tokens = FakeProxy<IUserTokenService>.Create((m, _) =>
             m.Name == nameof(IUserTokenService.ResetTokenAsync) ? Task.FromResult(new BaseResultDto(true)) : null);
         var users = new UserService(_fixture.NewContext(), FakeProxy<IPushNotificationService>.Create().Instance, tokens.Instance, otp, _fixture.Mapper,
-            new ConfigurationBuilder().Build(), regix.Instance, FakeProxy<IBaseDetailService>.Create().Instance, sender.Instance,
+            regix.Instance, FakeProxy<IBaseDetailService>.Create().Instance, sender.Instance,
             passwords, FakeProxy<IClubPointIntegrationService>.Create().Instance,
             FakeProxy<ISecurityAudit>.Create().Instance, new LoginThrottle());
         return new Harness { Users = users, Sender = sender.Proxy, Passwords = passwords };

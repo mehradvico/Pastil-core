@@ -1,4 +1,5 @@
 using Application.Common.Helpers;
+using Entities.Entities.Security;
 using System;
 using System.Security.Cryptography;
 using System.Text;
@@ -19,6 +20,9 @@ namespace Application.Services.Accounting.UserTokenSrv
 
         public static bool IsPanelSession(string deviceName) =>
             deviceName != null && deviceName.StartsWith(Prefix, StringComparison.Ordinal);
+
+        public static bool HasVerifiedMfa(UserToken token) =>
+            token.AdminMfaVerified && IsPanelSession(token.DeviceName);
 
         public static string BuildName(string deviceId)
         {

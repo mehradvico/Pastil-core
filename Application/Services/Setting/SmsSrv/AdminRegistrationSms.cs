@@ -37,7 +37,7 @@ namespace Application.Services.Setting.SmsSrv
                 }
                 var mobiles = await context.Users.AsNoTracking()
                     .Where(user => !user.Deleted && !user.Locked &&
-                        (user.RoleId == (long)RoleEnum.Admin || context.Roles.Any(role =>
+                        (SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId) || context.Roles.Any(role =>
                             role.Id == user.RoleId && role.Permissions.Any(permission =>
                                 !permission.Deleted && permission.Area == "Admin"))))
                     .Select(user => user.Mobile)

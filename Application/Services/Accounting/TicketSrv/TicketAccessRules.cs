@@ -5,19 +5,11 @@ using System.Linq;
 
 namespace Application.Services.Accounting.TicketSrv
 {
-    /// <summary>
-    /// قاعده‌ی دسترسی ادمین‌ها به تیکت‌های پشتیبانی (محرمانه): «ادمین اصلی» (SuperAdminIdentity) همه‌ی تیکت‌ها را می‌بیند؛
-    /// جزئیات گفتگو برای ادمین‌های تفویض‌شده به تیکت‌های واگذارشده به خودشان محدود است.
-    /// </summary>
     public static class TicketAccessRules
     {
-        public static bool CanAdminAccess(bool isSuperAdmin, long? ticketAdminId, long? currentUserId) =>
+        public static bool CanManageTicket(bool isSuperAdmin, long? ticketAdminId, long? currentUserId) =>
             isSuperAdmin ||
             (ticketAdminId.HasValue && currentUserId.HasValue && ticketAdminId.Value == currentUserId.Value);
-
-        public static bool IsQueueClaimAction(string controller, string action) =>
-            string.Equals(controller, "TicketAdmin", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(action, "Take", StringComparison.OrdinalIgnoreCase);
 
         public static bool CanClaimQueue(IEnumerable<Permission> permissions)
         {
@@ -29,8 +21,14 @@ namespace Application.Services.Accounting.TicketSrv
                 string.Equals(permission.Controller, controller, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(permission.Action, action, StringComparison.OrdinalIgnoreCase));
 
-            return HasGrant("TicketAdmin", "Take") ||
-                ((HasGrant("Ticket", "Get") || HasGrant("TicketAdmin", "Get")) && HasGrant("TicketMessage", "Post"));
+            return HasGrant("TicketAdmin", "Take");
         }
+
+        public static bool IsSharedSupportPermission(Permission permission) =>
+            !permission.Deleted && permission.Area == "Admin" &&
+            (permission.Controller == "Ticket" && permission.Action == "Get" ||
+             permission.Controller == "TicketAdmin" && (permission.Action == "Get" || permission.Action == "Take") ||
+             permission.Controller == "TicketMessage" &&
+                (permission.Action == "Get" || permission.Action == "Post" || permission.Action == "Put"));
     }
 }

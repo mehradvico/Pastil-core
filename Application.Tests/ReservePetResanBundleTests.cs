@@ -77,6 +77,20 @@ namespace Application.Tests
             Assert.Equal(0, restoredOneWay.PayablePrice);
         }
 
+        [Fact]
+        public void Funded_checkout_displays_waiting_estimate_and_keeps_base_fare_for_settlement()
+        {
+            var appointment = new System.DateTime(2026, 12, 24, 11, 0, 0);
+            var draft = new VenuePetResanDraft(new VenuePetResanRequest(), appointment, appointment.AddHours(-1), 1,
+                945_000, PlatformFunded: true, RoundTrip: true, EstimatedWaitingMinutes: 180, WaitingUnitPrice: 15_000);
+            var restored = JsonSerializer.Deserialize<VenuePetResanDraft>(JsonSerializer.Serialize(draft));
+
+            Assert.Equal(945_000d, restored.Price);
+            Assert.Equal<double?>(540_000d, restored.EstimatedWaitingPrice);
+            Assert.Equal(1_485_000d, restored.EstimatedTripPrice);
+            Assert.Equal(0d, restored.PayablePrice);
+        }
+
         [Theory]
         [InlineData(PaymentCallbackTypeEnum.ClinicReserve)]
         [InlineData(PaymentCallbackTypeEnum.GroomerReserve)]

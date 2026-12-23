@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Enumerable;
 using Api.Http;
 using Application.Common.Interface;
@@ -14,7 +15,7 @@ namespace Api.Areas.Admin.Controllers;
 [Authorize]
 public class ProviderOnboardingController(IProviderOnboardingAdminService onboarding, ICurrentUserHelper currentUser) : ControllerBase
 {
-    private bool IsFullAdmin => currentUser.CurrentUser?.RoleId == (long)RoleEnum.Admin;
+    private bool IsFullAdmin => SuperAdminIdentity.IsBuiltInAdminRole(currentUser.CurrentUser?.RoleId);
 
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] string kind = null, [FromQuery] string status = null,

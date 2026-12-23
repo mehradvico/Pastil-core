@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
@@ -1069,7 +1070,7 @@ namespace Application.Services.Order.ProductOrderSrv
                 .Distinct()
                 .ToListAsync();
             var adminUserIds = await _context.Users.AsNoTracking()
-                .Where(user => user.RoleId == (long)RoleEnum.Admin && !user.Deleted && !user.Locked)
+                .Where(user => SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId) && !user.Deleted && !user.Locked)
                 .Select(user => user.Id)
                 .ToListAsync();
             foreach (var userId in storeUserIds)
@@ -1104,7 +1105,7 @@ namespace Application.Services.Order.ProductOrderSrv
                 if (info == null)
                     return;
                 var adminUserIds = await _context.Users.AsNoTracking()
-                    .Where(user => user.RoleId == (long)RoleEnum.Admin && !user.Deleted && !user.Locked)
+                    .Where(user => SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId) && !user.Deleted && !user.Locked)
                     .Select(user => user.Id)
                     .ToListAsync();
                 foreach (var userId in adminUserIds)

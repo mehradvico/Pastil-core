@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
@@ -221,7 +222,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                     return query;
 
                 case PushMessageTypeEnum.PushMessageType_Admin:
-                    return query.Where(x => x.UserId != null && x.User.RoleId == (long)RoleEnum.Admin);
+                    return query.Where(x => x.UserId != null && SuperAdminIdentity.AdminRoleIds.Contains(x.User.RoleId));
 
                 case PushMessageTypeEnum.PushMessageType_Operator:
                     return query.Where(x => x.UserId != null && x.User.RoleId == (long)RoleEnum.Operator);

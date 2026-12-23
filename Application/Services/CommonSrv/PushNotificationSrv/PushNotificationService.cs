@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using AngleSharp.Dom;
 using Microsoft.Extensions.DependencyInjection;
 using Application.Common.Enumerable;
@@ -134,7 +135,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             {
                 if (isMarketing)
                 {
-                    await _context.AcquireTransactionLockAsync("marketing-push:" + userId);
+                    await _context.AcquireTransactionLockAsync(Application.Services.MarketingSrv.MarketingPushPolicy.UserLockKey(userId));
                     if (!await Application.Services.MarketingSrv.MarketingPushPolicy.CanSendAsync(_context, userId))
                         return;
                 }
@@ -286,7 +287,9 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 await _context.SaveChangesAsync();
                 return;
             }
-            if (!await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.TryClaimAsync(_context, pushId: notif.Id, pushAttempt: notif.AttemptCount)) return;
+            var unpaidReminderUserId = logicalType == PushTypeEnum.PushUnpaidReserve ? (long?)notif.UserId : null;
+            if (!await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.TryClaimAsync(
+                _context, pushId: notif.Id, pushAttempt: notif.AttemptCount, unpaidReminderUserId: unpaidReminderUserId)) return;
             notif.IsSend = true;
             notif.AttemptCount++;
             notif.NextAttemptDate = null;
@@ -315,7 +318,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                     });
                 }
                 var isAdmin = await _context.Users.AsNoTracking()
-                    .AnyAsync(user => user.Id == notif.UserId && user.RoleId == (long)RoleEnum.Admin);
+                    .AnyAsync(user => user.Id == notif.UserId && SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId));
                 notif.Icon = isAdmin
                     ? AdminPushBranding.IconUrl
                     : string.IsNullOrWhiteSpace(pattern.Icon) ? DefaultPushIcon : pattern.Icon;

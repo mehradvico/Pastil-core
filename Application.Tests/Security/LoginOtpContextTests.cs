@@ -22,6 +22,7 @@ public class LoginOtpContextTests : IClassFixture<CoachLocalDbFixture>
     [Theory]
     [InlineData(false, false, false, 4, MessageTypeEnum.Otp)]
     [InlineData(true, false, false, 4, MessageTypeEnum.Otp)]
+    [InlineData(true, false, true, 4, MessageTypeEnum.Otp)]
     [InlineData(true, true, false, 6, MessageTypeEnum.AdminOtp)]
     [InlineData(true, true, true, 6, MessageTypeEnum.AdminOtp)]
     public async Task Login_source_selects_length_template_and_recipient(
@@ -31,7 +32,7 @@ public class LoginOtpContextTests : IClassFixture<CoachLocalDbFixture>
         using var context = _fixture.NewContext();
         var user = NewUser(adminAccount);
         context.Users.Add(user);
-        if (adminLogin)
+        if (adminAccount)
             context.SmsSettings.Add(new SmsSetting { SmsType = new MessageType { Label = "AdminOtp", Name = "Admin OTP" } });
         await context.SaveChangesAsync();
 
@@ -76,7 +77,7 @@ public class LoginOtpContextTests : IClassFixture<CoachLocalDbFixture>
     [Theory]
     [InlineData("1234", false, true)]
     [InlineData("1234", true, false)]
-    [InlineData("123456", true, true)]
+    [InlineData("123456", true, false)]
     public async Task Admin_verification_rejects_a_verified_webapp_code(string code, bool adminLogin, bool expected)
     {
         Assert.True(_fixture.Available, "LocalDB is required to exercise OTP persistence and SMS routing.");
@@ -87,6 +88,36 @@ public class LoginOtpContextTests : IClassFixture<CoachLocalDbFixture>
         var result = await NewService(context, FakeProxy<IMessageSenderService>.Create().Instance)
             .IsVerified(new OtpVerifyVDto { Mobile = mobile, Code = code, IsAdmin = adminLogin });
         Assert.Equal(expected, result.IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("123456", true)]
+    [InlineData("1234", false)]
+    public async Task Verified_admin_account_code_can_only_be_consumed_once_in_its_login_context(string code, bool panelLogin)
+    {
+        Assert.True(_fixture.Available, "LocalDB is required to exercise OTP consumption.");
+        using var context = _fixture.NewContext();
+        var mobile = NewUser(false).Mobile;
+        context.OtpVerifies.Add(new OtpVerify
+        {
+            Mobile = mobile, Code = code, IsAdminLoginCode = true,
+            UpdateDate = DateTime.Now, CreateDate = DateTime.Now
+        });
+        await context.SaveChangesAsync();
+        var service = NewService(context, FakeProxy<IMessageSenderService>.Create().Instance);
+
+        Assert.True((await service.CheckVerify(new OtpVerifyVDto
+        {
+            Mobile = mobile, Code = code, IsAdmin = panelLogin
+        })).IsSuccess);
+        Assert.False((await service.IsVerified(new OtpVerifyVDto { Mobile = mobile, Code = code })).IsSuccess);
+        Assert.False(await service.TryConsumeAdminLoginCodeAsync(mobile, code, !panelLogin));
+        Assert.True(await service.TryConsumeAdminLoginCodeAsync(mobile, code, panelLogin));
+        Assert.False(await service.TryConsumeAdminLoginCodeAsync(mobile, code, panelLogin));
+        Assert.False((await service.CheckVerify(new OtpVerifyVDto
+        {
+            Mobile = mobile, Code = code, IsAdmin = panelLogin
+        })).IsSuccess);
     }
 
     private OtpVerifyService NewService(Persistence.Context.DataBaseContext context, IMessageSenderService sender)
@@ -103,7 +134,7 @@ public class LoginOtpContextTests : IClassFixture<CoachLocalDbFixture>
         Role = new Role
         {
             Name = "OTP test", Label = "otp-" + Guid.NewGuid().ToString("N"),
-            Permissions = admin ? new List<Permission> { new() { Area = "Admin", Name = "OTP test" } } : new List<Permission>()
+            Permissions = admin ? new List<Permission> { new() { Area = "Admin", Controller = "Test", Action = "Get", Name = "OTP test" } } : new List<Permission>()
         }
     };
 }

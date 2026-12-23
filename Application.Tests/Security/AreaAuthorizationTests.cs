@@ -34,9 +34,10 @@ public class AreaAuthorizationTests
     }
 
     [Fact]
-    public async Task Super_admin_always_passes_the_admin_area_policy_without_any_permission()
+    public async Task Primary_admin_needs_the_registered_permission()
     {
-        Assert.True(await RunAdminAreaAsync(User(Admin), permissionVerified: false, superAdminVerified: true));
+        Assert.False(await RunAdminAreaAsync(User(Admin), permissionVerified: false, superAdminVerified: true));
+        Assert.True(await RunAdminAreaAsync(User(Admin), permissionVerified: true, superAdminVerified: true));
     }
 
     [Fact]
@@ -131,8 +132,8 @@ public class AreaAuthorizationTests
 
         new AdminAreaAuthorizationConvention().Apply(application);
 
-        var filter = Assert.Single(model.Filters.OfType<AuthorizeFilter>());
-        Assert.Equal(PolicyNames.SuperAdminOnly, Assert.Single(filter.AuthorizeData).Policy);
+        var policies = model.Filters.OfType<AuthorizeFilter>().SelectMany(filter => filter.AuthorizeData).Select(data => data.Policy);
+        Assert.Equal(new[] { PolicyNames.AdminArea, PolicyNames.SuperAdminOnly }, policies);
     }
 
     [Theory]

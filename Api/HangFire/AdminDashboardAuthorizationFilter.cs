@@ -13,6 +13,7 @@ public sealed class AdminDashboardAuthorizationFilter : IDashboardAuthorizationF
     public bool Authorize(DashboardContext context)
     {
         var http = context.GetHttpContext();
-        return http.User.Identity?.IsAuthenticated == true && SuperAdminIdentity.IsVerified(http);
+        return http.User.Identity?.IsAuthenticated == true && SuperAdminIdentity.IsVerified(http) &&
+            http.Items.TryGetValue(SuperAdminIdentity.AdminAreaPermissionItemKey, out var granted) && granted is true;
     }
 }

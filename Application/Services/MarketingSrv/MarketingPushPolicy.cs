@@ -20,6 +20,8 @@ namespace Application.Services.MarketingSrv
         };
         public static bool Applies(long type, string tag) => ExistingTypes.Contains(type) || (tag?.StartsWith("automation-marketing-", StringComparison.Ordinal) ?? false);
 
+        internal static string UserLockKey(long userId) => "marketing-push:" + userId;
+
         public static async Task<bool> CanSendAsync(IDataBaseContext context, long userId)
         {
             var tehran = MarketingQuietHours.TehranNow();
@@ -46,7 +48,7 @@ namespace Application.Services.MarketingSrv
             var transaction = context.CurrentTransaction == null ? await context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted) : null;
             try
             {
-                await context.AcquireTransactionLockAsync("marketing-push:" + userId);
+                await context.AcquireTransactionLockAsync(UserLockKey(userId));
                 if (!await CanSendAsync(context, userId)) return null;
                 var key = MessageAutomationRules.EventPath("/", "broadcast:" + message.Id + ":" + MessageAutomationRules.DateKey(contactDate));
                 if (await context.PushNotifications.AnyAsync(n => n.UserId == userId && n.PushPatternId == pattern.Id && n.Token5 == key)) return null;

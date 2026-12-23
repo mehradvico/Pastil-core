@@ -12,5 +12,6 @@ namespace Entities.Entities.Security
         public DateTime UpdateDate { get; set; }
         public bool? Verify { get; set; }
         public int TryCount { get; set; }
+        public bool IsAdminLoginCode { get; set; }
     }
 }

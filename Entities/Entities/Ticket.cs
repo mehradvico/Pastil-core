@@ -9,6 +9,8 @@ namespace Entities.Entities
     {
         public long UserId { get; set; }
         public long? AdminId { get; set; }
+        public long? FirstClaimedById { get; set; }
+        public string FirstClaimedByName { get; set; }
 
         public long StatusId { get; set; }
         public long ImportanceId { get; set; }

@@ -19,7 +19,6 @@ namespace Application.Services.ReservationAutomationSrv
   ["customer_time.admin"] = ("ReserveFlowCustomerTimeAdmin","PushAutomationAdminEscalation"),
   ["customer_time.backup"] = ("ReserveFlowProviderAcceptBackup","PushReserveFlowProviderAcceptBackup"),
   ["payment.initial"] = ("UnpaidReserveReminder","PushUnpaidReserve"),
-  ["payment.reminder"] = ("UnpaidReserveReminder","PushUnpaidReserve"),
   ["payment.admin"] = ("ReserveFlowPaymentAdmin","PushAutomationAdminEscalation"),
   ["payment.backup"] = ("ReserveFlowProviderAcceptBackup","PushReserveFlowProviderAcceptBackup"),
   ["provider_ready.initial"] = ("ReserveFlowProviderReadyInitial","PushReserveFlowProviderReadyInitial"),

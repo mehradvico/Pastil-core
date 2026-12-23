@@ -1,4 +1,5 @@
 using Application.Common.Dto.Result;
+using Application.Common.Security;
 using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
@@ -434,7 +435,7 @@ namespace Application.Services.CommonSrv.UserActivitySrv
         private static string DeviceLabel(string name)
         {
             if (string.IsNullOrWhiteSpace(name)) return null;
-            if (name == "zand" || name == "vico") return "ورود از اپ (وب‌اپ/موبایل)";
+            if (name is "zand" or "vico" or SuperAdminIdentity.CustomerMfaDeviceName) return "ورود از اپ (وب‌اپ/موبایل)";
             if (name.StartsWith("panel:", StringComparison.Ordinal)) return "ورود به پنل مدیریت";
             return name;
         }

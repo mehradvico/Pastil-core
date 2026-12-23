@@ -1,4 +1,5 @@
-﻿using Application.Common.Dto.Result;
+﻿using Application.Common.Security;
+using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Interface;
@@ -41,7 +42,7 @@ namespace Application.Services.PastilMatchSrvs.PastilMatchSrv
             try
             {
                 var userId = _currentUser.CurrentUser.UserId;
-                var isAdmin = _currentUser.CurrentUser.RoleId == (long)RoleEnum.Admin;
+                var isAdmin = SuperAdminIdentity.IsBuiltInAdminRole(_currentUser.CurrentUser.RoleId);
 
                 var item = await GetPastilMatchQuery().FirstOrDefaultAsync(s => s.Id == id);
 
@@ -66,7 +67,7 @@ namespace Application.Services.PastilMatchSrvs.PastilMatchSrv
         public PastilMatchSearchDto Search(PastilMatchInputDto dto)
         {
             var userId = _currentUser.CurrentUser.UserId;
-            var isAdmin = _currentUser.CurrentUser.RoleId == (long)RoleEnum.Admin;
+            var isAdmin = SuperAdminIdentity.IsBuiltInAdminRole(_currentUser.CurrentUser.RoleId);
 
             var model = GetPastilMatchQuery();
 
@@ -117,7 +118,7 @@ namespace Application.Services.PastilMatchSrvs.PastilMatchSrv
             try
             {
                 var userId = _currentUser.CurrentUser.UserId;
-                var isAdmin = _currentUser.CurrentUser.RoleId == (long)RoleEnum.Admin;
+                var isAdmin = SuperAdminIdentity.IsBuiltInAdminRole(_currentUser.CurrentUser.RoleId);
 
                 var item = _context.PastilMatches.Include(s => s.FirstProfile).ThenInclude(s => s.UserPet).Include(s => s.SecondProfile).ThenInclude(s => s.UserPet).FirstOrDefault(s => s.Id == id);
 

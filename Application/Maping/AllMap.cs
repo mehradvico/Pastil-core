@@ -767,7 +767,8 @@ namespace Application.Maping
 
             CreateMap<Trip, TripDto>()
                 .ForMember(x => x.UserPetIds, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPetId).ToList() : new List<long>()))
-                .ForMember(x => x.UserFeedbackTags, y => y.MapFrom(s => TripService.ReadFeedbackTags(s.UserFeedbackTagsJson)));
+                .ForMember(x => x.UserFeedbackTags, y => y.MapFrom(s => TripService.ReadFeedbackTags(s.UserFeedbackTagsJson)))
+                .ForMember(x => x.VenueHandoff, y => y.MapFrom(s => TripVenueHandoffVDto.FromTrip(s)));
             CreateMap<TripDto, Trip>().ForMember(x => x.ReserveCode, y => y.Ignore())
                 .ForMember(x => x.UserRate, y => y.Ignore())
                 .ForMember(x => x.UserComment, y => y.Ignore())
@@ -775,6 +776,9 @@ namespace Application.Maping
                 .ForMember(x => x.FromWallet, y => y.Ignore()).ForMember(x => x.WalletPrice, y => y.Ignore()).ForMember(x => x.Wallet, y => y.Ignore()).ForMember(x => x.PaymentPrice, y => y.Ignore()).ForMember(x => x.Discount, y => y.Ignore()).ForMember(x => x.RebatePrice, y => y.Ignore()).ForMember(x => x.RebateId, y => y.Ignore()).ForMember(x => x.Rebate, y => y.Ignore()).ForMember(x => x.IsPaid, y => y.Ignore()).ForMember(x => x.ManualPayDate, y => y.Ignore()).ForMember(x => x.DriverStatus, y => y.Ignore()).ForMember(x => x.TripStatus, y => y.Ignore()).ForMember(x => x.UserPet, y => y.Ignore()).ForMember(x => x.Driver, y => y.Ignore()).ForMember(x => x.FromCity, y => y.Ignore()).ForMember(x => x.TripStop, y => y.Ignore()).ForMember(x => x.TripOptions, y => y.Ignore()).ForMember(x => x.TripPets, y => y.Ignore()).ForMember(x => x.PansionReserve, y => y.Ignore()).ForMember(x => x.CancelReasonCode, y => y.Ignore()).ForMember(x => x.PreviousTrip, y => y.Ignore()).ForMember(x => x.VehicleType, y => y.Ignore());
 
             CreateMap<Trip, TripVDto>()
+                .ForMember(x => x.Price, y => y.MapFrom(s => s.Price + VenueTripWaiting.PendingEstimate(s)))
+                .ForMember(x => x.Discount, y => y.MapFrom(s => s.PlatformFunded
+                    ? s.Discount + VenueTripWaiting.PendingEstimate(s) : s.Discount))
                 .ForMember(x => x.UserPets, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPet).ToList() : new List<UserPet>()))
                 .ForMember(x => x.DriverNote, y => y.Ignore())
                 .ForMember(x => x.AdminTimeline, y => y.Ignore())
@@ -823,7 +827,8 @@ namespace Application.Maping
             CreateMap<User, CurrentUserDto>()
 
                 .ForMember(x => x.DriverId, o => o.MapFrom(m => m.Driver != null && !m.Driver.Deleted && m.Driver.StatusId == (long)DriverRequestStatusEnum.DriverRequestStatus_Accepted ? (long?)m.Driver.Id : null))
-                .ForMember(x => x.RoleEnum, o => o.MapFrom(m => m.Role != null ? m.Role.Label : null))
+                .ForMember(x => x.RoleEnum, o => o.MapFrom(m => m.RoleId == (long)Application.Common.Enumerable.RoleEnum.PrimaryAdmin
+                    ? nameof(Application.Common.Enumerable.RoleEnum.Admin) : m.Role != null ? m.Role.Label : null))
                 .ForMember(x => x.RoleName, o => o.MapFrom(m => m.Role != null ? m.Role.Name : null))
                 .ForMember(x => x.UserId, o => o.MapFrom(m => m.Id))
                 .ForMember(x => x.IsFemale, o => o.MapFrom(m => m.IsFemale))

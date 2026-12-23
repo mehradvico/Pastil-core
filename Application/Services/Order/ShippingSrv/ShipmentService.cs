@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
@@ -1076,7 +1077,7 @@ namespace Application.Services.Order.ShippingSrv
 
         private Task<List<long>> GetAdminUserIdsAsync(CancellationToken cancellationToken) =>
             _context.Users.AsNoTracking()
-                .Where(user => user.RoleId == (long)RoleEnum.Admin && !user.Deleted && !user.Locked)
+                .Where(user => SuperAdminIdentity.AdminRoleIds.Contains(user.RoleId) && !user.Deleted && !user.Locked)
                 .Select(user => user.Id)
                 .ToListAsync(cancellationToken);
 

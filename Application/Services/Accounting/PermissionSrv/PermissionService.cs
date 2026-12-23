@@ -11,6 +11,7 @@ using Entities.Entities.Security;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Generic;
 using System.Linq;
+using System;
 
 namespace Application.Services.PermissionSrv
 {
@@ -55,6 +56,23 @@ namespace Application.Services.PermissionSrv
             return new PermissionSearchDto(searchDto, query, mapper);
         }
 
+        public override BaseResultDto UpdateDto(PermissionDto dto)
+        {
+            var registered = dto == null ? null : _context.Permissions.AsNoTracking()
+                .FirstOrDefault(p => p.Id == dto.Id && p.Area == "Admin" && p.Action != null);
+            if (registered != null && (!string.Equals(dto.Area, registered.Area, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(dto.Controller, registered.Controller, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(dto.Action, registered.Action, StringComparison.OrdinalIgnoreCase)))
+                return new BaseResultDto(false, Resource.Notification.AccessDenied);
+            return base.UpdateDto(dto);
+        }
+
+        public override BaseResultDto DeleteDto(long id)
+        {
+            if (_context.Permissions.Any(p => p.Id == id && p.Area == "Admin" && p.Action != null))
+                return new BaseResultDto(false, Resource.Notification.AccessDenied);
+            return base.DeleteDto(id);
+        }
 
         public BaseResultDto Menu()
         {
@@ -74,13 +92,13 @@ namespace Application.Services.PermissionSrv
                     IsMenu = s.IsMenu,
                     Priority = s.Priority,
                     ParentId = s.ParentId,
-                    Granted = isAdmin || s.Roles.Any(a => a.Id == roleId)
+                    Granted = s.Roles.Any(a => a.Id == roleId)
                 })
                 .ToList();
 
             if (!isAdmin)
             {
-                foreach (var node in all.Where(n => Application.Common.Security.SuperAdminControllers.Contains(n.Controller)))
+                foreach (var node in all.Where(n => SuperAdminControllers.Contains(n.Controller)))
                     node.Granted = false;
             }
 
@@ -156,13 +174,9 @@ namespace Application.Services.PermissionSrv
 
         /// <summary>
         /// فهرست controller/actionهای ناحیه Admin که نقش کاربر جاری به آن‌ها دسترسی دارد (برای غیرفعال‌کردن دکمه‌های افزودن/ویرایش در پنل).
-        /// ادمین اصلی (SuperAdminIdentity) همه‌چیز را دارد.
         /// </summary>
         public BaseResultDto MyAdminActions()
         {
-            if (_currentUser.IsSuperAdmin)
-                return new BaseResultDto<PermissionActionsDto>(true, new PermissionActionsDto { IsFullAccess = true, CanLoginToTarantula = true, Items = new List<PermissionActionItemDto>() });
-
             var grants = _context.Permissions
                 .Where(s => !s.Deleted && s.Area != null && s.Controller != null && s.Action != null
                             && s.Roles.Any(a => a.Id == _currentUser.RoleId))
@@ -170,7 +184,7 @@ namespace Application.Services.PermissionSrv
                 .ToList();
             var items = grants
                 .Where(s => string.Equals(s.Area, "Admin", System.StringComparison.OrdinalIgnoreCase)
-                            && !SuperAdminControllers.Contains(s.Controller))
+                            && (_currentUser.IsSuperAdmin || !SuperAdminControllers.RequiresPrimaryRole(s.Controller, s.Action)))
                 .Select(s => new PermissionActionItemDto { Controller = s.Controller, Action = s.Action })
                 .ToList();
 

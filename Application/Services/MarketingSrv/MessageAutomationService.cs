@@ -1,3 +1,4 @@
+using Application.Common.Security;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
 using Application.Services.Accounting.UserPetSrv;
 using Entities.Entities;
@@ -78,7 +79,7 @@ namespace Application.Services.MarketingSrv
 
         private async Task EscalateAsync(string key, string kind, string reference, string reason, CancellationToken ct)
         {
-            _admins ??= await _context.Users.AsNoTracking().Where(u => !u.Deleted && !u.Locked && u.RoleId == (long)Application.Common.Enumerable.RoleEnum.Admin)
+            _admins ??= await _context.Users.AsNoTracking().Where(u => !u.Deleted && !u.Locked && SuperAdminIdentity.AdminRoleIds.Contains(u.RoleId))
                 .Select(u => u.Id).ToListAsync(ct);
             foreach (var admin in _admins)
                 Add("PushAutomationAdminEscalation", admin, key, "/", priority: 0, tokens: new[] { kind, reference, reason });

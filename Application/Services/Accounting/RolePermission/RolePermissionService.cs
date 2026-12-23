@@ -4,6 +4,8 @@ using Application.Services.Accounting.RolePermission.Iface;
 using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using Application.Common.Interface;
+using Application.Common.Security;
+using Application.Services.Accounting.TicketSrv;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -44,6 +46,9 @@ namespace Application.Services.Accounting.RolePermission
                     var role = await _context.Roles.AsTracking().Include(s => s.Permissions).FirstOrDefaultAsync(s => s.Id.Equals(dto.RoleDto.Id));
                     if (role != null)
                     {
+                        if (SuperAdminIdentity.IsPrimaryRole(role.Id))
+                            return new BaseResultDto(false, Resource.Notification.AccessDenied);
+
                         foreach (var permission in role.Permissions.Where(p => !dto.PermissionsDto.Any(s => s.Id == p.Id)).ToList())
                         {
                             role.Permissions.Remove(permission);
@@ -56,6 +61,17 @@ namespace Application.Services.Accounting.RolePermission
                                 if (perEntity != null)
                                     role.Permissions.Add(perEntity);
                             }
+                        }
+                        if (SuperAdminIdentity.AdminRoleIds.Contains(role.Id) ||
+                            role.Permissions.Any(p => !p.Deleted && p.Area == "Admin" && p.Action != null))
+                        {
+                            var supportPermissions = await _context.Permissions.AsTracking()
+                                .Where(p => p.Area == "Admin" && (p.Controller == "Ticket" ||
+                                    p.Controller == "TicketAdmin" || p.Controller == "TicketMessage"))
+                                .ToListAsync();
+                            foreach (var permission in supportPermissions.Where(TicketAccessRules.IsSharedSupportPermission))
+                                if (role.Permissions.All(p => p.Id != permission.Id))
+                                    role.Permissions.Add(permission);
                         }
                         await _context.SaveChangesAsync();
                         return new BaseResultDto(true);

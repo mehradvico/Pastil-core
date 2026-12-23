@@ -2,4 +2,10 @@
   <PropertyGroup>
     <LangVersion>13.0</LangVersion>
   </PropertyGroup>
+
+  <!-- Keep the API container's incremental outputs separate from full builds and EF tooling. -->
+  <PropertyGroup Condition="'$(PastilApiRuntimeOnly)' == 'true'">
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts/api-runtime</ArtifactsPath>
+    <RunAnalyzersDuringBuild Condition="'$(RunAnalyzersDuringBuild)' == '' and '$(ContinuousIntegrationBuild)' != 'true'">false</RunAnalyzersDuringBuild>
+  </PropertyGroup>
 </Project>

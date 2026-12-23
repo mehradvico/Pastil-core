@@ -13,10 +13,7 @@ namespace Api.Authorization;
 public sealed class AdminAreaAuthorizationConvention : IApplicationModelConvention
 {
     /// <summary>
-    /// کنترلرهای Admin که هیچ‌وقت به نقش تفویض‌شده (حتی «مدیر») داده نمی‌شوند و فقط «ادمین اصلی» (SuperAdminIdentity) به آن‌ها می‌رسد:
-    /// ارتقای دسترسی (نقش/مجوز)، پول و درگاه (کیف پول، مرچنت)، زیرساخت (مانیتورینگ، پوش‌دیاگ) و داده‌های محرمانه
-    /// (خاطرات پت‌ها و چت‌های خصوصی PastilMatch). بقیه‌ی ناحیه‌ی Admin با policy «AdminArea» (ادمین اصلی، یا مجوز RolePermission
-    /// همان action برای نقش‌های دیگر از جمله «مدیر») محافظت می‌شود.
+    /// کنترلرهایی که علاوه بر مجوز ثبت‌شدهٔ عملیات، به نقش ادمین اصلی نیاز دارند.
     /// </summary>
     public static readonly IReadOnlySet<string> SuperAdminOnlyControllers = Application.Common.Security.SuperAdminControllers.Names;
 
@@ -33,7 +30,9 @@ public sealed class AdminAreaAuthorizationConvention : IApplicationModelConventi
             }
 
             var superAdminOnly = SuperAdminOnlyControllers.Contains(ControllerName(controller));
-            controller.Filters.Add(new AuthorizeFilter(superAdminOnly ? PolicyNames.SuperAdminOnly : PolicyNames.AdminArea));
+            controller.Filters.Add(new AuthorizeFilter(PolicyNames.AdminArea));
+            if (superAdminOnly)
+                controller.Filters.Add(new AuthorizeFilter(PolicyNames.SuperAdminOnly));
         }
 
         foreach (var controller in application.Controllers)

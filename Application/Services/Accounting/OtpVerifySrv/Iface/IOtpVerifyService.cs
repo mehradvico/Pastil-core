@@ -12,5 +12,6 @@ namespace Application.Services.Accounting.OtpVerifySrv.Iface
         void ResetSendHistory(string mobile);
         /// <summary>کد تأییدشده را باطل می‌کند تا همان کد دوباره (تا ۵ دقیقه) برای کار دیگری قابل استفاده نباشد.</summary>
         Task ConsumeAsync(string mobile, string email);
+        Task<bool> TryConsumeAdminLoginCodeAsync(string mobile, string code, bool isPanelLogin = true);
     }
 }

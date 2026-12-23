@@ -1,4 +1,5 @@
 using Application.Common.Dto.Field;
+using Application.Common.Security;
 using Application.Services.Filing.PictureSrv.Dto;
 using DocumentFormat.OpenXml.Drawing;
 using System;
@@ -57,6 +58,7 @@ namespace Application.Services.Dto
         [IgnoreDataMember]
         public DateTime CreateDate { get; set; }
         public long RoleId { get; set; }
+        public bool IsPrimaryAdmin => SuperAdminIdentity.IsPrimaryRole(RoleId);
         public string ClickGuid { get; set; }
         public bool IsFemale { get; set; }
         public long? PictureId { get; set; }

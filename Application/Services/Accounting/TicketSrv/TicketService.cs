@@ -62,13 +62,11 @@ namespace Application.Services.TicketSrv
         private bool IsSuperAdmin => _currentUser?.IsSuperAdmin == true;
 
         private bool CanAccessTicket(Ticket ticket) =>
-            ticket != null && TicketAccessRules.CanAdminAccess(IsSuperAdmin, ticket.AdminId, _currentUser?.UserId);
+            ticket != null && TicketAccessRules.CanManageTicket(IsSuperAdmin, ticket.AdminId, _currentUser?.UserId);
 
         private async Task<bool> CanClaimQueueAsync(CancellationToken cancellationToken)
         {
             if (_currentUser == null || _currentUser.UserId < 1) return false;
-            if (IsSuperAdmin) return true;
-
             var grants = await _context.Permissions.AsNoTracking()
                 .Where(permission => !permission.Deleted && permission.Area == "Admin" &&
                     (permission.Controller == "Ticket" || permission.Controller == "TicketAdmin" || permission.Controller == "TicketMessage") &&
@@ -80,7 +78,7 @@ namespace Application.Services.TicketSrv
         public async Task<TicketSearchDto> SearchAdminAsync(TicketInputDto dto, CancellationToken cancellationToken = default)
         {
             dto ??= new TicketInputDto();
-            if (!IsSuperAdmin)
+            if (dto.IsAssigned == false && !IsSuperAdmin)
                 return await SearchCurrentAdminAsync(dto, cancellationToken);
             return await SearchAsync(dto, true, false, cancellationToken);
         }
@@ -130,11 +128,8 @@ namespace Application.Services.TicketSrv
                 return new BaseResultDto<TicketVDto>(false, Resource.Notification.NothingFound, null);
             }
 
-            if (!CanAccessTicket(ticket))
-            {
-                if (!ticket.AdminId.HasValue) return await PreviewQueueTicketAsync(ticket, cancellationToken);
-                return new BaseResultDto<TicketVDto>(false, Resource.Notification.ThisTicketBlongsToAnotherAdmin, null);
-            }
+            if (!ticket.AdminId.HasValue)
+                return await PreviewQueueTicketAsync(ticket, cancellationToken);
 
             var result = await MapTicketAsync(ticket, true, cancellationToken);
             return new BaseResultDto<TicketVDto>(true, result);
@@ -157,7 +152,8 @@ namespace Application.Services.TicketSrv
 
         private async Task<BaseResultDto<TicketVDto>> PreviewQueueTicketAsync(Ticket ticket, CancellationToken cancellationToken)
         {
-            if (ticket.StatusId != (long)TicketStatusEnum.TicketStatus_Waiting || !await CanClaimQueueAsync(cancellationToken))
+            if ((!IsSuperAdmin && ticket.StatusId != (long)TicketStatusEnum.TicketStatus_Waiting) ||
+                !await CanClaimQueueAsync(cancellationToken))
                 return new BaseResultDto<TicketVDto>(false, Resource.Notification.NothingFound, null);
 
             return new BaseResultDto<TicketVDto>(true, MapQueuePreview(ticket));
@@ -477,6 +473,11 @@ namespace Application.Services.TicketSrv
             }
 
             var currentAdminId = _currentUser.UserId;
+            var currentAdminName = _currentUser.FullName;
+            if (string.IsNullOrWhiteSpace(currentAdminName))
+                currentAdminName = $"{_currentUser.FirstName} {_currentUser.LastName}".Trim();
+            if (string.IsNullOrWhiteSpace(currentAdminName))
+                currentAdminName = $"#{currentAdminId}";
             var allowNonWaiting = IsSuperAdmin;
             var waitingStatusId = (long)TicketStatusEnum.TicketStatus_Waiting;
             var updateDate = DateTime.Now;
@@ -485,6 +486,8 @@ namespace Application.Services.TicketSrv
                 .ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(s => s.AdminId, currentAdminId)
+                        .SetProperty(s => s.FirstClaimedById, s => s.FirstClaimedById ?? currentAdminId)
+                        .SetProperty(s => s.FirstClaimedByName, s => s.FirstClaimedById.HasValue ? s.FirstClaimedByName : currentAdminName)
                         .SetProperty(s => s.UpdateDate, updateDate),
                     cancellationToken);
 
@@ -558,6 +561,8 @@ namespace Application.Services.TicketSrv
             var query = queuePreview
                 ? _context.Tickets.AsNoTracking().Include(s => s.Status).Include(s => s.Importance).Include(s => s.TicketCategory)
                 : TicketQuery();
+            if (isAdmin && !IsSuperAdmin && !queuePreview)
+                query = query.Where(s => s.AdminId.HasValue);
 
             if (dto.UserId.HasValue)
             {
@@ -573,7 +578,7 @@ namespace Application.Services.TicketSrv
                 query = query.Where(s => s.AdminId == dto.AdminId.Value);
             }
 
-            if (dto.ExcludeCurrentAdmin && IsSuperAdmin)
+            if (isAdmin && dto.ExcludeCurrentAdmin)
             {
                 query = query.Where(s => s.AdminId.HasValue && s.AdminId.Value != _currentUser.UserId);
             }
@@ -674,8 +679,9 @@ namespace Application.Services.TicketSrv
 
             foreach (var ticket in tickets)
             {
-                var item = mapper.Map<TicketVDto>(ticket);
-                item.CanReply = ticket.StatusId != (long)TicketStatusEnum.TicketStatus_Close;
+                var item = MapTicketSummary(ticket, isAdmin);
+                item.CanReply = ticket.StatusId != (long)TicketStatusEnum.TicketStatus_Close &&
+                    (!isAdmin || ticket.AdminId.HasValue);
                 item.UnreadCount = unreadCounts.TryGetValue(ticket.Id, out var unreadCount) ? unreadCount : 0;
 
                 if (lastMessageDictionary.TryGetValue(ticket.Id, out var lastMessage))
@@ -691,8 +697,9 @@ namespace Application.Services.TicketSrv
 
         private async Task<TicketVDto> MapTicketAsync(Ticket ticket, bool isAdmin, CancellationToken cancellationToken)
         {
-            var result = mapper.Map<TicketVDto>(ticket);
-            result.CanReply = ticket.StatusId != (long)TicketStatusEnum.TicketStatus_Close;
+            var result = MapTicketSummary(ticket, isAdmin);
+            result.CanReply = ticket.StatusId != (long)TicketStatusEnum.TicketStatus_Close &&
+                (!isAdmin || ticket.AdminId.HasValue);
 
             var lastMessage = await _context.TicketItems.AsNoTracking().Include(s => s.File).Where(s => s.TicketId == ticket.Id).OrderByDescending(s => s.Id).FirstOrDefaultAsync(cancellationToken);
 
@@ -705,6 +712,17 @@ namespace Application.Services.TicketSrv
                 result.LastMessage = MapMessagePreview(lastMessage, ticket.UserId);
             }
 
+            return result;
+        }
+
+        private TicketVDto MapTicketSummary(Ticket ticket, bool isAdmin)
+        {
+            var result = mapper.Map<TicketVDto>(ticket);
+            if (!isAdmin)
+            {
+                result.FirstClaimedById = null;
+                result.FirstClaimedByName = null;
+            }
             return result;
         }
 

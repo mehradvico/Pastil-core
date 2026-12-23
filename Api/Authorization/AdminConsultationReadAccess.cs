@@ -10,7 +10,6 @@ internal static class AdminConsultationReadAccess
 {
     internal static async Task<bool> CanReadAsync(HttpContext context, IUserService users)
     {
-        if (SuperAdminIdentity.IsVerified(context)) return true;
         if (!long.TryParse(context.User.FindFirst("UserId")?.Value, out var userId) || userId <= 0)
             return false;
 

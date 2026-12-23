@@ -167,6 +167,10 @@ namespace Utility.Reflection
                 S("ClubReward"),
                 S("SearchAnalytics"),
                 S("ServerMonitoring"),
+                S("BackgroundTask"),
+                S("Hangfire"),
+                S("NoticeHub"),
+                S("PictureUpload"),
                 S("TarantulaSso"),
             ]);
 

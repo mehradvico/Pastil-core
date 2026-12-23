@@ -186,7 +186,7 @@ namespace Application.Services.ReservationAutomationSrv
             await _db.AcquireTransactionLockAsync("reservation-automation:settings", cancellationToken: ct);
             foreach (var adminId in new[] { input.PrimaryAdminId, input.BackupAdminId }.Where(x => x.HasValue).Select(x => x.Value))
             {
-                var admin = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == adminId && !u.Deleted && !u.Locked && u.RoleId == (long)RoleEnum.Admin, ct);
+                var admin = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == adminId && !u.Deleted && !u.Locked && SuperAdminIdentity.AdminRoleIds.Contains(u.RoleId), ct);
                 var mobile = SuperAdminIdentity.NormalizeMobile(admin?.Mobile);
                 if (admin == null || mobile.Length != 11 || !mobile.StartsWith("09") || !mobile.All(char.IsDigit))
                     return Error(400, "مدیر انتخاب‌شده باید فعال و دارای شماره موبایل معتبر باشد.");

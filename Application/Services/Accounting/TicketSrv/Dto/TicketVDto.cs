@@ -12,6 +12,8 @@ namespace Application.Services.Accounting.TicketSrv.Dto
         public string Name { get; set; }
         public long UserId { get; set; }
         public long? AdminId { get; set; }
+        public long? FirstClaimedById { get; set; }
+        public string FirstClaimedByName { get; set; }
         public long StatusId { get; set; }
         public long ImportanceId { get; set; }
         public long TicketCategoryId { get; set; }

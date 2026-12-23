@@ -8,6 +8,7 @@ using Application.Services.Accounting.RoleSrv.Iface;
 using Application.Services.Accounting.UserSrv.Iface;
 using Application.Services.Dto;
 using Application.Tests.Coach;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.AspNetCore.Mvc.Authorization;
@@ -50,8 +51,7 @@ public class UserRoleLookupTests
         });
         var current = FakeProxy<ICurrentUserHelper>.Create((_, _) => new CurrentUserDto { UserId = 9, RoleId = 2, IsSuperAdmin = false });
         var users = FakeProxy<IUserService>.Create();
-        var controller = new UserController(users.Instance, current.Instance,
-            new ConfigurationBuilder().Build(), roles.Instance);
+        var controller = new UserController(users.Instance, current.Instance, roles.Instance);
 
         var result = Assert.IsType<OkObjectResult>(controller.Get());
         Assert.Same(expected, result.Value);
@@ -88,8 +88,7 @@ public class UserRoleLookupTests
         }
         var current = FakeProxy<ICurrentUserHelper>.Create((_, _) =>
             new CurrentUserDto { UserId = 9, RoleId = 2, IsSuperAdmin = false });
-        var controller = new UserController(users.Instance, current.Instance,
-            new ConfigurationBuilder().Build(), FakeProxy<IRoleService>.Create().Instance);
+        var controller = new UserController(users.Instance, current.Instance, FakeProxy<IRoleService>.Create().Instance);
         var input = new UserDto { Id = 25, Mobile = "09120000000", RoleId = 4 };
 
         var result = Assert.IsType<OkObjectResult>(await controller.Put(input));
@@ -98,6 +97,33 @@ public class UserRoleLookupTests
         Assert.NotNull(saved);
         Assert.Same(input, saved);
         Assert.Equal(4, saved.RoleId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Editing_another_primary_admin_requires_a_primary_actor_and_uses_profile_only_update(bool actorIsPrimary)
+    {
+        const long primaryRoleId = (long)Application.Common.Enumerable.RoleEnum.PrimaryAdmin;
+        var users = FakeProxy<IUserService>.Create((method, _) => method.Name switch
+        {
+            nameof(IUserService.FindAsyncDto) => Task.FromResult(new BaseResultDto<UserDto>(true,
+                new UserDto { Id = 25, Mobile = "09120000000", RoleId = primaryRoleId })),
+            nameof(IUserService.UpdatePrimaryAdminProfileAsync) => Task.FromResult(new BaseResultDto(true)),
+            _ => null
+        });
+        var current = FakeProxy<ICurrentUserHelper>.Create((_, _) =>
+            new CurrentUserDto { UserId = 9, RoleId = actorIsPrimary ? primaryRoleId : 2, IsSuperAdmin = actorIsPrimary });
+        var controller = new UserController(users.Instance, current.Instance, FakeProxy<IRoleService>.Create().Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var result = Assert.IsType<OkObjectResult>(await controller.Put(new UserDto { Id = 25, RoleId = 2 }));
+
+        Assert.Equal(actorIsPrimary, Assert.IsType<BaseResultDto>(result.Value).IsSuccess);
+        Assert.DoesNotContain(nameof(IUserService.UpdateDto), users.Proxy.Calls);
+        Assert.Equal(actorIsPrimary, users.Proxy.Calls.Contains(nameof(IUserService.UpdatePrimaryAdminProfileAsync)));
     }
 
     [Fact]
@@ -112,8 +138,7 @@ public class UserRoleLookupTests
         });
         var current = FakeProxy<ICurrentUserHelper>.Create((_, _) =>
             new CurrentUserDto { UserId = 9, RoleId = 2, IsSuperAdmin = false });
-        var controller = new UserController(users.Instance, current.Instance,
-            new ConfigurationBuilder().Build(), FakeProxy<IRoleService>.Create().Instance);
+        var controller = new UserController(users.Instance, current.Instance, FakeProxy<IRoleService>.Create().Instance);
         var input = new UserDto { Mobile = "09120000000", RoleId = 4 };
 
         var result = Assert.IsType<OkObjectResult>(await controller.Post(input));

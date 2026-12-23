@@ -1,5 +1,6 @@
 ﻿using Application.Common.Dto.Field;
 using System.ComponentModel.DataAnnotations;
+using Application.Common.Security;
 
 namespace Application.Services.Dto
 {
@@ -10,6 +11,7 @@ namespace Application.Services.Dto
         ErrorMessageResourceName = nameof(Resource.Pattern.PleaseInsertT1))]
         public string Label { get; set; }
         public string Slug { get; set; }
+        public bool IsPrimaryAdmin => SuperAdminIdentity.IsPrimaryRole(Id);
 
     }
 }

@@ -17,13 +17,35 @@ public record VenuePetResanRequest
     public bool? RoundTrip { get; init; }
     public string DropOffTime { get; init; }
     public List<long> TripOptionIds { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<long> UserPetIds { get; init; }
 }
 
 public record VenuePetResanDraft(
     VenuePetResanRequest Request, DateTime AppointmentAt, DateTime DepartureAt, long UserPetId, double Price,
     double WalletPrice = 0, bool PlatformFunded = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RoundTrip = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RoundTrip = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EstimatedWaitingMinutes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? WaitingUnitPrice = null)
 {
     [JsonIgnore]
-    public double PayablePrice => PlatformFunded ? 0 : Price;
+    public double PayablePrice => PlatformFunded ? 0 : EstimatedTripPrice;
+
+    [JsonIgnore]
+    public double EstimatedTripPrice => Price + EstimatedWaitingPrice.GetValueOrDefault();
+
+    [JsonIgnore]
+    public double? EstimatedWaitingPrice => EstimatedWaitingMinutes is int minutes
+        ? VenueTripWaiting.CalculatePrice(minutes, WaitingUnitPrice.GetValueOrDefault())
+        : null;
 }
+
+public sealed record VenuePetResanPriceVDto(
+    double Price,
+    double PaymentPrice,
+    bool RoundTrip,
+    bool PlatformFunded,
+    DateTime ScheduledDepartureAt,
+    int? EstimatedWaitingMinutes,
+    double? WaitingUnitPrice,
+    double? EstimatedWaitingPrice);

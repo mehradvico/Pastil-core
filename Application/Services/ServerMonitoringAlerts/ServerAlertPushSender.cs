@@ -32,14 +32,11 @@ namespace Application.Services.ServerMonitoringAlerts
         private readonly IDataBaseContext _context;
         private readonly IFcmSender _fcmSender;
         private readonly ILogger<ServerAlertPushSender> _logger;
-        private readonly IConfiguration _configuration;
-
-        public ServerAlertPushSender(IDataBaseContext context, IFcmSender fcmSender, ILogger<ServerAlertPushSender> logger, IConfiguration configuration = null)
+        public ServerAlertPushSender(IDataBaseContext context, IFcmSender fcmSender, ILogger<ServerAlertPushSender> logger)
         {
             _context = context;
             _fcmSender = fcmSender;
             _logger = logger;
-            _configuration = configuration;
         }
 
         public async Task SendAsync(IReadOnlyList<ServerAlertMessage> messages, CancellationToken cancellationToken)
@@ -52,12 +49,6 @@ namespace Application.Services.ServerMonitoringAlerts
                 return;
             }
 
-            if (SuperAdminIdentity.ConfiguredMobiles(_configuration).Length == 0)
-            {
-                _logger.LogWarning("Server alert push skipped: no SuperAdmin mobile is configured.");
-                return;
-            }
-
             var subscriptions = await _context.PushSubscriptions
                 .AsTracking()
                 .Include(x => x.User)
@@ -67,12 +58,9 @@ namespace Application.Services.ServerMonitoringAlerts
                     && x.UserAgent != null
                     && x.UserAgent.StartsWith(MonitorUserAgentPrefix)
                     && x.UserId.HasValue
-                    && x.User.RoleId == (long)RoleEnum.Admin
+                    && x.User.RoleId == (long)RoleEnum.PrimaryAdmin
                     && !x.User.Deleted && !x.User.Locked)
                 .ToListAsync(cancellationToken);
-            subscriptions = subscriptions
-                .Where(x => SuperAdminIdentity.Matches(x.User, _configuration))
-                .ToList();
 
             if (subscriptions.Count == 0)
             {
