@@ -1,6 +1,12 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.Enumerable;
 using Application.Common.Interface;
+using Application.Common.Dto.LocationPoint;
+using Application.Common.Geography.Iface;
+using Application.Common.Enumerable.Code;
+using Application.Services.Order.RebateSrv.Iface;
+using System.Collections.Generic;
+using System.Linq;
 using Application.Services.TripSrv.PriceCalculationSrv.Dto;
 using Application.Services.TripSrv.PriceCalculationSrv.Iface;
 using Application.Services.TripSrv.TripSrv.Dto;
@@ -45,6 +51,38 @@ namespace Api.Areas.EndUser.Controllers
         [ProducesResponseType(typeof(BaseResultDto<bool>), 200)]
         public async Task<IActionResult> CheckCoverage(TripCoverageRequestDto request) =>
             Ok(await _priceCalculationService.CheckCoverageAsync(request));
+
+        [HttpPost("route")]
+        [EnableRateLimiting("TripPrice")]
+        public async Task<IActionResult> RoutePreview(TripCoverageRequestDto request, [FromServices] IGeographyService geography)
+        {
+            if (request.Origin == null || request.Destination == null)
+                return BadRequest();
+            var coverage = await _priceCalculationService.CheckCoverageAsync(request);
+            if (!coverage.IsSuccess || !coverage.Data)
+                return Ok(new BaseResultDto<List<PointDto>>(false, coverage.Messages, null, coverage.Code));
+
+            var line = await geography.GetDrivingRouteAsync(request.Origin, request.Destination);
+            if (request.SecondDestination != null)
+            {
+                var next = await geography.GetDrivingRouteAsync(request.Destination, request.SecondDestination);
+                line.AddRange(next.Skip(1));
+            }
+            return Ok(new BaseResultDto<List<PointDto>>(line.Count >= 2, line));
+        }
+
+        [HttpPost("coupon")]
+        [EnableRateLimiting("TripPrice")]
+        public async Task<IActionResult> PreviewCoupon(TripDto trip, [FromServices] IRebateService rebates)
+        {
+            if (string.IsNullOrWhiteSpace(trip.RebateCode))
+                return BadRequest();
+            var fare = await _priceCalculationService.PreviewTripPriceAsync(trip);
+            if (!fare.IsSuccess) return Ok(fare);
+            var rebate = rebates.GetRebateByCodeAsync(fare.Data, _currentUser.CurrentUser.UserId, RebateTypeLabels.Trip, trip.RebateCode.Trim());
+            return Ok(new BaseResultDto<double>(rebate.IsSuccess, rebate.Messages,
+                rebate.IsSuccess ? Math.Clamp(rebate.Data.FinalPrice, 0, fare.Data) : 0, rebate.Code));
+        }
 
         /// <summary>برآورد کرایه و انتظار سفر پت‌رسان برای رزرو همان کاربر.</summary>
         [HttpPost("venue/{venue}/{reserveId:long}")]

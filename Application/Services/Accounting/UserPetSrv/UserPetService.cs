@@ -19,7 +19,7 @@ using System.Threading.Tasks;
 
 namespace Application.Services.Accounting.UserPetSrv
 {
-    public class UserPetService : CommonSrv<UserPet, UserPetDto>, IUserPetService
+    public partial class UserPetService : CommonSrv<UserPet, UserPetDto>, IUserPetService
     {
         private static readonly TimeZoneInfo TehranTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
             OperatingSystem.IsWindows() ? "Iran Standard Time" : "Asia/Tehran");

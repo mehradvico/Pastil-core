@@ -27,8 +27,10 @@ namespace Payment.Controllers
         [EnableRateLimiting("PaymentCallback")]
         [Route("callback/{id:long}")]
         [Route("callback/{id:long}/{callbackToken}")]
-        public async Task<IActionResult> Index(long id, string callbackToken)
+        [Route("callback/{id:long}/{callbackToken}/{returnClient:regex(^android$)}")]
+        public async Task<IActionResult> Index(long id, string callbackToken, [FromRoute] string? returnClient = null)
         {
+            var fromAndroid = returnClient == "android";
             Response.Headers["Referrer-Policy"]="no-referrer";
             Response.Headers["Cache-Control"]="no-store";
             ViewData["PaymentTheme"] = Request.Cookies["pastil-payment-theme"] switch
@@ -50,7 +52,7 @@ namespace Payment.Controllers
                 }
 
                 TempData["ReturnToSiteUrl"] = AppSettingsHelper.BaseUrl;
-                ViewData["ReturnLinks"] = Models.PaymentReturnLinks.For(payment.Data, payment.IsSuccess, AppSettingsHelper.BaseUrl);
+                ViewData["ReturnLinks"] = Models.PaymentReturnLinks.For(payment.Data, payment.IsSuccess, AppSettingsHelper.BaseUrl, fromAndroid);
                 return View("Index", payment);
             }
             catch (Exception ex)
@@ -58,7 +60,7 @@ namespace Payment.Controllers
                 _logger.LogError(ex, "Unhandled payment callback error. PaymentId: {PaymentId}", id);
 
                 TempData["ReturnToSiteUrl"] = AppSettingsHelper.BaseUrl;
-                ViewData["ReturnLinks"] = Models.PaymentReturnLinks.For(null, false, AppSettingsHelper.BaseUrl);
+                ViewData["ReturnLinks"] = Models.PaymentReturnLinks.For(null, false, AppSettingsHelper.BaseUrl, fromAndroid);
 
                 var failedResult = new BaseResultDto<PaymentDto>(
                     false,

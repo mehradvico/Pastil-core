@@ -23,13 +23,29 @@ namespace Application.Services.TripSrv.TripSrv
 
         public async Task<BaseResultDto<long?>> GetPendingReviewTripIdAsync(long userId)
         {
+            var cutoff = DateTime.Now.AddDays(-Application.Services.ReservationReviewSrv.CustomerBookingReviews.ReviewDays);
             var tripId = await _context.Trips.AsNoTracking()
-                .Where(t => t.UserId == userId && userId > 0 && t.DriverId.HasValue && t.DriverNote != null &&
+                .Where(t => t.UserId == userId && userId > 0 && t.DriverId.HasValue && t.ProgressUpdateDate > cutoff &&
                     t.TripStatusId == (long)TripStatusEnum.TripStatus_Compeleted && t.UserRate == 0)
                 .OrderByDescending(t => t.ProgressUpdateDate)
                 .ThenByDescending(t => t.Id)
                 .Select(t => (long?)t.Id).FirstOrDefaultAsync();
             return new BaseResultDto<long?>(true, tripId);
+        }
+
+        public async Task<BaseResultDto<long?>> ClaimReviewPromptAsync(long userId, long? tripId)
+        {
+            var cutoff = DateTime.Now.AddDays(-Application.Services.ReservationReviewSrv.CustomerBookingReviews.ReviewDays);
+            var pending = _context.Trips.Where(t => t.UserId == userId && t.DriverId != null && t.UserRate == 0 &&
+                t.ReviewPromptShownAtUtc == null && t.TripStatusId == (long)TripStatusEnum.TripStatus_Compeleted &&
+                t.ProgressUpdateDate > cutoff && (!tripId.HasValue || t.Id == tripId));
+            var id = await pending.OrderByDescending(t => t.ProgressUpdateDate).ThenByDescending(t => t.Id)
+                .Select(t => (long?)t.Id).FirstOrDefaultAsync();
+            if (!id.HasValue) return new BaseResultDto<long?>(true, (long?)null);
+            var now = DateTime.UtcNow;
+            var claimed = await pending.Where(t => t.Id == id).ExecuteUpdateAsync(set =>
+                set.SetProperty(t => t.ReviewPromptShownAtUtc, (DateTime?)now));
+            return new BaseResultDto<long?>(true, claimed == 1 ? id : null);
         }
 
         public async Task<BaseResultDto<TripReviewDto>> ReviewAsync(long tripId, long userId, TripReviewDto dto)
@@ -51,7 +67,8 @@ namespace Application.Services.TripSrv.TripSrv
             var eligibleTrip = _context.Trips.Where(t => t.Id == tripId && t.UserId == userId && userId > 0 &&
                 t.DriverId.HasValue && t.TripStatusId == (long)TripStatusEnum.TripStatus_Compeleted);
 
-            var updated = await eligibleTrip.Where(t => t.UserRate == 0).ExecuteUpdateAsync(set => set
+            var cutoff = DateTime.Now.AddDays(-Application.Services.ReservationReviewSrv.CustomerBookingReviews.ReviewDays);
+            var updated = await eligibleTrip.Where(t => t.UserRate == 0 && t.ProgressUpdateDate > cutoff).ExecuteUpdateAsync(set => set
                 .SetProperty(t => t.UserRate, dto.UserRate)
                 .SetProperty(t => t.UserComment, comment)
                 .SetProperty(t => t.UserFeedbackTagsJson, tagsJson));
@@ -70,6 +87,9 @@ namespace Application.Services.TripSrv.TripSrv
 
             if (existing == null)
                 return new BaseResultDto<TripReviewDto>(false, "ثبت نظر فقط برای سفر تکمیل‌شدهٔ خودتان امکان‌پذیر است.", null, 409);
+
+            if (existing.UserRate == 0)
+                return new BaseResultDto<TripReviewDto>(false, "مهلت هفت‌روزهٔ ثبت نظر این سفر به پایان رسیده است.", null, 410);
 
             var saved = new TripReviewDto
             {

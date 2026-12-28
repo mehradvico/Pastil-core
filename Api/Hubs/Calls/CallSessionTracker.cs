@@ -42,6 +42,26 @@ namespace Api.Hubs
             return count;
         }
 
+        public bool TakeWaiting(long key, long recipient) =>
+            _waitingByReserve.TryGetValue(key, out var item) && item.BookerId == recipient &&
+            _waitingByReserve.TryRemove(new KeyValuePair<long, WaitingCallInfo>(key, item));
+
+        // One device per participant. Consuming the invitation also serializes answer versus decline.
+        public int JoinTrip(long key, string connectionId, long userId, long recipient, string callerName)
+        {
+            var group = _participantsByReserve.GetOrAdd(key, _ => new ConcurrentDictionary<string, long>());
+            lock (group)
+            {
+                if (group.Values.Contains(userId)) return 0;
+                if (userId == recipient && (!TakeWaiting(key, recipient) || group.Count != 1)) return 0;
+                if (userId != recipient && !group.IsEmpty) return 0;
+                return Join(key, connectionId, userId, recipient, callerName);
+            }
+        }
+
+        public bool IsWaiting(long key, long userId) =>
+            _waitingByReserve.TryGetValue(key, out var call) && call.BookerId == userId;
+
         public bool HasParticipants(string kind, long reserveId)
         {
             var key = kind == "clinic" ? Application.Services.ClinicSrvs.ClinicCallRules.KeyFor(reserveId)

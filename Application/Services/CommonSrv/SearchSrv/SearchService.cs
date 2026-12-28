@@ -90,9 +90,7 @@ namespace Application.Services.CommonSrv.SearchSrv
             if (originalQuery.Length > SearchRequestDto.MaxQueryLength)
                 return new BaseResultDto<SearchDto>(false, Resource.Notification.SearchQueryTooLong, new SearchDto());
 
-            var plan = _vocabulary.Global.Plan(originalQuery);
-            request.Q = plan.NormalizedQuery;
-            request.WordGroups = SmartSearchTerms.WordGroups(plan);
+            request.Q = SearchNormalizeHelper.Normalize(originalQuery);
             request.ClampCounts();
 
             if (request.Q.Length < 2)
@@ -100,15 +98,28 @@ namespace Application.Services.CommonSrv.SearchSrv
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            var cacheKey = BuildCacheKey(request);
+            var cacheKey = BuildCacheKey(request, originalQuery);
             SearchDto result;
             var fromCache = _cache.TryGetValue(cacheKey, out SearchDto cached) && cached != null;
             if (fromCache)
             {
                 result = cached;
+                request.Q = result.NormalizedQuery;
             }
             else
             {
+                var plan = _vocabulary.Global.Plan(originalQuery);
+                request.Q = plan.NormalizedQuery;
+                var catalogUnavailable = false;
+                if (request.ProductCount > 0)
+                {
+                    var catalog = _vocabulary.Catalog;
+                    catalogUnavailable = catalog.Vocabulary.IsEmpty;
+                    request.ProductMatches = catalog.Search(originalQuery, exact: !request.EnableFuzzy);
+                }
+                request.WordGroups = SmartSearchTerms.WordGroups(
+                    request.ProductMatches?.Scores.Count > 0 ? request.ProductMatches.Plan : plan);
+                cancellationToken.ThrowIfCancellationRequested();
                 using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeoutSource.CancelAfter(SearchTimeout);
 
@@ -125,7 +136,9 @@ namespace Application.Services.CommonSrv.SearchSrv
                     }
                 }
 
-                result.CorrectedQuery = result.TotalCount > 0 ? plan.CorrectedQuery : null;
+                result.IsPartial |= catalogUnavailable;
+                if (request.EnableFuzzy && result.TotalCount > 0)
+                    result.CorrectedQuery = result.Products?.Count > 0 ? request.ProductMatches.Plan.CorrectedQuery : plan.CorrectedQuery;
 
                 if (!result.IsPartial)
                 {
@@ -165,9 +178,9 @@ namespace Application.Services.CommonSrv.SearchSrv
             return new BaseResultDto<SearchDto>(true, data: response);
         }
 
-        private static string BuildCacheKey(SearchRequestDto request) =>
+        private static string BuildCacheKey(SearchRequestDto request, string originalQuery) =>
             string.Join("|",
-                "search", request.Q, request.EnableFuzzy, request.ProductNotId, request.TotalCount,
+                "search", originalQuery, request.EnableFuzzy, request.ProductNotId, request.TotalCount,
                 request.ProductCount, request.BrandCount, request.CategoryCount, request.FeatureCount,
                 request.AssistanceCount, request.StoreCount, request.PansionCount, request.ClinicCount, request.CoachCount, request.GroomerCount,
                 request.SchoolCount, request.SchoolCourseCount, request.ConsultationPackageCount);
@@ -332,31 +345,44 @@ namespace Application.Services.CommonSrv.SearchSrv
             if (q.Length < 2 || q.Length > 100)
                 return new BaseResultDto<List<string>>(true, data: new List<string>());
 
+            var cacheKey = ("product-suggestions", q, take);
+            if (_cache.TryGetValue(cacheKey, out List<string> cached))
+                return new BaseResultDto<List<string>>(true, data: cached);
+
             var suggestions = await SuggestCoreAsync(q, take, cancellationToken);
             if (suggestions.Count == 0)
             {
-                var plan = _vocabulary.Products.Plan(q);
-                var corrected = string.Join(" ", plan.Words
+                var plan = _vocabulary.Catalog.Plan(q);
+                var corrected = plan.CorrectedQuery ?? string.Join(" ", plan.Words
                     .Where(word => !plan.IgnoredWords.Contains(word.Word))
                     .Select(word => word.Corrected ?? word.Tokens.FirstOrDefault() ?? word.Word));
                 if (corrected.Length >= 2 && !string.Equals(corrected, q, StringComparison.OrdinalIgnoreCase))
+                {
                     suggestions = await SuggestCoreAsync(corrected, take, cancellationToken);
+                    if (suggestions.Count > 0 && plan.CorrectedQuery == corrected)
+                        suggestions = suggestions.Prepend(corrected).Distinct().Take(take).ToList();
+                }
             }
 
+            _cache.Set(cacheKey, suggestions, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1),
+                Size = 1
+            });
             return new BaseResultDto<List<string>>(true, data: suggestions);
         }
 
         private async Task<List<string>> SuggestCoreAsync(string q, int take, CancellationToken cancellationToken)
         {
 
-            var availableLabel = ProductStatusEnum.ProductStatus_Available.ToString();
             var products = await _context.Products
                 .AsNoTracking()
                 .Where(p => !p.Deleted && p.Active && p.StatusId != (long)ProductStatusEnum.ProductStatus_Draft
                             && (p.Name.Contains(q) || p.SecondName.Contains(q)))
-                .OrderByDescending(p => p.Status.Label == availableLabel)
+                .OrderByDescending(p => p.StatusId == (long)ProductStatusEnum.ProductStatus_Available)
                 .ThenByDescending(p => p.SellCount)
-                .Select(p => new { p.Name, InStock = p.Status.Label == availableLabel })
+                .Select(p => new { Name = p.Name.Contains(q) ? p.Name : p.SecondName,
+                    InStock = p.StatusId == (long)ProductStatusEnum.ProductStatus_Available })
                 .Take(300)
                 .ToListAsync(cancellationToken);
 

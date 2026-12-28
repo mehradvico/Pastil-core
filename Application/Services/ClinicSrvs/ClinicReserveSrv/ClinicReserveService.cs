@@ -833,6 +833,7 @@ namespace Application.Services.ClinicSrvs.ClinicReserveSrv
             if (updated == 0)
                 return Fail(Resource.Notification.ClinicReserveAlreadyCompleted);
 
+            await new Application.Services.ReservationReviewSrv.CustomerBookingReviews(_context).QueueAsync("clinic", id);
             await completionTransaction.CommitAsync();
             await completionTransaction.DisposeAsync();
 

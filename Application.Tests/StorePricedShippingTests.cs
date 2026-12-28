@@ -133,12 +133,12 @@ public class StorePricedShippingTests : IClassFixture<ClinicLocalDbFixture>
         var tehran = new Address { CityId = 10, City = new City { Name = "تهران" }, Location = new Point(51.41, 35.71) };
         var karaj = new Address { CityId = 11, City = new City { Name = "کرج" }, Location = new Point(50.97, 35.84) };
 
-        Assert.Equal(new long[] { 1, 2, 3, 4, 5 }, deliveries.AvailableForStore(cartStore, tehran).Select(d => d.Id));
-        Assert.Equal(new long[] { 2, 3 }, deliveries.AvailableForStore(cartStore, karaj).Select(d => d.Id));
-        Assert.Equal(new long[] { 2 }, deliveries.AvailableForStore(cartStore, null).Select(d => d.Id));
+        Assert.Equal(new long[] { 1, 3, 4, 5 }, deliveries.AvailableForStore(cartStore, tehran).Select(d => d.Id));
+        Assert.Equal(new long[] { 3 }, deliveries.AvailableForStore(cartStore, karaj).Select(d => d.Id));
+        Assert.Empty(deliveries.AvailableForStore(cartStore, null));
 
         cartStore.Store.CityId = karaj.CityId;
-        Assert.Equal(new long[] { 2, 3, 4, 5 }, deliveries.AvailableForStore(cartStore, tehran).Select(d => d.Id));
+        Assert.Equal(new long[] { 3, 4, 5 }, deliveries.AvailableForStore(cartStore, tehran).Select(d => d.Id));
 
         courier.ShippingProvider = ShippingProviderEnum.Miare;
         courier.DeliveryType.Label = "DeliveryType_Courier";

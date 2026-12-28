@@ -14,6 +14,7 @@ namespace Application.Services.Accounting.UserPetSrv.Iface
         Task<BaseResultDto<UserPetVDto>> FindAsyncVDto(long id, bool includeInactive = false);
         Task<BaseResultDto<UserPetDto>> UpdateAsyncDto(UserPetDto dto);
         Task SendBirthdayPushesAsync(CancellationToken cancellationToken = default);
+        Task SendOwnerBirthdayGreetingsAsync(CancellationToken cancellationToken = default);
 
     }
 }

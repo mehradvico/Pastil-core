@@ -245,8 +245,6 @@ public partial class TripService
         if (extras.TripStopId.HasValue && extras.TripStopId != current.TripStopId &&
             !await _context.TripStops.AnyAsync(stop => stop.Id == extras.TripStopId && stop.Active && !stop.Deleted && stop.Price >= 0))
             return new(false, "گزینهٔ توقف انتخاب‌شده در دسترس نیست.", data: default);
-        if (extras.StopMinutes > (current.StopMinutes ?? 0) && await _priceCalculationService.GetWaitingUnitPriceAsync() <= 0)
-            return new(false, "تعرفهٔ زمان انتظار در دسترس نیست.", data: default);
 
         return null;
     }

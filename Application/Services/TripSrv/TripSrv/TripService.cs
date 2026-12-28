@@ -86,6 +86,8 @@ namespace Application.Services.TripSrv.TripSrv
             if (item != null)
             {
                 var detail = mapper.Map<TripVDto>(item);
+                if (detail.Driver != null && detail.Driver.ProfilePicture == null && item.Driver?.Owner?.Picture != null)
+                    detail.Driver.ProfilePicture = mapper.Map<Application.Services.Filing.PictureSrv.Dto.PictureVDto>(item.Driver.Owner.Picture);
                 if (includeDriverNote)
                     detail.DriverNote = item.DriverNote;
                 await AttachServiceInfoAsync(new[] { detail });
@@ -98,10 +100,25 @@ namespace Application.Services.TripSrv.TripSrv
 
         public override async Task<BaseResultDto<TripDto>> FindAsyncDto(long id)
         {
-            var item = await _context.Trips.Include(s => s.FromCity).Include(s => s.TripStop).Include(s => s.TripOptions).Include(s => s.User).Include(s => s.UserPet).ThenInclude(s => s.Pet).Include(s => s.UserPet).ThenInclude(s => s.User).Include(s => s.DriverStatus).Include(s => s.TripStatus).Include(s => s.CancelReasonCode).Include(s => s.Driver).Include(s => s.TripPets).FirstOrDefaultAsync(s => s.Id == id);
+            var item = await _context.Trips.AsNoTracking().AsSplitQuery()
+                .Include(t => t.FromCity).Include(t => t.TripStop).Include(t => t.TripOptions)
+                .Include(t => t.User).Include(t => t.DriverStatus).Include(t => t.TripStatus).Include(t => t.CancelReasonCode)
+                .Include(t => t.UserPet).ThenInclude(p => p.User)
+                .Include(t => t.UserPet).ThenInclude(p => p.Pet).Include(t => t.UserPet).ThenInclude(p => p.Picture)
+                .Include(t => t.UserPet).ThenInclude(p => p.PetBreed).Include(t => t.UserPet).ThenInclude(p => p.PetBreed2)
+                .Include(t => t.TripPets).ThenInclude(p => p.UserPet).ThenInclude(p => p.Pet)
+                .Include(t => t.TripPets).ThenInclude(p => p.UserPet).ThenInclude(p => p.Picture)
+                .Include(t => t.TripPets).ThenInclude(p => p.UserPet).ThenInclude(p => p.PetBreed)
+                .Include(t => t.TripPets).ThenInclude(p => p.UserPet).ThenInclude(p => p.PetBreed2)
+                .Include(t => t.Driver).ThenInclude(d => d.Owner).ThenInclude(u => u.Picture)
+                .Include(t => t.Driver).ThenInclude(d => d.ProfilePicture).Include(t => t.Driver).ThenInclude(d => d.VehicleType)
+                .FirstOrDefaultAsync(t => t.Id == id);
             if (item != null)
             {
-                return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(item));
+                var detail = mapper.Map<TripDto>(item);
+                if (detail.Driver != null && detail.Driver.ProfilePicture == null && item.Driver?.Owner?.Picture != null)
+                    detail.Driver.ProfilePicture = mapper.Map<Application.Services.Filing.PictureSrv.Dto.PictureVDto>(item.Driver.Owner.Picture);
+                return new BaseResultDto<TripDto>(true, detail);
             }
             return new BaseResultDto<TripDto>(false, mapper.Map<TripDto>(item));
         }
@@ -128,7 +145,7 @@ namespace Application.Services.TripSrv.TripSrv
             }
             if (baseSearchDto.PassengerId.HasValue)
             {
-                model = model.Where(s => s.UserPet.UserId == baseSearchDto.PassengerId);
+                model = model.Where(s => s.UserId == baseSearchDto.PassengerId);
             }
             if (baseSearchDto.DriverId.HasValue)
             {
@@ -251,7 +268,7 @@ namespace Application.Services.TripSrv.TripSrv
                     var driver = await _context.Drivers.FindAsync(item.DriverId);
                     var userPet = await _context.UserPets.Include(s => s.Pet).FirstOrDefaultAsync(s => s.Id == item.UserPetId);
                     await _messageSender.SendMessageAsync(messageType: MessageTypeEnum.DriverRequest, mobileReceptor: driver.Phone, emailReceptor: null, token1: userPet.Pet.Name);
-                    await _noticeService.CreateAsync(new NoticeCreateDto { Label = NoticeTypeLabels.TripDriverRequested, ActorUserId = item.UserId, ReferenceType = "Trip", ReferenceId = item.Id, DeduplicationKey = $"{NoticeTypeLabels.TripDriverRequested}:{item.Id}" });
+                    await NotifyAdminTripRequestedAsync(item);
                     return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(item));
                 }
 
@@ -598,7 +615,7 @@ namespace Application.Services.TripSrv.TripSrv
                 else
                 {
 
-                    await _noticeService.CreateAsync(new NoticeCreateDto { Label = NoticeTypeLabels.TripDriverRequested, ActorUserId = trip.UserId, ReferenceType = "Trip", ReferenceId = trip.Id, DeduplicationKey = $"{NoticeTypeLabels.TripDriverRequested}:{trip.Id}" });
+                    await NotifyAdminTripRequestedAsync(trip);
                 }
             }
 
@@ -1031,19 +1048,36 @@ namespace Application.Services.TripSrv.TripSrv
             await BroadcastTripAvailableAsync(trip.Id);
             try
             {
-                await _noticeService.CreateAsync(new NoticeCreateDto
-                {
-                    Label = NoticeTypeLabels.TripDriverRequested,
-                    ActorUserId = trip.UserId,
-                    ReferenceType = "Trip",
-                    ReferenceId = trip.Id,
-                    DeduplicationKey = $"{NoticeTypeLabels.TripDriverRequested}:{trip.Id}"
-                });
+                await NotifyAdminTripRequestedAsync(trip);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Creating driver-requested notice for trip {TripId} failed.", trip.Id);
             }
+        }
+
+        private const string TripRequestNoticeKeyPrefix = NoticeTypeLabels.TripDriverRequested + ":";
+
+        private async Task NotifyAdminTripRequestedAsync(Trip trip)
+        {
+            // An ID from a reset trip table can point to an older archived notice.
+            var legacyKey = TripRequestNoticeKeyPrefix + trip.Id;
+            var tripCreatedAtUtc = VenueBookingDates.TehranToUtc(trip.CreateDate);
+            if (await _context.Notices.AnyAsync(notice => notice.DeduplicationKey == legacyKey &&
+                notice.CreateDateUtc >= tripCreatedAtUtc))
+                return;
+
+            var result = await _noticeService.CreateAsync(new NoticeCreateDto
+            {
+                Label = NoticeTypeLabels.TripDriverRequested,
+                ActorUserId = trip.UserId,
+                ReferenceType = "Trip",
+                ReferenceId = trip.Id,
+                DeduplicationKey = TripRequestNoticeKeyPrefix + trip.ReserveCode
+            });
+            if (!result.IsSuccess)
+                _logger.LogWarning("Trip request notice was not created for trip {TripId}: {Reason}.",
+                    trip.Id, result.Messages?.FirstOrDefault()?.Item1);
         }
 
         private async Task CancelLinkedTripAsync(System.Linq.Expressions.Expression<Func<Trip, bool>> reserveMatch)
@@ -1126,14 +1160,7 @@ namespace Application.Services.TripSrv.TripSrv
                 return new BaseResultDto<TripVDto>(false, Resource.Notification.PleaseChangeTheStatus, null, 409);
             }
 
-            try
-            {
-                await _pushNotificationService.SendPushAsync(PushTypeEnum.PushTripCompleted, trip.UserId);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Sending admin-complete push for trip {TripId} failed.", trip.Id);
-            }
+            if (trip.UserRate == 0) await SendTripReviewPushAsync(trip);
 
             if (trip.PetResanServiceScheduleId.HasValue)
                 await CreateNextServiceOccurrenceAsync(trip.Id);
@@ -1184,6 +1211,37 @@ namespace Application.Services.TripSrv.TripSrv
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Notifying admin about unassigned trip {TripId} failed.", trip.Id);
+                }
+            }
+
+            await RecoverTripRequestNoticesAsync();
+        }
+
+        private async Task RecoverTripRequestNoticesAsync()
+        {
+            var pendingTrips = _context.Trips.AsNoTracking().Where(trip => trip.IsOnline &&
+                trip.TripStatusId == (long)TripStatusEnum.TripStatus_Requested &&
+                (!trip.PaidWithReserve || trip.IsPaid) && trip.PetResanServiceScheduleId == null);
+            var tripsWithLegacyNotices = await (
+                from trip in pendingTrips
+                join legacy in _context.Notices on TripRequestNoticeKeyPrefix + trip.Id equals legacy.DeduplicationKey
+                where !_context.Notices.Any(notice =>
+                    notice.DeduplicationKey == TripRequestNoticeKeyPrefix + trip.ReserveCode)
+                select new { Trip = trip, LegacyNoticeAtUtc = legacy.CreateDateUtc }
+            ).ToListAsync();
+
+            foreach (var item in tripsWithLegacyNotices)
+            {
+                if (item.LegacyNoticeAtUtc >= VenueBookingDates.TehranToUtc(item.Trip.CreateDate))
+                    continue;
+
+                try
+                {
+                    await NotifyAdminTripRequestedAsync(item.Trip);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Recovering request notice for trip {TripId} failed.", item.Trip.Id);
                 }
             }
         }
@@ -2524,7 +2582,7 @@ namespace Application.Services.TripSrv.TripSrv
             await _context.SaveChangesAsync();
             await Application.Services.Setting.SmsSrv.AdminRegistrationSms.QueueTripAsync(_context, _logger, trip.Id);
             await BroadcastTripAvailableAsync(trip.Id);
-            await _noticeService.CreateAsync(new NoticeCreateDto { Label = NoticeTypeLabels.TripDriverRequested, ActorUserId = trip.UserId, ReferenceType = "Trip", ReferenceId = trip.Id, DeduplicationKey = $"{NoticeTypeLabels.TripDriverRequested}:{trip.Id}" });
+            await NotifyAdminTripRequestedAsync(trip);
             return new BaseResultDto<TripDto>(true, mapper.Map<TripDto>(trip));
         }
 

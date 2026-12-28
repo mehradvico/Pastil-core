@@ -6,12 +6,12 @@ namespace Application.Services.CommonSrv.SearchSrv
 {
     internal static class SearchScoreHelper
     {
-        public static double Score(string title, string query, params string[] secondaryTexts)
+        public static double ScoreNormalized(string title, string query, string[] secondaryTexts)
         {
             if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(query))
                 return 0;
 
-            var t = SearchNormalizeHelper.Normalize(title);
+            var t = title;
             var q = query;
 
             var tNoSpace = t.Replace(" ", "");
@@ -38,16 +38,15 @@ namespace Application.Services.CommonSrv.SearchSrv
             var tokenMatches = qTokens.Count(qt => tTokens.Any(tt => tt.Contains(qt) || qt.Contains(tt)));
             score += qTokens.Length == 0 ? 0 : 15d * tokenMatches / qTokens.Length;
 
-            if (query.Length >= 3)
+            var maximumLength = Math.Max(tNoSpace.Length, qNoSpace.Length);
+            // No edit sequence can beat the difference in lengths.
+            if (query.Length >= 3 && maximumLength > 0 &&
+                Math.Min(tNoSpace.Length, qNoSpace.Length) >= 0.72 * maximumLength)
             {
                 var distance = LevenshteinDistance(tNoSpace, qNoSpace);
-                var maximumLength = Math.Max(tNoSpace.Length, qNoSpace.Length);
-                if (maximumLength > 0)
-                {
-                    var similarity = 1d - (double)distance / maximumLength;
-                    if (similarity >= 0.72)
-                        score = Math.Max(score, 45 + similarity * 30);
-                }
+                var similarity = 1d - (double)distance / maximumLength;
+                if (similarity >= 0.72)
+                    score = Math.Max(score, 45 + similarity * 30);
             }
 
             foreach (var secondaryText in secondaryTexts ?? [])
@@ -59,7 +58,7 @@ namespace Application.Services.CommonSrv.SearchSrv
         private static double ScoreSecondary(string value, string query)
         {
             if (string.IsNullOrWhiteSpace(value)) return 0;
-            var text = SearchNormalizeHelper.Normalize(value);
+            var text = value;
             if (text == query) return 75;
             if (text.StartsWith(query)) return 62;
             if (text.Contains(query)) return 48;

@@ -1,6 +1,7 @@
 using Application.Common.Enumerable;
 using Application.Common.Helpers;
 using Application.Services.CommonSrv.SearchSrv.Iface;
+using Application.Services.ProductSrvs.ProductSrv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -24,21 +25,22 @@ namespace Application.Services.CommonSrv.SearchSrv
 
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<SearchVocabularyService> _logger;
-        private readonly Slot _products;
-        private readonly Slot _global;
+        private readonly Slot<ProductSearchCatalog> _products;
+        private readonly Slot<SearchVocabulary> _global;
 
         public SearchVocabularyService(IServiceScopeFactory scopeFactory, ILogger<SearchVocabularyService> logger)
         {
             _scopeFactory = scopeFactory;
             _logger = logger;
-            _products = new Slot("products", LoadProductTexts);
-            _global = new Slot("global", LoadGlobalTexts);
+            _products = new("products", LoadCatalog, ProductSearchCatalog.Empty);
+            _global = new("global", context => SearchVocabulary.Build(LoadGlobalTexts(context)), SearchVocabulary.Empty);
         }
 
-        public SearchVocabulary Products => Get(_products);
+        public SearchVocabulary Products => Catalog.Vocabulary;
+        public ProductSearchCatalog Catalog => Get(_products);
         public SearchVocabulary Global => Get(_global);
 
-        private SearchVocabulary Get(Slot slot)
+        private T Get<T>(Slot<T> slot) where T : class
         {
             var current = slot.Current;
             if (current == null)
@@ -61,21 +63,37 @@ namespace Application.Services.CommonSrv.SearchSrv
             return current;
         }
 
-        private void Refresh(Slot slot)
+        private void Refresh<T>(Slot<T> slot) where T : class
         {
             try
             {
                 using var scope = _scopeFactory.CreateScope();
                 var context = scope.ServiceProvider.GetRequiredService<IDataBaseContext>();
-                slot.Current = SearchVocabulary.Build(slot.Load(context));
+                slot.Current = slot.Load(context);
                 slot.NextRefreshUtc = DateTime.UtcNow.Add(RefreshEvery);
             }
             catch (Exception exception)
             {
                 _logger.LogError(exception, "Search vocabulary '{Name}' could not be built; search continues without smart matching.", slot.Name);
-                slot.Current ??= SearchVocabulary.Empty;
+                slot.Current ??= slot.Fallback;
                 slot.NextRefreshUtc = DateTime.UtcNow.Add(RetryAfterFailure);
             }
+        }
+
+        private static ProductSearchCatalog LoadCatalog(IDataBaseContext context)
+        {
+            var products = context.Products.AsNoTracking().IgnoreAutoIncludes()
+                .Where(p => !p.Deleted && p.Active && p.StatusId != (long)ProductStatusEnum.ProductStatus_Draft)
+                .Select(p => new ProductSearchCatalog.Row(p.Id, p.Name, p.SecondName, p.ProductLabel, p.BrandId,
+                    p.Brand.Name, p.Brand.SecondName, p.Category.Name, p.Category.Parent.Name))
+                .ToList();
+            var features = context.ProductFeatureValues.AsNoTracking()
+                .Where(v => !v.Product.Deleted && v.Product.Active && v.Product.StatusId != (long)ProductStatusEnum.ProductStatus_Draft)
+                .Select(v => new { v.ProductId, v.Name, Item = v.FeatureItem.Name })
+                .ToList().ToLookup(v => v.ProductId, v => $"{v.Name} {v.Item}");
+            var breeds = context.PetBreeds.AsNoTracking().Where(b => !b.Deleted && !b.Pet.Deleted && b.Pet.Active)
+                .Select(b => new { b.Name, b.Label, Pet = b.Pet.Name }).ToList();
+            return new ProductSearchCatalog(products, features, breeds.Select(b => (b.Name, b.Label, b.Pet)));
         }
 
         private static List<string> LoadProductTexts(IDataBaseContext context)
@@ -114,12 +132,13 @@ namespace Application.Services.CommonSrv.SearchSrv
             return texts;
         }
 
-        private sealed class Slot(string name, Func<IDataBaseContext, List<string>> load)
+        private sealed class Slot<T>(string name, Func<IDataBaseContext, T> load, T fallback) where T : class
         {
             public readonly string Name = name;
-            public readonly Func<IDataBaseContext, List<string>> Load = load;
+            public readonly Func<IDataBaseContext, T> Load = load;
+            public readonly T Fallback = fallback;
             public readonly object Gate = new();
-            public volatile SearchVocabulary Current;
+            public volatile T Current;
             public DateTime NextRefreshUtc;
             public int Refreshing;
         }

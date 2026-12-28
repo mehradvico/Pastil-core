@@ -48,6 +48,7 @@ namespace Application.Services.TripSrv.TripSrv.Iface
         Task<BaseResultDto<TripUserChangeStatusDto>> UpdateTripUserStatusAsync(TripUserChangeStatusDto dto);
         Task<BaseResultDto<TripReviewDto>> ReviewAsync(long tripId, long userId, TripReviewDto dto);
         Task<BaseResultDto<long?>> GetPendingReviewTripIdAsync(long userId);
+        Task<BaseResultDto<long?>> ClaimReviewPromptAsync(long userId, long? tripId);
         Task<BaseResultDto> SetRebateCodeAsyncDto(TripSetRebateCodeDto dto);
         Task<BaseResultDto> SetWalletAsyncDto(TripSetWalletDto dto);
         Task<BaseResultDto> ClearRebateCodeAsync(long id);

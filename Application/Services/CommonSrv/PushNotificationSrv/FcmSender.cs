@@ -12,6 +12,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
 {
     public class FcmSender : IFcmSender
     {
+        public const string CustomerApp = "PastilCustomerAndroid";
         public const string AndroidChannelId = "pastil_default";
 
         private static readonly object InitLock = new();
@@ -70,7 +71,8 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             string icon,
             string tag,
             string notificationId = null,
-            string type = null)
+            string type = null,
+            long? customerUserId = null, string customerPayload = null)
         {
             var app = ResolveApp();
             if (app == null || string.IsNullOrWhiteSpace(fcmToken))
@@ -86,6 +88,12 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 ["notificationId"] = notificationId ?? string.Empty,
                 ["type"] = type ?? string.Empty
             };
+
+            if (customerUserId.HasValue)
+            {
+                data["recipient"] = customerUserId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (customerPayload != null) data["interaction"] = customerPayload;
+            }
 
             var hasImageUrl = Uri.TryCreate(icon, UriKind.Absolute, out var iconUri) &&
                 (iconUri.Scheme == Uri.UriSchemeHttp || iconUri.Scheme == Uri.UriSchemeHttps);
@@ -111,7 +119,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             var message = new Message
             {
                 Token = fcmToken,
-                Notification = new Notification
+                Notification = customerUserId.HasValue ? null : new Notification
                 {
                     Title = title,
                     Body = body,
@@ -121,7 +129,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 Android = new AndroidConfig
                 {
                     Priority = Priority.High,
-                    Notification = new AndroidNotification
+                    Notification = customerUserId.HasValue ? null : new AndroidNotification
                     {
                         ChannelId = AndroidChannelId,
                         Sound = "default",

@@ -10,12 +10,12 @@ namespace Application.Services.Order.ProductOrderSrv.Iface
 {
     public interface IProductOrderService : ICommonSrv<ProductOrder, ProductOrderDto>
     {
-        ProductOrderSearchDto Search(ProductOrderInputDto baseSearchDto, bool paidOnly = false);
+        ProductOrderSearchDto Search(ProductOrderInputDto baseSearchDto, bool paidOnly = false, bool customerDeliveryCodes = false);
         Task<BaseResultDto> ProductPaymentCallback(string productOrderId, bool fromWallet = false);
         Task<BaseResultDto> FindAsyncVDto(string id, long? userId = null);
         Task<BaseResultDto> ChangeStatusAsync(ProductOrderDto dto, bool allowMiareOverride = false);
 
-        Task<BaseResultDto> ConfirmDeliveryAsync(string orderId, long userId, bool received, string note);
+        Task<BaseResultDto> ConfirmDeliveryAsync(string orderId, long userId, bool received, string note, bool onlyIfUnanswered = false);
 
         Task<int> AutoConfirmDeliveriesAsync();
         Task<BaseResultDto> ChangeStateAsync(ProductOrderDto dto, long? byStoreId = null);

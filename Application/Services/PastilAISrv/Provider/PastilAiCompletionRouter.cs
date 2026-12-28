@@ -415,6 +415,7 @@ namespace Application.Services.PastilAISrv.Provider
                     NeedsProductClarification = node?["needsProductClarification"]?.GetValue<bool?>() ?? false,
                     IsProviderRegistration = node?["isProviderRegistration"]?.GetValue<bool?>() ?? false,
                     ProductIds = ReadIds(node?["productIds"]),
+                    EvidenceIds = ReadIds(node?["evidenceIds"], 6),
                     PackageIds = ReadIds(node?["packageIds"]),
                     ProductRequest = ReadProductRequestDraft(node?["productRequest"])
                 };
@@ -430,7 +431,7 @@ namespace Application.Services.PastilAISrv.Provider
             }
         }
 
-        private static List<long> ReadIds(JsonNode node)
+        private static List<long> ReadIds(JsonNode node, int limit = 3)
         {
             var nodes = node is JsonArray array
                 ? array.AsEnumerable()
@@ -441,7 +442,7 @@ namespace Application.Services.PastilAISrv.Provider
                 .Where(id => id.HasValue && id.Value > 0)
                 .Select(id => id.Value)
                 .Distinct()
-                .Take(3)
+                .Take(limit)
                 .ToList();
         }
 

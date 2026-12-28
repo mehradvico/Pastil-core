@@ -56,7 +56,7 @@ namespace Api.Areas.EndUser.Controllers
         public IActionResult Get([FromQuery] ProductOrderInputDto dto)
         {
             dto.UserId = _currentUserHelper.CurrentUser.UserId;
-            var productOrders = productOrderService.Search(dto);
+            var productOrders = productOrderService.Search(dto, customerDeliveryCodes: true);
             return Ok(productOrders);
         }
 

@@ -940,6 +940,7 @@ namespace Application.Services.CoachSrvs.CoachReserveSrv
                 return Fail(Resource.Notification.CoachReserveAlreadyCompleted);
 
             await _reservationAutomation.QueueCoachCompletionAsync(id);
+            await new Application.Services.ReservationReviewSrv.CustomerBookingReviews(_context).QueueAsync("coach", id);
             await completionTransaction.CommitAsync();
             await completionTransaction.DisposeAsync();
 

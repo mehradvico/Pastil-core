@@ -13,6 +13,7 @@ namespace Api.Areas.EndUser.Controllers
         [Required]
         public string Id { get; set; }
         public bool Received { get; set; }
+        public bool OnlyIfUnanswered { get; set; }
         [MaxLength(500)]
         public string Note { get; set; }
     }
@@ -38,6 +39,6 @@ namespace Api.Areas.EndUser.Controllers
         [HttpPut]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Put([FromBody] ProductOrderDeliveryDto dto)
-            => Ok(await _service.ConfirmDeliveryAsync(dto.Id, _currentUser.CurrentUser.UserId, dto.Received, dto.Note));
+            => Ok(await _service.ConfirmDeliveryAsync(dto.Id, _currentUser.CurrentUser.UserId, dto.Received, dto.Note, dto.OnlyIfUnanswered));
     }
 }

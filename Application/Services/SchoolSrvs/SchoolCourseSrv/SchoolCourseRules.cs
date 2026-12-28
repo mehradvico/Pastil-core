@@ -13,6 +13,16 @@ namespace Application.Services.SchoolSrvs.SchoolCourseSrv
         /// <summary>ثبت‌نامِ پرداخت‌نشده فقط تا این مدت جا نگه می‌دارد؛ بعد از آن ظرفیت آزاد می‌شود (تا ساخت ثبت‌نام/تلاش دوباره).</summary>
         public static readonly TimeSpan UnpaidSeatHold = TimeSpan.FromMinutes(15);
 
+        // Courses configured before the multi-species catalog use the fields on the course itself.
+        public static Task<bool> AcceptsPetAsync(IDataBaseContext context, long courseId, long userId, long userPetId)
+        {
+            var rules = context.SchoolCoursePets.Where(r => r.SchoolCourseId == courseId && !r.Deleted);
+            return context.UserPets.AnyAsync(p => p.Id == userPetId && p.UserId == userId && p.Active && !p.Deleted &&
+                (rules.Any(r => r.PetId == p.PetId && (!r.PetBreedId.HasValue || r.PetBreedId == p.PetBreedId)) ||
+                 (!rules.Any() && context.SchoolCourses.Any(c => c.Id == courseId &&
+                     (!c.PetId.HasValue || c.PetId == p.PetId) && (!c.PetBreedId.HasValue || c.PetBreedId == p.PetBreedId)))));
+        }
+
         /// <summary>ثبت‌نام‌هایی که یک جای دوره را اشغال می‌کنند: پرداخت‌شده‌ی لغونشده، یا پرداخت‌نشده‌ی تازه (داخل UnpaidSeatHold).</summary>
         public static IQueryable<Entities.Entities.SchoolField.SchoolReserve> SeatTakers(
             IQueryable<Entities.Entities.SchoolField.SchoolReserve> reserves, DateTime now)

@@ -1,4 +1,4 @@
-﻿FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+﻿FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 
 COPY Directory.Build.props ./
@@ -23,7 +23,7 @@ RUN --mount=type=cache,id=pastil-file-nuget,target=/root/.nuget/packages \
     --no-restore \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16
 WORKDIR /app
 
 COPY --from=build /app/publish .

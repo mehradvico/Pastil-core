@@ -49,9 +49,21 @@ namespace Application.Services.PastilAISrv.Dto
         public int SortOrder { get; set; }
     }
 
+    public class PastilAiPriceDto
+    {
+        public decimal Price { get; set; }
+        public decimal Discount { get; set; }
+        public decimal Wallet { get; set; }
+        public decimal Gateway { get; set; }
+        public int DurationDays { get; set; }
+        [JsonIgnore]
+        public long? RebateId { get; set; }
+    }
+
     public class PastilAiPurchaseDto
     {
         public long PlanId { get; set; }
+        public PastilAiPriceDto Expected { get; set; }
         public long? MerchantId { get; set; }
         [MaxLength(100)]
         public string RebateCode { get; set; }
@@ -123,6 +135,8 @@ namespace Application.Services.PastilAISrv.Dto
         public List<PastilAiAttachmentDto> Attachments { get; set; } = new();
         public List<PastilAiProviderAttemptDto> ProviderAttempts { get; set; } = new();
         public List<PastilAiRecommendedProductDto> RecommendedProducts { get; set; } = new();
+        public PastilAiQuestionProductDto QuestionProduct { get; set; }
+        public List<PastilAiProductSourceDto> ProductSources { get; set; } = new();
         public string ProductRequestText { get; set; }
         public PastilAiProductRequestDraftDto ProductRequest { get; set; }
         /// <summary>
@@ -135,6 +149,21 @@ namespace Application.Services.PastilAISrv.Dto
         /// پاسخ مربوط به خود پاستیل یا یک مشکل خدماتی/مالی است و کلاینت باید کارت تیکت‌سنتر را نمایش دهد.
         /// </summary>
         public bool SupportTicket { get; set; }
+    }
+
+    public class PastilAiQuestionProductDto
+    {
+        public long ProductId { get; set; }
+        public long? ProductItemId { get; set; }
+        public string Name { get; set; }
+        public string Variant { get; set; }
+        public PastilAiProductPictureDto Picture { get; set; }
+    }
+
+    public class PastilAiProductSourceDto
+    {
+        public string Name { get; set; }
+        public string Url { get; set; }
     }
 
     public class PastilAiRecommendedProductDto
@@ -231,6 +260,9 @@ namespace Application.Services.PastilAISrv.Dto
 
     public class PastilAiAskDto
     {
+        [JsonIgnore]
+        public bool IsProductQuestion { get; set; }
+        public long? ProductItemId { get; set; }
         public long? ConversationId { get; set; }
         [Required, MaxLength(4000)]
         public string Message { get; set; }

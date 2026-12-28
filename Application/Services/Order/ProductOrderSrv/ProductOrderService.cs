@@ -254,7 +254,7 @@ namespace Application.Services.Order.ProductOrderSrv
             }
         }
 
-        public ProductOrderSearchDto Search(ProductOrderInputDto baseSearchDto, bool paidOnly = false)
+        public ProductOrderSearchDto Search(ProductOrderInputDto baseSearchDto, bool paidOnly = false, bool customerDeliveryCodes = false)
         {
             var query = _context.ProductOrders.Include(s => s.Rebate).Include(s => s.Address).Include(s => s.DeliveryType).Include(s => s.PaymentType)
                 .Include(s => s.User).Include(s => s.ProductOrderState).Include(s => s.ProductOrderStatus).Include(s => s.PaymentType)
@@ -360,7 +360,14 @@ namespace Application.Services.Order.ProductOrderSrv
                     break;
             }
 
-            return new ProductOrderSearchDto(baseSearchDto, query, mapper);
+            var result = new ProductOrderSearchDto(baseSearchDto, query, mapper);
+            foreach (var order in result.List)
+                if (order.ProductOrderStores != null)
+                    foreach (var store in order.ProductOrderStores)
+                        if (!customerDeliveryCodes || !baseSearchDto.UserId.HasValue || store.ShipmentStatus != ShipmentStatusEnum.PickedUp ||
+                            store.ShippingProvider != ShippingProviderEnum.Miare || order.UserReceived != null)
+                            store.ShipmentDeliveryCode = null;
+            return result;
         }
 
         public async Task<BaseResultDto> ProductPaymentCallback(string productOrderId, bool fromWallet = false)
@@ -574,7 +581,7 @@ namespace Application.Services.Order.ProductOrderSrv
             await _messageSenderService.SendMessageAsync(messageType: MessageTypeEnum.ProductOrderChangeStatus, mobileReceptor: item.User.Mobile, emailReceptor: null, token1: item.User.FirstName, token2: item.OrderCode);
             return new BaseResultDto(true);
         }
-        public async Task<BaseResultDto> ConfirmDeliveryAsync(string orderId, long userId, bool received, string note)
+        public async Task<BaseResultDto> ConfirmDeliveryAsync(string orderId, long userId, bool received, string note, bool onlyIfUnanswered = false)
         {
             try
             {
@@ -591,6 +598,7 @@ namespace Application.Services.Order.ProductOrderSrv
                         o.IsPaid,
                         o.UserReceived,
                         ReceiptAsked = o.ReceiptAskedAtUtc != null,
+                        o.UserReceivedAuto,
                         o.ProductOrderStatusId,
                         StatusLabel = o.ProductOrderStatus.Label,
                         StateLabel = o.ProductOrderState.Label
@@ -598,6 +606,18 @@ namespace Application.Services.Order.ProductOrderSrv
                     .FirstOrDefaultAsync();
                 if (order == null)
                     return new BaseResultDto(false, Resource.Notification.NothingFound);
+                if (onlyIfUnanswered && (!order.ReceiptAsked || order.UserReceived.HasValue && !order.UserReceivedAuto))
+                    return new BaseResultDto(false, Resource.Notification.ProductOrderDeliveryNotAllowed);
+                if (order.UserReceived == true && order.UserReceivedAuto && order.ReceiptAsked &&
+                    order.IsPaid && order.StateLabel != canceledLabel)
+                {
+                    if (!received)
+                        return await DisputeCourierDeliveryAsync(orderId, userId, note, onlyAutomatic: true);
+                    var confirmed = await _context.ProductOrders.Where(o => o.Id == orderId && o.UserId == userId &&
+                        o.UserReceived == true && o.UserReceivedAuto && o.ProductOrderStatusId == order.ProductOrderStatusId)
+                        .ExecuteUpdateAsync(set => set.SetProperty(o => o.UserReceivedAuto, false));
+                    return new BaseResultDto(confirmed == 1, confirmed == 1 ? Resource.Notification.Success : Resource.Notification.ProductOrderDeliveryNotAllowed);
+                }
                 if (!received && order.UserReceived == true &&
                     order.StatusLabel == ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString() &&
                     order.StateLabel != canceledLabel)
@@ -624,7 +644,8 @@ namespace Application.Services.Order.ProductOrderSrv
                 {
                     var deliveredId = await _codeService.GetIdByLabelAsync(ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString());
                     affected = await _context.ProductOrders
-                        .Where(o => o.Id == orderId && o.UserId == userId && o.UserReceived != true && o.ProductOrderStatusId == order.ProductOrderStatusId)
+                        .Where(o => o.Id == orderId && o.UserId == userId && o.UserReceived != true &&
+                            (!onlyIfUnanswered || o.UserReceived == null) && o.ProductOrderStatusId == order.ProductOrderStatusId)
                         .ExecuteUpdateAsync(s => s
                             .SetProperty(o => o.UserReceived, (bool?)true)
                             .SetProperty(o => o.UserReceivedDate, (DateTime?)now)
@@ -640,7 +661,8 @@ namespace Application.Services.Order.ProductOrderSrv
                 else
                 {
                     affected = await _context.ProductOrders
-                        .Where(o => o.Id == orderId && o.UserId == userId && o.UserReceived != true && o.ProductOrderStatusId == order.ProductOrderStatusId)
+                        .Where(o => o.Id == orderId && o.UserId == userId && o.UserReceived != true &&
+                            (!onlyIfUnanswered || o.UserReceived == null) && o.ProductOrderStatusId == order.ProductOrderStatusId)
                         .ExecuteUpdateAsync(s => s
                             .SetProperty(o => o.UserReceived, (bool?)false)
                             .SetProperty(o => o.UserReceivedDate, (DateTime?)now)
@@ -719,7 +741,10 @@ namespace Application.Services.Order.ProductOrderSrv
             var warnBeforeUtc = nowUtc.AddHours(-ProductOrderDeliveryRules.WarnAfterHours);
             var awaitingResponse = _context.ProductOrders.Where(order =>
                 !order.Deleted && order.IsPaid && order.UserReceived == null && order.ProductOrderStatusId == sendId &&
-                order.ProductOrderStateId != canceledId && order.CancelledDate == null && order.SentDate != null);
+                order.ProductOrderStateId != canceledId && order.CancelledDate == null && order.SentDate != null &&
+                (order.ReceiptAskedAtUtc != null || !order.ProductOrderStores.Any(store => !store.Deleted &&
+                    store.Shipment != null && store.Shipment.Provider == ShippingProviderEnum.Miare) ||
+                    order.ProductOrderStores.Any(store => !store.Deleted && store.Shipment == null)));
             var windows = awaitingResponse.Select(ProductOrderDeliveryRules.SelectConfirmationWindow)
                 .Where(window => !window.CarrierDeliveryPending);
             var warningType = (long)PushTypeEnum.PushProductOrderAutoDeliveryWarning;
@@ -1014,7 +1039,7 @@ namespace Application.Services.Order.ProductOrderSrv
             }
         }
 
-        private async Task<BaseResultDto> DisputeCourierDeliveryAsync(string orderId, long userId, string note)
+        private async Task<BaseResultDto> DisputeCourierDeliveryAsync(string orderId, long userId, string note, bool onlyAutomatic = false)
         {
             var sendLabel = ProductOrderStatusEnum.ProductOrderStatus_Send.ToString();
             var deliveredLabel = ProductOrderStatusEnum.ProductOrderStatus_Delivered.ToString();
@@ -1025,8 +1050,10 @@ namespace Application.Services.Order.ProductOrderSrv
             var deliveredId = ids.GetValueOrDefault(deliveredLabel);
             var now = DateTime.Now;
             var affected = await _context.ProductOrders
-                .Where(o => o.Id == orderId && o.UserId == userId && o.UserReceived == true && o.ProductOrderStatusId == deliveredId)
+                .Where(o => o.Id == orderId && o.UserId == userId && o.UserReceived == true && o.ProductOrderStatusId == deliveredId &&
+                    (!onlyAutomatic || o.UserReceivedAuto))
                 .ExecuteUpdateAsync(s => s
+                    .SetProperty(o => o.UserReceivedAuto, false)
                     .SetProperty(o => o.UserReceived, (bool?)false)
                     .SetProperty(o => o.UserReceivedDate, (DateTime?)now)
                     .SetProperty(o => o.UserReceiveNote, note)

@@ -50,7 +50,8 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                     continue;
 
                 var result = await _broadcastService.BroadcastAsync(new PushBroadcastDto { PushMessageId = message.Id, ScheduledOccurrence = occurrence });
-                if (result is not BaseResultDto<PushBroadcastVDto> { IsSuccess: true, Data: { Sent: > 0 } })
+                if (result is not BaseResultDto<PushBroadcastVDto> { IsSuccess: true, Data: { } delivery } ||
+                    (delivery.Sent == 0 && delivery.TargetedInboxCount == 0))
                     continue;
 
                 message.LastSentDate = tehranNow;

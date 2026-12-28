@@ -218,7 +218,7 @@ END");
     {
         public bool IsConfigured => false;
         public Task<PushSendResult> SendAsync(string fcmToken, string title, string body, string url, string icon,
-            string tag, string? notificationId = null, string? type = null) =>
+            string tag, string? notificationId = null, string? type = null, long? customerUserId = null, string? customerPayload = null) =>
             throw new InvalidOperationException("No external push transport is permitted in this test.");
     }
 

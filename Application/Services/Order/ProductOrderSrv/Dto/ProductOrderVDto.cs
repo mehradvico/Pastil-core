@@ -43,6 +43,9 @@ namespace Application.Services.Order.ProductOrderSrv.Dto
         public bool UserReceivedAuto { get; set; }
         public System.DateTime? AutoConfirmDate { get; set; }
         public bool CanConfirmDelivery { get; set; }
+        public bool AwaitingCourierReceipt => IsPaid && ReceiptAskedAtUtc != null && CancelledDate == null &&
+            ProductOrderState?.Label != nameof(Application.Common.Enumerable.ProductOrderStateEnum.ProductOrderState_Canceled) &&
+            (UserReceived == null || UserReceivedAuto && UserReceived == true);
         public DateTime? HasCancelRequestDate { get; set; }
         /// <summary>لحظه‌ای که وضعیت سفارش «ارسال شده» شد.</summary>
         public DateTime? SentDate { get; set; }

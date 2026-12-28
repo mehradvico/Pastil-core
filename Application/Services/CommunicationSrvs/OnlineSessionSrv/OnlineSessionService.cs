@@ -74,7 +74,7 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                 var since = DateTime.Now - ActiveWindow;
                 var session = await _context.OnlineSessions
                     .Where(s => s.InitiatorUserId == current.UserId && s.TargetUserId == dto.TargetUserId
-                        && s.ChannelId == dto.ChannelId && !s.EndDate.HasValue && s.CreateDate > since)
+                        && s.ChannelId == dto.ChannelId && s.TripId == null && !s.EndDate.HasValue && s.CreateDate > since)
                     .OrderByDescending(s => s.Id)
                     .FirstOrDefaultAsync();
 
@@ -136,9 +136,9 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                 var result = ToVDto(item);
                 result.RequiresProviderFirstMessage = item.ChannelId == (int)OnlineSessionChannelEnum.Chat &&
                     !await _context.OnlineSessionMessages.AsNoTracking().AnyAsync(m => m.OnlineSessionId == item.Id && m.SenderUserId == item.InitiatorUserId);
-                result.InitiatorClinic = await FindClinicAsync(item.InitiatorUserId);
+                if (!item.TripId.HasValue) result.InitiatorClinic = await FindClinicAsync(item.InitiatorUserId);
 
-                if (item.InitiatorUserId == userId)
+                if (!item.TripId.HasValue && item.InitiatorUserId == userId)
                     result.TargetPets = await FindPetsAsync(item.TargetUserId);
 
                 return new BaseResultDto<OnlineSessionVDto>(true, result);
@@ -182,7 +182,7 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
                     .Take(MaxSearchResults)
                     .ToListAsync();
 
-                return new BaseResultDto<List<OnlineSessionUserVDto>>(true, users.Select(ToUserVDto).ToList());
+                return new BaseResultDto<List<OnlineSessionUserVDto>>(true, users.Select(user => ToUserVDto(user, showMobile: true)).ToList());
             }
             catch (Exception ex)
             {
@@ -459,16 +459,17 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv
             EndDate = item.EndDate,
             ExpireDate = item.ExpireDate,
             ConsultationPurchaseId = item.ConsultationPurchaseId,
+            TripId = item.TripId,
             ServerNow = DateTime.Now,
-            InitiatorUser = ToUserVDto(item.InitiatorUser),
-            TargetUser = ToUserVDto(item.TargetUser)
+            InitiatorUser = ToUserVDto(item.InitiatorUser, !item.TripId.HasValue),
+            TargetUser = ToUserVDto(item.TargetUser, !item.TripId.HasValue)
         };
 
-        private static OnlineSessionUserVDto ToUserVDto(Entities.Entities.Security.User user) => user == null ? null : new()
+        private static OnlineSessionUserVDto ToUserVDto(Entities.Entities.Security.User user, bool showMobile) => user == null ? null : new()
         {
             Id = user.Id,
             FullName = $"{user.FirstName} {user.LastName}".Trim(),
-            Mobile = user.Mobile,
+            Mobile = showMobile ? user.Mobile : null,
             Picture = ToPictureVDto(user.Picture)
         };
 

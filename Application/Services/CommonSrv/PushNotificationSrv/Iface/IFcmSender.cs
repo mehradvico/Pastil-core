@@ -14,6 +14,7 @@ namespace Application.Services.CommonSrv.PushNotificationSrv.Iface
             string icon,
             string tag,
             string notificationId = null,
-            string type = null);
+            string type = null,
+            long? customerUserId = null, string customerPayload = null);
     }
 }

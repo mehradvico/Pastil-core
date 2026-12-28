@@ -61,6 +61,14 @@ namespace Application.Services.Dto
         public bool IsPrimaryAdmin => SuperAdminIdentity.IsPrimaryRole(RoleId);
         public string ClickGuid { get; set; }
         public bool IsFemale { get; set; }
+        private DateTime? _birthDate;
+        internal bool BirthDateSpecified { get; private set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public DateTime? BirthDate
+        {
+            get => _birthDate;
+            set { _birthDate = value; BirthDateSpecified = true; }
+        }
         public long? PictureId { get; set; }
 
         public PictureVDto Picture { get; set; }

@@ -1,5 +1,7 @@
 ﻿using Application.Common.Dto.Result;
 using Application.Common.Interface;
+using Application.Common.Enumerable.Code;
+using Application.Services.Accounting.DriverSrv.Dto;
 using Application.Services.TripSrv.TripSrv.Dto;
 using Application.Services.TripSrv.TripSrv.Iface;
 using Microsoft.AspNetCore.Authorization;
@@ -41,6 +43,8 @@ namespace Api.Areas.EndUser.Controllers
         {
             dto.PassengerId = _currentUserHelper.CurrentUser.UserId;
             var search = _tripService.Search(dto);
+            foreach (var trip in search.List)
+                LimitDriverContact(trip.Driver, trip.TripStatusId, trip.ProgressUpdateDate);
             return Ok(search);
         }
 
@@ -58,7 +62,17 @@ namespace Api.Areas.EndUser.Controllers
             var Trip = await _tripService.FindAsyncDto(id);
             if (Trip.IsSuccess && Trip.Data?.UserId != _currentUserHelper.CurrentUser.UserId)
                 return Ok(new BaseResultDto<TripDto>(false, Resource.Notification.AccessDenied, default!));
+            if (Trip.Data != null)
+                LimitDriverContact(Trip.Data.Driver, Trip.Data.TripStatusId, Trip.Data.ProgressUpdateDate);
             return Ok(Trip);
+        }
+
+        private static void LimitDriverContact(DriverVDto driver, long status, DateTime? completed)
+        {
+            if (driver == null || status == (long)TripStatusEnum.TripStatus_Accepted ||
+                status == (long)TripStatusEnum.TripStatus_Compeleted && completed > DateTime.Now.AddHours(-12)) return;
+            driver.Phone = null;
+            if (driver.Owner != null) driver.Owner.Mobile = null;
         }
     }
 }

@@ -31,6 +31,7 @@ namespace Application.Services.MarketingSrv
             var activeSince = DateTime.UtcNow.AddMinutes(-30);
             if (await context.UserActivityEvents.AsNoTracking().AnyAsync(e => e.UserId == userId && e.CreateDate >= activeSince)) return false;
             var contacts = await context.PushNotifications.AsNoTracking().Where(n => n.UserId == userId && n.CreateDate > start &&
+                (n.StatusText == null || n.StatusText != "ADMIN_DIRECT_INBOX") &&
                 (ExistingLabels.Contains(n.PushPattern.PushType.Label) || n.PushPattern.Tag.StartsWith("automation-marketing-")))
                 .Select(n => n.CreateDate).ToArrayAsync();
             return WithinAllowance(contacts, now);

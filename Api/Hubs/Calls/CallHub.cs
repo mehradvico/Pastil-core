@@ -91,6 +91,22 @@ namespace Api.Hubs
                 return;
             }
 
+            if (session.TripId is long tripId)
+            {
+                var contacts = new Application.Services.TripSrv.TripSrv.TripCustomerContact(_context);
+                var contact = await contacts.FindAsync(tripId, userId.Value)
+                    ?? await contacts.FindAsync(tripId, userId.Value, driver: true);
+                if (contact == null ||
+                    !(contact.CustomerId == session.InitiatorUserId && contact.DriverUserId == session.TargetUserId ||
+                      contact.DriverUserId == session.InitiatorUserId && contact.CustomerId == session.TargetUserId) ||
+                    (!session.CallStartDate.HasValue && session.CreateDate <= DateTime.Now.AddMinutes(-1)) ||
+                    (userId.Value == session.TargetUserId && !_tracker.IsWaiting(-sessionId, userId.Value)))
+                {
+                    await Clients.Caller.SendAsync("callError", "تماس برای این سفر در دسترس نیست.");
+                    return;
+                }
+                if (contact.Until.HasValue) session.ExpireDate = contact.Until;
+            }
             if (session.ExpireDate.HasValue && DateTime.Now >= session.ExpireDate.Value)
             {
                 await Clients.Caller.SendAsync("callError", "زمان مشاوره به پایان رسیده است.");
@@ -103,7 +119,15 @@ namespace Api.Hubs
             var callerName = $"{session.InitiatorUser?.FirstName} {session.InitiatorUser?.LastName}".Trim();
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(key));
             var isVideo = session.ChannelId == (int)OnlineSessionChannelEnum.VideoCall;
-            var participantCount = _tracker.Join(key, Context.ConnectionId, userId.Value, session.TargetUserId, callerName, isVideo);
+            var participantCount = session.TripId.HasValue
+                ? _tracker.JoinTrip(key, Context.ConnectionId, userId.Value, session.TargetUserId, callerName)
+                : _tracker.Join(key, Context.ConnectionId, userId.Value, session.TargetUserId, callerName, isVideo);
+            if (participantCount == 0)
+            {
+                await Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupName(key));
+                await Clients.Caller.SendAsync("callError", "تماس در این دستگاه در دسترس نیست.");
+                return;
+            }
 
             if (participantCount <= 1)
             {
@@ -117,7 +141,7 @@ namespace Api.Hubs
                             isVideo ? PushTypeEnum.PushOnlineSessionVideoCallStarted : PushTypeEnum.PushOnlineSessionCallStarted,
                             session.TargetUserId,
                             token1: callerName,
-                            token2: sessionId.ToString());
+                            token2: sessionId.ToString(), token3: session.TripId?.ToString());
                     }
                     catch (Exception ex)
                     {
@@ -463,7 +487,13 @@ namespace Api.Hubs
 
         private async Task FinalizeCallAsync(long reserveId)
         {
-            if (reserveId < 0 || !Context.Items.TryGetValue(reserveId, out var value) || value is not VenueRoom room)
+            if (reserveId < 0)
+            {
+                await _context.OnlineSessions.Where(s => s.Id == -reserveId && s.TripId != null && s.EndDate == null)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.EndDate, (DateTime?)DateTime.Now));
+                return;
+            }
+            if (!Context.Items.TryGetValue(reserveId, out var value) || value is not VenueRoom room)
             {
                 return;
             }

@@ -787,6 +787,7 @@ namespace Application.Services.GroomerSrvs.GroomerReserveSrv
             if (updated == 0)
                 return Fail(Resource.Notification.GroomerReserveAlreadyCompleted);
 
+            await new Application.Services.ReservationReviewSrv.CustomerBookingReviews(_context).QueueAsync("groomer", id);
             await completionTransaction.CommitAsync();
             await completionTransaction.DisposeAsync();
 

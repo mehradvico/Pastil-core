@@ -4686,6 +4686,24 @@
             حذف تخصص
             </summary>
         </member>
+        <member name="T:Api.Areas.Admin.Controllers.AppReleaseController">
+            <summary>اپلیکیشن‌ها</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.AppReleaseController.#ctor(Application.Services.Setting.AppReleases.AppReleaseService)">
+            <summary>اپلیکیشن‌ها</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.AppReleaseController.Get(System.Threading.CancellationToken,System.String,System.Int32,System.Int32)">
+            <summary>مشاهدهٔ نسخه‌ها و یادداشت‌های انتشار</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.AppReleaseController.Post(Application.Services.Setting.AppReleases.ReleaseInput,System.Threading.CancellationToken)">
+            <summary>افزودن نسخه</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.AppReleaseController.Put(System.Int64,Application.Services.Setting.AppReleases.ReleaseInput,System.Threading.CancellationToken)">
+            <summary>ویرایش یادداشت‌ها یا انتشار نسخه</summary>
+        </member>
+        <member name="M:Api.Areas.Admin.Controllers.AppReleaseController.Delete(System.Int64,System.Int32,System.Threading.CancellationToken)">
+            <summary>حذف پیش‌نویس نسخه</summary>
+        </member>
         <member name="T:Api.Areas.Admin.Controllers.CodeController">
             <summary>
              کدها
@@ -6111,7 +6129,7 @@
             وضعیت امکان ثبت دیدگاه برای کالاهای یک سفارش تحویل‌گرفته‌شده (سفارش تحویل‌نگرفته = لیست خالی)
             </summary>
         </member>
-        <member name="M:Api.Areas.EndUser.Controllers.ProductCommentController.Post(Application.Services.ProductSrvs.ProductCommentSrv.Dto.ProductCommentDto)">
+        <member name="M:Api.Areas.EndUser.Controllers.ProductCommentController.OrderPrompt">
             <summary>
             آیتم جدید
             </summary>  
@@ -7003,7 +7021,7 @@
             سهمیه روزانه کاربر
             </summary>
         </member>
-        <member name="M:Api.Areas.EndUser.Controllers.PastilAIController.Purchase(Application.Services.PastilAISrv.Dto.PastilAiPurchaseDto,System.Threading.CancellationToken)">
+        <member name="M:Api.Areas.EndUser.Controllers.PastilAIController.Quote(Application.Services.PastilAISrv.Dto.PastilAiPurchaseDto,System.Threading.CancellationToken)">
             <summary>
             خرید اشتراک PastilAI
             </summary>
@@ -10984,7 +11002,7 @@
             دریافت رویدادهای Webhook میاره. میاره روی پاسخ 5XX تا پنج بار تلاش مجدد می‌کند.
             </summary>
         </member>
-        <member name="M:Api.Controllers.AndroidReleaseController.Get">
+        <member name="M:Api.Controllers.AndroidReleaseController.Get(System.Threading.CancellationToken)">
             <summary>Returns the current public Android release, if one has been published.</summary>
         </member>
         <member name="T:Api.Controllers.Site.SiteAssistanceController">

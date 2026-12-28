@@ -13,6 +13,7 @@ namespace Entities.Entities
         public DateTime CreateDate { get; set; }
         public DateTime? EndDate { get; set; }
         public DateTime? ExpireDate { get; set; }
+        public long? TripId { get; set; }
         public long? ConsultationPurchaseId { get; set; }
         public DateTime? CallStartDate { get; set; }
         public DateTime? CallEndDate { get; set; }

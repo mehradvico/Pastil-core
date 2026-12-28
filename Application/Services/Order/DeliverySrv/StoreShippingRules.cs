@@ -15,15 +15,16 @@ namespace Application.Services.Order.DeliverySrv
         public const string TipaxLabel = "DeliveryType_Tipax";
         public const string MahexLabel = "DeliveryType_Mahex";
         public const string AloPeykLabel = "DeliveryType_AloPeyk";
+        internal static readonly string[] RetiredTypeLabels = { PostLabel, nameof(DeliveryTypeEnum.DeliveryType_InStore) };
 
         public static bool IsStorePriced(string label) =>
             label == TipaxLabel || label == MahexLabel || label == AloPeykLabel;
 
-        internal static IQueryable<Delivery> WithoutPostalDelivery(this IQueryable<Delivery> deliveries) =>
-            deliveries.Where(item => item.DeliveryType.Label != PostLabel);
+        internal static IQueryable<Delivery> WithoutRetiredTypes(this IQueryable<Delivery> deliveries) =>
+            deliveries.Where(item => !RetiredTypeLabels.Contains(item.DeliveryType.Label));
 
         internal static IQueryable<Delivery> ActiveForStore(this IQueryable<Delivery> deliveries, long? storeId) =>
-            deliveries.WithoutPostalDelivery().Where(item =>
+            deliveries.WithoutRetiredTypes().Where(item =>
                 item.StoreId == storeId && item.DeliveryType.Active && item.Active && !item.Deleted);
 
         public static bool IsTehran(string name)
@@ -45,16 +46,13 @@ namespace Application.Services.Order.DeliverySrv
 
         public static IQueryable<Delivery> AvailableForStore(this IQueryable<Delivery> deliveries, CartStore cartStore, Address address)
         {
-            if (cartStore == null)
+            if (cartStore == null || address == null)
                 return deliveries.Where(item => false);
 
             var active = deliveries.ActiveForStore(cartStore.StoreId);
             if (!PastilCourierCovers(cartStore.Store, address))
                 active = active.Where(item => item.ShippingProvider != ShippingProviderEnum.Miare &&
                     item.DeliveryType.Label != nameof(DeliveryTypeEnum.DeliveryType_Miare));
-
-            if (address == null)
-                return active.Where(item => item.DeliveryType.Label == nameof(DeliveryTypeEnum.DeliveryType_InStore));
 
             var cityId = address.CityId;
             var stateId = address.City?.StateId;

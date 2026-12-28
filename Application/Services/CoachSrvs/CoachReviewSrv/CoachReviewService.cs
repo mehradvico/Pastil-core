@@ -96,9 +96,11 @@ namespace Application.Services.CoachSrvs.CoachReviewSrv
                 if (text.Length > MaxTextLength)
                     return Fail(Resource.Notification.PortfolioCommentTooLong);
 
+                var cutoff = DateTime.Now.AddDays(-Application.Services.ReservationReviewSrv.CustomerBookingReviews.ReviewDays);
                 var complete = (int)CoachReserveStatusEnum.Complete;
                 var reserve = await _context.CoachReserves.AsNoTracking()
-                    .Where(r => r.Id == dto.CoachReserveId && r.BookerId == bookerId && r.IsReserved && !r.IsCancel && r.Status == complete)
+                    .Where(r => r.Id == dto.CoachReserveId && r.BookerId == bookerId && r.IsReserved && !r.IsCancel &&
+                        r.Status == complete && r.DoneDate > cutoff)
                     .Select(r => new { r.Id, r.CoachId })
                     .FirstOrDefaultAsync();
                 if (reserve == null)

@@ -56,7 +56,6 @@ internal static class ApiServiceRegistration
         builder.Services.AddSingleton<CallDurationRecorder>();
         builder.Services.AddSingleton<CallWindowScheduler>();
         builder.Services.AddSingleton<Api.Services.TarantulaSso.TarantulaSsoTickets>();
-        builder.Services.AddSingleton<AiProductMatchExecutionGate>();
         builder.Services.AddHttpClient(Api.Services.ServerMonitoring.ServerMonitoringAgentClient.HttpClientName,
             client => client.Timeout = TimeSpan.FromSeconds(8));
         builder.Services.AddScoped<Api.Services.ServerMonitoring.ServerMonitoringAgentClient>();
@@ -127,6 +126,7 @@ internal static class ApiServiceRegistration
         builder.Services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
         builder.Services.AddApplicationServices();
+        builder.Services.AddHostedService<Api.BackgroundJobs.SearchCatalogWarmup>();
         builder.Services.AddHostedService<Api.BackgroundJobs.TelegramNoticeWorker>();
         builder.Services.AddScoped<Api.Services.Hesabfa.HesabfaSyncService>();
         builder.Services.AddScoped<Api.BackgroundJobs.HesabfaSyncJob>();

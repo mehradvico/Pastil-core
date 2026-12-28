@@ -19,16 +19,15 @@ namespace Application.Services.CommonSrv.SearchSrv
 
             if (result.Products != null)
             {
-                var coverage = result.Products.ToDictionary(p => p.Id, p => Coverage(request, p.Name, p.SecondName, p.BrandName, p.CategoryName));
-                var best = coverage.Count > 0 ? coverage.Values.Max() : 0;
-                items.AddRange(result.Products.Where(p => coverage[p.Id] >= best - 0.0001).Select(p => new SearchItemDto
+                items.AddRange(result.Products.Select(p => new SearchItemDto
                 {
                     Type = SearchItemType.Product,
                     Id = p.Id,
                     Title = p.Name,
                     SubTitle = $"{p.StoreName} · {p.Price:N0} تومان",
                     Picture = p.Picture,
-                    Score = Score(request, p.Name, p.SecondName, p.BrandName, p.CategoryName, p.StoreName) + 5,
+                    Score = request.ProductMatches?.Scores.GetValueOrDefault(p.Id)
+                        ?? Score(request, p.Name, p.SecondName, p.BrandName, p.CategoryName, p.StoreName) + 5,
                     Url = $"/product/{p.Id}",
                     MatchedBy = MatchField(q, ("name", p.Name), ("brand", p.BrandName), ("category", p.CategoryName), ("store", p.StoreName))
                 }));
@@ -207,27 +206,30 @@ namespace Application.Services.CommonSrv.SearchSrv
 
         private static string MatchField(string query, params (string Name, string Value)[] fields)
         {
-            var normalizedQuery = SearchNormalizeHelper.Normalize(query);
             return fields
-                .Where(field => !string.IsNullOrWhiteSpace(field.Value) && SearchNormalizeHelper.Normalize(field.Value).Contains(normalizedQuery))
+                .Where(field => !string.IsNullOrWhiteSpace(field.Value) && SearchNormalizeHelper.Normalize(field.Value).Contains(query))
                 .Select(field => field.Name)
                 .FirstOrDefault() ?? "fuzzy";
         }
 
         private static double Score(SearchRequestDto request, string title, params string[] secondaryTexts)
         {
-            var terms = SearchNormalizeHelper.ScoringTerms(request.Q, request.SearchTerms);
+            var texts = new string[secondaryTexts.Length + 1];
+            texts[0] = title;
+            secondaryTexts.CopyTo(texts, 1);
+            var coverage = Coverage(request, texts);
+            if (request.ProductMatches?.Scores.Count > 0 && coverage < 1) return 0;
 
+            var terms = SearchNormalizeHelper.ScoringTerms(request.Q, request.SearchTerms);
+            var normalizedTitle = SearchNormalizeHelper.Normalize(title);
+            var normalizedSecondary = secondaryTexts.Select(SearchNormalizeHelper.Normalize).ToArray();
             var best = terms.Max(term =>
             {
-                var score = SearchScoreHelper.Score(title, term, secondaryTexts);
+                var score = SearchScoreHelper.ScoreNormalized(normalizedTitle, term, normalizedSecondary);
                 return term.Equals(request.Q, StringComparison.OrdinalIgnoreCase) ? score : score * 0.9;
             });
 
-            var texts = new string[(secondaryTexts?.Length ?? 0) + 1];
-            texts[0] = title;
-            secondaryTexts?.CopyTo(texts, 1);
-            return best * (0.5 + 0.5 * Coverage(request, texts));
+            return best * (0.5 + 0.5 * coverage);
         }
 
         /// <summary>چه کسری از کلمه‌های عبارت (خودشان یا معادلشان) در این متن‌ها هست؛ برای عبارت تک‌کلمه‌ای همیشه ۱.</summary>

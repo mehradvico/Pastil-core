@@ -21,11 +21,13 @@ namespace Application.Common.Helpers
 
             foreach (var term in terms.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct().Take(20))
             {
+                // Keep the query shape reusable across keystrokes. EF parameterizes the captured term.
+                Expression<Func<string>> searchTerm = () => term;
                 foreach (var selector in selectors)
                 {
                     var value = new ReplaceParameterVisitor(selector.Parameters[0], parameter).Visit(selector.Body)!;
                     var notNull = Expression.NotEqual(value, Expression.Constant(null, typeof(string)));
-                    var contains = Expression.Call(value, ContainsMethod, Expression.Constant(term));
+                    var contains = Expression.Call(value, ContainsMethod, searchTerm.Body);
                     body = Expression.OrElse(body, Expression.AndAlso(notNull, contains));
                 }
             }

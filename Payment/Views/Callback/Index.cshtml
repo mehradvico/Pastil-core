@@ -134,3 +134,15 @@
         <footer class="security-note">پرداخت امن پاستیل</footer>
     </main>
 </section>
+
+@if (targetType == "TripCheckout" && links.PrimaryUrl.StartsWith("intent://", StringComparison.Ordinal) && links.PrimaryUrl.Contains("tripCheckoutId=", StringComparison.Ordinal))
+{
+    <script>
+        (() => {
+            const link = document.querySelector(".btn-return");
+            window.setTimeout(() => {
+                if (!document.hidden) window.location.replace(link.href);
+            }, 650);
+        })();
+    </script>
+}

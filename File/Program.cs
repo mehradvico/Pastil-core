@@ -205,6 +205,35 @@ else
 {
     app.UseHsts();
 }
+// This package is supplied by the release build, outside all public upload directories.
+var androidPackage = Path.Combine(app.Environment.ContentRootPath, "AndroidRelease", "pastil-android.apk");
+// The APK is immutable within each deployment. A strong validator lets Android resume
+// a partial download while ensuring that bytes from different releases cannot be mixed.
+Microsoft.Net.Http.Headers.EntityTagHeaderValue? androidPackageTag = null;
+if (System.IO.File.Exists(androidPackage))
+{
+    using var packageStream = System.IO.File.OpenRead(androidPackage);
+    var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(packageStream));
+    androidPackageTag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{digest}\"");
+}
+app.Map("/downloads", downloads => downloads.Run(async context =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    if (context.Request.Path.Value != "/pastil-android.apk" || !System.IO.File.Exists(androidPackage))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+    {
+        context.Response.Headers.Allow = "GET, HEAD";
+        context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+        return;
+    }
+    context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+    await Results.File(androidPackage, "application/vnd.android.package-archive", "pastil-android.apk",
+        entityTag: androidPackageTag, enableRangeProcessing: true).ExecuteAsync(context);
+}));
 app.UseStaticFiles(new StaticFileOptions
 {
     // فایل‌های آپلودی روی origin عمومی سرو می‌شوند؛ مرورگر نباید نوع محتوا را حدس بزند (MIME sniffing → اجرای HTML/JS)

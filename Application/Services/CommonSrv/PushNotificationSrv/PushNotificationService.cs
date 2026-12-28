@@ -1,10 +1,12 @@
 using Application.Common.Security;
+using Application.Services.ReservationReviewSrv;
 using AngleSharp.Dom;
 using Microsoft.Extensions.DependencyInjection;
 using Application.Common.Enumerable;
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
 using Application.Services.CommonSrv.PushNotificationSrv.Iface;
+using Application.Services.SchoolSrvs.SchoolReserveSrv;
 using Application.Services.CommonSrv.PushSubscriptionSrv.Dto;
 using Entities.Entities;
 using Microsoft.AspNetCore.WebUtilities;
@@ -226,6 +228,61 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             return enabled ? pattern : null;
         }
 
+        private async Task<string> CustomerAndroidUrlAsync(PushNotification notice, PushTypeEnum? type)
+        {
+            if (CustomerBookingReviews.IsInvitation(notice.PushPattern?.PushType?.Label))
+            {
+                var (kind, id) = CustomerBookingReviews.InvitationTarget(notice.PushPattern.PushType.Label, notice);
+                if (kind != null) return CustomerBookingReviews.ReviewPath(kind, id);
+            }
+            if (type == PushTypeEnum.PushOrderAskReceived)
+            {
+                var id = await _context.ProductOrders.Where(o => o.UserId == notice.UserId && !o.Deleted &&
+                    (o.Id == notice.Token2 || o.OrderCode == notice.Token1)).Select(o => o.Id).FirstOrDefaultAsync();
+                if (id != null) return "/orders/" + Uri.EscapeDataString(id);
+            }
+            if ((type is PushTypeEnum.PushRegisterReserveUser or PushTypeEnum.PushCancelReserveUser or PushTypeEnum.PushCompleteReserveUser) &&
+                Application.Services.MarketingSrv.MessageAutomationRules.IsLocalPath(notice.Token5) &&
+                await _context.ReservationAutomationDeliveries.AnyAsync(d => d.PushNotificationId == notice.Id))
+                return notice.Token5;
+
+            if (type == PushTypeEnum.PushUnpaidReserve && notice.Url == "/reserve" && notice.Token3 != null)
+            {
+                var key = notice.Token3.Split(':');
+                if (key.Length == 2 && long.TryParse(key[1], out var id) && id > 0)
+                    return key[0] switch
+                    {
+                        "coach" or "clinic" => $"/{key[0]}/reserve-center-{id}",
+                        "pansion" or "groomer" or "school" => $"/{key[0]}/reserve-{id}",
+                        _ => notice.Url
+                    };
+            }
+
+            if (long.TryParse(notice.Token2, out var reserveId) && reserveId > 0)
+            {
+                if (type == PushTypeEnum.PushClinicInAppCallStarted) return $"/clinic/reserve-center-{reserveId}";
+                if (type == PushTypeEnum.PushCoachInAppCallStarted) return $"/coach/reserve-center-{reserveId}";
+            }
+    
+            if ((type is PushTypeEnum.PushSchoolClassStarting or PushTypeEnum.PushSchoolClassReminder5Min) &&
+                notice.Url?.StartsWith("/schoolSession/", StringComparison.Ordinal) == true &&
+                long.TryParse(notice.Token2, out var sessionId))
+            {
+                var enrollment = await (from session in _context.SchoolCourseSessions
+                    join booking in _context.SchoolReserves.WithServiceAccess() on session.SchoolCourseId equals booking.SchoolCourseId
+                    where session.Id == sessionId && booking.BookerId == notice.UserId && booking.IsReserved && !booking.IsCancel
+                    orderby booking.Id
+                    select (long?)booking.Id).FirstOrDefaultAsync();
+                return enrollment.HasValue ? $"/school/reserve-{enrollment}?sessionId={sessionId}" : "/reserve?section=school";
+            }
+    
+            if ((type is PushTypeEnum.PushTripOngoing or PushTypeEnum.PushTripOngoingEnd) &&
+                Application.Services.TripSrv.TripOngoingSrv.TripOngoingRules.TryParseTripId(notice.Token3, out var tripId))
+                return type == PushTypeEnum.PushTripOngoing ? $"/transportation?activeTripId={tripId}" : $"/trip/{tripId}";
+    
+            return notice.Url;
+        }
+
         private static PushTypeEnum? LogicalPushType(string label)
         {
             return Enum.TryParse<PushTypeEnum>(label, out var value)
@@ -259,6 +316,29 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 return;
             }
             var logicalType = LogicalPushType(pattern.PushType?.Label);
+            var ownerBirthday = pattern.PushType?.Label == Application.Services.Accounting.UserPetSrv.UserPetService.OwnerBirthdayLabel;
+            if (ownerBirthday)
+            {
+                var now = Application.Services.MarketingSrv.MarketingQuietHours.TehranNow();
+                if (now.Hour < 9 || now.Hour >= 12 ||
+                    notif.Token5 != now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))
+                {
+                    await MarkFailedAsync(notif, "BIRTHDAY_GREETING_EXPIRED");
+                    return;
+                }
+            }
+            if (logicalType == PushTypeEnum.PushOrderAskReceived &&
+                !await _context.ProductOrders.AnyAsync(o => !o.Deleted && o.IsPaid && o.CancelledDate == null &&
+                    o.UserId == notif.UserId && (o.Id == notif.Token2 || o.OrderCode == notif.Token1) &&
+                    o.ReceiptAskedAtUtc != null && (o.UserReceived == null || o.UserReceivedAuto && o.UserReceived == true) &&
+                    o.ProductOrderState.Label != nameof(ProductOrderStateEnum.ProductOrderState_Canceled)))
+            {
+                notif.IsSend = true;
+                notif.Status = false;
+                notif.StatusText = "ORDER_RECEIPT_NO_LONGER_PENDING";
+                await _context.SaveChangesAsync();
+                return;
+            }
             if (logicalType == PushTypeEnum.PushReserveTimeChange && notif.Token5 == "offer" &&
                 !await new Application.Services.ReserveRescheduleSrv.ReservationTimeChanges(_context).IsOfferCurrentAsync(notif))
             {
@@ -290,10 +370,17 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
             var unpaidReminderUserId = logicalType == PushTypeEnum.PushUnpaidReserve ? (long?)notif.UserId : null;
             if (!await Application.Services.ReservationAutomationSrv.ReservationAutomationGuard.TryClaimAsync(
                 _context, pushId: notif.Id, pushAttempt: notif.AttemptCount, unpaidReminderUserId: unpaidReminderUserId)) return;
-            notif.IsSend = true;
-            notif.AttemptCount++;
-            notif.NextAttemptDate = null;
-            await _context.SaveChangesAsync();
+            if (CustomerBookingReviews.IsInvitation(pattern.PushType?.Label))
+            {
+                if (!await new CustomerBookingReviews(_context).TryClaimInvitationAsync(pattern.PushType.Label, notif)) return;
+            }
+            else
+            {
+                notif.IsSend = true;
+                notif.AttemptCount++;
+                notif.NextAttemptDate = null;
+                await _context.SaveChangesAsync();
+            }
 
             try
             {
@@ -322,7 +409,9 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 notif.Icon = isAdmin
                     ? AdminPushBranding.IconUrl
                     : string.IsNullOrWhiteSpace(pattern.Icon) ? DefaultPushIcon : pattern.Icon;
-                notif.Tag = pattern.Tag?.Replace("{0}", notif.Token1 ?? string.Empty);
+                notif.Tag = (ownerBirthday || pattern.PushType?.Label == Application.Services.ReservationReviewSrv.CustomerBookingReviews.PushLabel)
+                    ? FormatTokens(pattern.Tag, notif.Token1, notif.Token2, notif.Token3, notif.Token4, notif.Token5)
+                    : pattern.Tag?.Replace("{0}", notif.Token1 ?? string.Empty);
 
                 var payloadDto = new PushPayloadDto
                 {
@@ -397,7 +486,8 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 }
 
                 var subs = await _context.PushSubscriptions
-                    .Where(x => x.IsActive && x.UserId == notif.UserId && x.Platform != "panel")
+                    .Where(x => x.IsActive && x.UserId == notif.UserId && x.Platform != "panel" &&
+                        (!ownerBirthday || x.Provider == (long)PushProviderEnum.WebPush || x.UserAgent == FcmSender.CustomerApp))
                     .AsTracking()
                     .ToListAsync();
 
@@ -414,13 +504,21 @@ namespace Application.Services.CommonSrv.PushNotificationSrv
                 int transientFailures = 0;
                 var toDelete = new List<Entities.Entities.PushSubscription>();
 
+                var customerUrl = subs.Any(s => s.UserAgent == FcmSender.CustomerApp)
+                    ? await CustomerAndroidUrlAsync(notif, logicalType) : notif.Url;
                 foreach (var s in subs)
                 {
                     var result = s.Provider == (long)PushProviderEnum.Fcm
                         ? await _fcmSender.SendAsync(
-                            s.FcmToken, notif.Title, notif.Body, notif.Url, notif.Icon, notif.Tag,
+                            s.FcmToken, notif.Title, notif.Body,
+                            s.UserAgent == FcmSender.CustomerApp ? customerUrl : notif.Url, notif.Icon, notif.Tag,
                             notificationId: notif.Id.ToString(),
-                            type: pattern.PushType?.Label)
+                            type: pattern.PushType?.Label,
+                            customerUserId: s.UserAgent == FcmSender.CustomerApp ? notif.UserId : null,
+                            customerPayload: s.UserAgent == FcmSender.CustomerApp && (payloadDto.Actions != null || payloadDto.RequireInteraction == true || payloadDto.Type != null)
+                                ? JsonSerializer.Serialize(new { type = payloadDto.Type, requireInteraction = payloadDto.RequireInteraction,
+                                    tripId = isSessionCall ? notif.Token3 : null, sessionId = payloadDto.SessionId,
+                                    actions = payloadDto.Actions?.Select(a => a.Action) }) : null)
                         : await TrySendAsync(client, vapid, payload, s);
 
                     if (result == PushSendResult.Success)

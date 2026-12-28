@@ -943,7 +943,7 @@ namespace Application.Services.Order.ShippingSrv
             }
             expired += await ProcessPreparingAsync(nowUtc, cancellationToken);
             await NotifyLateShipmentsAsync(nowUtc, cancellationToken);
-            await AskReceivedAsync(nowUtc, cancellationToken);
+
             return expired;
         }
 
@@ -1023,54 +1023,39 @@ namespace Application.Services.Order.ShippingSrv
             }
         }
 
-        private async Task AskReceivedAsync(DateTime nowUtc, CancellationToken cancellationToken)
+        public async Task AskReceivedAsync(CancellationToken cancellationToken = default)
         {
-            var counted = new[]
-            {
-                ShipmentStatusEnum.AwaitingSellerConfirm, ShipmentStatusEnum.Preparing, ShipmentStatusEnum.Requested,
-                ShipmentStatusEnum.Accepted, ShipmentStatusEnum.PickedUp, ShipmentStatusEnum.Delivered
-            };
+            var now = DateTime.UtcNow;
+            var expressCutoff = now.AddHours(-3);
             var ids = await GetStatusIdsAsync(cancellationToken);
-            var orderIds = await _context.Shipments.AsNoTracking()
-                .Where(item => item.Provider == ShippingProviderEnum.Miare
-                               && counted.Contains(item.Status)
-                               && item.SlotEndUtc != null && item.SlotEndUtc <= nowUtc
-                               && item.ProductOrderStore.ProductOrder.IsPaid
-                               && item.ProductOrderStore.ProductOrder.UserReceived == null
-                               && item.ProductOrderStore.ProductOrder.ReceiptAskedAtUtc == null
-                               && item.ProductOrderStore.ProductOrder.ProductOrderStateId != ids.Canceled)
-                .Select(item => item.ProductOrderStore.ProductOrderId)
-                .Distinct()
-                .Take(100)
-                .ToListAsync(cancellationToken);
-
-            foreach (var orderId in orderIds)
+            var active = new[] { ShipmentStatusEnum.AwaitingSellerConfirm, ShipmentStatusEnum.Preparing,
+                ShipmentStatusEnum.Requested, ShipmentStatusEnum.Accepted, ShipmentStatusEnum.PickedUp, ShipmentStatusEnum.Delivered };
+            var due = _context.ProductOrders.Where(o => !o.Deleted && o.IsPaid && o.CancelledDate == null &&
+                o.ProductOrderStateId != ids.Canceled && o.UserReceived == null && o.ReceiptAskedAtUtc == null &&
+                o.ProductOrderStores.Any(s => !s.Deleted && s.Shipment.Provider == ShippingProviderEnum.Miare) &&
+                o.ProductOrderStores.Where(s => !s.Deleted).All(s => s.Shipment != null &&
+                    (s.Shipment.Provider == ShippingProviderEnum.Miare
+                        ? active.Contains(s.Shipment.Status) && (s.Shipment.IsExpress
+                            ? s.Shipment.CreatedAtUtc <= expressCutoff : s.Shipment.SlotEndUtc != null && s.Shipment.SlotEndUtc <= now)
+                        : s.Shipment.Status == ShipmentStatusEnum.Delivered)));
+            var orders = await due.OrderBy(o => o.CreateDate).ThenBy(o => o.Id).Take(100)
+                .Select(o => new { o.Id, o.UserId, o.OrderCode }).ToListAsync(cancellationToken);
+            foreach (var order in orders)
             {
                 try
                 {
-                    var ends = await _context.Shipments.AsNoTracking()
-                        .Where(item => item.ProductOrderStore.ProductOrderId == orderId && counted.Contains(item.Status))
-                        .Select(item => item.SlotEndUtc)
-                        .ToListAsync(cancellationToken);
-                    if (!ShipmentLifecycleRules.ShouldAskReceived(ends, nowUtc))
-                        continue;
-
-                    var claimed = await _context.ProductOrders
-                        .Where(order => order.Id == orderId && order.ReceiptAskedAtUtc == null && order.UserReceived == null)
-                        .ExecuteUpdateAsync(setters => setters.SetProperty(order => order.ReceiptAskedAtUtc, (DateTime?)nowUtc), cancellationToken);
-                    if (claimed == 0)
-                        continue;
-
-                    var order = await _context.ProductOrders.AsNoTracking()
-                        .Where(item => item.Id == orderId)
-                        .Select(item => new { item.UserId, item.OrderCode })
-                        .FirstOrDefaultAsync(cancellationToken);
-                    if (order != null)
-                        await PushToUserAsync(PushTypeEnum.PushOrderAskReceived, order.UserId, order.OrderCode);
+                    await using var transaction = await _context.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+                    var claimed = await due.Where(o => o.Id == order.Id)
+                        .ExecuteUpdateAsync(set => set.SetProperty(o => o.ReceiptAskedAtUtc, (DateTime?)now), cancellationToken);
+                    if (claimed == 0) continue;
+                    // Queue within the transaction. The dispatcher can only see a committed request.
+                    await _pushService.SendPushAsync(PushTypeEnum.PushOrderAskReceived, order.UserId,
+                        token1: order.OrderCode ?? order.Id, token2: order.Id, sendDate: DateTime.Now);
+                    await transaction.CommitAsync(cancellationToken);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    _logger.LogWarning(exception, "Asking received for order {OrderId} failed.", orderId);
+                    _logger.LogWarning(exception, "Receipt request failed for order {OrderId}.", order.Id);
                 }
             }
         }

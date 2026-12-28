@@ -24,7 +24,9 @@ internal static class ApiPipeline
         });
         app.UseMiddleware<BffClientIpMiddleware>();
         app.UseHttpsRedirection();
-        app.UseStaticFiles();
+        var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+        contentTypes.Mappings.Remove(".apk");
+        app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
         app.UseRouting();
         app.UseCors("AllowPanel");
         app.UseAuthentication();

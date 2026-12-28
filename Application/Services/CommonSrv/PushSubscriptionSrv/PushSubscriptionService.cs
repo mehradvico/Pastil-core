@@ -110,6 +110,8 @@ namespace Application.Services.CommonSrv.PushSubscriptionSrv
                 ApplyIdentity(sub, userId, dto.DeviceKey);
             }
 
+            sub.AndroidVersionCode = dto.UserAgent == PushNotificationSrv.FcmSender.CustomerApp && dto.VersionCode > 0
+                ? dto.VersionCode : null;
             await DeactivateStaleSiblingsAsync(sub, PushProviderEnum.Fcm);
             await _context.SaveChangesAsync();
             return new BaseResultDto(true);

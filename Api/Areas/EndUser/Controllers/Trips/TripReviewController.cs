@@ -19,6 +19,10 @@ namespace Api.Areas.EndUser.Controllers
         public async Task<IActionResult> GetPending() =>
             Ok(await tripService.GetPendingReviewTripIdAsync(currentUser.CurrentUser.UserId));
 
+        [HttpPost("Prompt")]
+        public async Task<IActionResult> Prompt([FromQuery] long? tripId) =>
+            Ok(await tripService.ClaimReviewPromptAsync(currentUser.CurrentUser.UserId, tripId));
+
         [HttpPut("{id:long}")]
         [ProducesResponseType(typeof(BaseResultDto<TripReviewDto>), 200)]
         public async Task<IActionResult> Put(long id, TripReviewDto dto) =>

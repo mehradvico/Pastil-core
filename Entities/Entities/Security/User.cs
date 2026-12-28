@@ -35,6 +35,10 @@ namespace Entities.Entities.Security
         public string Expertise { get; set; }
         public int RequestCodeTryCount { get; set; }
         public bool IsFemale { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public DateTime? BirthDate { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public int? LastBirthdayGreetingYear { get; set; }
         public long? PictureId { get; set; }
         public double CurrentScore { get; set; }
         public DateTime CreateDate { get; set; }

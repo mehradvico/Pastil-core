@@ -677,16 +677,19 @@ namespace Application.Maping
             CreateMap<PushMessage, PushMessageVDto>();
             CreateMap<PushMessage, PushPayloadDto>();
             CreateMap<PushSubscribeDto, PushSubscription>().ForMember(d => d.P256dh, o => o.MapFrom(s => s.Keys.P256dh)).ForMember(d => d.Auth, o => o.MapFrom(s => s.Keys.Auth))
+                     .ForMember(d => d.AndroidVersionCode, o => o.Ignore()).ForMember(d => d.LastAndroidReleaseNotified, o => o.Ignore())
                      .ForMember(d => d.Endpoint, o => o.MapFrom(s => s.Endpoint)).ForMember(d => d.UserAgent, o => o.MapFrom(s => s.UserAgent))
                      .ForMember(d => d.Id, o => o.Ignore()).ForMember(d => d.UserId, o => o.Ignore()).ForMember(d => d.DeviceKey, o => o.Ignore())
                      .ForMember(d => d.CreateDate, o => o.Ignore()).ForMember(d => d.LastSeen, o => o.Ignore()).ForMember(d => d.IsActive, o => o.Ignore())
                      .ForMember(d => d.Provider, o => o.Ignore()).ForMember(d => d.FcmToken, o => o.Ignore()).ForMember(d => d.Platform, o => o.Ignore());
             CreateMap<PushSubscribeFcmDto, PushSubscription>()
+                     .ForMember(d => d.AndroidVersionCode, o => o.Ignore()).ForMember(d => d.LastAndroidReleaseNotified, o => o.Ignore())
                      .ForMember(d => d.Id, o => o.Ignore()).ForMember(d => d.UserId, o => o.Ignore()).ForMember(d => d.DeviceKey, o => o.Ignore())
                      .ForMember(d => d.CreateDate, o => o.Ignore()).ForMember(d => d.LastSeen, o => o.Ignore()).ForMember(d => d.IsActive, o => o.Ignore())
                      .ForMember(d => d.Provider, o => o.Ignore()).ForMember(d => d.Endpoint, o => o.Ignore()).ForMember(d => d.P256dh, o => o.Ignore()).ForMember(d => d.Auth, o => o.Ignore());
             CreateMap<PushNotification, NotificationInboxVDto>()
-                     .ForMember(d => d.Type, o => o.MapFrom(s => s.PushPattern != null && s.PushPattern.PushType != null ? s.PushPattern.PushType.Label : null))
+                     .ForMember(d => d.Type, o => o.MapFrom(s => s.StatusText == "ADMIN_DIRECT_INBOX" ? "admin-broadcast" :
+                         s.PushPattern != null && s.PushPattern.PushType != null ? s.PushPattern.PushType.Label : null))
                      .ForMember(d => d.IsRead, o => o.MapFrom(s => s.ReadDateUtc != null));
 
 
@@ -766,10 +769,12 @@ namespace Application.Maping
 
 
             CreateMap<Trip, TripDto>()
+                .ForMember(x => x.UserPets, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPet).ToList() : new List<UserPet>()))
                 .ForMember(x => x.UserPetIds, y => y.MapFrom(s => s.TripPets != null ? s.TripPets.Select(tp => tp.UserPetId).ToList() : new List<long>()))
                 .ForMember(x => x.UserFeedbackTags, y => y.MapFrom(s => TripService.ReadFeedbackTags(s.UserFeedbackTagsJson)))
                 .ForMember(x => x.VenueHandoff, y => y.MapFrom(s => TripVenueHandoffVDto.FromTrip(s)));
             CreateMap<TripDto, Trip>().ForMember(x => x.ReserveCode, y => y.Ignore())
+                .ForMember(x => x.ScheduledDispatched, y => y.Ignore())
                 .ForMember(x => x.UserRate, y => y.Ignore())
                 .ForMember(x => x.UserComment, y => y.Ignore())
                 .ForMember(x => x.UserFeedbackTagsJson, y => y.Ignore())
@@ -806,8 +811,11 @@ namespace Application.Maping
 
 
             CreateMap<Role, RoleDto>().ReverseMap();
-            CreateMap<User, UserDto>().ForMember(x => x.Password, opt => opt.Ignore());
+            CreateMap<User, UserDto>().ForMember(x => x.Password, opt => opt.Ignore())
+                .ForMember(x => x.BirthDate, opt => opt.Ignore());
             CreateMap<UserDto, User>()
+                .ForMember(x => x.BirthDate, opt => opt.Ignore())
+                .ForMember(x => x.LastBirthdayGreetingYear, opt => opt.Ignore())
                 .ForMember(x => x.Password, opt => opt.Ignore())
                 .ForMember(x => x.Picture, opt => opt.Ignore())
                 .ForMember(x => x.ReferralCode, opt => opt.Ignore())

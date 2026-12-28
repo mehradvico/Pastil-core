@@ -87,7 +87,12 @@ namespace Api.Areas.EndUser.Controllers
         /// <summary>
         /// خرید اشتراک PastilAI
         /// </summary>
+        [HttpPost("quote")]
+        public async Task<IActionResult> Quote(PastilAiPurchaseDto dto, CancellationToken cancellationToken) =>
+            Ok(await _planService.QuoteAsync(_currentUser.CurrentUser.UserId, dto, cancellationToken));
+
         [HttpPost("purchase")]
+        [global::Api.Filters.IdempotentRequest]
         [ProducesResponseType(typeof(BaseResultDto), 200)]
         public async Task<IActionResult> Purchase(PastilAiPurchaseDto dto, CancellationToken cancellationToken) =>
             Ok(await _planService.PurchaseAsync(_currentUser.CurrentUser.UserId, dto, cancellationToken));
@@ -99,6 +104,14 @@ namespace Api.Areas.EndUser.Controllers
         [ProducesResponseType(typeof(BaseResultDto<PastilAiAskResultDto>), 200)]
         public async Task<IActionResult> Ask(PastilAiAskDto dto, CancellationToken cancellationToken) =>
             Ok(await _chatService.AskAsync(_currentUser.CurrentUser.UserId, dto, cancellationToken));
+
+        [HttpPost("product-question")]
+        [ProducesResponseType(typeof(BaseResultDto<PastilAiAskResultDto>), 200)]
+        public async Task<IActionResult> ProductQuestion(PastilAiAskDto dto, CancellationToken cancellationToken)
+        {
+            dto.IsProductQuestion = true;
+            return Ok(await _chatService.AskAsync(_currentUser.CurrentUser.UserId, dto, cancellationToken));
+        }
 
         /// <summary>
         /// جستجوی گفت و گوهای کاربر

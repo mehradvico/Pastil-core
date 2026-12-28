@@ -211,6 +211,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
         public DbSet<Address> Addresses { get; set; }
         public DbSet<AdminSetting> AdminSettings { get; set; }
+        public DbSet<AppRelease> AppReleases { get; set; }
         public DbSet<AssistanceGroup> AssistanceGroups { get; set; }
         public DbSet<Assistance> Assistances { get; set; }
         public DbSet<AssistanceQuestionnaire> AssistanceQuestionnaires { get; set; }
@@ -541,6 +542,10 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             TransferSettlementMapping.Configure(modelBuilder);
+            modelBuilder.Entity<AppRelease>().HasIndex(x => new { x.Platform, x.VersionCode })
+                .IsUnique().HasFilter("[VersionCode] IS NOT NULL");
+            modelBuilder.Entity<AppRelease>().HasIndex(x => new { x.Platform, x.VersionName })
+                .HasDatabaseName("IX_AppReleases_UnnumberedVersion").IsUnique().HasFilter("[VersionCode] IS NULL");
             modelBuilder.Entity<ReservationAutomationSetting>(entity =>
             {
                 entity.ToTable("ReservationAutomationSettings");
@@ -752,6 +757,7 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
 
             modelBuilder.Entity<OnlineSession>(entity =>
             {
+                entity.HasIndex(s => s.TripId).HasFilter("[TripId] IS NOT NULL");
                 entity.HasOne(item => item.InitiatorUser).WithMany().HasForeignKey(item => item.InitiatorUserId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(item => item.TargetUser).WithMany().HasForeignKey(item => item.TargetUserId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasIndex(item => new { item.TargetUserId, item.EndDate });
@@ -1011,6 +1017,11 @@ IF @lockResult < 0 THROW 51000, 'Could not acquire application lock.', 1;", canc
             });
             modelBuilder.Entity<User>(entity =>
             {
+                entity.Property(u => u.BirthDate).HasColumnType("date");
+                entity.HasIndex(u => u.BirthDate).HasFilter("[BirthDate] IS NOT NULL");
+                // Only the birthday job updates this stamp, atomically with queuing the greeting.
+                entity.Property(u => u.LastBirthdayGreetingYear).Metadata
+                    .SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
                 entity.Property(item => item.ReferralCode)
                     .HasMaxLength(10);
                 entity.Property(item => item.UsedReferralCode)

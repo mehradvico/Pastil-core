@@ -70,12 +70,13 @@ namespace Application.Services.PansionSrvs.PansionCommentSrv
                         return new BaseResultDto<PansionCommentDto>(false, val1: Resource.Notification.TheRangeEnteredIsNotCorrect, val2: nameof(dto.Rate), data: dto);
                     }
 
+                    var cutoff = DateTime.Now.AddDays(-Application.Services.ReservationReviewSrv.CustomerBookingReviews.ReviewDays);
                     var reserve = await _context.PansionReserves
                         .AsNoTracking()
                         .FirstOrDefaultAsync(reserve =>
                             reserve.Id == dto.PansionReserveId &&
                             reserve.BookerId == dto.UserId &&
-                            reserve.IsReserved &&
+                            reserve.IsReserved && reserve.DoneDate > cutoff &&
                             !reserve.IsCancel &&
                             reserve.StatusId == (long)PansionReserveStatusEnum.PansionReserveState_Complete);
                     if (reserve == null)

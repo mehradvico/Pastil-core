@@ -9,6 +9,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="AndroidRelease\pastil-android.apk" />
+    <Content Include="AndroidRelease\pastil-android.apk" Condition="Exists('AndroidRelease/pastil-android.apk')"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />
     <Compile Remove="wwwroot\StaticFile\**" />
     <Content Remove="wwwroot\StaticFile\**" />
     <EmbeddedResource Remove="wwwroot\StaticFile\**" />

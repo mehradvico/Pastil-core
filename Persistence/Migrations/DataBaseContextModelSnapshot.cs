@@ -27,6 +27,25 @@ namespace Persistence.Migrations
 
             modelBuilder.HasSequence("PaymentCodeSequence");
 
+            modelBuilder.Entity("Entities.Entities.AppRelease", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    b.Property<string>("Platform").IsRequired().HasMaxLength(16).HasColumnType("nvarchar(16)");
+                    b.Property<string>("VersionName").IsRequired().HasMaxLength(48).HasColumnType("nvarchar(48)");
+                    b.Property<int?>("VersionCode").HasColumnType("int");
+                    b.Property<string>("DownloadUrl").HasMaxLength(2048).HasColumnType("nvarchar(2048)");
+                    b.Property<string>("Features").HasColumnType("nvarchar(max)");
+                    b.Property<string>("Improvements").HasColumnType("nvarchar(max)");
+                    b.Property<string>("Fixes").HasColumnType("nvarchar(max)");
+                    b.Property<DateTime?>("PublishedAt").HasColumnType("datetime2");
+                    b.Property<int>("Revision").IsConcurrencyToken().HasColumnType("int");
+                    b.HasKey("Id");
+                    b.HasIndex("Platform", "VersionCode").IsUnique().HasFilter("[VersionCode] IS NOT NULL");
+                    b.HasIndex("Platform", "VersionName").IsUnique().HasDatabaseName("IX_AppReleases_UnnumberedVersion").HasFilter("[VersionCode] IS NULL");
+                    b.ToTable("AppReleases");
+                });
+
             modelBuilder.Entity("Entities.Entities.ReservationTransfer", b =>
                 {
                     b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint");
@@ -6720,6 +6739,8 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.OnlineSession", b =>
                 {
+                    b.Property<long?>("TripId").HasColumnType("bigint");
+                    b.HasIndex("TripId").HasFilter("[TripId] IS NOT NULL");
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -10495,6 +10516,9 @@ namespace Persistence.Migrations
                     b.Property<double>("RebatePrice")
                         .HasColumnType("float");
 
+                    b.Property<DateTime?>("ReviewPromptShownAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("ReceiptAskedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -11529,6 +11553,8 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Entities.Entities.PushSubscription", b =>
                 {
+                    b.Property<int?>("AndroidVersionCode").HasColumnType("int");
+                    b.Property<int?>("LastAndroidReleaseNotified").HasColumnType("int");
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
@@ -13161,6 +13187,9 @@ namespace Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<DateTime?>("BirthDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("datetime2");
 
@@ -13184,6 +13213,9 @@ namespace Persistence.Migrations
 
                     b.Property<bool>("IsProvider")
                         .HasColumnType("bit");
+
+                    b.Property<int?>("LastBirthdayGreetingYear")
+                        .HasColumnType("int");
 
                     b.Property<string>("LastName")
                         .HasColumnType("nvarchar(max)");
@@ -13241,6 +13273,9 @@ namespace Persistence.Migrations
                         .HasColumnType("nvarchar(10)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BirthDate")
+                        .HasFilter("[BirthDate] IS NOT NULL");
 
                     b.HasIndex("PictureId");
 
@@ -14799,6 +14834,9 @@ namespace Persistence.Migrations
 
                     b.Property<long?>("UserPetId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ReviewPromptShownAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("UserRate")
                         .HasColumnType("int");

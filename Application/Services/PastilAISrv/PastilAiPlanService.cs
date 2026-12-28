@@ -108,20 +108,16 @@ namespace Application.Services.PastilAISrv
             });
         }
 
-        public async Task<BaseResultDto> PurchaseAsync(long userId, PastilAiPurchaseDto dto, CancellationToken cancellationToken)
+        public async Task<BaseResultDto<PastilAiPriceDto>> QuoteAsync(long userId, PastilAiPurchaseDto dto, CancellationToken cancellationToken)
         {
             if (dto.PlanId <= 0)
-                return new BaseResultDto(false, Resource.Notification.InvalidData);
+                return new BaseResultDto<PastilAiPriceDto>(false, Resource.Notification.InvalidData, null);
 
             var plan = await _context.PastilAiPlans.AsNoTracking().FirstOrDefaultAsync(x =>
                 x.Id == dto.PlanId && x.Active && x.PurchaseEnabled && x.Price >= 10000 &&
                 x.Code != PastilAiPlanCode.Free.ToString(), cancellationToken);
             if (plan == null)
-                return new BaseResultDto(false, Resource.Notification.NothingFound);
-
-            var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
-            if (user == null)
-                return new BaseResultDto(false, Resource.Notification.UserNotFound);
+                return new BaseResultDto<PastilAiPriceDto>(false, Resource.Notification.NothingFound, null);
 
             decimal rebatePrice = 0;
             long? rebateId = null;
@@ -134,7 +130,7 @@ namespace Application.Services.PastilAISrv
                     dto.RebateCode,
                     plan.Id);
                 if (!rebateResult.IsSuccess)
-                    return new BaseResultDto(false, messages: rebateResult.Messages);
+                    return new BaseResultDto<PastilAiPriceDto>(false, rebateResult.Messages, null);
 
                 rebateId = rebateResult.Data.Id;
                 rebatePrice = Math.Min(plan.Price, (decimal)rebateResult.Data.FinalPrice);
@@ -149,6 +145,33 @@ namespace Application.Services.PastilAISrv
                 : 0;
             var walletPrice = (decimal)PaymentAmountHelper.GetWalletContribution(walletBalance, (double)payableAmount);
             var gatewayAmount = payableAmount - walletPrice;
+
+            return new BaseResultDto<PastilAiPriceDto>(true, new PastilAiPriceDto
+            {
+                Price = plan.Price, Discount = rebatePrice, RebateId = rebateId, Wallet = walletPrice,
+                Gateway = gatewayAmount, DurationDays = plan.DurationDays
+            });
+        }
+
+        public async Task<BaseResultDto> PurchaseAsync(long userId, PastilAiPurchaseDto dto, CancellationToken cancellationToken)
+        {
+            var quoted = await QuoteAsync(userId, dto, cancellationToken);
+            if (!quoted.IsSuccess)
+                return new BaseResultDto(false, quoted.Messages);
+            var price = quoted.Data;
+            if (dto.Expected is { } expected && (expected.Price != price.Price || expected.Discount != price.Discount ||
+                expected.Wallet != price.Wallet || expected.Gateway != price.Gateway || expected.DurationDays != price.DurationDays))
+                return new BaseResultDto(false, "صورت‌حساب تغییر کرده است. مبلغ تازه را بررسی و تأیید کنید.");
+
+            var rebateId = price.RebateId;
+            var rebatePrice = price.Discount;
+            var payableAmount = price.Price - rebatePrice;
+            var walletPrice = price.Wallet;
+            var gatewayAmount = price.Gateway;
+
+            var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+            if (user == null)
+                return new BaseResultDto(false, Resource.Notification.UserNotFound);
 
             var typeId = await _context.Codes.AsNoTracking()
                 .Where(x => x.Label == PaymentTypeEnum.PaymentType_PastilAI.ToString() && x.Active)
@@ -179,7 +202,7 @@ namespace Application.Services.PastilAISrv
             var subscription = new PastilAiSubscription
             {
                 UserId = userId,
-                PlanId = plan.Id,
+                PlanId = dto.PlanId,
                 Status = PastilAiSubscriptionStatus.PendingPayment,
                 PriceSnapshot = payableAmount,
                 RebateId = rebateId,

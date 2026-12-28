@@ -11,7 +11,6 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
     public sealed class HesabfaNativeIncomeSource
     {
         public string Key { get; set; }
-        public string Title { get; set; }
         public long UserId { get; set; }
         public string PartnerKey { get; set; }
         public DateTime PaidAt { get; set; }
@@ -75,7 +74,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 && o.PaymentPrice > 0 && !tests.Contains(o.Id)
                 && (realOrders.Contains(o.Id + "|" + o.UserId) || _db.Wallets.Any(w => w.ProductOrderId == o.Id && w.UserId == o.UserId
                     && !w.Deleted && !w.Painding && !w.IsIncrease && w.Amount > 0)))
-                .Select(o => new { o.Id, o.OrderCode, o.UserId, o.PaymentPrice, o.SiteShare, o.StoreShare, o.PastilDeliveryDiscount,
+                .Select(o => new { o.Id, o.UserId, o.PaymentPrice, o.SiteShare, o.StoreShare, o.PastilDeliveryDiscount,
                     o.ProductOrderStatusId, o.UserReceived,
                     PaidAt = _db.Payments.Where(p => p.CallBackTypeLabel == "ProductOrder" && p.CallBackId == o.Id && p.UserId == o.UserId
                         && (p.IsSuccess == true || p.GatewayStatus == "REFUNDED_TO_WALLET" || p.GatewayStatus == "REFUND_PENDING_ADMIN" || p.GatewayStatus == "REFUND_REJECTED_ADMIN")
@@ -94,7 +93,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 if (completed && partners.Count != 1 && order.StoreShare != 0)
                     throw new HesabfaException("سهم تفکیکی ارائه‌دهندگان سفارش مشخص نیست: " + order.Id);
                 var delivery = stores.Sum(s => HesabfaLedgerReader.Money(s.DeliveryPrice));
-                result.Add(new HesabfaNativeIncomeSource { Key = "ProductOrder:" + order.Id, Title = "سفارش فروشگاه " + order.OrderCode,
+                result.Add(new HesabfaNativeIncomeSource { Key = "ProductOrder:" + order.Id,
                     UserId = order.UserId, PaidAt = order.PaidAt, Gross = HesabfaLedgerReader.Money(order.PaymentPrice),
                     Site = HesabfaLedgerReader.Money(order.SiteShare) - delivery, Partner = HesabfaLedgerReader.Money(order.StoreShare),
                     Delivery = delivery, DeliveryDiscount = HesabfaLedgerReader.Money(order.PastilDeliveryDiscount),
@@ -109,7 +108,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 && (realClinics.Contains(r.Id.ToString() + "|" + r.BookerId) || _db.Wallets.Any(w => w.ClinicReserveId == r.Id && w.UserId == r.BookerId
                     && !w.Deleted && !w.Painding && !w.IsIncrease && w.Amount > 0)))
                 .OrderBy(r => r.Id).Take(limit).Select(r => new HesabfaNativeIncomeSource { Key = "ClinicReserve:" + r.Id,
-                    Title = "رزرو کلینیک " + r.ReserveCode, UserId = r.BookerId, PaidAt = r.PaidDate ?? r.CreateDate,
+                    UserId = r.BookerId, PaidAt = r.PaidDate ?? r.CreateDate,
                     Gross = (decimal)r.PaymentPrice, Site = (decimal)r.SiteShare, Partner = (decimal)r.ProviderShare,
                     PartnerKey = r.Clinic.ProviderId.HasValue ? "provider:" + r.Clinic.ProviderId.Value : "clinic:" + r.ClinicId,
                     Completed = r.Status == 2, Debt = (decimal)r.DebtAmount, DebtPaidAt = r.DebtPaidDate,
@@ -123,7 +122,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 && (realCoaches.Contains(r.Id.ToString() + "|" + r.BookerId) || _db.Wallets.Any(w => w.CoachReserveId == r.Id && w.UserId == r.BookerId
                     && !w.Deleted && !w.Painding && !w.IsIncrease && w.Amount > 0)))
                 .OrderBy(r => r.Id).Take(limit).Select(r => new HesabfaNativeIncomeSource { Key = "CoachReserve:" + r.Id,
-                    Title = "رزرو مربی " + r.ReserveCode, UserId = r.BookerId, PaidAt = r.PaidDate ?? r.CreateDate,
+                    UserId = r.BookerId, PaidAt = r.PaidDate ?? r.CreateDate,
                     Gross = (decimal)r.PaymentPrice, Site = (decimal)r.SiteShare, Partner = (decimal)r.ProviderShare,
                     PartnerKey = r.Coach.ProviderId.HasValue ? "provider:" + r.Coach.ProviderId.Value : "coach:" + r.CoachId,
                     Completed = r.Status == 2, Debt = (decimal)r.DebtAmount, DebtPaidAt = r.DebtPaidDate,
@@ -137,7 +136,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                 && (realGroomers.Contains(r.Id.ToString() + "|" + r.BookerId) || _db.Wallets.Any(w => w.GroomerReserveId == r.Id && w.UserId == r.BookerId
                     && !w.Deleted && !w.Painding && !w.IsIncrease && w.Amount > 0)))
                 .OrderBy(r => r.Id).Take(limit).Select(r => new HesabfaNativeIncomeSource { Key = "GroomerReserve:" + r.Id,
-                    Title = "رزرو آرایشگاه " + r.ReserveCode, UserId = r.BookerId, PaidAt = r.PaidDate ?? r.CreateDate,
+                    UserId = r.BookerId, PaidAt = r.PaidDate ?? r.CreateDate,
                     Gross = (decimal)r.PaymentPrice, Site = (decimal)r.SiteShare, Partner = (decimal)r.ProviderShare,
                     PartnerKey = r.Groomer.ProviderId.HasValue ? "provider:" + r.Groomer.ProviderId.Value : "groomer:" + r.GroomerId,
                     Completed = r.Status == 2, Debt = (decimal)r.DebtAmount, DebtPaidAt = r.DebtPaidDate,
@@ -164,7 +163,7 @@ namespace Application.Services.FinanceSrvs.HesabfaSrv
                     {
                         var parts = source.Key.Split(':');
                         normalized.Add(new HesabfaNativeIncomeSource { Key = parts[0] + "Debt:" + parts[1],
-                            Title = "پرداخت بدهی " + source.Title, UserId = source.UserId, PartnerKey = source.PartnerKey,
+                            UserId = source.UserId, PartnerKey = source.PartnerKey,
                             PaidAt = source.DebtPaidAt.Value, Gross = debt, Site = debtSite, Partner = debt - debtSite, Completed = true });
                     }
                 }

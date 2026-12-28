@@ -79,6 +79,7 @@ public sealed partial class HesabfaSyncService
         var remaining = keys.Where(k => string.CompareOrdinal(k, cursor) > 0).ToList();
         if (remaining.Count == 0) { cursor = ""; remaining = keys; }
         var batch = remaining.Take(_options.NativeIncomeBatchSize).ToList();
+        var descriptions = await HesabfaIncomeDescriptions.ReadAsync(_db, batch.Where(sources.ContainsKey).ToArray(), ct);
         HashSet<string>? postedLegacySources = null;
         foreach (var key in batch)
         {
@@ -101,7 +102,7 @@ public sealed partial class HesabfaSyncService
                 storage.SetRangeInHash(NativeOwnerKey, new[] { new KeyValuePair<string, string>(key, _options.YearId.ToString(CultureInfo.InvariantCulture)) });
             }
             NativeSave(storage, entry);
-            await ReconcileNativeSourceAsync(entry, source, remote, storage, ct);
+            await ReconcileNativeSourceAsync(entry, source, descriptions.GetValueOrDefault(key), remote, storage, ct);
             entries[key] = entry;
             NativeSet(storage, "cursor", key);
         }
@@ -143,7 +144,7 @@ public sealed partial class HesabfaSyncService
         return result;
     }
 
-    private async Task ReconcileNativeSourceAsync(NativeEntry entry, HesabfaNativeIncomeSource? source,
+    private async Task ReconcileNativeSourceAsync(NativeEntry entry, HesabfaNativeIncomeSource? source, HesabfaIncomeDescription? description,
         HesabfaConnectionDto remote, IStorageConnection storage, CancellationToken ct)
     {
         if (entry.Pending != null)
@@ -202,14 +203,6 @@ public sealed partial class HesabfaSyncService
         }
         if (rowsForSource.Sum(r => r.Signed) != 0) throw new HesabfaException("سند تخصیص رسید درآمد تراز نیست.");
         var document = NativeAllocationPayload(entry, rowsForSource, source.PaidAt.Date, remote.Currency);
-        var receiptPayload = JsonSerializer.SerializeToElement(new Dictionary<string, object>
-        {
-            ["type"] = 3, ["description"] = NativeReceiptPrefix(source.Key) + source.Title,
-            ["dateTime"] = source.PaidAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
-            ["currency"] = remote.Currency, ["currencyRate"] = 1m,
-            ["items"] = new[] { new { account = _options.NativeGrossIncomeAccount, amount, description = source.Title } },
-            ["transactions"] = new[] { new { account = _options.NativeIncomeClearingAccount, amount, reference = source.Key, transactionFee = 0m } }
-        });
         if ((!allocation.HasValue || !NativeDocumentMatches(allocation.Value, document)) && !entry.AllocationChangePending)
         {
             entry.AllocationBeforeChange = allocation;
@@ -218,6 +211,15 @@ public sealed partial class HesabfaSyncService
         }
         if (!allocation.HasValue || !NativeDocumentMatches(allocation.Value, document))
             await MutateNativeAsync(entry, "allocation", document, storage, ct);
+        var receiptPayload = JsonSerializer.SerializeToElement(new
+        {
+            type = 3, description = description!.Summary,
+            dateTime = source.PaidAt.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+            currency = remote.Currency, currencyRate = 1m,
+            items = new[] { new { account = _options.NativeGrossIncomeAccount, amount, description = description.Detail } },
+            transactions = new[] { new { account = _options.NativeIncomeClearingAccount, amount,
+                reference = AllocationReference(entry.AllocationNumber!.Value), transactionFee = 0m } }
+        });
         if (!receipt.HasValue || !NativeReceiptMatches(receipt.Value, receiptPayload))
         {
             var payload = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(receiptPayload.GetRawText())!;
@@ -261,6 +263,38 @@ public sealed partial class HesabfaSyncService
         return JsonSerializer.SerializeToElement(payload);
     }
 
+    private static string AllocationReference(int number) => "سند تخصیص پاستیل " + number.ToString(CultureInfo.InvariantCulture);
+
+    private bool OwnsReceipt(NativeEntry entry, JsonElement receipt)
+    {
+        // Existing receipts and in-flight writes from earlier versions used the description as their marker.
+        if (Text(receipt, "Description").StartsWith(NativeReceiptPrefix(entry.Key), StringComparison.Ordinal)) return true;
+        if (!entry.AllocationNumber.HasValue) return false;
+        var transactions = receipt.GetProperty("Transactions");
+        return transactions.GetArrayLength() == 1
+            && Text(transactions[0], "Reference") == AllocationReference(entry.AllocationNumber.Value);
+    }
+
+    private async Task<int?> FindReceiptByAllocationAsync(NativeEntry entry, CancellationToken ct)
+    {
+        // Read the transaction reference when a receipt has no local number yet (including recovery after a lost response).
+        int? match = null;
+        for (var skip = 0; ; )
+        {
+            var page = await _client.PostAsync("receipt/getReceipts", new { type = 3, queryInfo = new { take = 100, skip } }, ct);
+            var rows = page.GetProperty("List");
+            foreach (var row in rows.EnumerateArray())
+            {
+                if (!OwnsReceipt(entry, row)) continue;
+                if (match.HasValue) throw new HesabfaException("بیش از یک رسید برای این منبع پیدا شد؛ ارسال متوقف شد.");
+                match = row.GetProperty("Number").GetInt32();
+            }
+            skip += rows.GetArrayLength();
+            if (skip >= page.GetProperty("FilteredCount").GetInt32()) return match;
+            if (rows.GetArrayLength() == 0) throw new HesabfaException("صفحه‌بندی رسیدهای حسابفا کامل نشد.");
+        }
+    }
+
     private async Task<JsonElement?> FindNativeAsync(NativeEntry entry, bool receipt, CancellationToken ct, bool pendingRead = false)
     {
         var number = receipt ? entry.ReceiptNumber : entry.AllocationNumber;
@@ -270,6 +304,15 @@ public sealed partial class HesabfaSyncService
             try { found = await _client.PostAsync(receipt ? "receipt/get" : "document/get", receipt
                 ? (object)new { type = 3, number = number.Value } : new { number = number.Value }, ct); }
             catch (HesabfaException ex) when (receipt && ex.ErrorCode == 112 && entry.Pending?.Kind == "delete") { return null; }
+        }
+        else if (receipt && entry.AllocationNumber.HasValue)
+        {
+            var receiptNumber = await FindReceiptByAllocationAsync(entry, ct);
+            if (receiptNumber.HasValue)
+            {
+                if (!pendingRead) throw new HesabfaException("رسید بدون نگاشت پایدار پیدا شد؛ بازیابی صریح لازم است.");
+                found = await _client.PostAsync("receipt/get", new { type = 3, number = receiptNumber.Value }, ct);
+            }
         }
         else
         {
@@ -290,8 +333,9 @@ public sealed partial class HesabfaSyncService
         }
         if (found.HasValue)
         {
-            var prefix = receipt ? NativeReceiptPrefix(entry.Key) : NativeAllocationPrefix(entry.Key);
-            if (!Text(found.Value, "Description").StartsWith(prefix, StringComparison.Ordinal))
+            var owned = receipt ? OwnsReceipt(entry, found.Value)
+                : Text(found.Value, "Description").StartsWith(NativeAllocationPrefix(entry.Key), StringComparison.Ordinal);
+            if (!owned)
                 throw new HesabfaException("مالکیت رسید یا سند تخصیص تغییر کرده است.");
             var hash = receipt ? entry.ReceiptHash : entry.AllocationHash;
             if (!pendingRead && hash != NativeHash(found.Value))
@@ -388,7 +432,9 @@ public sealed partial class HesabfaSyncService
             && actual.GetProperty("Amount").GetDecimal() == amount && actual.GetProperty("CurrencyRate").GetDecimal() == 1m
             && items.Count == 1 && transactions.Count == 1 && NativeAccount(items[0]) == Text(item,"account")
             && items[0].GetProperty("Amount").GetDecimal() == amount && Empty(items[0],"Contact")
+            && Text(items[0],"Description") == Text(item,"description")
             && NativeAccount(transactions[0]) == Text(tender,"account") && transactions[0].GetProperty("Amount").GetDecimal() == amount
+            && Text(transactions[0],"Reference") == Text(tender,"reference")
             && transactions[0].GetProperty("Type").GetInt32() == 7 && transactions[0].GetProperty("TransactionFee").GetDecimal() == 0m
             && Empty(transactions[0],"Bank") && Empty(transactions[0],"Cash") && Empty(transactions[0],"PettyCash")
             && Empty(transactions[0],"Contact") && Empty(transactions[0],"Check") && Empty(actual,"Invoice");

@@ -11,6 +11,8 @@ internal static class RecurringJobs
     public static void RegisterRecurringJobs(this WebApplication app)
     {
         var recurringJobManager = app.Services.GetRequiredService<IRecurringJobManager>();
+        recurringJobManager.AddOrUpdate<AndroidReleaseNotificationJob>(
+            "CustomerAndroidReleasePush", job => job.RunAsync(CancellationToken.None), Cron.Minutely);
         recurringJobManager.AddOrUpdate<Api.BackgroundJobs.HesabfaSyncJob>(
             "HesabfaAccountingReconciliation", job => job.RunAsync(CancellationToken.None), Cron.Minutely);
         recurringJobManager.AddOrUpdate<Application.Services.ReservationReviewSrv.ReservationRefundNoticeJob>(
@@ -63,6 +65,8 @@ internal static class RecurringJobs
             "*/5 * * * *");
         recurringJobManager.AddOrUpdate<Application.Services.Order.ShippingSrv.Iface.IShipmentService>(
             "ShipmentScheduledCourierActions", service => service.ProcessScheduledCourierActionsAsync(CancellationToken.None), Cron.Minutely);
+        recurringJobManager.AddOrUpdate<Application.Services.Order.ShippingSrv.Iface.IShipmentService>(
+            "MiareReceiptQuestions", service => service.AskReceivedAsync(CancellationToken.None), Cron.Minutely);
         recurringJobManager.AddOrUpdate<Application.Services.Order.ShippingSrv.Iface.IShipmentService>(
             "MiareTripReconcile",
             service => service.ReconcileMiareTripsAsync(CancellationToken.None),
@@ -151,6 +155,11 @@ internal static class RecurringJobs
             "PetBirthdayPush",
             service => service.SendBirthdayPushesAsync(CancellationToken.None),
             "0 0 * * *",
+            new RecurringJobOptions { TimeZone = tehranTimeZone });
+        recurringJobManager.AddOrUpdate<Application.Services.Accounting.UserPetSrv.Iface.IUserPetService>(
+            "CustomerBirthdayGreeting",
+            service => service.SendOwnerBirthdayGreetingsAsync(CancellationToken.None),
+            "*/15 9-11 * * *",
             new RecurringJobOptions { TimeZone = tehranTimeZone });
         recurringJobManager.AddOrUpdate<Application.Services.CommonSrv.PushBroadcastSrv.Iface.IPushScheduleService>(
             "PushMessageScheduleDispatch",

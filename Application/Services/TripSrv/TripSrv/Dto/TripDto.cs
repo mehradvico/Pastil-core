@@ -53,6 +53,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public double RebatePrice { get; set; }
         public bool FromWallet { get; set; }
         public double WalletPrice { get; set; }
+        public DateTime? ProgressUpdateDate { get; set; }
         public int ProgressStageId { get; set; }
         public TripVenueHandoffVDto VenueHandoff { get; set; }
         public bool IsReturnLeg { get; set; }
@@ -65,6 +66,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public bool PaidWithReserve { get; set; }
         public int? ScheduledLeadMinutes { get; set; }
         public DateTime? ScheduledDepartureAt { get; set; }
+        public bool ScheduledDispatched { get; set; }
         public bool OwnerRidesAlong { get; set; }
         public List<long> UserPetIds { get; set; } = new List<long>();
         public int? CancelInitiatorId { get; set; }
@@ -78,6 +80,7 @@ namespace Application.Services.TripSrv.TripSrv.Dto
         public CodeVDto CancelReasonCode { get; set; }
         public CodeVDto VehicleType { get; set; }
         public UserPetVDto UserPet { get; set; }
+        public List<UserPetVDto> UserPets { get; set; }
         public DriverVDto Driver { get; set; }
         public CityVDto FromCity { get; set; }
         public RebateVDto Rebate { get; set; }

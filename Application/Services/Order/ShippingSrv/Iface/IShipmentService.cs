@@ -46,6 +46,7 @@ namespace Application.Services.Order.ShippingSrv.Iface
             CancellationToken cancellationToken = default);
 
         Task<int> ProcessUnconfirmedAsync(CancellationToken cancellationToken = default);
+        Task AskReceivedAsync(CancellationToken cancellationToken = default);
 
         Task ProcessScheduledCourierActionsAsync(CancellationToken cancellationToken = default);
 

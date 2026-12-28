@@ -686,16 +686,7 @@ namespace Application.Services.PansionSrvs.PansionReserveSrv
                 !item.IsCancel)
             {
                 await _clubPointIntegrationService.PansionReserveCompletedAsync(item.BookerId, item.Id);
-                await RunPostCommitActionAsync(
-                    () => _pushNotificationService.SendPushAsync(
-                        PushTypeEnum.PushPansionReserveReviewReminder,
-                        item.BookerId,
-                        token1: item.Booker.FirstName,
-                        token2: item.Pansion.Name,
-                        token3: item.Id.ToString(),
-                        sendDate: DateTime.Now.AddHours(12)),
-                    item.Id,
-                    "pansion reserve review reminder");
+
             }
 
             return new BaseResultDto<PansionReserveStatusDto>(true, mapper.Map<PansionReserveStatusDto>(item));

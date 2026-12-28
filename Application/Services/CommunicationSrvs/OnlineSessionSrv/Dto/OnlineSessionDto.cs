@@ -49,6 +49,7 @@ namespace Application.Services.CommunicationSrvs.OnlineSessionSrv.Dto
         public OnlineSessionUserVDto TargetUser { get; set; }
         public OnlineSessionClinicVDto InitiatorClinic { get; set; }
         public DateTime? ExpireDate { get; set; }
+        public long? TripId { get; set; }
         public long? ConsultationPurchaseId { get; set; }
         public DateTime ServerNow { get; set; }
         public List<OnlineSessionPetVDto> TargetPets { get; set; }

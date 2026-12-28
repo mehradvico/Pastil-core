@@ -97,6 +97,9 @@ namespace Application.Services.PastilAISrv.Provider
 
     public class PastilAiProviderResponse
     {
+        public List<long> EvidenceIds { get; set; } = new();
+        // Only the server can populate these citations from the actual product sources.
+        public List<(long SourceId, string Quote)> Evidence { get; } = new();
         public bool IsSuccess { get; set; }
         public string Answer { get; set; }
         public PastilAiScope Scope { get; set; }

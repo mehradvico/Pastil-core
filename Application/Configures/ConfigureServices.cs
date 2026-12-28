@@ -730,6 +730,7 @@ public static class ConfigureServices
         services.AddScoped<ISettlementStoreService, SettlementStoreService>();
         services.AddScoped<SmsService>();
         services.AddScoped<SmsCampaignService>();
+        services.AddScoped<Application.Services.Setting.AppReleases.AppReleaseService>();
         services.AddScoped<ISmsService>(sp => sp.GetRequiredService<SmsService>());
         services.AddScoped<Application.Services.Setting.SmsSrv.IAdminRegistrationSmsDispatcher, SmsService>();
         services.AddScoped<IStateService, StateService>();
@@ -756,6 +757,7 @@ public static class ConfigureServices
             client.MaxResponseContentBufferSize = 256 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false });
         services.AddScoped<IPastilAiCompletionRouter, PastilAiCompletionRouter>();
+        services.AddSingleton<AiProductMatchExecutionGate>();
         services.AddScoped<IAiProductMatchGeminiClient, AiProductMatchGeminiClient>();
         services.AddScoped<IAiProductMatchService, AiProductMatchService>();
         services.AddScoped<Application.Services.ProductSrvs.ProductImageEnhanceSrv.Iface.IProductImageEnhanceService,

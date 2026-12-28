@@ -34,7 +34,7 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
         public static long ToOrderId(long paymentId) => OrderIdBase + paymentId;
 
         private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(3);
-        private static readonly TimeSpan WalletAndClinicStartTimeout = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan ExtendedStartTimeout = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
         private const int MaxAttempts = 2;
 
@@ -53,7 +53,8 @@ namespace Application.Services.Order.PaymentGatewaySrv.Gateways
             try
             {
                 var timeout = dto.CallBackTypeLabel is nameof(PaymentCallbackTypeEnum.Wallet) or nameof(PaymentCallbackTypeEnum.ClinicReserve)
-                    ? WalletAndClinicStartTimeout
+                    or nameof(PaymentCallbackTypeEnum.TripCheckout) or nameof(PaymentCallbackTypeEnum.Trip)
+                    ? ExtendedStartTimeout
                     : StartTimeout;
                 client = new SaleServiceSoapClient(SaleServiceSoapClient.EndpointConfiguration.SaleServiceSoap);
                 client.Endpoint.Binding.OpenTimeout = timeout;

@@ -28,7 +28,7 @@ namespace Application.Services.TripSrv.TripSrv
             .Include(t => t.Driver).ThenInclude(d => d.ProfilePicture)
             .Include(t => t.Driver).ThenInclude(d => d.CertificatePicture)
             .Include(t => t.Driver).ThenInclude(d => d.VehicleCardPicture)
-            .Include(t => t.Driver).ThenInclude(d => d.Owner)
+            .Include(t => t.Driver).ThenInclude(d => d.Owner).ThenInclude(u => u.Picture)
             .Include(t => t.Driver).ThenInclude(d => d.City)
             .Include(t => t.Driver).ThenInclude(d => d.VehicleType);
     }

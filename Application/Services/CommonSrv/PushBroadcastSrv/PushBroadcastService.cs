@@ -100,7 +100,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
 
             var subs = await subsQuery.AsTracking().ToListAsync();
 
-            if (subs.Count == 0)
+            if (subs.Count == 0 && !msg.UserId.HasValue)
                 return new BaseResultDto(false, Resource.Notification.PushBroadcastNoActiveSubscription);
 
             var counts = new PushBroadcastVDto();
@@ -110,24 +110,41 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                 ? MarketingQuietHours.PushWindowDate(req.ScheduledOccurrence.Value)
                 : MarketingQuietHours.TehranNow().Date;
 
-            foreach (var recipient in subs.GroupBy(s => s.UserId))
+            var devices = subs.ToLookup(s => s.UserId);
+            var recipients = msg.UserId.HasValue ? new[] { msg.UserId } : devices.Select(g => g.Key).ToArray();
+            foreach (var userId in recipients)
             {
                 PushNotification scheduledContact = null;
                 if (scheduledPattern != null)
                 {
-                    if (!recipient.Key.HasValue) continue;
-                    scheduledContact = await MarketingPushPolicy.ReserveScheduledBroadcastAsync(_context, recipient.Key.Value, msg, scheduledPattern, contactDate);
+                    if (!userId.HasValue) continue;
+                    scheduledContact = await MarketingPushPolicy.ReserveScheduledBroadcastAsync(_context, userId.Value, msg, scheduledPattern, contactDate);
                     if (scheduledContact == null) continue;
                 }
+                var inbox = scheduledContact;
+                if (inbox == null && msg.UserId.HasValue)
+                {
+                    var patternId = await _context.PushPatterns.Where(p => p.PushType.Label == "PushAutomationBroadcastContact")
+                        .Select(p => (long?)p.Id).FirstOrDefaultAsync();
+                    if (patternId == null) return new BaseResultDto(false, Resource.Notification.NothingFound);
+                    inbox = new PushNotification
+                    {
+                        UserId = msg.UserId.Value, PushPatternId = patternId.Value, IsSend = true,
+                        CreateDate = DateTime.Now, Title = payloadDto.Title, Body = payloadDto.Body, Url = payloadDto.Url,
+                        Icon = payloadDto.Icon, Tag = payloadDto.Tag, StatusText = "ADMIN_DIRECT_INBOX", Status = false
+                    };
+                    _context.PushNotifications.Add(inbox);
+                    await _context.SaveChangesAsync();
+                }
                 var accepted = false;
-                foreach (var s in recipient)
+                foreach (var s in devices[userId])
                 {
                     var isFcm = s.Provider == (long)PushProviderEnum.Fcm;
                     var result = isFcm
                         ? await _fcmSender.SendAsync(
                             s.FcmToken, payloadDto.Title, payloadDto.Body, payloadDto.Url, payloadDto.Icon, payloadDto.Tag,
-                            notificationId: msg.Id.ToString(),
-                            type: "admin-broadcast")
+                            notificationId: s.UserAgent == FcmSender.CustomerApp ? inbox?.Id.ToString() : msg.Id.ToString(),
+                            type: "admin-broadcast", customerUserId: s.UserAgent == FcmSender.CustomerApp ? userId : null)
                         : await TrySendAsync(client, vapid, payload, s);
 
                     if (result == PushSendResult.Success)
@@ -147,9 +164,15 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
                             toDelete.Add(s);
                     }
                 }
-                if (accepted && recipient.Key.HasValue)
+                if (msg.UserId.HasValue && inbox != null) counts.TargetedInboxCount++;
+                if ((accepted || (msg.UserId.HasValue && inbox != null)) && userId.HasValue)
                     recipientCount++;
 
+                if (inbox != null && scheduledContact == null && accepted)
+                {
+                    inbox.Status = true;
+                    inbox.SentDate = DateTime.Now;
+                }
                 if (scheduledContact != null)
                 {
                     scheduledContact.Status = accepted;
@@ -163,7 +186,7 @@ namespace Application.Services.CommonSrv.PushBroadcastSrv
 
             var broadcastAt = DateTimeOffset.UtcNow;
             await _context.SaveChangesAsync();
-            if (counts.Sent > 0)
+            if (counts.Sent > 0 || recipientCount > 0)
             {
                 await _context.PushMessages
                     .Where(m => m.Id == msg.Id && !m.Deleted && (m.LastBroadcastAt == null || m.LastBroadcastAt < broadcastAt))

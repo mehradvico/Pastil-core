@@ -2,6 +2,7 @@ using System.Collections.Generic;
 
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using Application.Services.ProductSrvs.ProductSrv;
 
 namespace Application.Services.CommonSrv.SearchSrv.Dto
 {
@@ -42,6 +43,8 @@ namespace Application.Services.CommonSrv.SearchSrv.Dto
 
         [JsonIgnore]
         public string[] SearchTerms { get; set; } = [];
+
+        internal ProductSearchMatches ProductMatches { get; set; }
 
         /// <summary>برای هر کلمه‌ی عبارت، خودش و معادل‌هایش؛ امتیازدهی با آن می‌سنجد هر نتیجه چند کلمه از عبارت را پوشش می‌دهد.</summary>
         [JsonIgnore]

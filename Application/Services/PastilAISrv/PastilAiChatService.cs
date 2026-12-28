@@ -11,6 +11,7 @@ using Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 using Application.Common.Interface;
 using System.Data;
@@ -32,19 +33,22 @@ namespace Application.Services.PastilAISrv
         private readonly PastilAiProviderOptions _options;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IMemoryCache _evidenceCache;
+        private readonly ILogger<PastilAiChatService> _logger;
 
         public PastilAiChatService(
             IDataBaseContext context,
             IPastilAiCompletionRouter router,
             IOptions<PastilAiProviderOptions> options,
             IHttpClientFactory httpClientFactory,
-            IMemoryCache evidenceCache = null)
+            IMemoryCache evidenceCache = null,
+            ILogger<PastilAiChatService> logger = null)
         {
             _context = context;
             _router = router;
             _options = options.Value;
             _httpClientFactory = httpClientFactory;
             _evidenceCache = evidenceCache;
+            _logger = logger;
         }
 
         public async Task<BaseResultDto<PastilAiAskResultDto>> AskAsync(long userId, PastilAiAskDto dto, CancellationToken cancellationToken)
@@ -87,6 +91,16 @@ namespace Application.Services.PastilAISrv
                     return new BaseResultDto<PastilAiAskResultDto>(false, Resource.Notification.FileNotAllow, null);
             }
 
+            ProductQuestionContext product = null;
+            if (dto.IsProductQuestion)
+            {
+                if (dto.ProductId is null or <= 0 || dto.ProductItemId is <= 0 || inputType != PastilAiInputType.Text || dto.UserPetId.HasValue)
+                    return new BaseResultDto<PastilAiAskResultDto>(false, "برای پرسش دربارهٔ کالا، یک کالا و متن پرسش را بفرستید.", null);
+                product = await LoadQuestionProductAsync(dto.ProductId.Value, dto.ProductItemId, cancellationToken);
+                if (product == null)
+                    return new BaseResultDto<PastilAiAskResultDto>(false, "این کالا یا گزینهٔ انتخابی دیگر در دسترس نیست.", null);
+            }
+
             var quotaReservation = await ReserveQuotaAsync(userId, inputType, cancellationToken);
             if (!quotaReservation.IsSuccess)
                 return new BaseResultDto<PastilAiAskResultDto>(false, quotaReservation.Error, null);
@@ -123,6 +137,8 @@ namespace Application.Services.PastilAISrv
                     Status = PastilAiMessageStatus.Completed,
                     InputType = inputType,
                     Content = text,
+                    MetadataJson = product == null ? null : JsonSerializer.Serialize(
+                        new PastilAiRecommendationMetadata { QuestionProduct = product.Card }),
                     CreateDateUtc = now
                 };
                 await _context.PastilAiMessages.AddAsync(userMessage, cancellationToken);
@@ -176,6 +192,10 @@ namespace Application.Services.PastilAISrv
                             Model = restricted ? "scope-rule-v1" : "emergency-rule-v1"
                         }
                     };
+                }
+                else if (product != null)
+                {
+                    routed = await AskProductAsync(product, text, conversation.Id, userMessage.Id, cancellationToken);
                 }
                 else
                 {
@@ -254,7 +274,7 @@ namespace Application.Services.PastilAISrv
                 {
                     assistant.Status = PastilAiMessageStatus.Completed;
                     var answer = PastilAiConversationPolicy.CustomerAnswer(routed.Response.Answer);
-                    var registration = routed.Response.IsProviderRegistration && !routed.Response.IsEmergency;
+                    var registration = product == null && routed.Response.IsProviderRegistration && !routed.Response.IsEmergency;
                     assistant.Scope = registration ? PastilAiScope.PastilData : routed.Response.Scope;
                     assistant.Provider = routed.Provider;
                     assistant.Model = routed.Response.Model;
@@ -268,6 +288,10 @@ namespace Application.Services.PastilAISrv
                     {
                         assistant.Scope = PastilAiScope.OutOfScope;
                         assistant.Content = PastilAiConversationPolicy.PetOnly;
+                    }
+                    else if (product != null)
+                    {
+                        ApplyProductAnswer(assistant, product, routed.Response, answer);
                     }
                     else if (!registration && !routed.Response.IsEmergency)
                     {
@@ -1415,6 +1439,8 @@ namespace Application.Services.PastilAISrv
 
         private sealed class PastilAiRecommendationMetadata
         {
+            public PastilAiQuestionProductDto QuestionProduct { get; set; }
+            public List<PastilAiProductSourceDto> ProductSources { get; set; } = new();
             public List<PastilAiRecommendedProductDto> Products { get; set; } = new();
             public List<PastilAiRecommendedVenueDto> Venues { get; set; } = new();
             public string ProductRequestText { get; set; }
@@ -1506,7 +1532,7 @@ namespace Application.Services.PastilAISrv
                     if (!restrictedQuestion && questions.Count > 0) questions.RemoveAt(questions.Count - 1);
                 }
                 else if (message.Role == PastilAiMessageRole.Assistant && message.Status == PastilAiMessageStatus.Completed &&
-                         !dto.SupportTicket && dto.Scope != PastilAiScope.OutOfScope && questions.Count > 0 &&
+                         dto.ProductSources.Count == 0 && !dto.SupportTicket && dto.Scope != PastilAiScope.OutOfScope && questions.Count > 0 &&
                          (dto.RecommendedProducts.Count > 0 || PastilAiProductSearch.MentionsPreparedForm(dto.Content)))
                 {
                     var question = PastilAiProductSearch.ResolveQuestion(questions[^1], questions.SkipLast(1).TakeLast(6));
@@ -1583,6 +1609,8 @@ namespace Application.Services.PastilAISrv
                     }).ToList()
                     : new(),
                 RecommendedProducts = recommendations.Products ?? new(),
+                QuestionProduct = recommendations.QuestionProduct,
+                ProductSources = recommendations.ProductSources ?? new(),
                 RecommendedVenues = recommendations.Venues?.Where(v => v.Kind != VenuePetShop).ToList() ?? new(),
                 RecommendedPetShops = recommendations.Venues?.Where(v => v.Kind == VenuePetShop).ToList() ?? new(),
                 ProductRequestText = recommendations.ProductRequestText,

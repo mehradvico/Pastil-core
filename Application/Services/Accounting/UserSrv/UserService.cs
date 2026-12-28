@@ -192,6 +192,11 @@ namespace Application.Services.UserSrv
                     var errors = new List<Tuple<string, string>>();
                     dto.Mobile = dto.Mobile.ToEnglishDigitsAsync().Result;
 
+                    if (selfUpdate && dto.BirthDate is DateTime birth &&
+                        (birth.Date > Application.Services.MarketingSrv.MarketingQuietHours.TehranNow().Date ||
+                         birth.Date < new System.Globalization.PersianCalendar().MinSupportedDateTime.Date))
+                        errors.Add(Tuple.Create("تاریخ تولد معتبر نیست.", nameof(dto.BirthDate)));
+
                     if (!RegixHelper.IsMobileAsync(dto.Mobile).Result)
                     {
                         errors.Add(new Tuple<string, string>(Resource.Notification.TheMobileNumberIsWrong, nameof(dto.Mobile)));
@@ -263,12 +268,17 @@ namespace Application.Services.UserSrv
 
                     var createDate = item.CreateDate;
                     mapper.Map(dto, item);
+                    if (selfUpdate && dto.BirthDateSpecified)
+                        item.BirthDate = dto.BirthDate?.Date;
                     item.Password = passwordHash;
                     item.CreateDate = createDate;
                     item.ReferralCode = item.ReferralCode;
 
                     if (!selfUpdate)
+                    {
                         _context.Users.Update(item);
+                        _context.Entry(item).Property(nameof(User.BirthDate)).IsModified = false;
+                    }
                     _context.SaveChanges();
                     return new BaseResultDto(isSuccess: true);
                 }
@@ -1398,12 +1408,17 @@ namespace Application.Services.UserSrv
             return userDto;
         }
 
-        public override async Task<BaseResultDto<UserDto>> FindAsyncDto(long id)
+        public override Task<BaseResultDto<UserDto>> FindAsyncDto(long id) => ReadProfileAsync(id, false);
+
+        public Task<BaseResultDto<UserDto>> FindSelfProfileAsync(long userId) => ReadProfileAsync(userId, true);
+
+        private async Task<BaseResultDto<UserDto>> ReadProfileAsync(long id, bool self)
         {
             var item = await _context.Users.Include(s => s.Picture).FirstOrDefaultAsync(s => s.Id == id && !s.Deleted);
             if (item != null)
             {
                 var dto = mapper.Map<UserDto>(item);
+                if (self) dto.BirthDate = item.BirthDate;
                 dto.Expertise = await ResolveProfileExpertiseAsync(item.Id, item.Expertise);
 
                 return new BaseResultDto<UserDto>(true, dto);

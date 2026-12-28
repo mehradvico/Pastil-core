@@ -360,6 +360,9 @@ namespace Application.Services.Order.PaymentSrv
                 }
 
                 dto.CallbackUrl = $"{paymentBaseUrl}/callback/{item.Id}/{item.CallbackToken}";
+                if (string.Equals(_httpContextAccessor.HttpContext?.Request.Headers["X-Pastil-Client"].ToString(),
+                    "android", StringComparison.OrdinalIgnoreCase))
+                    dto.CallbackUrl += "/android";
                 var startResult = await _merchantService.StartAsync(dto);
 
                 item.MerchantId = dto.MerchantId;
@@ -1565,6 +1568,9 @@ namespace Application.Services.Order.PaymentSrv
                 return schoolBlocked;
             if (!await Application.Services.SchoolSrvs.SchoolCourseSrv.SchoolCourseRules.IsRegistrationOpenAsync(_context, reservedetail.SchoolCourseId, Application.Common.Helpers.VenueBookingDates.TehranNow()))
                 return new BaseResultDto(false, Resource.Notification.SchoolCourseRegistrationClosed);
+            if (!await Application.Services.SchoolSrvs.SchoolCourseSrv.SchoolCourseRules.AcceptsPetAsync(
+                    _context, reservedetail.SchoolCourseId, reservedetail.BookerId, reservedetail.UserPetId))
+                return new BaseResultDto(false, Resource.Notification.PansionPetTypeNotAccepted);
             ScopePaymentTarget(dto, PaymentCallbackTypeEnum.SchoolReserve, null);
             var schoolRebateValidation = ValidateAppliedRebate(
                 reservedetail.Rebate,

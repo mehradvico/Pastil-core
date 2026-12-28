@@ -144,10 +144,9 @@ namespace Application.Services.SchoolSrvs.SchoolReserveSrv
                     return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.NothingFound, dto);
                 }
 
-                var ownedPet = await _context.UserPets.AnyAsync(p => p.Id == dto.UserPetId && p.UserId == dto.BookerId);
-                if (!ownedPet)
+                if (!await SchoolCourseRules.AcceptsPetAsync(_context, course.Id, dto.BookerId, dto.UserPetId))
                 {
-                    return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.InvalidData, dto);
+                    return new BaseResultDto<SchoolReserveDto>(false, Resource.Notification.PansionPetTypeNotAccepted, dto);
                 }
 
                 if (course.PrerequisiteCourseId.HasValue)

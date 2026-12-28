@@ -102,7 +102,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
         private static readonly HashSet<string> FlavorMarkers = new HashSet<string>(
             new[] { "طعم", "رایحه", "عصاره", "حاوی" }.Select(Normalize));
 
-        private static PetSpecies SpeciesOf(string text)
+        internal static PetSpecies SpeciesOf(string text)
         {
             var result = PetSpecies.None;
             var skip = 0;

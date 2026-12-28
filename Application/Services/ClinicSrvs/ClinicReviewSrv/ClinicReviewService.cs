@@ -96,9 +96,11 @@ namespace Application.Services.ClinicSrvs.ClinicReviewSrv
                 if (text.Length > MaxTextLength)
                     return Fail(Resource.Notification.PortfolioCommentTooLong);
 
+                var cutoff = DateTime.Now.AddDays(-Application.Services.ReservationReviewSrv.CustomerBookingReviews.ReviewDays);
                 var complete = (int)ClinicReserveStatusEnum.Complete;
                 var reserve = await _context.ClinicReserves.AsNoTracking()
-                    .Where(r => r.Id == dto.ClinicReserveId && r.BookerId == bookerId && r.IsReserved && !r.IsCancel && r.Status == complete)
+                    .Where(r => r.Id == dto.ClinicReserveId && r.BookerId == bookerId && r.IsReserved && !r.IsCancel &&
+                        r.Status == complete && r.DoneDate > cutoff)
                     .Select(r => new { r.Id, r.ClinicId })
                     .FirstOrDefaultAsync();
                 if (reserve == null)

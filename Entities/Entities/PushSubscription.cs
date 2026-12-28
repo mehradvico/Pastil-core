@@ -24,6 +24,8 @@ namespace Entities.Entities
         public string Platform { get; set; }
 
         public string UserAgent { get; set; }
+        public int? AndroidVersionCode { get; set; }
+        public int? LastAndroidReleaseNotified { get; set; }
         public DateTime CreateDate { get; set; }
         public DateTime? LastSeen { get; set; }
         public bool IsActive { get; set; }

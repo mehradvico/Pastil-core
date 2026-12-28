@@ -13,6 +13,7 @@ namespace Application.Services.Accounting.UserSrv.Iface
     public interface IUserService : ICommonSrv<User, UserDto>
     {
         UserVDto GetVDto(long userId);
+        Task<BaseResultDto<UserDto>> FindSelfProfileAsync(long userId);
         /// <summary>ویرایش پروفایل توسط خود کاربر، با حفظ نقش و اطلاعات احراز هویت حساب.</summary>
         BaseResultDto UpdateSelfDto(UserDto dto);
         Task<BaseResultDto> UpdatePrimaryAdminProfileAsync(UserDto dto, CurrentUserDto actor, CancellationToken cancellationToken);

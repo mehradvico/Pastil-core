@@ -59,6 +59,10 @@ namespace Api.Areas.EndUser.Controllers
                 userId = authenticatedUserId;
             }
 
+            if (dto?.UserAgent == Application.Services.CommonSrv.PushNotificationSrv.FcmSender.CustomerApp &&
+                (!userId.HasValue || dto.CustomerUserId != userId))
+                return Unauthorized();
+
             var res = await _pushSubscriptionService.SubscribeFcmAsync(userId, dto);
             return Ok(res);
         }

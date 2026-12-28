@@ -40,7 +40,7 @@ namespace Api.Areas.EndUser.Controllers
         [ProducesResponseType(typeof(BaseResultDto<UserDto>), 200)]
         public async Task<IActionResult> Get(long id)
         {
-            var item = await userService.FindAsyncDto(_currentUserHelper.CurrentUser.UserId);
+            var item = await userService.FindSelfProfileAsync(_currentUserHelper.CurrentUser.UserId);
             return Ok(item);
         }
 

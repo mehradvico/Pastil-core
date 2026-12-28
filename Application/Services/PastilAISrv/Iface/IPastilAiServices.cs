@@ -13,6 +13,7 @@ namespace Application.Services.PastilAISrv.Iface
         Task<BaseResultDto<List<PastilAiPlanVDto>>> GetPlansAsync(bool admin, CancellationToken cancellationToken);
         Task<BaseResultDto<PastilAiPlanVDto>> UpdateAsync(PastilAiPlanUpdateDto dto, CancellationToken cancellationToken);
         Task<BaseResultDto<PastilAiQuotaDto>> GetQuotaAsync(long userId, CancellationToken cancellationToken);
+        Task<BaseResultDto<PastilAiPriceDto>> QuoteAsync(long userId, PastilAiPurchaseDto dto, CancellationToken cancellationToken);
         Task<BaseResultDto> PurchaseAsync(long userId, PastilAiPurchaseDto dto, CancellationToken cancellationToken);
     }
 

@@ -69,6 +69,10 @@ namespace Api.Areas.EndUser.Controllers
         /// <summary>
         /// آیتم جدید
         /// </summary>  
+        [HttpPost("OrderPrompt")]
+        public async Task<IActionResult> OrderPrompt() =>
+            Ok(new { prompt = await ProductCommentService.ClaimReviewPromptAsync(_currentUser.UserId) });
+
         [HttpPost]
         [ProducesResponseType(typeof(BaseResultDto<ProductCommentDto>), 200)]
         public async Task<IActionResult> Post(ProductCommentDto ProductComment)

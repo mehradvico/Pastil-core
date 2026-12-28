@@ -4,7 +4,7 @@ using Entities.Entities.ShippingField;
 using System;
 using System.Linq;
 using System.Linq.Expressions;
-
+                      
 namespace Application.Services.Order.ProductOrderSrv
 {
     public static class ProductOrderDeliveryRules
@@ -25,7 +25,7 @@ namespace Application.Services.Order.ProductOrderSrv
             if (userReceived == true)
                 return Decision.AlreadyConfirmed;
             var statusOk = statusLabel == SendLabel
-                || (receiptAsked && (statusLabel == ProductOrderStatusEnum.ProductOrderStatus_Insert.ToString() || statusLabel == ProductOrderStatusEnum.ProductOrderStatus_Proccess.ToString()));
+                || (receiptAsked && (statusLabel == DeliveredLabel || statusLabel == ProductOrderStatusEnum.ProductOrderStatus_Insert.ToString() || statusLabel == ProductOrderStatusEnum.ProductOrderStatus_Proccess.ToString()));
             if (!isPaid || !statusOk || stateLabel == CanceledLabel)
                 return Decision.NotAllowed;
             return Decision.Allowed;

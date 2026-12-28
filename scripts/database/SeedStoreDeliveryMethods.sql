@@ -1,4 +1,4 @@
--- برای هر فروشگاه فعال (Active=1, Deleted=0)، چند روش ارسال پایه (پیک، پست، تحویل حضوری) ثبت می‌کنه.
+-- برای هر فروشگاه فعال (Active=1, Deleted=0)، روش‌های ارسال پایه (پیک، پست) را ثبت می‌کند.
 -- idempotent است — اگه یه فروشگاه از قبل همون نوع ارسال رو داشته باشه، دوباره براش نمی‌سازه (روی
 -- StoreId+DeliveryTypeId چک می‌کنه، چون خودِ جدول محدودیت یکتایی روی این جفت نداره).
 --
@@ -11,9 +11,8 @@ BEGIN TRANSACTION;
 
 DECLARE @Courier bigint = 88; -- DeliveryType_Courier — پیک
 DECLARE @Post    bigint = 89; -- DeliveryType_Post — پست
-DECLARE @InStore bigint = 91; -- DeliveryType_InStore — تحویل حضوری از فروشگاه
 
-IF NOT EXISTS (SELECT 1 FROM dbo.Codes WHERE Id IN (@Courier, @Post, @InStore))
+IF NOT EXISTS (SELECT 1 FROM dbo.Codes WHERE Id IN (@Courier, @Post))
     THROW 51040, N'کدهای نوع ارسال (DeliveryType) پیدا نشدن — قبل از اجرای این اسکریپت مطمئن شو گروه DeliveryType seed شده.', 1;
 
 DECLARE @Methods TABLE
@@ -27,8 +26,7 @@ DECLARE @Methods TABLE
 INSERT INTO @Methods (DeliveryTypeId, BasePrice, MinPriceForFree, MaxDays)
 VALUES
     (@Courier, 45000, 1500000, 1),  -- پیک: ۴۵٬۰۰۰ تومان، رایگان بالای ۱٫۵ میلیون، حداکثر ۱ روز
-    (@Post,    35000, 1000000, 4),  -- پست: ۳۵٬۰۰۰ تومان، رایگان بالای ۱ میلیون، حداکثر ۴ روز
-    (@InStore, 0,     0,       0);  -- تحویل حضوری: رایگان، همون روز
+    (@Post,    35000, 1000000, 4);  -- پست: ۳۵٬۰۰۰ تومان، رایگان بالای ۱ میلیون، حداکثر ۴ روز
 
 INSERT INTO dbo.Deliveries
 (
@@ -57,6 +55,6 @@ SELECT
 FROM dbo.Deliveries AS d
 INNER JOIN dbo.Stores AS st ON st.Id = d.StoreId
 INNER JOIN dbo.Codes AS c ON c.Id = d.DeliveryTypeId
-WHERE d.DeliveryTypeId IN (88, 89, 91)
+WHERE d.DeliveryTypeId IN (@Courier, @Post)
 ORDER BY st.Id, d.DeliveryTypeId;
 GO

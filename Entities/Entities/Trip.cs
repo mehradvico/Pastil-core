@@ -33,6 +33,7 @@ namespace Entities.Entities
         [MaxLength(512)]
         public string UserFeedbackTagsJson { get; set; }
         public int UserRate { get; set; }
+        public DateTime? ReviewPromptShownAtUtc { get; set; }
         public string ConnectionId { get; set; }
         public string UserToken { get; set; }
         public DateTime CreateDate { get; set; }

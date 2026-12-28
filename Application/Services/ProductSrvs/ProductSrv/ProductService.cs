@@ -10,6 +10,7 @@ using Application.Services.Order.ShippingSrv.Iface;
 using Application.Services.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductCategorySrv.Iface;
 using Application.Services.ProductSrvs.ProductItemSrv;
+using Application.Services.ProductSrvs.ProductItemSrv.Dto;
 using Application.Services.ProductSrvs.ProductPictureSrv.Iface;
 using Application.Services.ProductSrvs.ProductSrv.Dto;
 using Application.Services.ProductSrvs.ProductSrv.Iface;
@@ -28,6 +29,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
 using System.Threading;
 namespace Application.Services.ProductSrvs.ProductSrv
@@ -96,10 +98,15 @@ namespace Application.Services.ProductSrvs.ProductSrv
             return System.Linq.Expressions.Expression.Lambda<Func<Product, bool>>(body, SearchableName.Parameters[0]);
         }
 
+        private static Expression<Func<Product, bool>> InStockForSearch(long? storeId) =>
+            p => p.StatusId == (long)ProductStatusEnum.ProductStatus_Available && p.Price > 0 && p.PictureId.HasValue
+                && p.ProductItems.Any(i => i.Active && i.SystemActive && !i.Deleted && i.Quantity > 0 && i.Price > 0
+                    && i.Store.Active && !i.Store.Deleted && (!storeId.HasValue || i.StoreId == storeId));
+
         private IQueryable<Product> FilterProducts(ProductInputDto searchDto, out SearchQueryPlan searchPlan, bool applyStoreFilters = true,
-            bool searchItemBarcodes = false)
+            bool searchItemBarcodes = false, ProductSearchMatches matches = null)
         {
-            searchPlan = null;
+            searchPlan = matches?.Plan;
             var query = _context.Products.AsNoTracking().IgnoreAutoIncludes().Where(s => !s.Deleted);
 
             if (searchDto.Available == true)
@@ -115,7 +122,18 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
 
 
-            if (searchDto.InStock == true)
+            if (matches != null)
+            {
+                var ids = matches.Scores.Keys.ToArray();
+                query = query.Where(p => EF.Parameter(ids).Contains(p.Id));
+                if (searchDto.InStock is bool inStock)
+                {
+                    var available = InStockForSearch(searchDto.StoreId);
+                    query = query.Where(inStock ? available :
+                        Expression.Lambda<Func<Product, bool>>(Expression.Not(available.Body), available.Parameters));
+                }
+            }
+            else if (searchDto.InStock == true)
             {
                 query = query.Where(s => s.Status.Label == ProductStatusEnum.ProductStatus_Available.ToString());
             }
@@ -153,7 +171,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 var point = mapper.Map<Point>(searchDto.Distance);
                 query = query.Where(s => s.Location != null && s.Location.Distance(point) < searchDto.Distance.DistanceMeter);
             }
-            if (!string.IsNullOrWhiteSpace(searchDto.Q))
+            if (matches == null && !string.IsNullOrWhiteSpace(searchDto.Q))
             {
                 searchPlan = (_searchVocabulary?.Products ?? SearchVocabulary.Empty).Plan(searchDto.Q);
                 var names = searchItemBarcodes ? _context.Products.AsNoTracking() : query;
@@ -233,9 +251,9 @@ namespace Application.Services.ProductSrvs.ProductSrv
                     if (applyStoreFilters && (searchDto.HasPicture.HasValue || searchDto.StoreAvailable.HasValue ||
                         searchDto.StoreHasPrice.HasValue || searchDto.StoreHasStock.HasValue))
                     {
-                        var matches = AdminStoreProductCatalog.Filter(
+                        var storeFilterIds = AdminStoreProductCatalog.Filter(
                             AdminStoreProductCatalog.States(query, searchDto.StoreId.Value), searchDto).Select(s => s.Id);
-                        query = query.Where(p => matches.Contains(p.Id));
+                        query = query.Where(p => storeFilterIds.Contains(p.Id));
                     }
                 }
 
@@ -248,16 +266,28 @@ namespace Application.Services.ProductSrvs.ProductSrv
                 ? query.Where(p => p.ProductItems.Any(i => i.StoreId == input.StoreId && i.Active && !i.Deleted))
                 : query.Where(p => p.ProductItems.Any(i => i.StoreId == input.StoreId));
 
-        private static IQueryable<Product> OrderProducts(IQueryable<Product> query, ProductInputDto searchDto)
+        private static IQueryable<Product> OrderProducts(IQueryable<Product> query, ProductInputDto searchDto, ProductSearchMatches matches)
         {
             IOrderedQueryable<Product> ordered = null;
             var prioritizeInStockPictures = searchDto.Available == true && !searchDto.IsAdmin && searchDto.PrioritizeInStockPictures;
             if (searchDto.Available == true)
             {
-                ordered = query.OrderByDescending(s => s.StatusId == (long)ProductStatusEnum.ProductStatus_Available && s.Price > 0);
+                ordered = matches != null && !searchDto.InStock.HasValue
+                    ? query.OrderByDescending(InStockForSearch(searchDto.StoreId))
+                    : query.OrderByDescending(s => s.StatusId == (long)ProductStatusEnum.ProductStatus_Available && s.Price > 0);
                 if (prioritizeInStockPictures)
                 {
                     ordered = ordered.ThenByDescending(s => s.StatusId == (long)ProductStatusEnum.ProductStatus_Available && s.Price > 0 && s.PictureId.HasValue);
+                }
+                if (matches != null && searchDto.SortBy is SortEnum.Default or SortEnum.New)
+                {
+                    // Rank before paging. Explicit price, sales and popularity sorts keep their normal order.
+                    var tiers = matches.Scores.GroupBy(pair => pair.Value).OrderByDescending(group => group.Key);
+                    foreach (var tier in tiers.SkipLast(1))
+                    {
+                        var tierIds = tier.Select(pair => pair.Key).ToArray();
+                        ordered = ordered.ThenByDescending(p => EF.Parameter(tierIds).Contains(p.Id));
+                    }
                 }
             }
             IQueryable<Product> Sort<TKey>(System.Linq.Expressions.Expression<Func<Product, TKey>> key, bool descending)
@@ -319,14 +349,22 @@ namespace Application.Services.ProductSrvs.ProductSrv
         }
         public ProductSearchDto Search(ProductInputDto baseSearchDto, bool searchItemBarcodes = false)
         {
-            var products = FilterProducts(baseSearchDto, out var searchPlan, searchItemBarcodes: searchItemBarcodes);
+            ProductSearchMatches matches = null;
+            if (baseSearchDto.Available == true && !baseSearchDto.IsAdmin && !searchItemBarcodes
+                && (!baseSearchDto.StoreId.HasValue || baseSearchDto.ApplyStorePrice)
+                && !string.IsNullOrWhiteSpace(baseSearchDto.Q))
+            {
+                var catalog = _searchVocabulary?.Catalog;
+                if (catalog != null && catalog != ProductSearchCatalog.Empty) matches = catalog.Search(baseSearchDto.Q);
+            }
+            var products = FilterProducts(baseSearchDto, out var searchPlan, searchItemBarcodes: searchItemBarcodes, matches: matches);
             var total = products.TagWith("Pastil.Product.Search.Count").Count();
             var skip = (baseSearchDto.PageIndex - 1) * baseSearchDto.PageSize;
             var result = new ProductSearchDto(baseSearchDto) { TotalCount = total };
             if (skip < total)
             {
                 // Keep the sort narrow even when a card includes large text and several related entities.
-                var ids = OrderProducts(products, baseSearchDto)
+                var ids = OrderProducts(products, baseSearchDto, matches)
                     .Skip(skip).Take(baseSearchDto.PageSize).Select(p => p.Id)
                     .TagWith("Pastil.Product.Search.PageIds").ToList();
                 if (ids.Count > 0)
@@ -357,7 +395,7 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
             if (baseSearchDto.ApplyStorePrice) ApplyStorePrices(result.List, baseSearchDto.StoreId);
             MarkExpressShipping(result.List, baseSearchDto.StoreId);
-            LoadSellerStoresAndPictures(result.List, includeCardPictures: true);
+            LoadSellerStoresAndPictures(result.List, includeCardPictures: true, search: matches == null ? null : baseSearchDto);
             if (baseSearchDto.StoreId.HasValue && !baseSearchDto.ApplyStorePrice)
             {
                 var availability = Application.Services.ProductSrvs.ProductItemSrv.ProductAvailabilityReader.Read(
@@ -569,13 +607,15 @@ namespace Application.Services.ProductSrvs.ProductSrv
             }
         }
 
-        private void LoadSellerStoresAndPictures(List<ProductVDto> list, bool includeCardPictures = false)
+        private void LoadSellerStoresAndPictures(List<ProductVDto> list, bool includeCardPictures = false, ProductInputDto search = null)
         {
             if (list == null || list.Count == 0)
                 return;
             var ids = list.Select(item => item.Id).ToList();
-            var offers = _context.ProductItems.AsNoTracking()
-                .Where(item => ids.Contains(item.ProductId) && item.Active && item.SystemActive && !item.Deleted && item.Quantity > 0)
+            var items = _context.ProductItems.AsNoTracking()
+                .Where(item => ids.Contains(item.ProductId) && item.Active && item.SystemActive && !item.Deleted && item.Quantity > 0);
+            if (search != null) items = items.Where(item => item.Price > 0);
+            var offers = items
                 .GroupBy(item => new { item.ProductId, item.StoreId })
                 .Select(group => new { group.Key.ProductId, group.Key.StoreId, MinPrice = group.Min(x => x.Price) });
             var stores = _context.Stores.AsNoTracking().Where(store => store.Active && !store.Deleted);
@@ -608,6 +648,16 @@ namespace Application.Services.ProductSrvs.ProductSrv
 
             foreach (var item in list)
             {
+                if (search != null)
+                {
+                    var hasOffer = byProduct[item.Id].Any(row => !search.StoreId.HasValue || row.StoreId == search.StoreId);
+                    item.Availability = new ProductAvailabilityDto
+                    {
+                        HasStoreImage = item.PictureId.HasValue,
+                        IsAvailable = item.StatusId == (long)ProductStatusEnum.ProductStatus_Available
+                            && item.Price > 0 && item.PictureId.HasValue && hasOffer
+                    };
+                }
                 if (includeCardPictures)
                 {
                     item.Picture = FindPicture(item.PictureId);
@@ -901,119 +951,42 @@ namespace Application.Services.ProductSrvs.ProductSrv
         }
         public async Task<List<SearchProductDto>> SearchMinAsync(SearchRequestDto request, CancellationToken cancellationToken = default)
         {
-            using var connection = new SqlConnection(connectionString);
+            var matches = request.ProductMatches ?? _searchVocabulary.Catalog.Search(request.Q, exact: !request.EnableFuzzy);
+            if (matches.Scores.Count == 0) return [];
 
+            using var connection = new SqlConnection(connectionString);
             var parameters = new
             {
                 ProductCount = SearchQueryHelper.CandidateCount(request.ProductCount),
-                ProductNotId = request.ProductNotId,
-                Query = request.Q,
-                SearchTerms = string.Join(" ", request.SearchTerms)
+                request.ProductNotId,
+                Available = (long)ProductStatusEnum.ProductStatus_Available,
+                Scores = System.Text.Json.JsonSerializer.Serialize(matches.Scores)
             };
 
-            var query = $@"
-DECLARE @Keywords TABLE (Keyword NVARCHAR(255));
-
-INSERT INTO @Keywords (Keyword)
-SELECT value
-FROM STRING_SPLIT(@SearchTerms, ' ')
-WHERE LEN(value) >= 2;
-
+            const string query = @"
 SELECT TOP(@ProductCount)
-    p.Id,
-    p.UpdateDate,
-    pi.UpdateDate AS ProductItemUpdateDate,
-    p.Name,
-    p.SecondName,
-
-    pi.BasePrice,
-    pi.Price,
-    pi.DiscountPercent,
-
-    st.Id AS StoreId,
-    ISNULL(st.Name, '') AS StoreName,
-
-    picture.Id AS PictureId,
-    picture.UpdateDate,
-    picture.Url + '/' + picture.Name AS Url,
-    picture.Url AS BaseUrl,
-    picture.Name,
-    picture.GuidName,
-    picture.Extension,
-
-    c.Label AS CategoryName,
-    ISNULL(br.Name, '') AS BrandName,
-
-    (
-        SELECT COUNT(*)
-        FROM @Keywords k
-        WHERE p.Name COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-           OR ISNULL(p.SecondName, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-           OR ISNULL(br.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-           OR ISNULL(br.SecondName, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-           OR ISNULL(c.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-           OR ISNULL(p.ProductLabel, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-           OR EXISTS (
-                SELECT 1
-                FROM ProductFeatureValues pfv
-                LEFT JOIN FeatureItems fi ON pfv.FeatureItemId = fi.Id
-                WHERE pfv.ProductId = p.Id
-                  AND (ISNULL(pfv.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-                    OR ISNULL(fi.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%')
-           )
-    ) AS MatchScore
-FROM Products p
-
+    p.Id, p.UpdateDate, pi.UpdateDate AS ProductItemUpdateDate, p.Name, p.SecondName,
+    pi.BasePrice, pi.Price, pi.DiscountPercent, pi.StoreId, pi.StoreName,
+    picture.Id AS PictureId, picture.UpdateDate,
+    picture.Url + '/' + picture.Name AS Url, picture.Url AS BaseUrl,
+    picture.Name, picture.GuidName, picture.Extension,
+    c.Label AS CategoryName, ISNULL(br.Name, '') AS BrandName
+FROM OPENJSON(@Scores) AS hit
+INNER JOIN Products p ON p.Id = CONVERT(bigint, hit.[key])
 CROSS APPLY (
-    SELECT TOP 1 pi.*
-    FROM ProductItems pi
-    WHERE pi.ProductId = p.Id
-      AND pi.Active = 1
-      AND pi.SystemActive = 1
-      AND pi.Deleted = 0
-      AND pi.Quantity > 0
-    ORDER BY pi.Price ASC, pi.Quantity DESC, pi.Id ASC
+    SELECT TOP 1 i.UpdateDate, i.BasePrice, i.Price, i.DiscountPercent, i.StoreId, st.Name AS StoreName
+    FROM ProductItems i
+    INNER JOIN Stores st ON st.Id = i.StoreId AND st.Active = 1 AND st.Deleted = 0
+    WHERE i.ProductId = p.Id AND i.Active = 1 AND i.SystemActive = 1 AND i.Deleted = 0
+      AND i.Quantity > 0 AND i.Price > 0
+    ORDER BY i.Price, i.Quantity DESC, i.Id
 ) pi
-
-INNER JOIN Stores st ON pi.StoreId = st.Id
 LEFT JOIN Pictures picture ON p.PictureId = picture.Id
 LEFT JOIN Categories c ON p.CategoryId = c.Id
 LEFT JOIN Brands br ON p.BrandId = br.Id
-
-WHERE
-    p.Active = 1
-    AND p.Deleted = 0
-    AND st.Active = 1
-    AND st.Deleted = 0
-    AND (p.Id != @ProductNotId OR @ProductNotId IS NULL)
-    AND (
-        p.Name COLLATE Persian_100_CI_AS LIKE '%' + @Query + '%'
-        OR ISNULL(p.SecondName, '') COLLATE Persian_100_CI_AS LIKE '%' + @Query + '%'
-        OR ISNULL(br.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + @Query + '%'
-        OR ISNULL(br.SecondName, '') COLLATE Persian_100_CI_AS LIKE '%' + @Query + '%'
-        OR ISNULL(c.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + @Query + '%'
-        OR ISNULL(p.ProductLabel, '') COLLATE Persian_100_CI_AS LIKE '%' + @Query + '%'
-        OR EXISTS (
-            SELECT 1
-            FROM @Keywords k
-            WHERE p.Name COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-               OR ISNULL(p.SecondName, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-               OR ISNULL(br.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-               OR ISNULL(br.SecondName, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-               OR ISNULL(c.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-               OR ISNULL(p.ProductLabel, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-               OR EXISTS (
-                    SELECT 1
-                    FROM ProductFeatureValues pfv
-                    LEFT JOIN FeatureItems fi ON pfv.FeatureItemId = fi.Id
-                    WHERE pfv.ProductId = p.Id
-                      AND (ISNULL(pfv.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%'
-                        OR ISNULL(fi.Name, '') COLLATE Persian_100_CI_AS LIKE '%' + k.Keyword + '%')
-               )
-        )
-    )
--- اول محصولی که کلمه‌های بیشتری از عبارت را دارد؛ قبلاً StatusId جلوتر بود و تطبیق کامل از ۳۰ نامزد اول بیرون می‌ماند
-ORDER BY MatchScore DESC, p.StatusId DESC, p.SellCount DESC;";
+WHERE p.Active = 1 AND p.Deleted = 0 AND p.StatusId = @Available AND p.Price > 0 AND p.PictureId IS NOT NULL
+    AND p.Id != @ProductNotId
+ORDER BY CONVERT(int, hit.[value]) DESC, p.SellCount DESC, p.Id DESC;";
 
             var command = new CommandDefinition(query, parameters, commandTimeout: 8, cancellationToken: cancellationToken);
             var result = await connection.QueryAsync<SearchProductDto, PictureVDto, string, string, SearchProductDto>(

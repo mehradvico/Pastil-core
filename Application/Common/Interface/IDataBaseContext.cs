@@ -45,6 +45,7 @@ namespace Application.Common.Interface
         Task AcquireTransactionLockAsync(string resource, int timeoutMilliseconds = 10000, CancellationToken cancellationToken = default);
         public DbSet<Address> Addresses { get; set; }
         public DbSet<AdminSetting> AdminSettings { get; set; }
+        DbSet<AppRelease> AppReleases { get; set; }
         public DbSet<AssistanceGroup> AssistanceGroups { get; set; }
         public DbSet<Assistance> Assistances { get; set; }
         public DbSet<AssistanceQuestionnaire> AssistanceQuestionnaires { get; set; }

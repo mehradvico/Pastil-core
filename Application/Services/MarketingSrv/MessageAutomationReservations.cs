@@ -1,5 +1,6 @@
 using Application.Common.Enumerable.Code;
 using Application.Common.Helpers;
+using Application.Services.ReservationReviewSrv;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -100,8 +101,15 @@ namespace Application.Services.MarketingSrv
                         Add("PushAutomationAFT1", r.UserId, key + ":completed", "/reserve",
                             tokens: new[] { r.Pet, r.Venue, MessageAutomationRules.Amount(r.FinalAmount) });
                     if (!r.Reviewed && MessageAutomationRules.InWindow(now, done.AddHours(3), TimeSpan.FromDays(4)))
-                        Add("PushAutomationRES6", r.UserId, key + (now >= done.AddDays(3) ? ":review-second" : ":review-first"), "/reserve", marketing: true,
-                            tokens: new[] { r.Pet, r.Venue });
+                    {
+                        var number = r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        var hasCompletionInvite = await _context.PushNotifications.AnyAsync(n => n.UserId == r.UserId &&
+                            n.PushPattern.PushType.Label == CustomerBookingReviews.PushLabel &&
+                            n.Token4 == r.Kind && n.Token3 == number, ct);
+                        if (!hasCompletionInvite)
+                            Add(CustomerBookingReviews.LegacyMarketingLabel, r.UserId, key + ":review-first", "/reserve",
+                                marketing: true, tokens: new[] { r.Pet, r.Venue });
+                    }
                 }
                 if (r.IsCancel && r.CancelledByUser && r.Cancelled >= from)
                 {

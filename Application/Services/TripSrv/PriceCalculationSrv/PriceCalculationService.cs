@@ -112,6 +112,7 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
         }
         public const double RequestBasePrice = 500_000;
         public const double DefaultExtraPetPrice = 100_000;
+        private const double DefaultStopPricePerFiveMinutes = 5_000;
 
         public async Task<BaseResultDto<bool>> CheckCoverageAsync(TripCoverageRequestDto request)
         {
@@ -139,22 +140,27 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
                 return 0;
             }
             var routePrice = await CalculateRoutePriceAsync(tripDto, priceCalculation);
-            return ApplyRoundTripPrice(routePrice + await CalculateExtrasPriceAsync(tripDto), tripDto.RoundTrip);
+            var extrasPrice = await CalculateExtrasPriceAsync(tripDto);
+            var stopPrice = await CalculateTimedStopPriceAsync(StopUnits(tripDto.StopMinutes));
+            return ApplyRoundTripPrice(routePrice + extrasPrice, tripDto.RoundTrip) + stopPrice;
         }
 
         public async Task<double?> CalculateTripExtrasDifferenceAsync(TripDto current, TripDto updated)
         {
             var before = await CalculateExtrasPriceAsync(current);
             var after = await CalculateExtrasPriceAsync(updated);
+            var stopPriceDifference = await CalculateTimedStopPriceAsync(
+                StopUnits(updated.StopMinutes) - StopUnits(current.StopMinutes));
             if (current.RoundTrip == updated.RoundTrip)
-                return ApplyRoundTripPrice(after - before, updated.RoundTrip);
+                return ApplyRoundTripPrice(after - before, updated.RoundTrip) + stopPriceDifference;
 
             var tariff = await GetForHour((current.TripStartDateTime ?? DateTime.Now).Hour);
             if (tariff == null)
                 return null;
 
             var route = await CalculateRoutePriceAsync(current, tariff);
-            return ApplyRoundTripPrice(route + after, updated.RoundTrip) - ApplyRoundTripPrice(route + before, current.RoundTrip);
+            return ApplyRoundTripPrice(route + after, updated.RoundTrip) -
+                ApplyRoundTripPrice(route + before, current.RoundTrip) + stopPriceDifference;
         }
 
         private async Task<double> CalculateRoutePriceAsync(TripDto tripDto, PriceCalculationVDto priceCalculation)
@@ -188,11 +194,6 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
                     price += tripStop.Price;
                 }
             }
-            if (tripDto.StopMinutes.HasValue && tripDto.StopMinutes.Value > 0)
-            {
-                var unit = await GetWaitingUnitPriceAsync();
-                price += Math.Ceiling(tripDto.StopMinutes.Value / 5.0) * unit;
-            }
             double optionsTotal = 0;
             if (tripDto.TripOptionIds != null && tripDto.TripOptionIds.Any())
             {
@@ -218,6 +219,17 @@ namespace Application.Services.TripSrv.PriceCalculationSrv
         }
 
         private static double ApplyRoundTripPrice(double total, bool roundTrip) => roundTrip ? total + total / 2 : total;
+
+        private static double StopUnits(int? minutes) => Math.Ceiling(Math.Max(0, minutes.GetValueOrDefault()) / 5.0);
+
+        private async Task<double> CalculateTimedStopPriceAsync(double units)
+        {
+            if (units == 0)
+                return 0;
+
+            var configuredUnitPrice = await GetWaitingUnitPriceAsync();
+            return units * (configuredUnitPrice > 0 ? configuredUnitPrice : DefaultStopPricePerFiveMinutes);
+        }
 
         public async Task<double> GetWaitingUnitPriceAsync() => await _context.TripStops.AsNoTracking()
             .Where(t => !t.Deleted && t.Active)

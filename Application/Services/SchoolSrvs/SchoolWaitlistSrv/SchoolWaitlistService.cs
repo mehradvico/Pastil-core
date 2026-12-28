@@ -60,8 +60,8 @@ namespace Application.Services.SchoolSrvs.SchoolWaitlistSrv
                 .FirstOrDefaultAsync();
             if (course == null)
                 return new BaseResultDto<SchoolWaitlistVDto>(false, Resource.Notification.NothingFound, null);
-            if (!await _context.UserPets.AnyAsync(p => p.Id == dto.UserPetId && p.UserId == userId))
-                return new BaseResultDto<SchoolWaitlistVDto>(false, Resource.Notification.InvalidData, null);
+            if (!await SchoolCourseRules.AcceptsPetAsync(_context, course.Id, userId, dto.UserPetId))
+                return new BaseResultDto<SchoolWaitlistVDto>(false, Resource.Notification.PansionPetTypeNotAccepted, null);
             if (await _context.SchoolReserves.AnyAsync(r => r.SchoolCourseId == dto.SchoolCourseId && r.UserPetId == dto.UserPetId && !r.IsCancel && r.IsReserved))
                 return new BaseResultDto<SchoolWaitlistVDto>(false, Resource.Notification.PaymentReserveAlreadyPaid, null);
             if (!await IsFullAsync(_context, course.Id, course.Capacity, DateTime.Now))

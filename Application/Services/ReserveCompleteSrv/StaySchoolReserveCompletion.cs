@@ -195,6 +195,8 @@ namespace Application.Services.ReserveCompleteSrv
                 r.StatusId = (int)SchoolReserveStatusEnum.Complete;
             }
             await _context.SaveChangesAsync();
+            if (kind == "pansion")
+                await new Application.Services.ReservationReviewSrv.CustomerBookingReviews(_context).QueueAsync(kind, id);
             await tx.CommitAsync();
             return await GetAsync(kind, id, actor);
         }

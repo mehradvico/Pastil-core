@@ -96,9 +96,11 @@ namespace Application.Services.GroomerSrvs.GroomerReviewSrv
                 if (text.Length > MaxTextLength)
                     return Fail(Resource.Notification.PortfolioCommentTooLong);
 
+                var cutoff = DateTime.Now.AddDays(-Application.Services.ReservationReviewSrv.CustomerBookingReviews.ReviewDays);
                 var complete = (int)GroomerReserveStatusEnum.Complete;
                 var reserve = await _context.GroomerReserves.AsNoTracking()
-                    .Where(r => r.Id == dto.GroomerReserveId && r.BookerId == bookerId && r.IsReserved && !r.IsCancel && r.Status == complete)
+                    .Where(r => r.Id == dto.GroomerReserveId && r.BookerId == bookerId && r.IsReserved && !r.IsCancel &&
+                        r.Status == complete && r.DoneDate > cutoff)
                     .Select(r => new { r.Id, r.GroomerId })
                     .FirstOrDefaultAsync();
                 if (reserve == null)

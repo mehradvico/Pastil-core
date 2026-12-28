@@ -16,7 +16,7 @@ internal static class PastilAiEvidence
 {
     private static readonly string[] TrustedSites = { "vet.cornell.edu", "wsava.org", "aaha.org", "fda.gov", "merckvetmanual.com" };
 
-    // Only public search terms from this list can leave the application. Never forward chat, pet records or address data.
+    // General pet questions use only topics from this list. Never forward chat, pet records or address data.
     private static readonly (string Topic, string[] Words)[] Topics =
     {
         ("food allergy veterinary evaluation", new[] { "حساسیت", "آلرژی", "الرژی" }),
@@ -102,15 +102,21 @@ internal static class PastilAiEvidence
         return "راهنمای عمومی تغذیه از صفحهٔ مرجع، بدون تأیید محصول خاص:\n" + JsonSerializer.Serialize(new { source, paragraphs });
     }
 
-    private static async Task<string> SearchAsync(HttpClient client, string query, string key, CancellationToken cancellationToken)
+    internal static async Task<JsonDocument> SearchPublicTermsAsync(HttpClient client, string query, string key, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://google.serper.dev/search");
         request.Headers.Add("X-API-KEY", key);
         request.Content = new StringContent(JsonSerializer.Serialize(new { q = query, num = 6 }), Encoding.UTF8, "application/json");
         using var response = await client.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode) return null;
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        if (!json.RootElement.TryGetProperty("organic", out var results) || results.ValueKind != JsonValueKind.Array) return null;
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+    }
+
+    private static async Task<string> SearchAsync(HttpClient client, string query, string key, CancellationToken cancellationToken)
+    {
+        using var json = await SearchPublicTermsAsync(client, query, key, cancellationToken);
+        if (json == null || json.RootElement.ValueKind != JsonValueKind.Object ||
+            !json.RootElement.TryGetProperty("organic", out var results) || results.ValueKind != JsonValueKind.Array) return null;
 
         var evidence = new List<string>();
         foreach (var result in results.EnumerateArray())
