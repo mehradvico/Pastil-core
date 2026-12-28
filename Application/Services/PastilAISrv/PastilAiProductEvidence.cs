@@ -24,7 +24,7 @@ internal static partial class PastilAiProductEvidence
         ("ترکیبات", "ingredients", new[] { "ترکیب", "مواد", "حاوی", "طعم", "پروتئین", "چربی", "کالری", "ingredients" }),
         ("ابعاد", "dimensions", new[] { "ابعاد", "اندازه", "سایز", "طول", "ارتفاع", "عرض", "جا میشه", "size" }),
         ("روش استفاده", "instructions", new[] { "روش", "چطور", "چجوری", "نحوه", "استفاده", "مصرف", "نصب", "شستشو" }),
-        ("سن مناسب", "life stage", new[] { "سن", "ماهه", "ساله", "توله", "بچه", "پاپی", "کیتن", "puppy", "kitten" }),
+        ("سن مناسب", "life stage", new[] { "سن", "ماه", "سال", "توله", "بچه", "پاپی", "کیتن", "puppy", "kitten", "adult", "years", "months" }),
         ("نگهداری", "storage", new[] { "انقضا", "نگهداری", "بعد از باز", "یخچال", "ماندگاری" }),
         ("نظرات", "review", new[] { "کیفیت", "تجربه", "نظر", "خوبه", "ارزش", "دوام", "review" }),
         ("جنس", "material", new[] { "جنس", "پلاستیک", "فلز", "استیل", "ضد آب", "پارچه" }),
@@ -45,24 +45,31 @@ internal static partial class PastilAiProductEvidence
         var title = Normalize(product.Name);
         if (title.Length < 4) return Array.Empty<ProductExcerpt>();
         var current = Normalize(question);
-        var topic = Topics.FirstOrDefault(t => t.Words.Any(current.Contains));
-        if (topic.English == null && current.Length < 50 && !string.IsNullOrWhiteSpace(previousQuestion))
-        {
-            var previous = Normalize(previousQuestion);
-            topic = Topics.FirstOrDefault(t => t.Words.Any(previous.Contains));
-        }
+        var previous = current.Length < 80 ? Normalize(previousQuestion) : "";
         var tavilyKey = Environment.GetEnvironmentVariable("PASTIL_AI_TAVILY_API_KEY")?.Trim();
         if (!string.IsNullOrWhiteSpace(tavilyKey))
         {
             var matchesByProduct = await FindTavilyProductAsync(factory, cache, product, tavilyKey, token);
-            // Choose the excerpt for this topic after the shared product lookup, not before caching.
-            return matchesByProduct.OrderByDescending(row => topic.Words?.Any(
-                    w => row.Text.Contains(w, StringComparison.OrdinalIgnoreCase)) == true)
-                .DistinctBy(row => row.Name).Take(6).ToArray();
+            // Rank arbitrary wording locally. Topic synonyms add recall but never gate a question.
+            // Neither the user's words nor their pet details are part of a remote query or a cache key.
+            var words = (current + " " + TranslateTerms(current)).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => w.Length >= 3 && !Noise.Contains(w)).Distinct().Take(40).ToArray();
+            var topics = Topics.Where(t => t.Words.Any(current.Contains)).ToArray();
+            if (topics.Length == 0) topics = Topics.Where(t => t.Words.Any(previous.Contains)).ToArray();
+            var ranked = matchesByProduct.OrderByDescending(row =>
+            {
+                var excerpt = Normalize(row.Text);
+                return words.Count(excerpt.Contains) + topics.Count(t => t.Words.Any(excerpt.Contains) ||
+                    excerpt.Contains(t.English) || excerpt.Contains(t.Persian)) * 2;
+            }).ToArray();
+            return ranked.DistinctBy(row => row.Name).Concat(ranked)
+                .DistinctBy(row => row.Url).Take(6).ToArray();
         }
 
         var key = Environment.GetEnvironmentVariable("PASTIL_AI_SERPER_API_KEY")?.Trim();
         if (string.IsNullOrWhiteSpace(key)) return Array.Empty<ProductExcerpt>();
+        var topic = Topics.FirstOrDefault(t => t.Words.Any(current.Contains));
+        if (topic.English == null) topic = Topics.FirstOrDefault(t => t.Words.Any(previous.Contains));
         var cacheKey = ("product-evidence-v2", product, topic.English);
         if (cache != null && cache.TryGetValue(cacheKey, out ProductExcerpt[] saved)) return saved;
 

@@ -97,8 +97,10 @@ public partial class PastilAiChatService
         var query = text + " " + followUp.LastOrDefault();
         var sensitive = ContainsMedicalCareIntent(query.Replace("به درد", "")) ||
             ContainsAny(NormalizePersian(query), new[] { "دوز", "دارو", "حساسیت", "آلرژی", "باردار", "مسموم", "درمان", "بیماری" });
-        var shopQuestion = ContainsAny(NormalizePersian(text), new[] { "موجودی", "قیمت", "موجوده", "چند توم", "چنده" });
-        if (!sensitive && !shopQuestion)
+        // A mixed question still needs product evidence. Only a price/stock-only turn skips search.
+        var shopOnly = Regex.IsMatch(ProductRelationEngine.Normalize(text),
+            @"^(?:این )?(?:کالا |محصول )?(?:قیمت(?:ش)?|موجودی(?:ش)?|موجوده|موجود دارید|چند توم(?:نه|ان)|چنده)(?: چنده| چقدره| داره| دارید| هست)?$");
+        if (!sensitive && !shopOnly)
         {
             var replies = await _context.DiscussionAnswers.AsNoTracking()
                 .Where(a => a.DiscussionQuestion.ProductId == card.ProductId && a.DiscussionQuestion.Active &&
