@@ -492,8 +492,16 @@ namespace Application.Services.UserSrv
         public async Task<(BaseResultDto Result, bool IsSuperAdmin)> CheckUserWithIdentityAsync(string token, long userId, string area, string controller, string action, long? tokenRoleId = null)
         {
             var hashed = token.Tosha256Hash();
-            var userToken = await _context.UserTokens.Include(s => s.User).ThenInclude(s => s.Stores.Where(a => a.Active)).Include(s => s.User).ThenInclude(s => s.Role).ThenInclude(s => s.Permissions)
-                .FirstOrDefaultAsync(x => x.UserId == userId && x.TokenHash == hashed);
+            var sessions = _context.UserTokens.Include(s => s.User).ThenInclude(s => s.Role)
+                .ThenInclude(s => s.Permissions).AsQueryable();
+            // Uploads need the same role and MFA checks, but never use the user's stores.
+            // Avoid multiplying permission rows by stores or tracking them during the media insert.
+            if (string.IsNullOrEmpty(area) && action == "Post" && controller is ("PictureUpload" or "FileUpload"))
+                sessions = sessions.AsNoTracking();
+            else
+                sessions = sessions.Include(s => s.User).ThenInclude(s => s.Stores.Where(a => a.Active));
+
+            var userToken = await sessions.FirstOrDefaultAsync(x => x.UserId == userId && x.TokenHash == hashed);
             if (userToken == null)
                 return (new SessionError(SessionError.Token), false);
             var tokenIsDeleted = userToken.Deleted == true;

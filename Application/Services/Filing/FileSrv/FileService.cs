@@ -34,7 +34,7 @@ namespace Application.Services.Filing.FileSrv
                 {
                     var item = mapper.Map<File>(dto);
                     await _context.Files.AddAsync(item);
-                    _context.SaveChanges();
+                    await _context.SaveChangesAsync();
                     return new BaseResultDto<FileVDto>(isSuccess: true, mapper.Map<FileVDto>(item));
                 }
             }

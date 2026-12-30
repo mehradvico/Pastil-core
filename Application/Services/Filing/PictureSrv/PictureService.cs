@@ -55,7 +55,7 @@ namespace Application.Services.Filing.PictureSrv
                 {
                     var item = mapper.Map<Picture>(dto);
                     await _context.Pictures.AddAsync(item);
-                    _context.SaveChanges();
+                    await _context.SaveChangesAsync();
                     return new BaseResultDto<PictureVDto>(true, mapper.Map<PictureVDto>(item));
                 }
 

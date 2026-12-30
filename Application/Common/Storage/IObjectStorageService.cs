@@ -29,6 +29,8 @@ namespace Application.Common.Storage
 
         Task UploadAsync(string key, Stream content, string? contentType, CancellationToken cancellationToken = default);
 
+        Task DeleteAsync(string key, CancellationToken cancellationToken);
+
         /// <summary>
         /// Returns null (not throws) when the key doesn't exist in the bucket.
         /// <paramref name="byteRange"/> is a single HTTP range ("bytes=0-1", "bytes=100-", "bytes=-500") forwarded to S3.

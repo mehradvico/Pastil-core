@@ -3,6 +3,7 @@ using Application.Common.Configuration;
 using Application.Configures;
 using Application.Common.Enumerable;
 using File.Middleware;
+using File.Uploads;
 using Application.Services.Accounting.UserTokenSrv.Iface;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -15,7 +16,6 @@ using Microsoft.OpenApi.Models;
 using Persistence.Context;
 using Application.Common.Interface;
 using System.Text;
-using System.Threading.RateLimiting;
 using Utility.Observability;
 
 DotEnvLoader.Load();
@@ -89,38 +89,15 @@ builder.Services.AddAuthorization(options => options.AddPolicy(
         http.Items.TryGetValue(SuperAdminIdentity.AdminAreaPermissionItemKey, out var granted) &&
         granted is true)));
 
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("PictureUpload", context =>
-        RateLimitPartition.GetTokenBucketLimiter(
-            UploadPartitionKey(context),
-            _ => new TokenBucketRateLimiterOptions
-            {
-                // The AI table-import flow can upload 40 screenshots in one request.
-                // Leave room for that legitimate burst, while preventing an account
-                // from continuously consuming image processing capacity.
-                TokenLimit = 45,
-                TokensPerPeriod = 9,
-                ReplenishmentPeriod = TimeSpan.FromMinutes(1),
-                AutoReplenishment = true,
-                QueueLimit = 0
-            }));
-    options.AddPolicy("FileUpload", context =>
-        RateLimitPartition.GetTokenBucketLimiter(
-            UploadPartitionKey(context),
-            _ => new TokenBucketRateLimiterOptions
-            {
-                TokenLimit = 8,
-                TokensPerPeriod = 4,
-                ReplenishmentPeriod = TimeSpan.FromMinutes(5),
-                AutoReplenishment = true,
-                QueueLimit = 0
-            }));
-});
+builder.Services.AddUploadLimits();
+builder.Services.AddRequestTimeouts();
+builder.Services.AddSingleton<PictureProcessor>();
+builder.Services.AddScoped<UploadStorage>();
+PictureProcessor.ConfigureResourceLimits();
 
 builder.Services.AddCors(options => options.AddPolicy("TrustedOrigins", policy => policy
     .WithOrigins(allowedCorsOrigins)
+    .WithExposedHeaders("Retry-After")
     .AllowAnyHeader()
     .AllowAnyMethod()));
 
@@ -234,6 +211,7 @@ app.Map("/downloads", downloads => downloads.Run(async context =>
     await Results.File(androidPackage, "application/vnd.android.package-archive", "pastil-android.apk",
         entityTag: androidPackageTag, enableRangeProcessing: true).ExecuteAsync(context);
 }));
+app.UseGifPreviewPaths();
 app.UseStaticFiles(new StaticFileOptions
 {
     // فایل‌های آپلودی روی origin عمومی سرو می‌شوند؛ مرورگر نباید نوع محتوا را حدس بزند (MIME sniffing → اجرای HTML/JS)
@@ -296,6 +274,8 @@ app.Use(async (context, next) =>
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("TrustedOrigins");
+app.UseRequestTimeouts();
+app.UseMiddleware<UploadCapacityMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -317,14 +297,6 @@ app.UseSwaggerUI(c =>
     c.SwaggerEndpoint("/swagger/v1/swagger.json", "v1");
 });
 app.Run();
-
-static string UploadPartitionKey(HttpContext context)
-{
-    var userId = context.User.FindFirst("UserId")?.Value;
-    return !string.IsNullOrWhiteSpace(userId)
-        ? $"user:{userId}"
-        : $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
-}
 
 static Task WriteHealthCheckResponseAsync(HttpContext context, HealthReport report)
 {

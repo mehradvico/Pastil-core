@@ -1,97 +1,74 @@
 ﻿using Application.Common.Dto.Result;
-using Application.Common.Storage;
 using Application.Services.Filing.FileSrv.Dto;
 using Application.Services.Filing.FileSrv.Iface;
+using File.Middleware;
+using File.Uploads;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using UploadGuards;
-using System.Linq;
 
 namespace File.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
     [Authorize]
-    public class FileUploadController : ControllerBase
+    public class FileUploadController(IFileService fileService, UploadStorage storage, PictureProcessor processor)
+        : ControllerBase
     {
-        private static readonly string[] AllowedExtensions =
-        {
-            ".jpg", ".jpeg", ".png", ".webp", ".gif",
-            ".mp4", ".webm", ".mov",
-            ".pdf"
-        };
-
-        private static readonly string[] AllowedContentTypePrefixes = { "image/", "video/" };
-        private const string AllowedPdfContentType = "application/pdf";
-
-        private readonly IFileService fileService;
-        private readonly IObjectStorageService objectStorageService;
-        public FileUploadController(IFileService fileService, IObjectStorageService objectStorageService)
-        {
-            this.fileService = fileService;
-            this.objectStorageService = objectStorageService;
-        }
+        private const int MaxBytes = 80 * 1024 * 1024;
 
         [HttpPost]
         [EnableRateLimiting("FileUpload")]
-        [RequestSizeLimit(80 * 1024 * 1024)]
-        [RequestFormLimits(MultipartBodyLengthLimit = 80 * 1024 * 1024)]
+        [RequestTimeout(10 * 60 * 1000)]
+        [RequestSizeLimit(MaxBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxBytes, ValueCountLimit = 1, MemoryBufferThreshold = 1024 * 1024)]
         public async Task<IActionResult> Post(IFormFile file)
         {
+            var timing = HttpContext.Features.Get<UploadTiming>();
+            if (timing != null) timing.Received = timing.ElapsedMs;
             if (file == null || file.Length <= 0)
-                return Ok(new BaseResultDto(isSuccess: false, val: Resource.Notification.Unsuccess));
+                return Ok(new BaseResultDto(false, Resource.Notification.Unsuccess));
 
-            var extentionCheck = Path.GetExtension(file.FileName)?.ToLowerInvariant();
-            var contentType = (file.ContentType ?? string.Empty).ToLowerInvariant();
-            var contentTypeAllowed = contentType == AllowedPdfContentType
-                || AllowedContentTypePrefixes.Any(prefix => contentType.StartsWith(prefix));
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var contentType = UploadStorage.ContentTypeFor(extension);
+            if (contentType == null || extension == ".ogg" || !MatchesMediaType(file.ContentType, contentType))
+                return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
 
-            if (string.IsNullOrWhiteSpace(extentionCheck)
-                || !AllowedExtensions.Contains(extentionCheck)
-                || !contentTypeAllowed)
-                return Ok(new BaseResultDto(isSuccess: false, val: Resource.Notification.FileNotAllow));
-
-            // پسوند و Content-Type را کلاینت اعلام می‌کند؛ محتوای واقعی باید با قالب ادعاشده بخواند (نه HTML/اسکریپت با اسم .jpg/.pdf)
-            await using (var signatureStream = file.OpenReadStream())
-            {
-                if (!await UploadSignature.MatchesExtensionAsync(signatureStream, extentionCheck, HttpContext.RequestAborted))
-                    return Ok(new BaseResultDto(isSuccess: false, val: Resource.Notification.FileNotAllow));
-            }
+            var ct = HttpContext.RequestAborted;
+            await using var upload = file.OpenReadStream();
+            if (!await UploadSignature.MatchesExtensionAsync(upload, extension, ct)
+                || (extension == ".gif" && !await processor.ValidateGifAsync(upload, ct)))
+                return Ok(new BaseResultDto(false, Resource.Notification.FileNotAllow));
 
             var now = DateTime.Now;
-            var extention = extentionCheck;
-            var fileName = Guid.NewGuid().ToString("N") + extention;
-            var relativeDir = string.Join('/', "StaticFile", now.Year.ToString(), now.Month.ToString(), now.Day.ToString());
+            var fileName = Guid.NewGuid().ToString("N") + extension;
+            var directory = $"StaticFile/{now.Year}/{now.Month}/{now.Day}";
+            if (timing != null) timing.Processed = timing.ElapsedMs;
+            await storage.SaveAsync($"{directory}/{fileName}", upload, contentType, ct);
+            if (timing != null) timing.Stored = timing.ElapsedMs;
 
-            if (objectStorageService.IsConfigured)
-            {
-                await using var uploadStream = file.OpenReadStream();
-                await objectStorageService.UploadAsync($"{relativeDir}/{fileName}", uploadStream, file.ContentType, HttpContext.RequestAborted);
-            }
-            else
-            {
-                string filePath = Path.Combine("wwwroot", "StaticFile", now.Year.ToString(), now.Month.ToString(), now.Day.ToString());
-                Directory.CreateDirectory(filePath);
-
-                await using (var stream = System.IO.File.Create(Path.Combine(filePath, fileName)))
-                {
-                    await file.CopyToAsync(stream);
-                }
-            }
-
-            FileDto fileDto = new FileDto()
+            ct.ThrowIfCancellationRequested();
+            var result = await fileService.InsertAsyncDto(new FileDto
             {
                 Size = file.Length,
-                ContentType = file.ContentType,
+                ContentType = contentType,
                 CreateDate = now,
-                Extension = extention,
+                Extension = extension,
                 Name = fileName,
-                Url = "/" + relativeDir
-            };
-
-            var result = await fileService.InsertAsyncDto(fileDto);
+                Url = "/" + directory
+            });
+            if (result.IsSuccess) storage.Commit();
             return Ok(result);
+        }
+
+        private static bool MatchesMediaType(string declared, string expected)
+        {
+            var type = declared?.Split(';', 2)[0].Trim().ToLowerInvariant();
+            return type == expected
+                || (expected == "image/jpeg" && type == "image/jpg")
+                || (expected == "video/quicktime" && type is "video/mov" or "video/mp4");
         }
     }
 }

@@ -25,7 +25,8 @@ namespace Application.Common.Storage
                     new AmazonS3Config
                     {
                         ServiceURL = this.options.Endpoint,
-                        ForcePathStyle = true
+                        ForcePathStyle = true,
+                        BufferSize = 64 * 1024
                     });
             }
         }
@@ -45,6 +46,14 @@ namespace Application.Common.Storage
                 ContentType = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType,
                 AutoCloseStream = false
             }, cancellationToken);
+        }
+
+        public async Task DeleteAsync(string key, CancellationToken cancellationToken)
+        {
+            if (client == null)
+                throw new System.InvalidOperationException("Object storage is not configured.");
+
+            await client.DeleteObjectAsync(options.BucketName, key, cancellationToken);
         }
 
         public async Task<ObjectStorageFile?> TryGetAsync(string key, string? byteRange = null, CancellationToken cancellationToken = default)
