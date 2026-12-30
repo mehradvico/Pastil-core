@@ -155,7 +155,8 @@ public partial class TripService
         }
 
         var booking = draft.Booking;
-        var bookingError = await ValidateCheckoutBookingAsync<long>(booking, draft.Extras, payment.UserId, now);
+        // The lead time was validated when checkout started. Bank processing must not invalidate it.
+        var bookingError = await ValidateCheckoutBookingAsync<long>(booking, draft.Extras, payment.UserId, now, paymentStarted: true);
         if (bookingError != null)
             return bookingError;
 
@@ -210,13 +211,19 @@ public partial class TripService
             await AnnounceLinkedTripAsync(trip);
     }
 
-    private async Task<BaseResultDto<T>> ValidateCheckoutBookingAsync<T>(TripBookingRequest booking, TripExtraSelection extras, long userId, DateTime now)
+    private async Task<BaseResultDto<T>> ValidateCheckoutBookingAsync<T>(TripBookingRequest booking, TripExtraSelection extras,
+        long userId, DateTime now, bool paymentStarted = false)
     {
         var hoursError = PetResanBookingHours.BookingError<T>(now, booking.ScheduledDepartureAt);
         if (hoursError != null)
             return hoursError;
-        if (booking.ScheduledDepartureAt is DateTime departure && departure <= now)
-            return new(false, Resource.Notification.ProviderReserveCannotSelectPastTime, data: default);
+        if (booking.ScheduledDepartureAt is DateTime departure)
+        {
+            if (departure <= now)
+                return new(false, Resource.Notification.ProviderReserveCannotSelectPastTime, data: default);
+            if (!paymentStarted && departure < now.AddHours(3))
+                return new(false, "زمان حرکت پت‌رسان باید حداقل ۳ ساعت بعد باشد. زمان دیگری انتخاب کنید.", data: default);
+        }
 
         if (extras.RoundTrip && booking.SecondDestination != null)
             return new(false, "مقصد دوم و مسیر برگشت را نمی‌توان هم‌زمان انتخاب کرد.", data: default);

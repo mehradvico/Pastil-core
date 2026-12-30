@@ -782,6 +782,16 @@ public static class ConfigureServices
         services.AddScoped<IUserPetPictureService, UserPetPictureService>();
         services.AddScoped<IUserPetRecordService, UserPetRecordService>();
         services.AddScoped<IUserPetService, UserPetService>();
+        services.AddHttpClient<PetSharePreviewService>(client =>
+        {
+            client.BaseAddress = new System.Uri("https://file.pastil.pet/");
+            client.Timeout = System.TimeSpan.FromSeconds(5);
+            client.MaxResponseContentBufferSize = 3 * 1024 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false
+        });
         services.AddScoped<IUserProductService, UserProductService>();
         services.AddScoped<IUserService, UserService>();
         services.AddSingleton<Application.Services.Accounting.UserTokenSrv.RefreshRecoveryProtection>();
